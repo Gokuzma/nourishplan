@@ -11,6 +11,9 @@
   - A meal nobody is home for buys nothing, even if a meal is still assigned there.
   - An adult who is home on Eat or Quick lowers `cooks`, so that meal reads as fewer cooks.
   - The leftovers-buy-nothing branch has unit tests only (the test week had no Eat meal).
+  - Cooking (`useCookCompletion`) still deducts stock and logs spend for the recipe as written, not the scaled amount.
+  - A household with no schedule at all now sends `consume` with full-table `eaters`/`cooks` for every meal (the old default plus the new fields); not tested.
+  - Discover was also run live with a slot (6 dinners) and with a craving (6 matching dishes), about 29 s each.
   - The TS2871 pair on the `cost_per_100g` line reads as a syntactic warning (the false branch is a literal `null`); judged harmless from the code, not from a run.
 - **Fixture:** week 2026-11-29 also has sim-family Away for Mon and Fri dinner; it was regenerated twice more (3 rate slots today) and its grocery list regenerated. Regenerate List has a Confirm step (L-065).
 - **Suite:** 629 passing. Lessons L-064 to L-066.
