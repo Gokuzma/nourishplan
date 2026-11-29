@@ -43,10 +43,26 @@ export function buildStock(items: StockItem[]): Stock {
   return { byId, byName };
 }
 
-// Dollars to buy for the given meals together. Each food's need is summed
-// across the meals first, and stock is used up as it is claimed, so two meals
-// (or two recipes naming the same food) cannot both count the same stock.
-export function buyCost(meals: { ingredients: PricedIngredient[]; scale: number }[], stock: Stock): number {
+export interface CostedMeal {
+  ingredients: PricedIngredient[];
+  // Share of the recipe as written: 1 is a full table with nothing extra.
+  scale: number;
+}
+
+// Dollars to buy for the given meals together.
+export function buyCost(meals: CostedMeal[], stock: Stock): number {
+  return claimStock(meals, stock).dollars;
+}
+
+// What is left in the house once the given meals have taken what they need.
+export function stockAfter(meals: CostedMeal[], stock: Stock): Stock {
+  return claimStock(meals, stock).left;
+}
+
+// Each food's need is summed across the meals first, and stock is used up as
+// it is claimed, so two meals (or two recipes naming the same food) cannot
+// both count the same stock.
+function claimStock(meals: CostedMeal[], stock: Stock): { dollars: number; left: Stock } {
   const needs = new Map<string, { id: string | null; name: string; grams: number; costPer100g: number | null }>();
   for (const meal of meals) {
     if (!(meal.scale > 0)) continue;
@@ -75,5 +91,5 @@ export function buyCost(meals: { ingredients: PricedIngredient[]; scale: number 
     if (need.name && leftByName.has(need.name)) leftByName.set(need.name, Math.max(0, (leftByName.get(need.name) ?? 0) - used));
     dollars += ((need.grams - used) / 100) * (need.costPer100g ?? 0);
   }
-  return dollars;
+  return { dollars, left: { byId: leftById, byName: leftByName } };
 }

@@ -141,9 +141,9 @@ export function ScheduleConfirmModal({
         </div>
         <p className="text-xs text-text/60 mt-1">
           {changedBudget !== null
-            ? 'The planner keeps what you would need to buy, after what is in the house, within this. The new amount is saved as your weekly budget, for this and later weeks.'
+            ? 'The planner aims to keep what you would need to buy, after what is in the house, within this. The new amount is saved as your weekly budget, for this and later weeks.'
             : validBudget
-              ? 'The planner keeps what you would need to buy, after what is in the house, within this.'
+              ? 'The planner aims to keep what you would need to buy, after what is in the house, within this.'
               : weeklyBudget != null
                 ? `Enter an amount to change it. Your saved budget of $${weeklyBudget} stays as it is.`
                 : 'No budget is set. Enter an amount to plan within one.'}
