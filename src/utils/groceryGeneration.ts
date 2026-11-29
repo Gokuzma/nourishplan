@@ -1,4 +1,4 @@
-import { getAvailableQuantity, getLowStockStaples, convertToGrams } from './inventory'
+import { getLowStockStaples, convertToGrams } from './inventory'
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
@@ -260,20 +260,35 @@ export function subtractInventory(
   const needToBuy: GroceryItemDraft[] = []
   const alreadyHave: GroceryItemDraft[] = []
 
+  // Grams left in each inventory item as ingredients claim it. Two recipes
+  // naming the same food arrive as separate lines (AI recipes mint their own
+  // ids), and each used to count the whole stock.
+  const remaining = new Map<InventoryItem, number>()
+  for (const item of inventoryItems) {
+    if (item.removed_at !== null) continue
+    const grams = convertToGrams(item.quantity_remaining, item.unit)
+    if (grams !== null && grams > 0) remaining.set(item, grams)
+  }
+  const stockOf = (items: InventoryItem[]) =>
+    items.reduce((sum, item) => sum + (remaining.get(item) ?? 0), 0)
+
   for (const ingredient of ingredients) {
     // Match by food_id first; fall back to case-insensitive name so AI-imported
     // recipe ingredients (random UUIDs, never in inventory) still see the pantry.
-    let available = ingredient.food_id
-      ? getAvailableQuantity(inventoryItems, ingredient.food_id)
-      : 0
-    if (available === 0) {
+    let matched = ingredient.food_id
+      ? inventoryItems.filter(item => item.food_id === ingredient.food_id)
+      : []
+    if (stockOf(matched) === 0) {
       const nameLower = ingredient.food_name.toLowerCase()
-      available = inventoryItems
-        .filter(item => item.removed_at === null && item.food_name.toLowerCase() === nameLower)
-        .reduce((sum, item) => {
-          const grams = convertToGrams(item.quantity_remaining, item.unit)
-          return grams === null ? sum : sum + grams
-        }, 0)
+      matched = inventoryItems.filter(item => item.food_name.toLowerCase() === nameLower)
+    }
+    const available = stockOf(matched)
+    let toClaim = Math.min(available, ingredient.total_grams)
+    for (const item of matched) {
+      const left = remaining.get(item) ?? 0
+      const take = Math.min(left, toClaim)
+      remaining.set(item, left - take)
+      toClaim -= take
     }
 
     // Count-unit amount for a share of the grams (rounded up at display time).

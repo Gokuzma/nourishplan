@@ -248,6 +248,33 @@ describe('subtractInventory', () => {
     expect(alreadyHave).toHaveLength(0)
   })
 
+  it('uses stock once: two recipes naming the same food cannot both be covered by it', () => {
+    // AI recipes mint their own id for the same ingredient, so each arrives as a separate line
+    const ingredients = [
+      { food_id: 'ai-uuid-stirfry', food_name: 'Chicken breast', total_grams: 500 },
+      { food_id: 'ai-uuid-curry', food_name: 'chicken breast', total_grams: 600 },
+    ]
+    const inventory = [makeInventoryItem({ food_id: 'usda-chicken', food_name: 'Chicken Breast', quantity_remaining: 600, unit: 'g' })]
+
+    const { needToBuy, alreadyHave } = subtractInventory(ingredients, inventory)
+
+    // 1,100 g needed, 600 g in the house: 500 g must be bought
+    expect(needToBuy.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(500)
+    expect(alreadyHave.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(600)
+  })
+
+  it('uses stock once across an id match and a name match of the same item', () => {
+    const ingredients = [
+      { food_id: 'rice-id', food_name: 'Rice', total_grams: 300 },
+      { food_id: 'ai-uuid-rice', food_name: 'rice', total_grams: 300 },
+    ]
+    const inventory = [makeInventoryItem({ food_id: 'rice-id', food_name: 'Rice', quantity_remaining: 400, unit: 'g' })]
+
+    const { needToBuy } = subtractInventory(ingredients, inventory)
+
+    expect(needToBuy.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(200)
+  })
+
   it('handles partial coverage: remainder goes to needToBuy, covered portion to alreadyHave', () => {
     const ingredients = [{ food_id: 'rice-id', food_name: 'Rice', total_grams: 500 }]
     const inventory = [makeInventoryItem({ food_id: 'rice-id', quantity_remaining: 200, unit: 'g' })]
