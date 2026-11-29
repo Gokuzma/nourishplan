@@ -455,3 +455,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Output size was never re-checked when the schema grew, `stop_reason` was ignored, and one long reply (62–77 s) also sat close to the free-tier edge worker's 150 s wall clock (a back-to-back run returned HTTP 546).
 **Rule:** When a prompt's output schema grows, re-measure a full-size call (the largest count the UI sends) before shipping. Any function that asks for a list must (a) log `stop_reason === "max_tokens"`, (b) parse with `parseJsonObjects` from `_shared/jsonArray.ts`, which returns the complete items before a cut, and (c) split long lists into small parallel requests (`generateRecipeObjects` in recipe-supply: 2 recipes per call, ~29 s for six) rather than raising `max_tokens`. Reproduce AI-function bugs with a user-level login to a test account and vary the count.
 **Applies to:** `supabase/functions/recipe-supply` (preview, discover), `create-recipe-from-suggestion`, `import-recipe`, `ingredient-units`, `parse-inventory`, and any prompt using `DISPLAY_UNIT_RULES`.
+
+### L-065: A browser check that "nothing changed" must first prove the action ran
+**Bug:** After deploying table-aware grocery quantities, a Playwright click on "Regenerate list" left every quantity identical to the baseline. The first reading was "no change"; the list's `generated_at` showed it had never regenerated — the button opens a Confirm step. A second attempt clicked Confirm before the dialog had rendered and again read the old list.
+**Root cause:** Compared outputs without checking a signal that the action itself happened, and used a fixed short wait before a follow-up click.
+**Rule:** For any before/after check, read a signal that only the action can change (`grocery_lists.generated_at`, a job row, a new id) before comparing results, and wait on the dialog or value itself rather than a fixed delay. After a frontend deploy, also unregister the service worker, clear caches and confirm the bundle hash, or the old client is what gets tested.
+**Applies to:** Playwright verification of the grocery list (Regenerate has a Confirm step), plan generation, and any flow with a confirmation dialog.
+
+### L-066: `\n` inside a heredoc patch script arrives as a real newline in this harness
+**Bug:** Node patch scripts written through a quoted Bash heredoc silently failed to match source lines containing `"\n"`, and one replacement wrote a string literal broken across two lines into an edge function. The esbuild parse check (L-057) caught it before deploy.
+**Root cause:** By the time the script file is written, `\n` in the heredoc body has become an actual newline, so both the search text and the replacement differ from what was typed. (Observed twice; where in the tool chain the unescaping happens was not traced.)
+**Rule:** Never put text containing backslash escapes (`\n`, `\t`, regex escapes) through a heredoc-generated script. Use the Edit tool for those lines. Keep running the parse check after every scripted edit to an edge function.
+**Applies to:** Any scripted multi-edit from the Bash tool on this machine, especially `supabase/functions/**`.
