@@ -4,11 +4,10 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { getWeekStart, dayOfWeekFor } from '../utils/mealPlan'
 import { applyExceptions } from '../utils/schedule'
-import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
+import { mealEaters, resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import {
   aggregateIngredients,
   slotBuyScales,
-  eatersOfSlotMeal,
   subtractInventory,
   assignCategories,
   addRestockStaples,
@@ -104,16 +103,17 @@ export function useGenerateGroceryList() {
           roster,
         )
         const scales = slotBuyScales(
-          (slotsData ?? []).map(slot => ({
-            meal_id: slot.meal_id,
-            fill_source: slot.fill_source,
-            extra_portions: slot.extra_portions,
+          (slotsData ?? []).map(slot => {
             // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
-            eaters: eatersOfSlotMeal(
-              week.get(`${dayOfWeekFor(weekStart, slot.day_index)}:${slot.slot_name === 'Snacks' ? 'Snack' : slot.slot_name}`),
-              roster.length,
-            ),
-          })),
+            const table = week.get(`${dayOfWeekFor(weekStart, slot.day_index)}:${slot.slot_name === 'Snacks' ? 'Snack' : slot.slot_name}`)
+            return {
+              meal_id: slot.meal_id,
+              fill_source: slot.fill_source,
+              extra_portions: slot.extra_portions,
+              // A slot the schedule does not cover is a full table
+              eaters: table ? mealEaters(table) : roster.length,
+            }
+          }),
           roster.length,
         )
 

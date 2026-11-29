@@ -49,6 +49,14 @@ export function resolveSlot(members: { id: string; status: string; isChild: bool
   return { status, homeEaters: home.length, cooks, packedIds };
 }
 
+// People eating the meal planned for this slot. Someone who is Packed eats it
+// only when everyone shares ready-made food (an Eat meal, or one only packed
+// people eat); at a cooked meal they take a portion of an earlier one instead.
+export function mealEaters(slot: ResolvedSlot): number {
+  const sharesReadyMade = slot.status === "consume" || slot.status === "packed";
+  return slot.homeEaters + (sharesReadyMade ? slot.packedIds.length : 0);
+}
+
 // Resolves every meal of the week. Key: `${day_of_week}:${slot_name}`. A member
 // with no row for a meal is home and able to cook ('prep'), as the schedule
 // grid shows; rows from people not in the roster are ignored.
