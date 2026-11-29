@@ -1,5 +1,31 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## What shipped 2026-11-29, later (the week is fitted to the budget; cook cost race fixed)
+
+- **Budget fit in code.** `supabase/functions/_shared/budgetFit.ts` `fitToBudget`, called in `generate-plan/index.ts` just before the Eat-slot fill. After the AI plans the week it estimates what must be bought after inventory (`weekMealsFor` + `buyCost`). While that is over the weekly budget it makes the single recipe swap that lowers the cost most: up to 12 swaps, candidates are the 6 cheapest safe recipes tagged for that slot type, a replacement is used at most twice a week. It stops when the week fits or nothing cheaper is left.
+- **Never swapped:** locked meals, inventory-leftover placements, recipes the family asked for that week. A swapped slot's rationale reads "Swapped to fit the budget — <old recipe> cost more to buy".
+- **Snapshot:** `budget` gained `swaps`; `_debug_violations` (first 5 model-reported violations) was added.
+- **Plan page note** (`src/utils/planBudgetNote.ts`), under the Generate controls, e.g. "Estimated to buy this week: $20.41 of your $220 budget." plus "N meals were swapped for cheaper ones to fit." or, when still over, "..., over your $12 budget. No cheaper meals were left to swap in."
+- **Verified live (Sim Family, week 2026-11-29, budget $12):**
+  - Before (earlier code): $23.28 to buy, `partial`, 3 passes.
+  - After: 59 s, `done`, 2 passes, 28 of 28 filled, `budget: { weekly: 12, swaps: 1, estimatedToBuy: 9.37, fullIngredientCost: 143.77, overBudget: false, lockedToBuy: 0 }`, `_debug_violations: []`.
+  - Plan page (new bundle `index-D4iMxGvE.js`) showed exactly "Estimated to buy this week: $9.37 of your $12 budget. 1 meal was swapped for a cheaper one to fit." (12px, readable).
+  - The one swap: Tue Dinner, Spaghetti Bolognese -> Crispy Baked Chicken Tenders with Dipping Sauces.
+  - Regenerated grocery list: to-buy cost $9.37 (22 to-buy rows), equal to the planner's `estimatedToBuy`.
+- **Cook cost race (separate fix, commit 14db138):** cooking before prices had loaded logged a $0 spend. `useCookCompletion` now waits for the price queries. This was also the cause of the intermittent CI failure emails. Lesson L-069.
+- **Known limits:**
+  - A swap keeps the slot's schedule status, so a batch or packed source may be swapped to a dish that reheats less well.
+  - Quick slots can get a non-quick recipe (same as the other guardrails).
+  - The pool is only recipes tagged for that slot type, so a thin cookbook can leave the week over budget.
+  - Requested and locked meals are never swapped, so they can keep a week over budget.
+  - Uses are counted over the slots being filled, so with a locked copy a recipe can appear three times.
+  - The estimate treats unpriced ingredients as free and ignores inventory counted in "units".
+  - The pre-swap cost is not recorded.
+  - The note reflects the last generation, not later manual edits.
+  - Only one tight-budget run was made.
+- **Fixture:** Sim Family's latest plan for week 2026-11-29 was generated under a $12 test budget (budget since restored to 220), grocery list regenerated, 10 of 10 generations used in the 24 h to about 15:00Z.
+- **Suite:** 670 passing. Lesson L-070.
+
 ## What shipped 2026-11-29 (budget counts what must be bought)
 
 - **Budget counts only what must be bought.** `_shared/planBudget.ts` (`buildStock`, `buyCost`, `stockAfter`) and `generate-plan`: every candidate recipe sent to the model carries `buy_cost` (dollars to buy it as written after inventory). Prompt rule 13 and the verify prompt use it. The snapshot's `budget` is now `{ weekly, lockedToBuy, estimatedToBuy, fullIngredientCost, overBudget }`.
@@ -11,10 +37,10 @@
   - Tight budget (12, about 60% of 20.41): 95 s, `partial`, 3 passes (a correction pass ran), 28 filled. `budget: { weekly: 12, overBudget: true, lockedToBuy: 0, estimatedToBuy: 23.28, fullIngredientCost: 152.91 }`. The estimate went up, not down: the rule did not bite on this fixture, it only flagged `overBudget`. Cause of the third pass not investigated.
 - **Known limits:**
   - Each candidate's `buy_cost` is judged alone against the pantry, so the model's own sum under-counts when meals share stock (the snapshot total claims stock once).
-  - Nothing on screen shows `estimatedToBuy`.
+  - Nothing on screen shows `estimatedToBuy` (now shown on the Plan page, see the section above).
   - Ingredients with no known price cost zero, so a tight budget steers towards them.
   - Inventory counted in "units" has no weight and is ignored.
-  - The rule is a prompt nudge with no code enforcement.
+  - The rule is now enforced in code (see the section above); the prompt rule is still only a nudge.
 - **Fixture:** 2 planner runs used on Sim today; household budget restored to 220. Grocery list regenerated on the new build.
 - **Suite:** 652 passing. Lesson L-068.
 
