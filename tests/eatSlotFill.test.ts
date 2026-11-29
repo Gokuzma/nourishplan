@@ -73,6 +73,58 @@ describe('fillEatSlots', () => {
   })
 })
 
+describe('fillEatSlots packed portions', () => {
+  const packedSlot = (day_index: number, slot_name: string, status: string, recipe_id: string | null, eaters: number, packed: number): PlanSlotInput =>
+    ({ day_index, slot_name, status, recipe_id, eaters, packed })
+
+  it('armory: Greg is packed while Stacy cooks — his portion comes from the last cooked meal, which gets +1', () => {
+    const r = fillEatSlots([slot(0, 'Dinner', 'prep', 'r-chili', 2), packedSlot(1, 'Lunch', 'prep', 'r-stirfry', 1, 1)], [beefRice], DAYS, safe)
+    expect(r.packedFills.get('1|Lunch')).toEqual({ packed_source: 'leftover', packed_note: 'from Mon dinner', recipe_id: 'r-chili', ready_meal_id: null })
+    expect(r.extraPortions.get('0|Dinner')).toBe(1)
+    expect(r.packedSources.has('0|Dinner')).toBe(true)
+    // The meal Stacy cooks at home is left alone
+    expect(r.fills.has('1|Lunch')).toBe(false)
+  })
+
+  it('with nothing cooked earlier a packed portion uses a ready meal, one serving per person', () => {
+    const r = fillEatSlots([packedSlot(0, 'Lunch', 'prep', 'r-stirfry', 1, 1)], [beefRice], DAYS, safe)
+    expect(r.packedFills.get('0|Lunch')).toEqual({ packed_source: 'ready_meal', packed_note: 'Freezer · uses 1 of 4', recipe_id: null, ready_meal_id: 'inv-rice' })
+    expect(r.readyMealServingsUsed.get('inv-rice')).toBe(1)
+  })
+
+  it('says so when there is nothing to pack', () => {
+    const r = fillEatSlots([packedSlot(0, 'Lunch', 'prep', 'r-stirfry', 1, 1)], [], DAYS, safe)
+    expect(r.packedFills.get('0|Lunch')).toEqual({ packed_source: 'none', packed_note: '', recipe_id: null, ready_meal_id: null })
+  })
+
+  it('a packed portion counts against what a cooked meal can stretch to', () => {
+    const r = fillEatSlots([
+      slot(0, 'Dinner', 'prep', 'r-chili', 2),
+      packedSlot(1, 'Lunch', 'prep', 'r-stirfry', 1, 1),
+      slot(1, 'Dinner', 'consume', 'r-x', 2),
+    ], [], DAYS, safe)
+    expect(r.packedFills.get('1|Lunch')?.recipe_id).toBe('r-chili')
+    // Mon dinner is used up; Tue dinner eats what was cooked at Tue lunch
+    expect(r.fills.get('1|Dinner')?.recipe_id).toBe('r-stirfry')
+  })
+
+  it('at an Eat meal the packed person shares the same leftovers as everyone home', () => {
+    const r = fillEatSlots([slot(0, 'Dinner', 'batch', 'r-chili', 2), packedSlot(1, 'Lunch', 'consume', 'r-x', 1, 1)], [], DAYS, safe)
+    expect(r.fills.get('1|Lunch')?.recipe_id).toBe('r-chili')
+    expect(r.extraPortions.get('0|Dinner')).toBe(2)
+    expect(r.packedFills.has('1|Lunch')).toBe(false)
+    expect(r.packedSources.has('0|Dinner')).toBe(true)
+  })
+
+  it('a meal where the only eaters are packed is filled like an Eat meal for them', () => {
+    const r = fillEatSlots([slot(0, 'Dinner', 'prep', 'r-chili', 2), packedSlot(1, 'Lunch', 'packed', 'r-x', 0, 2)], [], DAYS, safe)
+    expect(r.fills.get('1|Lunch')).toEqual({ fill_source: 'leftover', fill_note: 'from Mon dinner', recipe_id: 'r-chili', ready_meal_id: null })
+    expect(r.extraPortions.get('0|Dinner')).toBe(2)
+    const alone = fillEatSlots([packedSlot(0, 'Lunch', 'packed', 'r-x', 0, 1)], [], DAYS, safe)
+    expect(alone.fills.get('0|Lunch')?.fill_source).toBe('make_ahead')
+  })
+})
+
 describe('readyMealServings', () => {
   it('counts units, and weight against the serving size', () => {
     expect(readyMealServings(4, 'units', null)).toBe(4)

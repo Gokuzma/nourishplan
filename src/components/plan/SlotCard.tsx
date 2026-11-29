@@ -30,7 +30,7 @@ interface SlotCardProps {
   onToggleLock?: () => void
   violationCount?: number
   hasAllergyViolation?: boolean
-  scheduleStatus?: 'prep' | 'batch' | 'consume' | 'quick' | 'away'
+  scheduleStatus?: 'prep' | 'batch' | 'consume' | 'quick' | 'packed' | 'away'
   scheduleTooltip?: string
   isFreezerFriendly?: boolean
   onCook?: () => void
@@ -115,6 +115,7 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                   scheduleStatus === 'batch' ? 'bg-violet-500' :
                   scheduleStatus === 'consume' ? 'bg-accent' :
                   scheduleStatus === 'quick' ? 'bg-amber-500' :
+                  scheduleStatus === 'packed' ? 'bg-teal-500' :
                   'bg-red-500'
                 }`}
                 aria-label={`Schedule: ${scheduleStatus}`}
@@ -122,7 +123,8 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                   scheduleStatus === 'batch' ? 'Batch cooking — extra for later meals' :
                   scheduleStatus === 'consume' ? 'Eat — leftovers or already-made food, no cooking' :
                   scheduleStatus === 'quick' ? 'Quick meal only' :
-                  'Away — not eating at home'
+                  scheduleStatus === 'packed' ? 'Packed — eating away, taking a meal from home' :
+                  'Away — no food needed from home'
                 )}
               />
             )}
@@ -300,6 +302,7 @@ export function SlotCard(props: SlotCardProps) {
                 scheduleStatus === 'batch' ? 'bg-violet-500' :
                 scheduleStatus === 'consume' ? 'bg-accent' :
                 scheduleStatus === 'quick' ? 'bg-amber-500' :
+                scheduleStatus === 'packed' ? 'bg-teal-500' :
                 'bg-red-500'
               }`}
               aria-label={`Schedule: ${scheduleStatus}`}
@@ -307,7 +310,8 @@ export function SlotCard(props: SlotCardProps) {
                 scheduleStatus === 'batch' ? 'Batch cooking — extra for later meals' :
                 scheduleStatus === 'consume' ? 'Eat — leftovers or already-made food, no cooking' :
                 scheduleStatus === 'quick' ? 'Quick meal only' :
-                'Away — not eating at home'
+                scheduleStatus === 'packed' ? 'Packed — eating away, taking a meal from home' :
+                'Away — no food needed from home'
               )}
             />
           )}

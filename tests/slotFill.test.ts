@@ -19,6 +19,17 @@ describe('slotFillLabels', () => {
     ])
     expect(slotFillLabels({ fill_source: null, fill_note: null, extra_portions: 0 })).toEqual([])
   })
+  it('labels what someone eating away takes with them, next to the home meal', () => {
+    const base = { fill_source: null, fill_note: null, extra_portions: 0 }
+    expect(slotFillLabels({ ...base, packed_source: 'leftover', packed_for: 'Greg', packed_note: 'Beef Chili · from Tue dinner' }))
+      .toEqual([{ text: 'Greg: Tue dinner leftovers', tooltip: 'Greg takes leftovers of Beef Chili from Tue dinner' }])
+    expect(slotFillLabels({ ...base, packed_source: 'ready_meal', packed_for: 'Greg', packed_note: 'Mexican Beef Rice · Freezer' }))
+      .toEqual([{ text: 'Greg: from freezer', tooltip: 'Greg takes Mexican Beef Rice from the freezer' }])
+    expect(slotFillLabels({ ...base, packed_source: 'none', packed_for: 'Greg', packed_note: null })[0].text).toBe('Greg: nothing to pack')
+    // No name stored: still says what to take
+    expect(slotFillLabels({ ...base, packed_source: 'leftover', packed_for: null, packed_note: 'Beef Chili · from Tue dinner' })[0])
+      .toEqual({ text: 'Packed: Tue dinner leftovers', tooltip: 'Take leftovers of Beef Chili from Tue dinner' })
+  })
 })
 
 describe('barcodeServingNutrition', () => {

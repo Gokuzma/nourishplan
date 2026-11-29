@@ -60,8 +60,8 @@ describe('buildGrid', () => {
 })
 
 describe('STATUS_ORDER', () => {
-  it('contains all five statuses in precedence order (low to high)', () => {
-    expect(STATUS_ORDER).toEqual(['prep', 'batch', 'consume', 'quick', 'away'])
+  it('contains all six statuses in the order the schedule dropdowns list them', () => {
+    expect(STATUS_ORDER).toEqual(['prep', 'batch', 'consume', 'quick', 'packed', 'away'])
   })
 })
 

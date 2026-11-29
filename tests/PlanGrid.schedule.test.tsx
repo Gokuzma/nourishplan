@@ -48,7 +48,7 @@ let mockScheduleRows: Array<{
   member_profile_id: string | null
   day_of_week: number
   slot_name: string
-  status: 'prep' | 'consume' | 'quick' | 'away'
+  status: 'prep' | 'consume' | 'quick' | 'packed' | 'away'
   updated_at: string
 }> = []
 
@@ -202,7 +202,17 @@ describe('PlanGrid → DayCard → SlotCard schedule wiring (Phase 27 regression
     expect(awayChips.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('drops away members while others are home, then applies quick > consume > prep', async () => {
+  it('a Cook member at home decides the meal even when another member is Eat: no dot', async () => {
+    mockScheduleRows = [
+      { id: 'r1', household_id: 'hh-1', member_user_id: 'u-dad', member_profile_id: null,       day_of_week: 1, slot_name: 'Dinner', status: 'consume', updated_at: '2026-04-06' },
+      { id: 'r2', household_id: 'hh-1', member_user_id: 'u-sam', member_profile_id: null,       day_of_week: 1, slot_name: 'Dinner', status: 'prep',    updated_at: '2026-04-06' },
+      { id: 'r3', household_id: 'hh-1', member_user_id: null,    member_profile_id: 'mp-kayla', day_of_week: 1, slot_name: 'Dinner', status: 'consume', updated_at: '2026-04-06' },
+    ]
+    await renderPlanGrid()
+    expect(screen.queryAllByLabelText(/^Schedule:/).length).toBe(0)
+  })
+
+  it('drops away members while others are home; of those, whoever can cook decides (quick over eat)', async () => {
     mockScheduleRows = [
       { id: 'r1', household_id: 'hh-1', member_user_id: 'u-dad', member_profile_id: null,       day_of_week: 1, slot_name: 'Dinner', status: 'away',    updated_at: '2026-04-06' },
       { id: 'r2', household_id: 'hh-1', member_user_id: 'u-sam', member_profile_id: null,       day_of_week: 1, slot_name: 'Dinner', status: 'quick',   updated_at: '2026-04-06' },
@@ -282,8 +292,11 @@ describe('PlanGrid → DayCard → SlotCard schedule wiring (Phase 27 regression
   })
 
   it('normalises Snack -> Snacks so a slot_name=\'Snack\' row surfaces on the Snacks SlotCard (D-09)', async () => {
+    // Everyone home is Quick — a member with no row would count as able to cook.
     mockScheduleRows = [
       { id: 'r1', household_id: 'hh-1', member_user_id: 'u-dad', member_profile_id: null, day_of_week: 0, slot_name: 'Snack', status: 'quick', updated_at: '2026-04-06' },
+      { id: 'r2', household_id: 'hh-1', member_user_id: 'u-sam', member_profile_id: null, day_of_week: 0, slot_name: 'Snack', status: 'quick', updated_at: '2026-04-06' },
+      { id: 'r3', household_id: 'hh-1', member_user_id: null, member_profile_id: 'mp-kayla', day_of_week: 0, slot_name: 'Snack', status: 'quick', updated_at: '2026-04-06' },
     ]
     await renderPlanGrid()
 
@@ -309,8 +322,13 @@ describe('PlanGrid → DayCard → SlotCard schedule wiring (Phase 27 regression
   })
 
   it('falls back to first-8-char UUID slice in tooltip when member_user_id is unknown', async () => {
+    // The household's own members are all Quick so the dot renders; the unknown
+    // member's row does not affect the status but is still listed in the tooltip.
     mockScheduleRows = [
-      { id: 'r1', household_id: 'hh-1', member_user_id: 'abcd1234-unknown-uuid-xyz', member_profile_id: null, day_of_week: 1, slot_name: 'Dinner', status: 'quick', updated_at: '2026-04-06' },
+      { id: 'r0', household_id: 'hh-1', member_user_id: 'abcd1234-unknown-uuid-xyz', member_profile_id: null, day_of_week: 1, slot_name: 'Dinner', status: 'quick', updated_at: '2026-04-06' },
+      { id: 'r1', household_id: 'hh-1', member_user_id: 'u-dad', member_profile_id: null, day_of_week: 1, slot_name: 'Dinner', status: 'quick', updated_at: '2026-04-06' },
+      { id: 'r2', household_id: 'hh-1', member_user_id: 'u-sam', member_profile_id: null, day_of_week: 1, slot_name: 'Dinner', status: 'quick', updated_at: '2026-04-06' },
+      { id: 'r3', household_id: 'hh-1', member_user_id: null, member_profile_id: 'mp-kayla', day_of_week: 1, slot_name: 'Dinner', status: 'quick', updated_at: '2026-04-06' },
     ]
     await renderPlanGrid()
     // PlanGrid renders dayCards twice (mobile + desktop); both quick dots share the same tooltip
@@ -318,7 +336,7 @@ describe('PlanGrid → DayCard → SlotCard schedule wiring (Phase 27 regression
     const quickDots = screen.getAllByLabelText('Schedule: quick')
     expect(quickDots.length).toBeGreaterThanOrEqual(1)
     for (const dot of quickDots) {
-      expect(dot.getAttribute('title')).toBe('Quick: abcd1234.')
+      expect(dot.getAttribute('title')).toBe('Quick: abcd1234, Dad, Sam, Kayla.')
     }
   })
 

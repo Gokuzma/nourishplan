@@ -1,12 +1,14 @@
 import type { ScheduleStatus, MemberScheduleSlot, MemberScheduleException } from '../types/database'
+import { resolveWeek, type RosterMember } from '../../supabase/functions/_shared/slotSchedule'
 
-export const STATUS_ORDER: ScheduleStatus[] = ['prep', 'batch', 'consume', 'quick', 'away']
+export const STATUS_ORDER: ScheduleStatus[] = ['prep', 'batch', 'consume', 'quick', 'packed', 'away']
 
 export const STATUS_LABELS: Record<ScheduleStatus, string> = {
   prep: 'Cook',
   batch: 'Batch',
   consume: 'Eat',
   quick: 'Quick',
+  packed: 'Packed',
   away: 'Away',
 }
 export const SLOT_NAMES = ['Breakfast', 'Lunch', 'Dinner', 'Snack'] as const
@@ -24,11 +26,6 @@ export function buildGrid(rows: MemberScheduleSlot[]): ScheduleGrid {
 
 export function getOrderedDays(weekStartDay: number): number[] {
   return Array.from({ length: 7 }, (_, i) => (weekStartDay + i) % 7)
-}
-
-// Precedence: away > quick > consume > batch > prep. Higher index in STATUS_ORDER = higher precedence.
-function precedence(s: ScheduleStatus): number {
-  return STATUS_ORDER.indexOf(s)
 }
 
 /**
@@ -74,31 +71,19 @@ export function applyExceptions(
 }
 
 /**
- * Aggregates per-member schedule rows into a single household status per (day, slot).
- * A slot is 'away' only when all `memberCount` members are away; otherwise away members
- * drop out and the rest resolve by precedence: quick > consume > batch > prep. 'prep' is
- * dropped — returned Map contains only entries with a non-prep result.
- * Members with no row for a slot count as home.
+ * Resolves per-member schedule rows into a single household status per (day, slot),
+ * with the same per-person rule the planner uses (see resolveSlot): the meal follows
+ * whoever at home can cook; it is 'packed' when the only eaters take their meal with
+ * them and 'away' when nobody needs food. 'prep' is dropped — the returned Map
+ * contains only entries with a non-prep result.
+ * Members with no row for a slot count as home and able to cook.
  * Key format: `${day_of_week}:${slot_name}` (slot_name is singular, matches DB).
  */
-export function buildHouseholdGrid(rows: MemberScheduleSlot[], memberCount: number): ScheduleGrid {
+export function buildHouseholdGrid(rows: MemberScheduleSlot[], roster: RosterMember[]): ScheduleGrid {
   const grid = new Map<string, ScheduleStatus>()
-  const awayMembersByKey = new Map<string, Set<string>>()
-  for (const row of rows) {
-    const key = `${row.day_of_week}:${row.slot_name}`
-    if (row.status === 'away') {
-      if (!awayMembersByKey.has(key)) awayMembersByKey.set(key, new Set())
-      awayMembersByKey.get(key)!.add(row.member_user_id ?? row.member_profile_id ?? '')
-      continue
-    }
-    if (row.status === 'prep') continue
-    const existing = grid.get(key)
-    if (!existing || precedence(row.status) > precedence(existing)) {
-      grid.set(key, row.status)
-    }
-  }
-  for (const [key, awayMembers] of awayMembersByKey) {
-    if (awayMembers.size >= memberCount) grid.set(key, 'away')
+  if (roster.length === 0) return grid
+  for (const [key, resolved] of resolveWeek(rows, roster)) {
+    if (resolved.status !== 'prep') grid.set(key, resolved.status as ScheduleStatus)
   }
   return grid
 }
@@ -126,9 +111,10 @@ export function buildHouseholdTooltips(
   }
   const tooltips = new Map<string, string>()
   // High->low precedence order for tooltip display
-  const DISPLAY_ORDER: Exclude<ScheduleStatus, 'prep'>[] = ['away', 'quick', 'consume', 'batch']
+  const DISPLAY_ORDER: Exclude<ScheduleStatus, 'prep'>[] = ['away', 'packed', 'quick', 'consume', 'batch']
   const TITLE_CASE: Record<Exclude<ScheduleStatus, 'prep'>, string> = {
     away: 'Away',
+    packed: 'Packed',
     quick: 'Quick',
     consume: 'Eat',
     batch: 'Batch',

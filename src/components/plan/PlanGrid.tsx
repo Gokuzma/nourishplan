@@ -387,8 +387,11 @@ export function PlanGrid({
 
   const slotSchedulesByDay = useMemo(() => {
     if (!effectiveScheduleSlots.length) return undefined
-    const memberCount = (householdMembers?.length ?? 0) + (memberProfiles?.length ?? 0)
-    const grid = buildHouseholdGrid(effectiveScheduleSlots, memberCount)
+    const roster = [
+      ...(householdMembers ?? []).map(hm => ({ id: hm.user_id, isChild: false })),
+      ...(memberProfiles ?? []).map(mp => ({ id: mp.id, isChild: !!mp.is_child })),
+    ]
+    const grid = buildHouseholdGrid(effectiveScheduleSlots, roster)
     const byDay = new Map<number, Map<string, ScheduleStatus>>()
     for (const [key, status] of grid) {
       const [dayStr, ...slotParts] = key.split(':')
