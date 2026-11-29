@@ -28,5 +28,19 @@ describe('ScheduleConfirmModal', () => {
     expect(handlers.onGenerate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Looks right — generate plan'))
     expect(handlers.onGenerate).toHaveBeenCalledTimes(1)
+    // Untouched: balanced, no ideas
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '' })
+  })
+
+  it('passes the new-recipes / what-we-have choice and the week ideas to the generator', () => {
+    const handlers = renderModal()
+    expect(screen.getByText(/Budget is always taken into account/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('New recipes'))
+    expect(screen.getByText(/recipes you have not cooked yet/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('New recipes or what we have'), { target: { value: '2' } })
+    expect(screen.getByText(/Using up what is in the house comes first/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(/Anything you'd like to eat this week/), { target: { value: '  tacos one night  ' } })
+    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night' })
   })
 })

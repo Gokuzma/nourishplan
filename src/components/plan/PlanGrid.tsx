@@ -37,7 +37,7 @@ import { isCurrentlyPregnant } from '../../../supabase/functions/_shared/pregnan
 import { BatchPrepButton } from './BatchPrepButton'
 import { BatchPrepModal } from './BatchPrepModal'
 import { DayScheduleModal } from './DayScheduleModal'
-import { ScheduleConfirmModal } from './ScheduleConfirmModal'
+import { ScheduleConfirmModal, type GenerateOptions } from './ScheduleConfirmModal'
 import { getPriorityOrder } from './PriorityOrderPanel'
 import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
@@ -321,7 +321,7 @@ export function PlanGrid({
     return () => clearTimeout(t)
   }, [activeJob?.status, activeJob?.created_at, activeJob?.id, MAX_GENERATION_MS])
 
-  const handleGenerate = useCallback(async () => {
+  const handleGenerate = useCallback(async (options?: GenerateOptions) => {
     if (!planId) return
     setGenerationError(null)
     try {
@@ -330,6 +330,8 @@ export function PlanGrid({
         weekStart,
         priorityOrder: householdId ? getPriorityOrder(householdId) : priorityOrder,
         recipeMix: householdId ? getRecipeMix(householdId) : recipeMix,
+        inventoryFocus: options?.inventoryFocus,
+        weekIdeas: options?.weekIdeas,
       })
       setActiveJobId(result.jobId)
     } catch {
@@ -734,7 +736,7 @@ export function PlanGrid({
       <div className="flex flex-col gap-2 mb-4">
         <div className="flex items-center gap-3 flex-wrap">
           <GeneratePlanButton
-            onGenerate={householdId ? () => setConfirmScheduleOpen(true) : handleGenerate}
+            onGenerate={householdId ? () => setConfirmScheduleOpen(true) : () => handleGenerate()}
             isGenerating={isGenerating}
             isComplete={isGenerationComplete}
           />
@@ -991,9 +993,9 @@ export function PlanGrid({
           weekStart={weekStart}
           tooltipsByDay={slotTooltipsByDay}
           onEditDay={setDayEditorIndex}
-          onGenerate={() => {
+          onGenerate={options => {
             setConfirmScheduleOpen(false)
-            handleGenerate()
+            handleGenerate(options)
           }}
           onClose={() => setConfirmScheduleOpen(false)}
         />

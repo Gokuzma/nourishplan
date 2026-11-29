@@ -16,6 +16,10 @@ export function useGeneratePlan() {
       weekStart: string
       priorityOrder: string[]
       recipeMix?: RecipeMix
+      /** 0 = new recipes, 1 = balanced, 2 = use what we have */
+      inventoryFocus?: number
+      /** Free text: things the family would like to eat this week */
+      weekIdeas?: string
     }) => {
       const { data, error } = await supabase.functions.invoke('generate-plan', {
         body: {
@@ -24,6 +28,8 @@ export function useGeneratePlan() {
           weekStart: params.weekStart,
           priorityOrder: params.priorityOrder,
           recipeMix: params.recipeMix,
+          inventoryFocus: params.inventoryFocus,
+          weekIdeas: params.weekIdeas,
         },
       })
       if (error) throw error

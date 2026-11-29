@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA, sanitizeDisplayUnit } from "../_shared/displayUnits.ts";
 import { parseJsonObjects } from "../_shared/jsonArray.ts";
+import { parseInventoryFocus } from "../_shared/planFocus.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS_HEADERS = {
@@ -206,9 +207,12 @@ serve(async (req) => {
       const targetSlot: MealSlot | null = VALID_MEAL_TYPES.includes(slotParam) ? slotParam : null;
       const count = Math.max(1, Math.min(8, Number(payload.count) || 6));
       const craving = typeof payload.craving === "string" ? payload.craving.trim().slice(0, 200) : "";
+      // 0 = fun new recipes, 1 = the family's usual taste (default), 2 = use what is in the house
+      const inventoryFocus = parseInventoryFocus(payload.inventoryFocus);
 
-      // Household taste profile — restrictions, won't-eats, favourites, existing names.
-      const [restrictionsRes, wontEatRes, ratingsRes, existingRes] = await Promise.all([
+      // Household taste profile — restrictions, won't-eats, favourites, existing
+      // names — plus the budget, and the pantry when suggestions should use it.
+      const [restrictionsRes, wontEatRes, ratingsRes, existingRes, householdRes, membersRes, profilesRes, pantryRes] = await Promise.all([
         adminClient.from("dietary_restrictions")
           .select("predefined, custom_entries")
           .eq("household_id", householdId),
@@ -224,7 +228,31 @@ serve(async (req) => {
           .select("name")
           .eq("household_id", householdId)
           .is("deleted_at", null),
+        adminClient.from("households")
+          .select("weekly_budget")
+          .eq("id", householdId)
+          .maybeSingle(),
+        adminClient.from("household_members")
+          .select("user_id", { count: "exact", head: true })
+          .eq("household_id", householdId),
+        adminClient.from("member_profiles")
+          .select("id", { count: "exact", head: true })
+          .eq("household_id", householdId),
+        inventoryFocus === 2
+          ? adminClient.from("inventory_items")
+            .select("food_name, expires_at, is_leftover, is_ready_meal")
+            .eq("household_id", householdId)
+            .is("removed_at", null)
+          : Promise.resolve({ data: [] }),
       ]);
+
+      const weeklyBudget = Number(householdRes.data?.weekly_budget) || 0;
+      const people = (membersRes.count ?? 0) + (profilesRes.count ?? 0);
+      // Ingredients on hand (not cooked leftovers or ready meals), soonest to expire first.
+      const pantry = ((pantryRes.data ?? []) as { food_name: string; expires_at: string | null; is_leftover: boolean; is_ready_meal: boolean }[])
+        .filter((item) => !item.is_leftover && !item.is_ready_meal)
+        .sort((a, b) => (a.expires_at ?? "9999").localeCompare(b.expires_at ?? "9999"));
+      const pantryNames = [...new Set(pantry.map((item) => item.food_name.trim().slice(0, 60)))].slice(0, 60);
 
       const restrictions = [...new Set(
         (restrictionsRes.data ?? []).flatMap((r: { predefined: string[] | null; custom_entries: string[] | null }) =>
@@ -260,7 +288,16 @@ serve(async (req) => {
         restrictions.length ? `Dietary restrictions (MUST respect): ${restrictions.join(", ")}.` : "",
         allergies.length ? `Allergies (NEVER include these): ${allergies.join(", ")}.` : "",
         avoids.length ? `Foods the family avoids: ${avoids.join(", ")}.` : "",
-        favourites.length ? `Recipes they rated highly (match this taste, don't repeat them): ${favourites.join(", ")}.` : "",
+        // "Fun new recipes" stops anchoring on what they already rate highly.
+        inventoryFocus === 0
+          ? "Surprise them: suggest dishes, cuisines and techniques unlike what is already in their cookbook. Do not build around what might be in their pantry."
+          : favourites.length ? `Recipes they rated highly (match this taste, don't repeat them): ${favourites.join(", ")}.` : "",
+        inventoryFocus === 2 && pantryNames.length
+          ? `They already have these in the house, listed soonest-to-expire first. Build each recipe mainly from them so little extra shopping is needed: ${pantryNames.join(", ")}.`
+          : "",
+        weeklyBudget > 0
+          ? `Keep ingredients affordable: the household spends about $${Math.round(weeklyBudget)} a week on groceries${people > 0 ? ` for ${people} people` : ""}.`
+          : "Keep ingredients affordable for an ordinary weekly grocery shop.",
         existingNames.length ? `Already in their cookbook (suggest NEW ideas, no duplicates): ${existingNames.slice(0, 80).join(", ")}.` : "",
       ].filter(Boolean);
       // Without a slot or a craving, each request is pointed at different slots.

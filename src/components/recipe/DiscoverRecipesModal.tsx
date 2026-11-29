@@ -8,12 +8,22 @@ import {
   useCommitGapRecipes,
   type ProposedRecipe,
 } from '../../hooks/useRecipeSupply'
+import { InventoryFocusSlider } from '../plan/InventoryFocusSlider'
+import type { InventoryFocus } from '../../../supabase/functions/_shared/planFocus'
 
 interface DiscoverRecipesModalProps {
   onClose: () => void
 }
 
 const BATCH_SIZE = 6
+
+const FOCUS_LABELS: [string, string, string] = ['Fun new recipes', 'Our usual taste', 'What we have']
+
+const FOCUS_HELP: Record<InventoryFocus, string> = {
+  0: 'Dishes and cuisines unlike what is already in your cookbook. Your inventory is not considered.',
+  1: 'In the style of the recipes you have rated highly. Your inventory is not considered.',
+  2: 'Built mainly from what is in your inventory, starting with what expires soonest.',
+}
 
 function SuggestionCard({
   proposal,
@@ -80,6 +90,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
 
   const [craving, setCraving] = useState('')
   const [slot, setSlot] = useState<MealSlot | undefined>(undefined)
+  const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
   const [proposals, setProposals] = useState<ProposedRecipe[]>([])
   const [addedNames, setAddedNames] = useState<Set<string>>(new Set())
   const [savingName, setSavingName] = useState<string | null>(null)
@@ -90,7 +101,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
   async function handleGenerate(append: boolean) {
     setError(null)
     try {
-      const batch = await discover.mutateAsync({ slot, count: BATCH_SIZE, craving: craving || undefined })
+      const batch = await discover.mutateAsync({ slot, count: BATCH_SIZE, craving: craving || undefined, inventoryFocus })
       setProposals((prev) => (append ? [...prev, ...batch] : batch))
       if (batch.length === 0) setError('No suggestions came back. Try a different craving or slot.')
     } catch (err) {
@@ -152,6 +163,13 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
               {s ?? 'Any slot'}
             </button>
           ))}
+        </div>
+
+        <div className="mt-4">
+          <InventoryFocusSlider value={inventoryFocus} onChange={setInventoryFocus} labels={FOCUS_LABELS} disabled={busy} />
+          <p className="text-xs mt-1" style={{ color: 'var(--ink-dim)' }}>
+            {FOCUS_HELP[inventoryFocus]} Budget is always kept in mind.
+          </p>
         </div>
 
         <button
