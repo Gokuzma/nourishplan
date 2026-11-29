@@ -185,6 +185,9 @@ interface PlanGridProps {
   selectedMemberType?: 'user' | 'profile'
   logDate?: string
   slotViolationsByDay?: Map<number, Map<string, { count: number; hasAllergy: boolean }>>
+  /** The household's saved weekly grocery budget, confirmed or changed before generating. */
+  weeklyBudget?: number | null
+  onEditBudget?: (budget: number | null) => Promise<void>
 }
 
 function calcSlotMacros(meal: (Meal & { meal_items: MealItem[] }) | null) {
@@ -222,6 +225,8 @@ export function PlanGrid({
   selectedMemberType,
   logDate,
   slotViolationsByDay,
+  weeklyBudget,
+  onEditBudget,
 }: PlanGridProps) {
   const { data: slots = [] } = useMealPlanSlots(planId)
   const { data: meals = [] } = useMeals()
@@ -332,6 +337,7 @@ export function PlanGrid({
         recipeMix: householdId ? getRecipeMix(householdId) : recipeMix,
         inventoryFocus: options?.inventoryFocus,
         weekIdeas: options?.weekIdeas,
+        weeklyBudget: options?.weeklyBudget ?? undefined,
       })
       setActiveJobId(result.jobId)
     } catch {
@@ -991,10 +997,14 @@ export function PlanGrid({
       {confirmScheduleOpen && householdId && (
         <ScheduleConfirmModal
           weekStart={weekStart}
+          weeklyBudget={weeklyBudget}
           tooltipsByDay={slotTooltipsByDay}
           onEditDay={setDayEditorIndex}
-          onGenerate={options => {
+          onGenerate={async options => {
             setConfirmScheduleOpen(false)
+            if (onEditBudget && options.weeklyBudget !== (weeklyBudget ?? null)) {
+              await onEditBudget(options.weeklyBudget)
+            }
             handleGenerate(options)
           }}
           onClose={() => setConfirmScheduleOpen(false)}

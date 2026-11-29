@@ -230,6 +230,8 @@ export function PlanPage() {
             currentUserId={session?.user.id}
             selectedMemberId={selectedMemberId}
             selectedMemberType={selectedMemberType}
+            weeklyBudget={household?.weekly_budget ?? null}
+            onEditBudget={handleEditBudget}
             slotViolationsByDay={slotViolationsByDay}
           />
 

@@ -8,7 +8,7 @@ describe('ScheduleConfirmModal', () => {
 
   function renderModal() {
     const handlers = { onEditDay: vi.fn(), onGenerate: vi.fn(), onClose: vi.fn() }
-    render(<ScheduleConfirmModal weekStart="2026-11-29" tooltipsByDay={tooltipsByDay} {...handlers} />)
+    render(<ScheduleConfirmModal weekStart="2026-11-29" weeklyBudget={220} tooltipsByDay={tooltipsByDay} {...handlers} />)
     return handlers
   }
 
@@ -28,8 +28,21 @@ describe('ScheduleConfirmModal', () => {
     expect(handlers.onGenerate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Looks right — generate plan'))
     expect(handlers.onGenerate).toHaveBeenCalledTimes(1)
-    // Untouched: balanced, no ideas
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '' })
+    // Untouched: balanced, no ideas, the saved budget confirmed as is
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: 220 })
+  })
+
+  it('shows the saved budget to confirm, and passes on a changed or cleared amount', () => {
+    const handlers = renderModal()
+    const budget = screen.getByLabelText('Grocery budget for the week') as HTMLInputElement
+    expect(budget.value).toBe('220')
+    fireEvent.change(budget, { target: { value: '180' } })
+    expect(screen.getByText(/new amount is saved as your weekly budget/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: 180 })
+    fireEvent.change(budget, { target: { value: '' } })
+    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null })
   })
 
   it('passes the new-recipes / what-we-have choice and the week ideas to the generator', () => {
@@ -41,6 +54,6 @@ describe('ScheduleConfirmModal', () => {
     expect(screen.getByText(/Using up what is in the house comes first/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Anything you'd like to eat this week/), { target: { value: '  tacos one night  ' } })
     fireEvent.click(screen.getByText('Looks right — generate plan'))
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night' })
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night', weeklyBudget: 220 })
   })
 })
