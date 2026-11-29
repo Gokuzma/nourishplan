@@ -124,6 +124,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Head to the Recipes page and tap "✨ Discover".',
       'Type what you\'re in the mood for — "cozy soups", "high-protein, kid-friendly", "15-minute dinners" — and optionally pick a meal slot.',
+      'Set the slider: "Fun new recipes" for dishes unlike your cookbook, "Our usual taste" for more of what you rate highly, or "What we have" to build from your inventory. Your weekly budget is kept in mind at every setting.',
       'Tap "Suggest recipes". Suggestions are tailored to your household: they respect dietary restrictions and allergies, avoid won\'t-eat foods, lean toward the tastes of your highly-rated recipes, and never duplicate what you already have.',
       'Each card shows why the family will love it, per-serving calories and macros, and an expandable ingredient list.',
       'Tap "+ Add to book" on anything that sparks something — it lands in your cookbook tagged with the right meal slot, ready to plan.',
@@ -188,7 +189,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Tap "+ add" on any slot to open the recipe picker — search by name, with recipes that fit the slot listed first and per-serving calories and macros on every row.',
       'Fill the slots you already have opinions about — the Sunday roast, taco Tuesday — and tap the lock badge on each so generation can\'t touch them.',
       'Expand the Recipe Mix panel if you want to steer the balance of Favorites, Liked, and Novel recipes.',
-      'Tap "Generate Plan" — the AI fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement.',
+      'Tap "Generate Plan". First confirm the week: the schedule, whether to lean towards new recipes or what you already have, anything you\'d like to eat (matching cookbook recipes are worked in; the rest come back as ideas to add), and the grocery budget.',
+      'The AI then fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement. A requested dish never overrides an allergy or a won\'t-eat food.',
       'Review the result: a Nutrition Gaps card appears if someone falls short of their targets, with one-tap swap suggestions.',
       'Rearrange freely — drag meals between slots (press and hold on mobile); dropping on an occupied slot offers Swap or Replace.',
       'Happy with the shape of the week? Save it as a template to reuse later.',
