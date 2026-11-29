@@ -7,10 +7,14 @@ import type { InventoryFocus } from '../../../supabase/functions/_shared/planFoc
 export interface GenerateOptions {
   inventoryFocus: InventoryFocus
   weekIdeas: string
+  /** Dollars for the week; null when no budget is set. */
+  weeklyBudget: number | null
 }
 
 interface ScheduleConfirmModalProps {
   weekStart: string
+  /** The household's saved weekly grocery budget. */
+  weeklyBudget?: number | null
   /** Per day-of-week, per slot: who is doing something other than cooking at home. */
   tooltipsByDay?: Map<number, Map<string, string>>
   onEditDay: (dayIndex: number) => void
@@ -35,12 +39,14 @@ function dayTitle(weekStart: string, dayIndex: number): string {
 /**
  * Shown before a plan is generated: this week's schedule, day by day, so the
  * household can confirm it or change a day first (e.g. going out for dinner),
- * then what to lean towards and anything they would like to eat this week.
+ * then what to lean towards, anything they would like to eat this week, and
+ * the grocery budget.
  * Schedule changes are saved as this week's exceptions by the day editor; the
  * usual weekly schedule is never touched. Portaled to body (L-054).
  */
 export function ScheduleConfirmModal({
   weekStart,
+  weeklyBudget,
   tooltipsByDay,
   onEditDay,
   onGenerate,
@@ -48,6 +54,9 @@ export function ScheduleConfirmModal({
 }: ScheduleConfirmModalProps) {
   const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
   const [weekIdeas, setWeekIdeas] = useState('')
+  const [budgetText, setBudgetText] = useState(weeklyBudget != null ? String(weeklyBudget) : '')
+  const parsedBudget = Number(budgetText)
+  const budget = budgetText.trim() !== '' && isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget) : null
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
@@ -110,6 +119,29 @@ export function ScheduleConfirmModal({
           Optional. Matching recipes from your cookbook are worked in; anything else comes back as an idea to add.
         </p>
 
+        <label htmlFor="week-budget" className="block text-sm font-bold text-primary mt-5 mb-1">
+          Grocery budget for the week
+        </label>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-text/70">$</span>
+          <input
+            id="week-budget"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step={5}
+            value={budgetText}
+            onChange={e => setBudgetText(e.target.value)}
+            placeholder="No budget set"
+            className="w-32 rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text"
+          />
+        </div>
+        <p className="text-xs text-text/60 mt-1">
+          {budget === (weeklyBudget ?? null)
+            ? 'The planner keeps the week within this.'
+            : 'The planner keeps the week within this. The new amount is saved as your weekly budget.'}
+        </p>
+
         <div className="flex justify-end gap-2 mt-4">
           <button
             onClick={onClose}
@@ -118,7 +150,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim() })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: budget })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan

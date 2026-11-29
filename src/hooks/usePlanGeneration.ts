@@ -20,6 +20,8 @@ export function useGeneratePlan() {
       inventoryFocus?: number
       /** Free text: things the family would like to eat this week */
       weekIdeas?: string
+      /** Grocery budget for the week in dollars; the saved budget is used when omitted */
+      weeklyBudget?: number
     }) => {
       const { data, error } = await supabase.functions.invoke('generate-plan', {
         body: {
@@ -30,6 +32,7 @@ export function useGeneratePlan() {
           recipeMix: params.recipeMix,
           inventoryFocus: params.inventoryFocus,
           weekIdeas: params.weekIdeas,
+          weeklyBudget: params.weeklyBudget,
         },
       })
       if (error) throw error
