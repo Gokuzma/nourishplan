@@ -485,3 +485,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The hook priced from whatever was in the render closure and never waited for the queries. The test's `warmupPrices()` only waited for the fetch to be *called* plus 3 microtasks, not for the data to land in a re-render, so it passed only when the mock resolved fast.
 **Rule:** A callback that computes from query data must not treat "not loaded yet" as "empty": await `query.refetch()` when `data` is undefined. Tests must wait on the data condition, not on a spy being called or a fixed number of microtask ticks, and a timing bug needs a deterministic regression test (here, a mock delayed 50 ms with no warmup).
 **Applies to:** `src/hooks/useCookCompletion.ts`, any hook that reads `useFoodPrices`/`useReferencePrices` inside an async handler, tests that "warm up" queries.
+
+### L-070: A budget given to the model as a prompt rule was not met
+**Bug:** With a $12 weekly budget the planner returned a week that cost $23.28 to buy (worse than the $20.41 at $220), flagged `overBudget`, and the miss cost an extra correction pass (3 passes, `partial`, 95 s).
+**Root cause:** The budget was only a prompt rule (candidate `buy_cost` plus rule 13). The model sums approximately and shares-stock effects are invisible to it, so nothing guaranteed the week fit; the code only reported the overage.
+**Rule:** A numeric target (budget, calories, count) must be enforced by a deterministic pass that reuses the same cost function the report uses (`weekMealsFor` + `buyCost`), placed after every other mutation of `bestResult.slots` and before the Eat-slot fill. Evaluate trial assignments by running the real fill (`weekMealsFor`), not an approximation. Prompt rules are a nudge only. Pairs with L-038 and L-046.
+**Applies to:** `supabase/functions/_shared/budgetFit.ts`, `supabase/functions/generate-plan/index.ts`, any future numeric constraint on a generated plan.
