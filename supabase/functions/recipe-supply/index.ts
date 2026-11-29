@@ -1,11 +1,24 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA, sanitizeDisplayUnit } from "../_shared/displayUnits.ts";
+import { parseJsonObjects } from "../_shared/jsonArray.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+// A recipe with display amounts runs to roughly 1,700 output tokens. Six in one
+// reply overran the 8,192-token limit and took over a minute, close to the
+// function's time limit, so a list is generated as small requests side by side.
+const RECIPES_PER_CALL = 2;
+const VARIETY_ANGLES = [
+  "a comforting family classic",
+  "something fresh and lighter",
+  "bold flavours from another cuisine",
+  "a quick, low-effort idea",
+  "something a little special",
+];
 
 const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks"] as const;
 type MealSlot = (typeof VALID_MEAL_TYPES)[number];
@@ -79,7 +92,28 @@ async function callAnthropic(apiKey: string, maxTokens: number, system: string, 
   });
   if (!res.ok) return null;
   const data = await res.json();
+  if (data.stop_reason === "max_tokens") {
+    console.warn(`[recipe-supply] reply cut off at max_tokens=${maxTokens}`);
+  }
   return data.content?.[0]?.text ?? "";
+}
+
+// Asks for `count` recipes in parallel requests of RECIPES_PER_CALL and returns
+// every recipe object that came back. Null when no request produced a list.
+async function generateRecipeObjects(
+  apiKey: string,
+  count: number,
+  systemFor: (n: number) => string,
+  userFor: (n: number, callIndex: number) => string,
+): Promise<unknown[] | null> {
+  const sizes: number[] = [];
+  for (let left = count; left > 0; left -= RECIPES_PER_CALL) sizes.push(Math.min(RECIPES_PER_CALL, left));
+  const replies = await Promise.all(
+    sizes.map((n, i) => callAnthropic(apiKey, 8192, systemFor(n), userFor(n, i))),
+  );
+  const lists = replies.map((text) => (text ? parseJsonObjects(text) : null));
+  if (lists.every((list) => list === null)) return null;
+  return lists.flatMap((list) => list ?? []);
 }
 
 serve(async (req) => {
@@ -128,28 +162,26 @@ serve(async (req) => {
         Snacks: "hummus and veg, trail mix, fruit and yogurt, energy bites, cheese and crackers — light and simple",
       };
 
-      const system =
-        `You are a recipe generator for a household meal app. Generate exactly ${count} distinct, realistic ${slot} recipes a family would actually choose. Each MUST be genuinely appropriate for ${slot} (${slotGuidance[slot]}). Return ONLY a JSON array of objects matching: { "name": string, "servings": number, "instructions": "numbered steps as a single string", "ingredients": [{ "name": string, "quantity_grams": number, ${DISPLAY_UNIT_SCHEMA}, "calories_per_100g": number, "protein_per_100g": number, "fat_per_100g": number, "carbs_per_100g": number }] }. Use realistic per-100g nutrition. Keep instructions concise. ${DISPLAY_UNIT_RULES} No prose, no markdown fences.`;
+      const systemFor = (n: number) =>
+        `You are a recipe generator for a household meal app. Generate exactly ${n} distinct, realistic ${slot} recipes a family would actually choose. Each MUST be genuinely appropriate for ${slot} (${slotGuidance[slot]}). Return ONLY a JSON array of objects matching: { "name": string, "servings": number, "instructions": "numbered steps as a single string", "ingredients": [{ "name": string, "quantity_grams": number, ${DISPLAY_UNIT_SCHEMA}, "calories_per_100g": number, "protein_per_100g": number, "fat_per_100g": number, "carbs_per_100g": number }] }. Use realistic per-100g nutrition. Keep instructions concise. ${DISPLAY_UNIT_RULES} No prose, no markdown fences.`;
 
-      const text = await callAnthropic(apiKey, 8192, system, `Generate ${count} ${slot} recipes.`);
-      if (!text) return json({ success: false, error: "AI generation failed" });
-
-      const match = text.match(/\[[\s\S]*\]/);
-      if (!match) return json({ success: false, error: "Failed to parse AI recipes" });
-
-      let raw: unknown[];
-      try {
-        raw = JSON.parse(match[0]);
-      } catch {
-        return json({ success: false, error: "Invalid AI recipe format" });
-      }
+      const raw = await generateRecipeObjects(
+        apiKey,
+        count,
+        systemFor,
+        (n, i) => `Generate ${n} ${slot} recipes. For variety, lean towards ${VARIETY_ANGLES[i % VARIETY_ANGLES.length]}.`,
+      );
+      if (!raw) return json({ success: false, error: "AI generation failed" });
+      if (raw.length === 0) return json({ success: false, error: "Invalid AI recipe format" });
 
       const proposals: ProposedRecipe[] = [];
-      for (const item of Array.isArray(raw) ? raw : []) {
+      const seenNames = new Set<string>();
+      for (const item of raw) {
         if (!item || typeof item !== "object") continue;
         const r = item as Record<string, unknown>;
         const name = typeof r.name === "string" ? r.name.trim().slice(0, 200) : "";
-        if (!name) continue;
+        if (!name || seenNames.has(name.toLowerCase())) continue;
+        seenNames.add(name.toLowerCase());
         const ingredients = (Array.isArray(r.ingredients) ? r.ingredients : [])
           .map(sanitizeIngredient)
           .filter((x): x is GeneratedIngredient => x !== null);
@@ -214,8 +246,8 @@ serve(async (req) => {
       const existingNames = (existingRes.data ?? []).map((r: { name: string }) => r.name);
       const existingLower = new Set(existingNames.map((n) => n.toLowerCase()));
 
-      const system =
-        `You suggest recipes a family will get EXCITED to cook this week. Generate exactly ${count} distinct, realistic, appealing recipes. ` +
+      const systemFor = (n: number) =>
+        `You suggest recipes a family will get EXCITED to cook this week. Generate exactly ${n} distinct, realistic, appealing recipes. ` +
         (targetSlot
           ? `Every recipe must genuinely suit the ${targetSlot} slot. `
           : `Spread suggestions across Breakfast, Lunch, Dinner, and Snacks. `) +
@@ -230,24 +262,25 @@ serve(async (req) => {
         avoids.length ? `Foods the family avoids: ${avoids.join(", ")}.` : "",
         favourites.length ? `Recipes they rated highly (match this taste, don't repeat them): ${favourites.join(", ")}.` : "",
         existingNames.length ? `Already in their cookbook (suggest NEW ideas, no duplicates): ${existingNames.slice(0, 80).join(", ")}.` : "",
-        `Generate ${count} ${targetSlot ?? ""} recipe suggestions.`,
       ].filter(Boolean);
+      // Without a slot or a craving, each request is pointed at different slots.
+      const spreadSlots: MealSlot[] = ["Dinner", "Lunch", "Breakfast", "Snacks"];
+      const userFor = (n: number, i: number) => {
+        const slots = Array.from({ length: n }, (_, k) => spreadSlots[(i * RECIPES_PER_CALL + k) % spreadSlots.length]);
+        return [
+          ...contextLines,
+          `Generate ${n} ${targetSlot ?? ""} recipe suggestions.`,
+          !targetSlot && !craving ? `Make them for: ${slots.join(" and ")}.` : "",
+          `For variety, lean towards ${VARIETY_ANGLES[i % VARIETY_ANGLES.length]} where it fits.`,
+        ].filter(Boolean).join("\n");
+      };
 
-      const text = await callAnthropic(apiKey, 8192, system, contextLines.join("\n"));
-      if (!text) return json({ success: false, error: "AI generation failed" });
-
-      const match = text.match(/\[[\s\S]*\]/);
-      if (!match) return json({ success: false, error: "Failed to parse AI suggestions" });
-
-      let raw: unknown[];
-      try {
-        raw = JSON.parse(match[0]);
-      } catch {
-        return json({ success: false, error: "Invalid AI suggestion format" });
-      }
+      const raw = await generateRecipeObjects(apiKey, count, systemFor, userFor);
+      if (!raw) return json({ success: false, error: "AI generation failed" });
+      if (raw.length === 0) return json({ success: false, error: "Invalid AI suggestion format" });
 
       const proposals: ProposedRecipe[] = [];
-      for (const item of Array.isArray(raw) ? raw : []) {
+      for (const item of raw) {
         if (!item || typeof item !== "object") continue;
         const r = item as Record<string, unknown>;
         const name = typeof r.name === "string" ? r.name.trim().slice(0, 200) : "";
@@ -264,6 +297,8 @@ serve(async (req) => {
           .slice(0, 2);
         if (targetSlot) slots = [targetSlot];
         if (slots.length === 0) continue;
+        // The same idea can come back from two of the parallel requests.
+        existingLower.add(name.toLowerCase());
         proposals.push({
           name,
           slot: slots[0],
