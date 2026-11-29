@@ -5,6 +5,7 @@ import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_sha
 import { mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, stockAfter, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
+import { fitToBudget } from "../_shared/budgetFit.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -1514,30 +1515,125 @@ serve(async (req) => {
       // meal cooked earlier this week, or a ready meal from inventory; otherwise
       // the recipe stays, labelled make-ahead. Runs after the pregnancy filter so
       // leftovers copy only safe recipes; ready meals are screened by name.
+      const readyMealRows = inventory.filter((i) => i.is_ready_meal && (!i.expires_at || i.expires_at >= todayStr));
+      const readyMealInputs = readyMealRows.map((i) => ({
+        id: i.id,
+        name: i.food_name,
+        storage_location: i.storage_location,
+        slots: i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"],
+        servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
+        expires_at: i.expires_at,
+      }));
+      // Unsafe = pregnancy banned term, allergen or won't-eat in the name.
+      const isUnsafeReadyMealName = (name: string) =>
+        (pregnancyActive && isPregnancyUnsafe(name, [])) ||
+        bannedIngredient.some((b) => name.toLowerCase().includes(b));
+      const slotDates = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(weekStart + "T00:00:00Z");
+        d.setUTCDate(d.getUTCDate() + i);
+        return d.toISOString().slice(0, 10);
+      });
+
+      // The week as planned, the way the grocery list buys it: each cooked meal
+      // is its recipe scaled to the people eating it plus its extra portions
+      // (leftovers are counted at the meal they come from; ready meals cost
+      // nothing to buy). Ingredients with no known price count as zero. The
+      // fill is run on the given assignment, so a trial and the real week agree.
+      const costedSlotKeys = new Map<string, { day_index: number; slotName: string }>();
+      for (const s of bestResult.slots) {
+        if (!s.recipe_id) continue;
+        const slotName = capSlot(s.slot_name);
+        costedSlotKeys.set(fillSlotKey(s.day_index, slotName), { day_index: s.day_index, slotName });
+      }
+      const weekMealsFor = (recipeIdByKey: Map<string, string | null>): CostedMeal[] => {
+        const fill = fillEatSlots(
+          fillInput((key) => recipeIdByKey.get(key) ?? null),
+          readyMealInputs,
+          dayNames,
+          isUnsafeReadyMealName,
+          slotDates,
+          todayStr,
+        );
+        const plannedMeals: CostedMeal[] = [];
+        if (memberCount > 0) {
+          for (const [key, { day_index, slotName }] of costedSlotKeys) {
+            const recipeId = recipeIdByKey.get(key);
+            if (!recipeId) continue;
+            const fillSource = fill.fills.get(key)?.fill_source;
+            if (fillSource === "leftover" || fillSource === "ready_meal") continue;
+            const resolved = resolvedByKey[`${day_index}_${slotName}`];
+            const portions = (resolved ? mealEaters(resolved) : memberCount) + (fill.extraPortions.get(key) ?? 0);
+            plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: portions / memberCount });
+          }
+        }
+        // Locked meals first, as when their cost was taken off the model's budget.
+        return [...lockedMeals, ...plannedMeals];
+      };
+
+      // ── Budget fit (deterministic) ──────────────────────────────────────────
+      // The model does not reliably keep the week inside the budget, so swap in
+      // cheaper meals one at a time (biggest saving first) until the week fits.
+      // Runs after every other bestResult.slots mutation and before the real fill.
+      let budgetSwapCount = 0;
+      if (weeklyBudget > 0 && memberCount > 0 && pass2Completed) {
+        const requestedIds = weekIdeas
+          ? new Set(recipesMatchingIdeas(weekIdeas, recipeEnriched, recipeEnriched.length))
+          : new Set<string>();
+        const standaloneBuyCost = new Map(recipeEnriched.map((r) => [r.id, r.buy_cost]));
+        const recipeIdAtKey = new Map<string, string>();
+        for (const s of bestResult.slots) {
+          if (s.recipe_id) recipeIdAtKey.set(fillSlotKey(s.day_index, capSlot(s.slot_name)), s.recipe_id);
+        }
+        const fitSlots = [...costedSlotKeys].map(([key, { slotName }]) => {
+          const recipeId = recipeIdAtKey.get(key) ?? "";
+          return {
+            key,
+            slot_name: slotName,
+            recipe_id: recipeId || null,
+            swappable: !isLeftoverPlacement(recipeId, slotName) && !requestedIds.has(recipeId),
+          };
+        });
+        const fit = fitToBudget({
+          slots: fitSlots,
+          budget: weeklyBudget,
+          costOf: (recipeIdByKey) => buyCost(weekMealsFor(recipeIdByKey), stock),
+          poolFor: (slotName) => poolForSlot(slotName).filter((id) => !pregnancyUnsafeIds.has(id)),
+          maxUsesPerRecipe: smallCatalog ? Infinity : 2,
+          standaloneCost: (id) => standaloneBuyCost.get(id) ?? 0,
+        });
+        const recipeNameById = new Map(recipeEnriched.map((r) => [r.id, r.name]));
+        for (const swap of fit.swaps) {
+          for (const s of bestResult.slots) {
+            if (fillSlotKey(s.day_index, capSlot(s.slot_name)) !== swap.key) continue;
+            s.recipe_id = swap.to;
+            s.rationale = `Swapped to fit the budget — ${recipeNameById.get(swap.from) ?? "this recipe"} cost more to buy`;
+          }
+        }
+        budgetSwapCount = fit.swaps.length;
+        if (budgetSwapCount > 0) {
+          console.log(`[generate-plan] budget fit made ${budgetSwapCount} swap(s), week now ~$${fit.cost.toFixed(2)} to buy (budget $${weeklyBudget})`);
+        }
+      }
+
+      // The week as it stands before the fill rewrites any slots; the snapshot's
+      // figures are computed from this, with the same function the fit used.
+      const finalRecipeIdByKey = new Map<string, string | null>(
+        [...costedSlotKeys.keys()].map((key) => [key, null]),
+      );
+      for (const s of bestResult.slots) {
+        const key = fillSlotKey(s.day_index, capSlot(s.slot_name));
+        if (costedSlotKeys.has(key)) finalRecipeIdByKey.set(key, s.recipe_id || null);
+      }
+
       const assignedByKey = new Map(
         bestResult.slots.filter((s) => s.recipe_id).map((s) => [fillSlotKey(s.day_index, capSlot(s.slot_name)), s]),
       );
-      const readyMealRows = inventory.filter((i) => i.is_ready_meal && (!i.expires_at || i.expires_at >= todayStr));
       const eatFill = fillEatSlots(
         fillInput((key) => assignedByKey.get(key)?.recipe_id ?? null),
-        readyMealRows.map((i) => ({
-          id: i.id,
-          name: i.food_name,
-          storage_location: i.storage_location,
-          slots: i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"],
-          servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
-          expires_at: i.expires_at,
-        })),
+        readyMealInputs,
         dayNames,
-        // Unsafe = pregnancy banned term, allergen or won't-eat in the name.
-        (name) =>
-          (pregnancyActive && isPregnancyUnsafe(name, [])) ||
-          bannedIngredient.some((b) => name.toLowerCase().includes(b)),
-        Array.from({ length: 7 }, (_, i) => {
-          const d = new Date(weekStart + "T00:00:00Z");
-          d.setUTCDate(d.getUTCDate() + i);
-          return d.toISOString().slice(0, 10);
-        }),
+        isUnsafeReadyMealName,
+        slotDates,
         todayStr,
       );
       const readyMealSlotRows: { day_index: number; slot_name: string; mealId: string; note: string; name: string }[] = [];
@@ -1734,23 +1830,9 @@ serve(async (req) => {
         return scheduleStatus[key] !== "away";
       }).length;
 
-      // Cost of the week as planned, the way the grocery list buys it: each
-      // cooked meal is its recipe scaled to the people eating it plus its extra
-      // portions (leftovers are counted at the meal they come from). The budget
-      // is measured against what still has to be bought after inventory;
-      // ingredients with no known price count as zero.
-      const plannedMeals: { ingredients: PricedIngredient[]; scale: number }[] = [];
-      for (const s of bestResult.slots) {
-        if (!s.recipe_id || memberCount <= 0) continue;
-        const slotName = capSlot(s.slot_name);
-        const fillKey = fillSlotKey(s.day_index, slotName);
-        if (eatFill.fills.get(fillKey)?.fill_source === "leftover") continue;
-        const resolved = resolvedByKey[`${s.day_index}_${slotName}`];
-        const portions = (resolved ? mealEaters(resolved) : memberCount) + (eatFill.extraPortions.get(fillKey) ?? 0);
-        plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(s.recipe_id) ?? [], scale: portions / memberCount });
-      }
-      // Locked meals first, as when their cost was taken off the model's budget.
-      const weekMeals = [...lockedMeals, ...plannedMeals];
+      // Cost of the week as planned: what still has to be bought after
+      // inventory, from the same function the budget fit worked from.
+      const weekMeals = weekMealsFor(finalRecipeIdByKey);
       const estimatedToBuy = Math.round(buyCost(weekMeals, stock) * 100) / 100;
       const fullIngredientCost = Math.round(buyCost(weekMeals, buildStock([])) * 100) / 100;
 
@@ -1762,7 +1844,9 @@ serve(async (req) => {
           estimatedToBuy,
           fullIngredientCost,
           overBudget: weeklyBudget > 0 && estimatedToBuy > weeklyBudget,
+          swaps: budgetSwapCount,
         },
+        _debug_violations: (bestResult.violations ?? []).slice(0, 5).map((v) => sanitizeString(String(v)).slice(0, 200)),
         _debug_upsertCount: upsertRows.length,
         _debug_upsertError: upsertError,
         _debug_bestSlots: bestResult.slots.length,
