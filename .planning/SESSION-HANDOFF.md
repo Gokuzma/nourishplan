@@ -13,7 +13,11 @@
   - The budget rule is a soft prompt rule; unpriced ingredients count as zero in `estimatedCost`.
   - Slider and ideas are not remembered between runs; auto-draft uses Balanced, no ideas, and the saved budget.
   - A non-admin changing the budget in the dialog may not be allowed to save it (RLS); that run still uses the typed figure.
-  - The restored allergy made the last Sim run take 101 s and finish `partial` with 28 of 28 filled (restrictions add a verify pass); not investigated further.
+  - Found and fixed: with a blocked request, the model listed the unmet request in `violations`, which triggered a correction pass (100 s, 3 passes, `partial`). Both prompts now say rules 11–13 are preferences and must never appear in `violations`; the same case reran in 67 s, 2 passes, `done`. Any new soft rule must say the same, or it will cost a pass.
+  - The budget field only saves when a different valid amount is typed. Confirming, clearing it or typing 0 leaves the saved budget alone, and that run uses the saved figure.
+  - Rule 13 compares full ingredient cost (about $190 on Sim) with the budget, while the grocery list after inventory was about $30. With a stocked pantry the planner may steer cheaper than it needs to.
+  - Nothing on screen says why a requested dish was left out (`requestsBlocked` is only in the snapshot).
+  - "Suggest alternative" reruns the whole week on Balanced with no ideas (generate-plan ignores `singleSlot`), so it drops the slider choice and requested dishes.
 - **Fixture:** Sim Family's won't-eat entries were missing (the seed's mushrooms/peanuts rows were gone) and have been re-added: Kid Ada dislikes mushrooms, Kid Ben is allergic to peanuts. Budget is back at 220. Seven planner runs used on Sim today. claude-test is unchanged.
 - **Suite:** 642 passing. Lesson L-067.
 

@@ -28,21 +28,35 @@ describe('ScheduleConfirmModal', () => {
     expect(handlers.onGenerate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Looks right — generate plan'))
     expect(handlers.onGenerate).toHaveBeenCalledTimes(1)
-    // Untouched: balanced, no ideas, the saved budget confirmed as is
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: 220 })
+    // Untouched: balanced, no ideas, and no budget change to save
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null })
   })
 
-  it('shows the saved budget to confirm, and passes on a changed or cleared amount', () => {
+  it('shows the saved budget to confirm; only a different valid amount is passed on to be saved', () => {
     const handlers = renderModal()
     const budget = screen.getByLabelText('Grocery budget for the week') as HTMLInputElement
+    const generate = () => fireEvent.click(screen.getByText('Looks right — generate plan'))
     expect(budget.value).toBe('220')
     fireEvent.change(budget, { target: { value: '180' } })
     expect(screen.getByText(/new amount is saved as your weekly budget/)).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    generate()
     expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: 180 })
+    // Clearing the field, typing 0, or retyping the saved amount changes nothing
+    for (const value of ['', '0', '220']) {
+      fireEvent.change(budget, { target: { value } })
+      generate()
+      expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null })
+    }
     fireEvent.change(budget, { target: { value: '' } })
+    expect(screen.getByText('Enter an amount to change it. Your saved budget of $220 stays as it is.')).toBeInTheDocument()
+  })
+
+  it('a saved budget with cents is not rounded and rewritten by a plain confirm', () => {
+    const handlers = { onEditDay: vi.fn(), onGenerate: vi.fn(), onClose: vi.fn() }
+    render(<ScheduleConfirmModal weekStart="2026-11-29" weeklyBudget={187.5} {...handlers} />)
+    expect((screen.getByLabelText('Grocery budget for the week') as HTMLInputElement).value).toBe('187.5')
     fireEvent.click(screen.getByText('Looks right — generate plan'))
-    expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null })
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null })
   })
 
   it('passes the new-recipes / what-we-have choice and the week ideas to the generator', () => {
@@ -54,6 +68,6 @@ describe('ScheduleConfirmModal', () => {
     expect(screen.getByText(/Using up what is in the house comes first/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Anything you'd like to eat this week/), { target: { value: '  tacos one night  ' } })
     fireEvent.click(screen.getByText('Looks right — generate plan'))
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night', weeklyBudget: 220 })
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night', weeklyBudget: null })
   })
 })

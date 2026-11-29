@@ -7,7 +7,7 @@ import type { InventoryFocus } from '../../../supabase/functions/_shared/planFoc
 export interface GenerateOptions {
   inventoryFocus: InventoryFocus
   weekIdeas: string
-  /** Dollars for the week; null when no budget is set. */
+  /** A new budget the user typed, in dollars; null when the saved budget is kept. */
   weeklyBudget: number | null
 }
 
@@ -55,8 +55,11 @@ export function ScheduleConfirmModal({
   const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
   const [weekIdeas, setWeekIdeas] = useState('')
   const [budgetText, setBudgetText] = useState(weeklyBudget != null ? String(weeklyBudget) : '')
-  const parsedBudget = Number(budgetText)
-  const budget = budgetText.trim() !== '' && isFinite(parsedBudget) && parsedBudget > 0 ? Math.round(parsedBudget) : null
+  // Only a valid amount that differs from the saved one counts as a change;
+  // confirming, clearing the field or typing 0 leaves the saved budget alone.
+  const typedBudget = Number(budgetText)
+  const validBudget = budgetText.trim() !== '' && isFinite(typedBudget) && typedBudget > 0
+  const changedBudget = validBudget && typedBudget !== weeklyBudget ? typedBudget : null
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
@@ -137,9 +140,13 @@ export function ScheduleConfirmModal({
           />
         </div>
         <p className="text-xs text-text/60 mt-1">
-          {budget === (weeklyBudget ?? null)
-            ? 'The planner keeps the week within this.'
-            : 'The planner keeps the week within this. The new amount is saved as your weekly budget.'}
+          {changedBudget !== null
+            ? 'The planner keeps the week within this. The new amount is saved as your weekly budget, for this and later weeks.'
+            : validBudget
+              ? 'The planner keeps the week within this.'
+              : weeklyBudget != null
+                ? `Enter an amount to change it. Your saved budget of $${weeklyBudget} stays as it is.`
+                : 'No budget is set. Enter an amount to plan within one.'}
         </p>
 
         <div className="flex justify-end gap-2 mt-4">
@@ -150,7 +157,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: budget })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan
