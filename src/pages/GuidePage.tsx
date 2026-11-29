@@ -271,6 +271,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Check items off as you shop; the list syncs live, so two people can split the store.',
       'After shopping, tap "Add purchased to inventory" — items are routed by store section (dairy to the fridge, frozen to the freezer) with a sensible expiry, so expiry tracking works without any retyping.',
       'Regenerate after plan changes — cooked or removed meals drop their ingredients automatically.',
+      'Amounts follow who is eating: a meal with someone Away buys less, a meal marked "+1 portion" buys more, and a full table buys the recipe as written. Change the schedule, then regenerate.',
     ],
     tips: [
       'Tip: Generate the list after locking in the plan, not before — it\'s always a mirror of the current week.',

@@ -1,5 +1,20 @@
 # NourishPlan — session handoff (2026-11-28)
 
+## What shipped 2026-11-28, later (cooking together, shopping for the table, Discover fix)
+
+- **Planner knows the table.** Each meal sent to the model carries `eaters` (people eating it, from `mealEaters` in `_shared/slotSchedule.ts`) and `cooks` (adults free to cook), plus `householdSize` / `householdCooks`. Prompt rule 11 (and one sentence in the verify prompt): favourites and more involved recipes go on full-table meals; part-table or fewer-cooks meals get simpler ones. Soft rule, no deterministic backstop. One before/after run on Sim Family: baseline put 1 of 3 favourite placements on a part-table lunch, the new run put 4 of 4 on full tables. That is one run each, not proof; if it drifts, add a code pass instead of rewording the prompt (L-038).
+- **Shopping follows the table.** `slotBuyScales` in `src/utils/groceryGeneration.ts`: each slot buys (people eating it + `extra_portions`) / household size of its recipe; a full table with no extras is the recipe as written. A leftovers slot whose source carries the extra portions buys nothing; if the source was changed by hand it is bought for its own eaters. `useGenerateGroceryList` reads the schedule, that week's exceptions and the roster. Gram amounts are rounded up to whole grams. Verified live on the same plan before and after: ×0.75 where one of four was out (salmon 600 → 450 g), ×1.25 with "+1 portion" (spaghetti 400 → 500 g), 76 of 116 foods unchanged.
+- **Discover fix (L-064).** Recipes with display amounts no longer fit six to a reply; the cut-off JSON failed to parse. `recipe-supply` now generates lists as parallel requests of two (`generateRecipeObjects`), parses with `parseJsonObjects` (`_shared/jsonArray.ts`), and takes about 29 s for six instead of 62–77 s. Fill Gaps uses the same path (5 dinners in 21 s). `create-recipe-from-suggestion` reply limit raised 2,048 → 4,096 (preventive, not reproduced).
+- **Known limits:**
+  - Recipe pages and Cook Mode still show the recipe as written while the list buys 0.75× or 1.25×.
+  - A child counts as one full person in the scaling.
+  - A meal nobody is home for buys nothing, even if a meal is still assigned there.
+  - An adult who is home on Eat or Quick lowers `cooks`, so that meal reads as fewer cooks.
+  - The leftovers-buy-nothing branch has unit tests only (the test week had no Eat meal).
+  - The TS2871 pair on the `cost_per_100g` line reads as a syntactic warning (the false branch is a literal `null`); judged harmless from the code, not from a run.
+- **Fixture:** week 2026-11-29 also has sim-family Away for Mon and Fri dinner; it was regenerated twice more (3 rate slots today) and its grocery list regenerated. Regenerate List has a Confirm step (L-065).
+- **Suite:** 629 passing. Lessons L-064 to L-066.
+
 ## What shipped 2026-11-28 (Packed status, per-person schedule, schedule check, broccoli icon)
 
 From user voice feedback: "strictest wins" broke when one adult eats at work while the other is home.
