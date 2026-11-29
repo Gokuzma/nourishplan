@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
+import { resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -47,7 +48,7 @@ interface SlotRow {
 interface ScheduleSlotRow {
   day_of_week: number;
   slot_name: string;
-  status: "prep" | "batch" | "consume" | "quick" | "away";
+  status: "prep" | "batch" | "consume" | "quick" | "packed" | "away";
   member_user_id: string | null;
   member_profile_id: string | null;
 }
@@ -400,7 +401,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("member_profiles")
-          .select("id, name")
+          .select("id, name, is_child")
           .eq("household_id", householdId),
         adminClient
           .from("meal_plan_slots")
@@ -538,8 +539,9 @@ serve(async (req) => {
 
       // Build schedule status lookup: key = `${day_index}_${SlotName}` (capitalized).
       // 1. Overlay week-specific exceptions on the recurring pattern, per member.
-      // 2. Aggregate members with the same precedence the UI chips use
-      //    (away > quick > consume > batch > prep).
+      // 2. Resolve each meal per person, the same way the UI chips do (see
+      //    resolveSlot): whoever at home can cook decides the meal, packed
+      //    members take a portion along, away members need nothing.
       // 3. Convert day_of_week to day_index using the week's actual start day
       //    (weekStart's UTC weekday) — day_index 0 is the first day of the plan
       //    week, not necessarily Sunday.
@@ -552,32 +554,27 @@ serve(async (req) => {
         const memberId = ex.member_user_id ?? ex.member_profile_id ?? "";
         effectiveByMember.set(`${memberId}:${ex.day_of_week}:${ex.slot_name}`, ex);
       }
-      const STATUS_PRECEDENCE = ["prep", "batch", "consume", "quick", "away"];
       const weekStartDow = new Date(weekStart + "T00:00:00Z").getUTCDay();
+      const DOW_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const dayNames = Array.from({ length: 7 }, (_, i) => DOW_NAMES[(weekStartDow + i) % 7]);
+      const roster = [
+        ...members.map((m) => ({ id: m.user_id as string, isChild: false })),
+        ...profiles.map((p) => ({ id: p.id as string, isChild: !!p.is_child })),
+      ];
+      const effectiveRows = [...effectiveByMember.values()];
+      // Meals nobody has set a status for keep the defaults used further down.
+      const scheduledMeals = new Set(effectiveRows.map((ss) => `${ss.day_of_week}:${ss.slot_name}`));
       const scheduleStatus: Record<string, string> = {};
-      // A slot is 'away' only when every household member is away; otherwise
-      // away members drop out and whoever is home decides the slot.
-      const awayCountByKey: Record<string, number> = {};
-      for (const ss of effectiveByMember.values()) {
+      const resolvedByKey: Record<string, ResolvedSlot> = {};
+      for (const [mealKey, resolved] of resolveWeek(effectiveRows, roster)) {
+        if (!scheduledMeals.has(mealKey)) continue;
+        const [dayOfWeek, slotName] = mealKey.split(":");
         // Normalize "Snack" (DB schedule) vs "Snacks" (plan grid)
-        const normalizedSlotName = ss.slot_name === "Snack" ? "Snacks" : capitalize(ss.slot_name);
-        const dayIndex = (ss.day_of_week - weekStartDow + 7) % 7;
+        const normalizedSlotName = slotName === "Snack" ? "Snacks" : slotName;
+        const dayIndex = (Number(dayOfWeek) - weekStartDow + 7) % 7;
         const key = `${dayIndex}_${normalizedSlotName}`;
-        if (ss.status === "away") {
-          awayCountByKey[key] = (awayCountByKey[key] ?? 0) + 1;
-          continue;
-        }
-        const existing = scheduleStatus[key];
-        if (
-          !existing ||
-          STATUS_PRECEDENCE.indexOf(ss.status) > STATUS_PRECEDENCE.indexOf(existing)
-        ) {
-          scheduleStatus[key] = ss.status;
-        }
-      }
-      for (const [key, awayCount] of Object.entries(awayCountByKey)) {
-        if (awayCount >= memberCount) scheduleStatus[key] = "away";
-        else if (!scheduleStatus[key]) scheduleStatus[key] = "prep";
+        scheduleStatus[key] = resolved.status;
+        resolvedByKey[key] = resolved;
       }
 
       // Enumerate ALL possible slots (7 days x 4 default slots), not just existing DB rows.
@@ -593,6 +590,33 @@ serve(async (req) => {
             slot_name: slotName,
             scheduleStatus: scheduleStatus[key] ?? "consume",
           });
+        }
+      }
+
+      // Input for the Eat/packed fill: each meal's real status and head counts.
+      const fillInput = (recipeIdFor: (key: string) => string | null) =>
+        slotsToFill.map((s) => {
+          const resolved = resolvedByKey[`${s.day_index}_${s.slot_name}`];
+          return {
+            day_index: s.day_index,
+            slot_name: s.slot_name,
+            status: resolved?.status ?? "prep",
+            recipe_id: recipeIdFor(fillSlotKey(s.day_index, s.slot_name)),
+            eaters: resolved?.homeEaters ?? memberCount,
+            packed: resolved?.packedIds.length ?? 0,
+          };
+        });
+
+      // What the model is told about each meal. It knows prep/batch/consume/
+      // quick/away, so a meal whose only eaters are packed is 'consume'
+      // (leftovers), and a Cook meal that will feed a packed portion later is
+      // 'batch' (pick something that scales up and reheats well). The fill
+      // below still works from the real statuses.
+      const plannedPackedSources = fillEatSlots(fillInput(() => "planned"), [], dayNames, () => false).packedSources;
+      for (const s of slotsToFill) {
+        if (s.scheduleStatus === "packed") s.scheduleStatus = "consume";
+        else if (s.scheduleStatus === "prep" && plannedPackedSources.has(fillSlotKey(s.day_index, s.slot_name))) {
+          s.scheduleStatus = "batch";
         }
       }
 
@@ -1377,20 +1401,12 @@ serve(async (req) => {
       // meal cooked earlier this week, or a ready meal from inventory; otherwise
       // the recipe stays, labelled make-ahead. Runs after the pregnancy filter so
       // leftovers copy only safe recipes; ready meals are screened by name.
-      const DOW_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-      const dayNames = Array.from({ length: 7 }, (_, i) => DOW_NAMES[(weekStartDow + i) % 7]);
       const assignedByKey = new Map(
         bestResult.slots.filter((s) => s.recipe_id).map((s) => [fillSlotKey(s.day_index, capSlot(s.slot_name)), s]),
       );
       const readyMealRows = inventory.filter((i) => i.is_ready_meal && (!i.expires_at || i.expires_at >= todayStr));
       const eatFill = fillEatSlots(
-        slotsToFill.map((s) => ({
-          day_index: s.day_index,
-          slot_name: s.slot_name,
-          status: scheduleStatus[`${s.day_index}_${s.slot_name}`] ?? "prep",
-          recipe_id: assignedByKey.get(fillSlotKey(s.day_index, s.slot_name))?.recipe_id ?? null,
-          eaters: memberCount - (awayCountByKey[`${s.day_index}_${s.slot_name}`] ?? 0),
-        })),
+        fillInput((key) => assignedByKey.get(key)?.recipe_id ?? null),
         readyMealRows.map((i) => ({
           id: i.id,
           name: i.food_name,
@@ -1477,6 +1493,40 @@ serve(async (req) => {
         }
       }
 
+      // What packed members take along while the people at home eat a freshly
+      // cooked meal. Stored on that meal's slot: who, and "<dish> · <where>".
+      const packedByKey = new Map<string, { packed_source: string; packed_for: string | null; packed_note: string | null }>();
+      if (eatFill.packedFills.size > 0) {
+        const nameById = new Map<string, string>(profiles.map((p) => [p.id as string, sanitizeString(String(p.name ?? ""))]));
+        const packedUserIds = [...new Set(Object.values(resolvedByKey).flatMap((r) => r.packedIds))]
+          .filter((id) => !nameById.has(id));
+        if (packedUserIds.length > 0) {
+          const { data: userProfiles } = await adminClient
+            .from("profiles")
+            .select("id, display_name")
+            .in("id", packedUserIds);
+          for (const up of userProfiles ?? []) {
+            if (up.display_name) nameById.set(up.id, sanitizeString(String(up.display_name)));
+          }
+        }
+        for (const [key, fill] of eatFill.packedFills) {
+          const [dayStr, slotName] = key.split("|");
+          const names = (resolvedByKey[`${dayStr}_${slotName}`]?.packedIds ?? [])
+            .map((id) => nameById.get(id))
+            .filter((name) => !!name);
+          const dish = fill.recipe_id
+            ? recipes.find((r) => r.id === fill.recipe_id)?.name
+            : readyMealRows.find((i) => i.id === fill.ready_meal_id)?.food_name;
+          // A ready meal's note is "<place> · uses N of M"; keep the place.
+          const where = fill.packed_source === "ready_meal" ? fill.packed_note.split(" · ")[0] : fill.packed_note;
+          packedByKey.set(key, {
+            packed_source: fill.packed_source,
+            packed_for: names.join(", ").slice(0, 120) || null,
+            packed_note: dish ? `${sanitizeString(dish).slice(0, 120)} · ${where}` : null,
+          });
+        }
+      }
+
       // Bulk write slot assignments — capitalize slot_name to match frontend DEFAULT_SLOTS
       const slotOrderMap: Record<string, number> = { "Breakfast": 0, "Lunch": 1, "Dinner": 2, "Snacks": 3 };
       const upsertRows = bestResult.slots
@@ -1497,6 +1547,9 @@ serve(async (req) => {
             fill_source: fill?.fill_source ?? null,
             fill_note: fill?.fill_note ?? null,
             extra_portions: eatFill.extraPortions.get(key) ?? 0,
+            packed_source: packedByKey.get(key)?.packed_source ?? null,
+            packed_for: packedByKey.get(key)?.packed_for ?? null,
+            packed_note: packedByKey.get(key)?.packed_note ?? null,
           };
         });
       for (const r of readyMealSlotRows) {
@@ -1511,6 +1564,9 @@ serve(async (req) => {
           fill_source: "ready_meal",
           fill_note: r.note,
           extra_portions: 0,
+          packed_source: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_source ?? null,
+          packed_for: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_for ?? null,
+          packed_note: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_note ?? null,
         });
       }
 

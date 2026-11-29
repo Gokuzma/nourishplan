@@ -182,6 +182,9 @@ export interface MealPlanSlot {
   fill_source: string | null
   fill_note: string | null
   extra_portions: number
+  packed_source: string | null
+  packed_for: string | null
+  packed_note: string | null
   created_at: string
 }
 
@@ -357,7 +360,7 @@ export interface MacroSummary {
   carbs: number
 }
 
-export type ScheduleStatus = 'prep' | 'batch' | 'consume' | 'quick' | 'away'
+export type ScheduleStatus = 'prep' | 'batch' | 'consume' | 'quick' | 'packed' | 'away'
 
 export interface MemberScheduleSlot {
   id: string

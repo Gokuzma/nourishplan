@@ -127,6 +127,9 @@ export function useAssignSlot() {
             fill_source: null,
             fill_note: null,
             extra_portions: 0,
+            packed_source: null,
+            packed_for: null,
+            packed_note: null,
           },
           { onConflict: 'plan_id,day_index,slot_name' },
         )
@@ -157,7 +160,7 @@ export function useClearSlot() {
     }): Promise<void> => {
       const { error } = await supabase
         .from('meal_plan_slots')
-        .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0 })
+        .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0, packed_source: null, packed_for: null, packed_note: null })
         .eq('id', slotId)
 
       if (error) throw error
@@ -179,7 +182,7 @@ export function useClearUnlockedSlots() {
     mutationFn: async ({ planId }: { planId: string }): Promise<void> => {
       const { error } = await supabase
         .from('meal_plan_slots')
-        .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0 })
+        .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0, packed_source: null, packed_for: null, packed_note: null })
         .eq('plan_id', planId)
         .eq('is_locked', false)
 

@@ -51,7 +51,8 @@ function ScheduleChip({ status, tooltip }: { status: ScheduleStatus; tooltip?: s
   if (status === 'batch') return <Chip kind="plum" ariaLabel={aria} title={tooltip ?? 'Batch cooking — extra for later meals'}>BATCH</Chip>
   if (status === 'consume') return <Chip kind="butter" ariaLabel={aria} title={tooltip ?? 'Eat — leftovers or already-made food, no cooking'}>EAT</Chip>
   if (status === 'quick') return <Chip kind="chart" ariaLabel={aria} title={tooltip ?? 'Quick meal only'}>&lt;20 MIN</Chip>
-  if (status === 'away') return <Chip kind="sky" ariaLabel={aria} title={tooltip ?? 'Away — not eating at home'}>AWAY</Chip>
+  if (status === 'packed') return <Chip kind="leaf" ariaLabel={aria} title={tooltip ?? 'Packed — eating away, taking a meal from home'}>PACKED</Chip>
+  if (status === 'away') return <Chip kind="sky" ariaLabel={aria} title={tooltip ?? 'Away — no food needed from home'}>AWAY</Chip>
   return null
 }
 

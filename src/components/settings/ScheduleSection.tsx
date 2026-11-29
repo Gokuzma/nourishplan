@@ -24,10 +24,11 @@ const STATUS_STYLES: Record<ScheduleStatus, string> = {
   batch: 'bg-violet-100 border-violet-300 text-violet-700 dark:bg-violet-900/20 dark:border-violet-700 dark:text-violet-300',
   consume: 'bg-accent/20 border-accent/40 text-text/70',
   quick: 'bg-amber-100 border-amber-300 text-amber-700 dark:bg-amber-900/20 dark:border-amber-700 dark:text-amber-300',
+  packed: 'bg-teal-100 border-teal-300 text-teal-700 dark:bg-teal-900/20 dark:border-teal-700 dark:text-teal-300',
   away: 'bg-red-50 border-red-200 text-red-600 dark:bg-red-900/10 dark:border-red-800 dark:text-red-400',
 }
 
-const STATUS_OPTIONS: ScheduleStatus[] = ['prep', 'batch', 'consume', 'quick', 'away']
+const STATUS_OPTIONS: ScheduleStatus[] = ['prep', 'batch', 'consume', 'quick', 'packed', 'away']
 
 const CHILD_STATUS_OPTIONS: ScheduleStatus[] = ['prep', 'away']
 
@@ -46,7 +47,8 @@ const STATUS_LEGEND: { status: ScheduleStatus; text: string }[] = [
   { status: 'batch', text: 'Batch — cook extra for later meals' },
   { status: 'consume', text: 'Eat — leftovers or already-prepped food' },
   { status: 'quick', text: 'Quick — something fast (under 20 min)' },
-  { status: 'away', text: 'Away — not eating at home' },
+  { status: 'packed', text: 'Packed — eating away, taking a meal from home (work lunch to reheat)' },
+  { status: 'away', text: 'Away — no food needed from home (eating out or fed elsewhere)' },
 ]
 
 export function ScheduleSection({
@@ -96,7 +98,7 @@ export function ScheduleSection({
       <p className="text-xs text-text/60 mt-1 max-w-prose">
         {isChild
           ? `${memberName ?? 'This child'} eats whatever the family is having, so most meals stay on Home. Mark Away only for meals eaten somewhere else, like daycare lunch.`
-          : 'Pick what you are doing for each meal. The plan combines everyone in the household: the strictest choice of whoever is home wins, and a meal is only skipped when everyone is away.'}
+          : 'Pick what you are doing for each meal. The plan looks at each person: whoever is home and can cook decides the meal, anyone marked Packed gets a portion of an earlier cooked meal to take along, and a meal is only skipped when nobody needs food.'}
       </p>
 
       <div className="overflow-x-auto mt-3">

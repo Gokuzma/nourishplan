@@ -16,37 +16,40 @@ function makeRow(overrides: Partial<MemberScheduleSlot> = {}): MemberScheduleSlo
   }
 }
 
+const adults = (...ids: string[]) => ids.map(id => ({ id, isChild: false }))
+
 describe('buildHouseholdGrid', () => {
   it('Test 1 — returns an empty Map for empty input (no crash)', () => {
-    const grid = buildHouseholdGrid([], 1)
-    expect(grid.size).toBe(0)
+    expect(buildHouseholdGrid([], adults('user-1')).size).toBe(0)
+    expect(buildHouseholdGrid([makeRow({ status: 'away' })], []).size).toBe(0)
   })
 
   it('Test 2 — single member single row maps to "day:slot" -> status', () => {
     const grid = buildHouseholdGrid([
       makeRow({ day_of_week: 1, slot_name: 'Dinner', status: 'away' }),
-    ], 1)
+    ], adults('user-1'))
     expect(grid.get('1:Dinner')).toBe('away')
     expect(grid.size).toBe(1)
   })
 
-  it('Test 3 — precedence: quick beats consume on same (day, slot)', () => {
+  it('Test 3 — quick beats consume on same (day, slot): one person can make a quick meal', () => {
     const grid = buildHouseholdGrid([
       makeRow({ member_user_id: 'a', day_of_week: 2, slot_name: 'Lunch', status: 'consume' }),
       makeRow({ member_user_id: 'b', day_of_week: 2, slot_name: 'Lunch', status: 'quick' }),
-    ], 2)
+    ], adults('a', 'b'))
     expect(grid.get('2:Lunch')).toBe('quick')
   })
 
-  it('Test 4 — away members drop out when someone is still home: quick wins over [consume, quick, away, prep]', () => {
+  it('Test 4 — the meal follows whoever at home can cook: a Cook member overrides Quick and Eat, so no dot', () => {
     const rows: MemberScheduleSlot[] = [
       makeRow({ member_user_id: 'a', day_of_week: 3, slot_name: 'Breakfast', status: 'consume' }),
       makeRow({ member_user_id: 'b', day_of_week: 3, slot_name: 'Breakfast', status: 'quick' }),
       makeRow({ member_user_id: 'c', day_of_week: 3, slot_name: 'Breakfast', status: 'away' }),
       makeRow({ member_user_id: 'd', day_of_week: 3, slot_name: 'Breakfast', status: 'prep' }),
     ]
-    const grid = buildHouseholdGrid(rows, 4)
-    expect(grid.get('3:Breakfast')).toBe('quick')
+    expect(buildHouseholdGrid(rows, adults('a', 'b', 'c', 'd')).get('3:Breakfast')).toBeUndefined()
+    // Without the Cook member, away drops out and quick beats consume
+    expect(buildHouseholdGrid(rows.slice(0, 3), adults('a', 'b', 'c')).get('3:Breakfast')).toBe('quick')
   })
 
   it('Test 4b — slot is away only when every household member is away', () => {
@@ -54,14 +57,23 @@ describe('buildHouseholdGrid', () => {
       makeRow({ member_user_id: 'a', day_of_week: 5, slot_name: 'Dinner', status: 'away' }),
       makeRow({ member_user_id: null, member_profile_id: 'kid', day_of_week: 5, slot_name: 'Dinner', status: 'away' }),
     ]
-    expect(buildHouseholdGrid(rows, 2).get('5:Dinner')).toBe('away')
+    const roster = [{ id: 'a', isChild: false }, { id: 'kid', isChild: true }]
+    expect(buildHouseholdGrid(rows, roster).get('5:Dinner')).toBe('away')
   })
 
-  it('Test 4c — one adult away while a child with no saved schedule is home: no away, no dot', () => {
+  it('Test 4c — the only adult away while a child is home: not away; the child eats ready-made food', () => {
     const rows: MemberScheduleSlot[] = [
       makeRow({ member_user_id: 'a', day_of_week: 5, slot_name: 'Dinner', status: 'away' }),
     ]
-    expect(buildHouseholdGrid(rows, 2).get('5:Dinner')).toBeUndefined()
+    const roster = [{ id: 'a', isChild: false }, { id: 'kid', isChild: true }]
+    expect(buildHouseholdGrid(rows, roster).get('5:Dinner')).toBe('consume')
+  })
+
+  it('Test 4d — a second adult with no saved schedule is home and can cook: no dot', () => {
+    const rows: MemberScheduleSlot[] = [
+      makeRow({ member_user_id: 'a', day_of_week: 5, slot_name: 'Dinner', status: 'away' }),
+    ]
+    expect(buildHouseholdGrid(rows, adults('a', 'b')).get('5:Dinner')).toBeUndefined()
   })
 
   it('Test 5 — all-prep (day, slot) yields no entry (no dot for prep)', () => {
@@ -70,31 +82,42 @@ describe('buildHouseholdGrid', () => {
       makeRow({ member_user_id: 'b', day_of_week: 0, slot_name: 'Breakfast', status: 'prep' }),
       makeRow({ member_user_id: 'c', day_of_week: 0, slot_name: 'Breakfast', status: 'prep' }),
     ]
-    const grid = buildHouseholdGrid(rows, 3)
+    const grid = buildHouseholdGrid(rows, adults('a', 'b', 'c'))
     expect(grid.get('0:Breakfast')).toBeUndefined()
     expect(grid.size).toBe(0)
   })
 
-  it('Test 6 — mixed prep + consume: prep contributes nothing, consume wins', () => {
+  it('Test 6 — mixed prep + consume: the Cook member cooks for both, so no dot', () => {
     const rows: MemberScheduleSlot[] = [
       makeRow({ member_user_id: 'a', day_of_week: 4, slot_name: 'Snack', status: 'prep' }),
       makeRow({ member_user_id: 'b', day_of_week: 4, slot_name: 'Snack', status: 'consume' }),
     ]
-    const grid = buildHouseholdGrid(rows, 2)
-    expect(grid.get('4:Snack')).toBe('consume')
+    expect(buildHouseholdGrid(rows, adults('a', 'b')).get('4:Snack')).toBeUndefined()
   })
 
-  it('Test 6b — batch shows on the grid but loses to consume', () => {
+  it('Test 6b — batch shows on the grid and beats consume', () => {
     const batchOnly = buildHouseholdGrid([
       makeRow({ member_user_id: 'a', day_of_week: 5, slot_name: 'Dinner', status: 'batch' }),
-    ], 1)
+    ], adults('a'))
     expect(batchOnly.get('5:Dinner')).toBe('batch')
 
     const mixed = buildHouseholdGrid([
       makeRow({ member_user_id: 'a', day_of_week: 5, slot_name: 'Dinner', status: 'batch' }),
       makeRow({ member_user_id: 'b', day_of_week: 5, slot_name: 'Dinner', status: 'consume' }),
-    ], 2)
-    expect(mixed.get('5:Dinner')).toBe('consume')
+    ], adults('a', 'b'))
+    expect(mixed.get('5:Dinner')).toBe('batch')
+  })
+
+  it('Test 6c — packed: no dot while someone home cooks; a packed dot when the only eaters are packed', () => {
+    const rows: MemberScheduleSlot[] = [
+      makeRow({ member_user_id: 'a', day_of_week: 3, slot_name: 'Lunch', status: 'packed' }),
+      makeRow({ member_user_id: 'b', day_of_week: 3, slot_name: 'Lunch', status: 'prep' }),
+      makeRow({ member_user_id: 'a', day_of_week: 4, slot_name: 'Lunch', status: 'packed' }),
+      makeRow({ member_user_id: 'b', day_of_week: 4, slot_name: 'Lunch', status: 'away' }),
+    ]
+    const grid = buildHouseholdGrid(rows, adults('a', 'b'))
+    expect(grid.get('3:Lunch')).toBeUndefined()
+    expect(grid.get('4:Lunch')).toBe('packed')
   })
 })
 
@@ -180,6 +203,15 @@ describe('buildHouseholdTooltips', () => {
     ]
     const tooltips = buildHouseholdTooltips(rows, names)
     expect(tooltips.get('5:Lunch')).toBe('Away: A. Quick: B. Eat: C. Batch: D.')
+  })
+
+  it('Test 8b — packed members are listed after away', () => {
+    const names = new Map<string, string>([['user-a', 'A'], ['user-b', 'B']])
+    const tooltips = buildHouseholdTooltips([
+      makeRow({ member_user_id: 'user-a', day_of_week: 5, slot_name: 'Lunch', status: 'packed' }),
+      makeRow({ member_user_id: 'user-b', day_of_week: 5, slot_name: 'Lunch', status: 'away' }),
+    ], names)
+    expect(tooltips.get('5:Lunch')).toBe('Away: B. Packed: A.')
   })
 
   it('Test 9 — prep members are omitted entirely (no "Prep: B." filler)', () => {

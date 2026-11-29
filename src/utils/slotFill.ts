@@ -5,9 +5,13 @@ export interface FillLabel {
   tooltip: string
 }
 
-// Labels for how the planner filled an "Eat" slot, and for a cooked meal that
-// must be made with extra portions to provide those leftovers.
-export function slotFillLabels(slot: Pick<MealPlanSlot, 'fill_source' | 'fill_note' | 'extra_portions'> | null): FillLabel[] {
+type FillFields = Pick<MealPlanSlot, 'fill_source' | 'fill_note' | 'extra_portions'>
+  & Partial<Pick<MealPlanSlot, 'packed_source' | 'packed_for' | 'packed_note'>>
+
+// Labels for how the planner filled an "Eat" slot, for a cooked meal that
+// must be made with extra portions to provide those leftovers, and for what
+// someone eating away from home takes with them.
+export function slotFillLabels(slot: FillFields | null): FillLabel[] {
   if (!slot) return []
   const labels: FillLabel[] = []
   const note = slot.fill_note ?? ''
@@ -27,5 +31,33 @@ export function slotFillLabels(slot: Pick<MealPlanSlot, 'fill_source' | 'fill_no
     const n = slot.extra_portions
     labels.push({ text: `+${n} portion${n === 1 ? '' : 's'}`, tooltip: `Cook ${n} extra portion${n === 1 ? '' : 's'} for leftovers later this week` })
   }
+  const packed = packedLabel(slot)
+  if (packed) labels.push(packed)
   return labels
+}
+
+// packed_note is "<dish> · <where>": where is "from Mon dinner" for leftovers
+// and the storage place for a ready meal.
+function packedLabel(slot: FillFields): FillLabel | null {
+  if (!slot.packed_source) return null
+  const who = slot.packed_for || 'Packed'
+  const takes = slot.packed_for ? `${slot.packed_for} takes` : 'Take'
+  const [dish, where] = (slot.packed_note ?? '').split(' · ')
+  if (slot.packed_source === 'leftover') {
+    const from = (where ?? '').replace(/^from\s+/i, '')
+    return {
+      text: from ? `${who}: ${from} leftovers` : `${who}: leftovers`,
+      tooltip: `${takes} leftovers${dish ? ` of ${dish}` : ''}${where ? ` ${where}` : ''}`,
+    }
+  }
+  if (slot.packed_source === 'ready_meal') {
+    return {
+      text: where ? `${who}: from ${where.toLowerCase()}` : `${who}: ready meal`,
+      tooltip: `${takes} ${dish || 'a ready meal'}${where ? ` from the ${where.toLowerCase()}` : ''}`,
+    }
+  }
+  return {
+    text: `${who}: nothing to pack`,
+    tooltip: 'Nothing is cooked earlier this week to take along. Cook extra at an earlier meal or add a ready meal to inventory.',
+  }
 }

@@ -18,6 +18,9 @@ function makeSlot(overrides: Partial<SlotWithMeal> = {}): SlotWithMeal {
     fill_source: null,
     fill_note: null,
     extra_portions: 0,
+    packed_source: null,
+    packed_for: null,
+    packed_note: null,
     created_at: '2026-01-01T00:00:00Z',
     meals: {
       id: 'meal-1',
@@ -314,6 +317,9 @@ describe('calcWeeklyGaps', () => {
           fill_source: null,
           fill_note: null,
           extra_portions: 0,
+          packed_source: null,
+          packed_for: null,
+          packed_note: null,
           created_at: '2026-01-01T00:00:00Z',
           meals: null,
         })

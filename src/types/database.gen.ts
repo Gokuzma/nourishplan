@@ -814,6 +814,9 @@ export type Database = {
           is_locked: boolean
           is_override: boolean
           meal_id: string | null
+          packed_for: string | null
+          packed_note: string | null
+          packed_source: string | null
           plan_id: string
           slot_name: string
           slot_order: number
@@ -829,6 +832,9 @@ export type Database = {
           is_locked?: boolean
           is_override?: boolean
           meal_id?: string | null
+          packed_for?: string | null
+          packed_note?: string | null
+          packed_source?: string | null
           plan_id: string
           slot_name: string
           slot_order?: number
@@ -844,6 +850,9 @@ export type Database = {
           is_locked?: boolean
           is_override?: boolean
           meal_id?: string | null
+          packed_for?: string | null
+          packed_note?: string | null
+          packed_source?: string | null
           plan_id?: string
           slot_name?: string
           slot_order?: number

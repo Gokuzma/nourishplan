@@ -10,12 +10,14 @@ vi.mock('../src/hooks/useSchedule', () => ({
 }))
 
 describe('ScheduleSection', () => {
-  it('adult schedule offers all five statuses and explains how the household combines', () => {
+  it('adult schedule offers all six statuses and explains how the household combines', () => {
     mockRows = []
     render(<ScheduleSection householdId="hh-1" memberId="u-1" memberType="user" />)
     const cell = screen.getByLabelText('Mon Dinner: Cook')
-    expect(within(cell).getAllByRole('option').map(o => o.textContent)).toEqual(['Cook', 'Batch', 'Eat', 'Quick', 'Away'])
-    expect(screen.getByText(/only skipped when everyone is away/i)).toBeInTheDocument()
+    expect(within(cell).getAllByRole('option').map(o => o.textContent)).toEqual(['Cook', 'Batch', 'Eat', 'Quick', 'Packed', 'Away'])
+    expect(screen.getByText(/whoever is home and can cook decides the meal/i)).toBeInTheDocument()
+    expect(screen.getByText(/Packed — eating away, taking a meal from home/)).toBeInTheDocument()
+    expect(screen.getByText(/Away — no food needed from home/)).toBeInTheDocument()
   })
 
   it('child schedule offers only Home and Away with a child-specific explainer', () => {
