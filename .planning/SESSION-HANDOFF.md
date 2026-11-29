@@ -1,11 +1,29 @@
-# NourishPlan — session handoff (2026-11-28)
+# NourishPlan — session handoff (2026-11-29)
+
+## What shipped 2026-11-29 (budget counts what must be bought)
+
+- **Budget counts only what must be bought.** `_shared/planBudget.ts` (`buildStock`, `buyCost`, `stockAfter`) and `generate-plan`: every candidate recipe sent to the model carries `buy_cost` (dollars to buy it as written after inventory). Prompt rule 13 and the verify prompt use it. The snapshot's `budget` is now `{ weekly, lockedToBuy, estimatedToBuy, fullIngredientCost, overBudget }`.
+- **Locked meals count against the budget.** They claim inventory first; their cost to buy comes off the budget the model sees; candidates are costed against the stock left.
+- **Shopping-list bug fix** (`subtractInventory` in `src/utils/groceryGeneration.ts`): stock was counted once per recipe line, so two lines naming the same food each saw all the stock and the list could under-buy. Each inventory item's grams are now claimed once (L-068).
+- **Verified live (Sim Family, week 2026-11-29):**
+  - Stock fix: same plan, old build $16.33 to buy (26 rows), new build $22.78 (29 rows). No food fell; three rose: ground beef 0 -> 625 g, parmesan 0 -> 8 g, snap peas 155 -> 175 g. The "have" figures for those foods also differ between the two lists (ground beef 1625 -> 1000 g), so some of the change may be inventory edited in between, not only the fix (inferred, not checked).
+  - Budget 220 run: 60 s, `done`, 2 passes, 28 filled. `budget: { weekly: 220, overBudget: false, lockedToBuy: 0, estimatedToBuy: 20.41, fullIngredientCost: 147.15 }`. The regenerated grocery list's to-buy cost was $20.41, exactly the estimate.
+  - Tight budget (12, about 60% of 20.41): 95 s, `partial`, 3 passes (a correction pass ran), 28 filled. `budget: { weekly: 12, overBudget: true, lockedToBuy: 0, estimatedToBuy: 23.28, fullIngredientCost: 152.91 }`. The estimate went up, not down: the rule did not bite on this fixture, it only flagged `overBudget`. Cause of the third pass not investigated.
+- **Known limits:**
+  - Each candidate's `buy_cost` is judged alone against the pantry, so the model's own sum under-counts when meals share stock (the snapshot total claims stock once).
+  - Nothing on screen shows `estimatedToBuy`.
+  - Ingredients with no known price cost zero, so a tight budget steers towards them.
+  - Inventory counted in "units" has no weight and is ignored.
+  - The rule is a prompt nudge with no code enforcement.
+- **Fixture:** 2 planner runs used on Sim today; household budget restored to 220. Grocery list regenerated on the new build.
+- **Suite:** 652 passing. Lesson L-068.
 
 ## What shipped 2026-11-28, last (new-recipes / what-we-have slider, week ideas, budget at generate)
 
 - **Generate dialog** (`ScheduleConfirmModal`) now also asks: lean towards New recipes / Balanced / What we have (`InventoryFocusSlider`), "Anything you'd like to eat this week?", and the grocery budget. Sent to generate-plan as `inventoryFocus` (0/1/2), `weekIdeas`, `weeklyBudget`.
 - **Slider mapping** (`_shared/planFocus.ts`, `applyInventoryFocus`) reuses existing levers, so no new prompt rule: 2 moves Inventory to the top of `priorityOrder`; 0 moves it last, raises `recipeMix.novel` to at least 50 and sends no pantry or expiring lists to any pass (leftover placement and ready-meal fills still run); 1 is the stored settings untouched. Applied at request parse, so the snapshot's `priorityOrder` / `recipeMix` are the effective ones, with `inventoryFocus` beside them.
 - **Week ideas:** sanitised (300 chars), sent to all three passes as `householdRequests` (rule 12, preference data only). `recipesMatchingIdeas` adds matching cookbook recipes to the shortlist in code. A requested recipe containing any member's allergen or won't-eat food is removed from the candidates (`containsBannedIngredient`, whole-word, plural-insensitive) and listed in the snapshot as `requestsBlocked`. Unmatched requests come back in `suggestedRecipes`.
-- **Budget:** the planner never received the figure before. It now gets `weeklyBudget` (from the dialog, else `households.weekly_budget`) with rule 13, and the snapshot records `budget: { weekly, estimatedCost }`. Changing it in the dialog saves the household budget (same update the budget strip does; there is no per-week budget).
+- **Budget:** the planner never received the figure before. It now gets `weeklyBudget` (from the dialog, else `households.weekly_budget`) with rule 13, and the snapshot records `budget: { weekly, estimatedCost }` (superseded 2026-11-29: the snapshot now holds `{ weekly, lockedToBuy, estimatedToBuy, fullIngredientCost, overBudget }`). Changing it in the dialog saves the household budget (same update the budget strip does; there is no per-week budget).
 - **Discover:** it never used inventory; it matched highly rated recipes. Slider: 0 asks for dishes unlike the cookbook and drops the favourites line, 1 is the old behaviour, 2 reads inventory (soonest to expire first). The weekly budget is always in the prompt.
 - **Verified live:** Sim Family through the real dialog (What we have + ideas + budget 200): snapshot showed `inventoryFocus: 2`, Inventory first, ideas recorded, `budget.weekly: 200` with `estimatedCost: 189.89`, household budget saved; tenders planned, ramen suggested. With Ada's mushrooms won't-eat restored: `requestsBlocked: ["Pork Chops with Creamy Mushroom Sauce"]`, not planned, and an apple-onion version suggested instead. New recipes run: mix 31/19/50. Discover on claude-test (pantry: chicken, broccoli, cream): What we have gave four chicken-and-broccoli dinners (12 of 35 ingredients from the pantry) against 3 of 41 on Fun new recipes. `create-recipe-from-suggestion` run once (9 ingredients with display amounts, 11 s) and the recipe deleted again.
 - **Known limits:**
@@ -15,7 +33,7 @@
   - A non-admin changing the budget in the dialog may not be allowed to save it (RLS); that run still uses the typed figure.
   - Found and fixed: with a blocked request, the model listed the unmet request in `violations`, which triggered a correction pass (100 s, 3 passes, `partial`). Both prompts now say rules 11–13 are preferences and must never appear in `violations`; the same case reran in 67 s, 2 passes, `done`. Any new soft rule must say the same, or it will cost a pass.
   - The budget field only saves when a different valid amount is typed. Confirming, clearing it or typing 0 leaves the saved budget alone, and that run uses the saved figure.
-  - Rule 13 compares full ingredient cost (about $190 on Sim) with the budget, while the grocery list after inventory was about $30. With a stocked pantry the planner may steer cheaper than it needs to.
+  - (Superseded 2026-11-29: rule 13 now uses each recipe's `buy_cost`, after inventory, not full ingredient cost.)
   - Nothing on screen says why a requested dish was left out (`requestsBlocked` is only in the snapshot).
   - "Suggest alternative" reruns the whole week on Balanced with no ideas (generate-plan ignores `singleSlot`), so it drops the slider choice and requested dishes.
 - **Fixture:** Sim Family's won't-eat entries were missing (the seed's mushrooms/peanuts rows were gone) and have been re-added: Kid Ada dislikes mushrooms, Kid Ben is allergic to peanuts. Budget is back at 220. Seven planner runs used on Sim today. claude-test is unchanged.

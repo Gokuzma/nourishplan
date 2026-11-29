@@ -190,6 +190,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Fill the slots you already have opinions about — the Sunday roast, taco Tuesday — and tap the lock badge on each so generation can\'t touch them.',
       'Expand the Recipe Mix panel if you want to steer the balance of Favorites, Liked, and Novel recipes.',
       'Tap "Generate Plan". First confirm the week: the schedule, whether to lean towards new recipes or what you already have, anything you\'d like to eat (matching cookbook recipes are worked in; the rest come back as ideas to add), and the grocery budget.',
+      'The budget counts only what you would still need to buy after what is in your inventory, and meals you have locked count first.',
       'The AI then fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement. A requested dish never overrides an allergy or a won\'t-eat food.',
       'Review the result: a Nutrition Gaps card appears if someone falls short of their targets, with one-tap swap suggestions.',
       'Rearrange freely — drag meals between slots (press and hold on mobile); dropping on an occupied slot offers Swap or Replace.',

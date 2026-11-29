@@ -473,3 +473,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Took fixture state from the seed script (`scripts/sim-month.ts`) instead of reading the household's current rows, then reported the conclusion to the user before checking.
 **Rule:** Before treating a test result as a rule violation, read the rule's input rows from the fixture (won't-eats, restrictions, schedule, budget) with a user-level query. Seed scripts say what a fixture started as, not what it holds now. When a fix "does not work", check the fixture before the code. Sim Family's won't-eats were re-added on 2026-11-28 (Ada: mushrooms, Ben: peanuts allergy).
 **Applies to:** Every live validation on Sim Family or claude-test that depends on per-household data.
+
+### L-068: The grocery list counted the same stock once per recipe line
+**Bug:** `subtractInventory` let two recipes naming the same ingredient each see the whole stock in the house, so the shopping list could under-buy (live: ground beef 0 -> 625 g to buy once fixed).
+**Root cause:** Each aggregated ingredient line was checked against the full stock independently, and AI-generated recipes mint their own ingredient ids, so the same food arrives as several lines.
+**Rule:** Any code that subtracts inventory from needs must consume the stock as it is claimed (track what remains per inventory item) and must be tested with two lines naming the same food. `buyCost` in `_shared/planBudget.ts` and `subtractInventory` must keep the same matching rules (id first, then exact name; "units" stock ignored).
+**Applies to:** `src/utils/groceryGeneration.ts`, `supabase/functions/_shared/planBudget.ts`, anything else that nets needs against inventory.
