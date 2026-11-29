@@ -1,4 +1,27 @@
-# NourishPlan — session handoff (2026-07-15)
+# NourishPlan — session handoff (2026-11-28)
+
+## What shipped 2026-11-28 (Packed status, per-person schedule, schedule check, broccoli icon)
+
+From user voice feedback: "strictest wins" broke when one adult eats at work while the other is home.
+
+- **Six statuses:** Cook / Batch / Eat / Quick / **Packed** / Away. Packed = eating away, taking a meal from home. Away = no food needed from home. Migration 046 widens the status check on both schedule tables and adds `packed_source` / `packed_for` / `packed_note` to `meal_plan_slots`.
+- **Per-person resolution** lives in `supabase/functions/_shared/slotSchedule.ts` (`resolveSlot`, `resolveWeek`) and is used by both generate-plan and `buildHouseholdGrid(rows, roster)` in `src/utils/schedule.ts`. Rule: away and packed members leave the table; of the adults still home, the most able cook decides (Batch > Cook > Quick > Eat) and everyone home eats that meal. Children never count as the cook, so no adult home means Eat. An adult with no saved row counts as home and Cook, as their grid shows. Nobody home: `packed` if someone takes food, else `away`.
+- **Packed portions** (`_shared/eatSlotFill.ts`): when the people at home cook, each packed member gets a portion of the latest earlier Cook/Batch meal (same rules as Eat leftovers: 3 days, lunch/dinner interchangeable, capacity 1 for Cook and 3 for Batch), which gets `extra_portions`. Otherwise a ready meal, otherwise `packed_source = 'none'`. At an Eat meal, or one where only packed people eat, they are folded into the normal Eat fill (no separate line).
+- **What the model is told:** a packed-only meal is sent as `consume`; a Cook meal predicted (by a pre-pass of the same fill) to feed a packed portion is sent as `batch`, so it picks something that reheats. No new prompt rule. The fill still uses real statuses.
+- **Plan display:** `slotFillLabels` adds a chip such as "GREG: TUE DINNER LEFTOVERS" on the meal the others eat; names are stored at generation time in `packed_for`. Manual slot edits, templates and repeat-last-week clear the packed fields.
+- **Schedule check:** Generate opens `ScheduleConfirmModal` (week summary per day, Change opens the existing `DayScheduleModal`, saved as that week's exceptions). Auto-draft still generates without it.
+- **Icon:** `public/favicon.svg` and `icon-192/512.png` are a smiling broccoli on cream. The PNGs were made by a Playwright element screenshot of the inline SVG, then cropped to exact size (devicePixelRatio 1.5 gave 193/513 px). Installed home-screen icons only change after re-adding the app.
+- **Verified live on Sim Family** (week 2026-11-29): Wed lunch "sim-family takes leftovers of Spaghetti Bolognese from Tue dinner", Tue dinner "+1 portion", same for a Thu lunch exception; Thu dinner Away planned nothing extra.
+- **Known limits / deferred:**
+  - Locked slots are skipped by the fill, both as a source and as a packed meal.
+  - Meals nobody has set a status for still reach the model as `consume` but are filled as Cook (old mismatch, kept on purpose).
+  - A packed person's nutrition view still counts the home meal for that slot.
+  - Children's weekly grid is still Home/Away only (the day editor offers all six).
+  - `compute-batch-prep` reads raw schedule rows (last row wins, day_of_week used as day_index) and knows neither Batch nor Packed.
+  - `deno check` on generate-plan reports TS2871 twice on the `cost_per_100g` line (from a0ed885, not investigated).
+  - Could not check real households for an adult with no saved schedule (L-062). For those, the other adult's Quick/Eat meals now plan as Cook until that schedule is saved.
+- **Fixture:** Sim Family gained a managed adult "Sim Partner"; sim-family's weekly Wed lunch is Packed (all 28 rows now saved); week 2026-11-29 has exceptions Thu lunch Packed and Thu dinner Away, and was regenerated once.
+- **Suite:** 617 passing. Lessons L-062, L-063.
 
 ## What shipped 2026-11-15 (member profiles + pregnancy safety)
 
