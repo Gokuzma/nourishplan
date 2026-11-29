@@ -11,6 +11,8 @@ const foodPricesSelectSpy = vi.fn()
 
 // Controllable deduct behaviour per test
 let deductShouldReject = false
+// How long the food_prices fetch takes to resolve (simulates a slow network / loaded CI runner)
+let foodPricesDelayMs = 0
 
 vi.mock('../src/lib/supabase', () => ({
   supabase: {
@@ -51,12 +53,12 @@ vi.mock('../src/lib/supabase', () => ({
             eq: vi.fn().mockReturnValue({
               order: vi.fn(() => {
                 foodPricesSelectSpy()
-                return Promise.resolve({
+                return new Promise(resolve => setTimeout(() => resolve({
                   data: [
                     { id: 'p1', household_id: 'hh-1', food_id: 'ing-1', food_name: 'Flour', store: '', cost_per_100g: 2.5 },
                   ],
                   error: null,
-                })
+                }), foodPricesDelayMs))
               }),
             }),
           }),
@@ -161,6 +163,7 @@ describe('useCookCompletion (Phase 26, INVT-05/INVT-06/BUDG-03)', () => {
     inventoryUpdateSpy.mockClear()
     foodPricesSelectSpy.mockClear()
     deductShouldReject = false
+    foodPricesDelayMs = 0
   })
 
   it('fires spend_log insert BEFORE inventory_items update (call order — D-11)', async () => {
@@ -252,6 +255,26 @@ describe('useCookCompletion (Phase 26, INVT-05/INVT-06/BUDG-03)', () => {
     // 200g × $2.50/100g = $5.00 total for all servings
     // $5.00 / 2 servings = $2.50 per serving
     // totalCost = costPerServing × servings = $2.50 × 2 = $5.00
+    expect(outcome?.totalCost).toBeCloseTo(5.0, 2)
+    expect(outcome?.isPartial).toBe(false)
+    cleanup()
+  })
+
+  it('cost calc: cooking before prices have loaded still uses the real prices', async () => {
+    foodPricesDelayMs = 50
+    const { useCookCompletion } = await import('../src/hooks/useCookCompletion')
+    const { result } = renderHook(() => useCookCompletion(), { wrapper: makeWrapper() })
+
+    let outcome: Awaited<ReturnType<typeof result.current.runCookCompletion>> | undefined
+    await act(async () => {
+      outcome = await result.current.runCookCompletion({
+        recipeId: 'r-1',
+        recipeName: 'Test',
+        servings: 2,
+        ingredients: [makeIngredient({ quantity_grams: 200 })],
+      })
+    })
+
     expect(outcome?.totalCost).toBeCloseTo(5.0, 2)
     expect(outcome?.isPartial).toBe(false)
     cleanup()

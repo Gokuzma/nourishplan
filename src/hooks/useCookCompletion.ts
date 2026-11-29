@@ -21,12 +21,16 @@ export interface CookCompletionOutcome {
 export function useCookCompletion() {
   const spendLog = useCreateSpendLog()
   const inventoryDeduct = useInventoryDeduct()
-  const { data: foodPrices } = useFoodPrices()
-  const { data: referencePrices } = useReferencePrices()
+  const foodPricesQuery = useFoodPrices()
+  const referencePricesQuery = useReferencePrices()
 
   async function runCookCompletion(
     input: CookCompletionInput
   ): Promise<CookCompletionOutcome> {
+    // Prices may still be loading when the user cooks right after the page opens — wait for them
+    // instead of logging a $0 spend. A failed fetch leaves data undefined and falls back to [].
+    const foodPrices = foodPricesQuery.data ?? (await foodPricesQuery.refetch()).data
+    const referencePrices = referencePricesQuery.data ?? (await referencePricesQuery.refetch()).data
     const prices = foodPrices ?? []
     const servings = input.servings > 0 ? input.servings : 1
 
