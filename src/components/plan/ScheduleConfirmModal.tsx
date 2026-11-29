@@ -1,13 +1,29 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+import { InventoryFocusSlider } from './InventoryFocusSlider'
+import type { InventoryFocus } from '../../../supabase/functions/_shared/planFocus'
+
+export interface GenerateOptions {
+  inventoryFocus: InventoryFocus
+  weekIdeas: string
+}
 
 interface ScheduleConfirmModalProps {
   weekStart: string
   /** Per day-of-week, per slot: who is doing something other than cooking at home. */
   tooltipsByDay?: Map<number, Map<string, string>>
   onEditDay: (dayIndex: number) => void
-  onGenerate: () => void
+  onGenerate: (options: GenerateOptions) => void
   onClose: () => void
+}
+
+const FOCUS_LABELS: [string, string, string] = ['New recipes', 'Balanced', 'What we have']
+
+const FOCUS_HELP: Record<InventoryFocus, string> = {
+  0: 'About half the week is recipes you have not cooked yet, and what is in the pantry does not steer the choice. Leftovers and ready meals are still used.',
+  1: 'Uses your priority order and recipe mix as they are set on this page.',
+  2: 'Using up what is in the house comes first, ahead of your other priorities.',
 }
 
 function dayTitle(weekStart: string, dayIndex: number): string {
@@ -18,9 +34,10 @@ function dayTitle(weekStart: string, dayIndex: number): string {
 
 /**
  * Shown before a plan is generated: this week's schedule, day by day, so the
- * household can confirm it or change a day first (e.g. going out for dinner).
- * Changes are saved as this week's exceptions by the day editor; the usual
- * weekly schedule is never touched. Portaled to body (L-054).
+ * household can confirm it or change a day first (e.g. going out for dinner),
+ * then what to lean towards and anything they would like to eat this week.
+ * Schedule changes are saved as this week's exceptions by the day editor; the
+ * usual weekly schedule is never touched. Portaled to body (L-054).
  */
 export function ScheduleConfirmModal({
   weekStart,
@@ -29,6 +46,9 @@ export function ScheduleConfirmModal({
   onGenerate,
   onClose,
 }: ScheduleConfirmModalProps) {
+  const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
+  const [weekIdeas, setWeekIdeas] = useState('')
+
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
       <div className="w-full max-w-lg rounded-[--radius-card] border border-accent/30 bg-surface p-6 shadow-lg max-h-[85vh] overflow-y-auto">
@@ -68,6 +88,28 @@ export function ScheduleConfirmModal({
           })}
         </ul>
 
+        <h4 className="text-sm font-bold text-primary mt-5 mb-2">This week, lean towards</h4>
+        <InventoryFocusSlider value={inventoryFocus} onChange={setInventoryFocus} labels={FOCUS_LABELS} />
+        <p className="text-xs text-text/60 mt-1">
+          {FOCUS_HELP[inventoryFocus]} Budget is always taken into account.
+        </p>
+
+        <label htmlFor="week-ideas" className="block text-sm font-bold text-primary mt-5 mb-1">
+          Anything you&apos;d like to eat this week?
+        </label>
+        <input
+          id="week-ideas"
+          type="text"
+          value={weekIdeas}
+          onChange={e => setWeekIdeas(e.target.value)}
+          maxLength={300}
+          placeholder="e.g. tacos one night, something with salmon"
+          className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text"
+        />
+        <p className="text-xs text-text/60 mt-1">
+          Optional. Matching recipes from your cookbook are worked in; anything else comes back as an idea to add.
+        </p>
+
         <div className="flex justify-end gap-2 mt-4">
           <button
             onClick={onClose}
@@ -76,7 +118,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={onGenerate}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim() })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan
