@@ -340,6 +340,17 @@ describe('PlanGrid → DayCard → SlotCard schedule wiring (Phase 27 regression
     }
   })
 
+  it('Generate asks to confirm the week\'s schedule first, showing who is packed or away', async () => {
+    mockScheduleRows = [
+      { id: 'r1', household_id: 'hh-1', member_user_id: 'u-dad', member_profile_id: null, day_of_week: 3, slot_name: 'Lunch', status: 'packed', updated_at: '2026-04-06' },
+    ]
+    await renderPlanGrid()
+    expect(screen.queryByText(/Is this week's schedule right/)).toBeNull()
+    screen.getByLabelText('Generate weekly meal plan').click()
+    expect(await screen.findByText(/Is this week's schedule right/)).toBeInTheDocument()
+    expect(screen.getByText('Wed, Apr 8').closest('li')!.textContent).toContain('Lunch — Packed: Dad.')
+  })
+
   it('renders no Schedule:* dots when mockScheduleRows is empty', async () => {
     mockScheduleRows = []
     await renderPlanGrid()

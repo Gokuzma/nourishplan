@@ -37,6 +37,7 @@ import { isCurrentlyPregnant } from '../../../supabase/functions/_shared/pregnan
 import { BatchPrepButton } from './BatchPrepButton'
 import { BatchPrepModal } from './BatchPrepModal'
 import { DayScheduleModal } from './DayScheduleModal'
+import { ScheduleConfirmModal } from './ScheduleConfirmModal'
 import { getPriorityOrder } from './PriorityOrderPanel'
 import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
@@ -420,6 +421,7 @@ export function PlanGrid({
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0)
   const [dayEditorIndex, setDayEditorIndex] = useState<number | null>(null)
+  const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
   const [pickerState, setPickerState] = useState<{
     dayIndex: number
     slotName: string
@@ -731,7 +733,7 @@ export function PlanGrid({
       <div className="flex flex-col gap-2 mb-4">
         <div className="flex items-center gap-3 flex-wrap">
           <GeneratePlanButton
-            onGenerate={handleGenerate}
+            onGenerate={householdId ? () => setConfirmScheduleOpen(true) : handleGenerate}
             isGenerating={isGenerating}
             isComplete={isGenerationComplete}
           />
@@ -980,6 +982,21 @@ export function PlanGrid({
           }
         }}
       />
+
+      {/* Schedule check before generating — rendered before the day editor so
+          the editor it opens paints on top */}
+      {confirmScheduleOpen && householdId && (
+        <ScheduleConfirmModal
+          weekStart={weekStart}
+          tooltipsByDay={slotTooltipsByDay}
+          onEditDay={setDayEditorIndex}
+          onGenerate={() => {
+            setConfirmScheduleOpen(false)
+            handleGenerate()
+          }}
+          onClose={() => setConfirmScheduleOpen(false)}
+        />
+      )}
 
       {/* Day schedule editor — week-specific "who's around" overrides */}
       {dayEditorIndex !== null && householdId && (
