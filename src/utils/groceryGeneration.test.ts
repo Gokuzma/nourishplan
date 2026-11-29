@@ -343,6 +343,11 @@ describe('formatDisplayQuantity', () => {
     expect(result.display_unit).toBe('g')
   })
 
+  it('rounds a scaled quantity up to whole grams', () => {
+    expect(formatDisplayQuantity(312.5, false).display_quantity).toBe(313)
+    expect(formatDisplayQuantity(8.75, false).display_quantity).toBe(9)
+  })
+
   it('leaves liquid quantities under 1000 in ml', () => {
     const result = formatDisplayQuantity(500, true)
     expect(result.display_quantity).toBe(500)

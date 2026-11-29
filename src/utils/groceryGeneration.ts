@@ -391,8 +391,9 @@ export function formatDisplayQuantity(
       display_unit: isLiquid ? 'L' : 'kg',
     }
   }
+  // Scaling a recipe to the table leaves fractions; buy whole grams, rounded up.
   return {
-    display_quantity: quantity_grams,
+    display_quantity: Math.ceil(quantity_grams - 1e-6),
     display_unit: isLiquid ? 'ml' : 'g',
   }
 }
