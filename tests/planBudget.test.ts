@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildStock, buyCost, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
+import { buildStock, buyCost, stockAfter, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
 
 const stockItem = (food_name: string, quantity_remaining: number, unit = 'g', food_id: string | null = null): StockItem =>
   ({ food_id, food_name, quantity_remaining, unit })
@@ -43,6 +43,15 @@ describe('buyCost', () => {
     expect(buyCost([{ ingredients: stirFry, scale: 1 }], byId)).toBeCloseTo(0.9, 5)
     const inUnits = buildStock([stockItem('Chicken breast', 4, 'units')])
     expect(buyCost([{ ingredients: stirFry, scale: 1 }], inUnits)).toBeCloseTo(7.9, 5)
+  })
+
+  it('locked meals claim stock first: what is left is what the other meals are costed against', () => {
+    // The locked curry takes all 600 g of chicken, so the stir-fry has to buy its own
+    const stock = buildStock([stockItem('chicken breast', 600), stockItem('white rice', 300)])
+    const left = stockAfter([{ ingredients: curry, scale: 1 }], stock)
+    expect(buyCost([{ ingredients: stirFry, scale: 1 }], left)).toBeCloseTo(7.0, 5)
+    // The original stock is not altered by the calculation
+    expect(buyCost([{ ingredients: stirFry, scale: 1 }], stock)).toBeCloseTo(0, 5)
   })
 
   it('an ingredient with no known price adds nothing', () => {
