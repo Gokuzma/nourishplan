@@ -25,7 +25,7 @@ interface ScheduleConfirmModalProps {
 const FOCUS_LABELS: [string, string, string] = ['New recipes', 'Balanced', 'What we have']
 
 const FOCUS_HELP: Record<InventoryFocus, string> = {
-  0: 'About half the week is recipes you have not cooked yet, and what is in the pantry does not steer the choice. Leftovers and ready meals are still used.',
+  0: 'About half the week is recipes you have not cooked yet, and what is in the pantry is not used to pick meals (it still counts towards the budget). Leftovers and ready meals are still used.',
   1: 'Uses your priority order and recipe mix as they are set on this page.',
   2: 'Using up what is in the house comes first, ahead of your other priorities.',
 }
@@ -141,9 +141,9 @@ export function ScheduleConfirmModal({
         </div>
         <p className="text-xs text-text/60 mt-1">
           {changedBudget !== null
-            ? 'The planner keeps the week within this. The new amount is saved as your weekly budget, for this and later weeks.'
+            ? 'The planner keeps what you would need to buy, after what is in the house, within this. The new amount is saved as your weekly budget, for this and later weeks.'
             : validBudget
-              ? 'The planner keeps the week within this.'
+              ? 'The planner keeps what you would need to buy, after what is in the house, within this.'
               : weeklyBudget != null
                 ? `Enter an amount to change it. Your saved budget of $${weeklyBudget} stays as it is.`
                 : 'No budget is set. Enter an amount to plan within one.'}
