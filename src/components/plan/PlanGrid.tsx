@@ -25,6 +25,7 @@ import { calcPortionSuggestions } from '../../utils/portionSuggestions'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import { groupRecipesForSlot } from '../../utils/recipePicker'
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
+import { planBudgetNote } from '../../utils/planBudgetNote'
 import { LogMealModal } from '../log/LogMealModal'
 import { DayCard } from './DayCard'
 import { DayPills } from './DayPills'
@@ -363,6 +364,11 @@ export function PlanGrid({
   const suggestedRecipes = useMemo(() => {
     const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | undefined
     return (snapshot?.suggestedRecipes as { name: string; prepMinutes: number; description: string }[] | undefined) ?? []
+  }, [latestGeneration])
+
+  const budgetNote = useMemo(() => {
+    const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined
+    return planBudgetNote(snapshot?.budget)
   }, [latestGeneration])
 
   // Suggestion data — fetched once for the whole grid
@@ -772,6 +778,12 @@ export function PlanGrid({
             isVisible={isGenerating || isTimeout}
             isTimeout={isTimeout}
           />
+        )}
+
+        {!isGenerating && budgetNote && (
+          <p className={`text-xs font-sans ${budgetNote.over ? 'text-amber-700 dark:text-amber-400' : 'text-text-secondary'}`}>
+            {budgetNote.text}
+          </p>
         )}
 
         {pregnancyUnchecked && (

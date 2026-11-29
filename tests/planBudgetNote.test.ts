@@ -1,0 +1,49 @@
+import { describe, it, expect } from 'vitest'
+import { planBudgetNote } from '../src/utils/planBudgetNote'
+
+describe('planBudgetNote', () => {
+  it('reports the estimate against the budget', () => {
+    expect(planBudgetNote({ weekly: 220, estimatedToBuy: 20.41, overBudget: false })).toEqual({
+      text: 'Estimated to buy this week: $20.41 of your $220 budget.',
+      over: false,
+    })
+  })
+
+  it('says so when the week is still over budget', () => {
+    expect(planBudgetNote({ weekly: 12, estimatedToBuy: 23.28, overBudget: true, swaps: 4 })).toEqual({
+      text: 'Estimated to buy this week: $23.28, over your $12 budget. No cheaper meals were left to swap in.',
+      over: true,
+    })
+  })
+
+  it('mentions swaps when the week fits', () => {
+    expect(planBudgetNote({ weekly: 50, estimatedToBuy: 48, overBudget: false, swaps: 3 })?.text)
+      .toBe('Estimated to buy this week: $48.00 of your $50 budget. 3 meals were swapped for cheaper ones to fit.')
+  })
+
+  it('uses the singular for one swap', () => {
+    expect(planBudgetNote({ weekly: 50, estimatedToBuy: 48, overBudget: false, swaps: 1 })?.text)
+      .toBe('Estimated to buy this week: $48.00 of your $50 budget. 1 meal was swapped for a cheaper one to fit.')
+  })
+
+  it('keeps cents on a budget that has them', () => {
+    expect(planBudgetNote({ weekly: 99.5, estimatedToBuy: 80, overBudget: false })?.text)
+      .toBe('Estimated to buy this week: $80.00 of your $99.50 budget.')
+  })
+
+  it('works with an older snapshot that has no swaps', () => {
+    expect(planBudgetNote({ weekly: 100, estimatedToBuy: 90 })?.over).toBe(false)
+  })
+
+  it('returns null for missing or junk input', () => {
+    expect(planBudgetNote(undefined)).toBeNull()
+    expect(planBudgetNote(null)).toBeNull()
+    expect(planBudgetNote('budget')).toBeNull()
+    expect(planBudgetNote({})).toBeNull()
+    expect(planBudgetNote({ weekly: null, estimatedToBuy: 10 })).toBeNull()
+    expect(planBudgetNote({ weekly: 0, estimatedToBuy: 10 })).toBeNull()
+    expect(planBudgetNote({ weekly: '100', estimatedToBuy: 10 })).toBeNull()
+    expect(planBudgetNote({ weekly: 100 })).toBeNull()
+    expect(planBudgetNote({ weekly: 100, estimatedToBuy: '10' })).toBeNull()
+  })
+})
