@@ -1,0 +1,89 @@
+import { createPortal } from 'react-dom'
+import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+
+interface ScheduleConfirmModalProps {
+  weekStart: string
+  /** Per day-of-week, per slot: who is doing something other than cooking at home. */
+  tooltipsByDay?: Map<number, Map<string, string>>
+  onEditDay: (dayIndex: number) => void
+  onGenerate: () => void
+  onClose: () => void
+}
+
+function dayTitle(weekStart: string, dayIndex: number): string {
+  const d = new Date(weekStart + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() + dayIndex)
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+/**
+ * Shown before a plan is generated: this week's schedule, day by day, so the
+ * household can confirm it or change a day first (e.g. going out for dinner).
+ * Changes are saved as this week's exceptions by the day editor; the usual
+ * weekly schedule is never touched. Portaled to body (L-054).
+ */
+export function ScheduleConfirmModal({
+  weekStart,
+  tooltipsByDay,
+  onEditDay,
+  onGenerate,
+  onClose,
+}: ScheduleConfirmModalProps) {
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
+      <div className="w-full max-w-lg rounded-[--radius-card] border border-accent/30 bg-surface p-6 shadow-lg max-h-[85vh] overflow-y-auto">
+        <h3 className="text-base font-bold text-primary mb-1">Is this week&apos;s schedule right?</h3>
+        <p className="text-sm text-text/60 mb-4">
+          The plan is built around who is eating where. Change any day that is different this week;
+          the usual weekly schedule on the Household page stays as is.
+        </p>
+
+        <ul className="flex flex-col divide-y divide-accent/20">
+          {Array.from({ length: 7 }, (_, dayIndex) => {
+            const dayTooltips = tooltipsByDay?.get(dayOfWeekFor(weekStart, dayIndex))
+            const notes = DEFAULT_SLOTS.filter(slotName => dayTooltips?.get(slotName))
+            return (
+              <li key={dayIndex} className="flex items-start justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-text">{dayTitle(weekStart, dayIndex)}</p>
+                  {notes.length === 0 ? (
+                    <p className="text-xs text-text/50">Everyone home, cooking as usual</p>
+                  ) : (
+                    notes.map(slotName => (
+                      <p key={slotName} className="text-xs text-text/70">
+                        <span className="font-semibold">{slotName}</span> — {dayTooltips!.get(slotName)}
+                      </p>
+                    ))
+                  )}
+                </div>
+                <button
+                  onClick={() => onEditDay(dayIndex)}
+                  className="shrink-0 rounded-[--radius-btn] border border-secondary px-3 py-1 text-xs font-semibold text-text/70 hover:text-text transition-colors"
+                  aria-label={`Change schedule for ${dayTitle(weekStart, dayIndex)}`}
+                >
+                  Change
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="flex justify-end gap-2 mt-4">
+          <button
+            onClick={onClose}
+            className="rounded-[--radius-btn] px-4 py-2 text-sm text-text/60 hover:text-text transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={onGenerate}
+            className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
+          >
+            Looks right — generate plan
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
