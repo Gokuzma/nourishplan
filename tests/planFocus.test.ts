@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   applyInventoryFocus,
+  containsBannedIngredient,
   parseInventoryFocus,
   recipesMatchingIdeas,
   sanitizeWeekIdeas,
@@ -54,6 +55,28 @@ describe('applyInventoryFocus', () => {
     expect(parseInventoryFocus('2')).toBe(1)
     expect(parseInventoryFocus(0)).toBe(0)
     expect(parseInventoryFocus(2)).toBe(2)
+  })
+})
+
+describe('containsBannedIngredient', () => {
+  it('pork chops in mushroom sauce: a won\'t-eat written in the plural still bans the singular ingredient', () => {
+    expect(containsBannedIngredient(['pork chops', 'cremini mushroom', 'heavy cream'], ['mushrooms'])).toBe(true)
+    expect(containsBannedIngredient(['Mushrooms (sliced)'], ['mushroom'])).toBe(true)
+    expect(containsBannedIngredient(['peanut butter'], ['peanuts'])).toBe(true)
+    expect(containsBannedIngredient(['roma tomatoes'], ['tomato'])).toBe(true)
+  })
+
+  it('matches whole words only, so a short name does not ban unrelated foods', () => {
+    expect(containsBannedIngredient(['eggplant'], ['egg'])).toBe(false)
+    expect(containsBannedIngredient(['peanut butter', 'pear'], ['peas'])).toBe(false)
+    expect(containsBannedIngredient(['coconut milk'], ['nuts'])).toBe(false)
+    expect(containsBannedIngredient(['chicken breast'], [])).toBe(false)
+    expect(containsBannedIngredient(['chicken breast'], ['', ' '])).toBe(false)
+  })
+
+  it('treats punctuation in a banned name literally', () => {
+    expect(containsBannedIngredient(['salt and pepper'], ['salt (iodized)'])).toBe(false)
+    expect(containsBannedIngredient(['a.1. sauce'], ['a.1. sauce'])).toBe(true)
   })
 })
 

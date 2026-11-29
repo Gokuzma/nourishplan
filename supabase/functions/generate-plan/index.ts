@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
 import { mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
-import { applyInventoryFocus, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
+import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -837,12 +837,31 @@ serve(async (req) => {
       }
       // What the family asked for this week must be among the candidates when
       // the cookbook has it, whatever the shortlist picked. Same safety screens.
+      // A request is strong pressure to break rule 2 (observed: a requested dish
+      // with a won't-eat ingredient was planned), so a requested recipe that
+      // contains an allergen or won't-eat food is removed from the candidates
+      // in code (L-038), not left to the prompt.
+      const requestBlockedIds = new Set<string>();
       if (weekIdeas) {
+        const requested = new Set(recipesMatchingIdeas(weekIdeas, recipeEnriched, recipeEnriched.length));
+        for (const r of recipeEnriched) {
+          if (requested.has(r.id) && containsBannedIngredient(r.ingredient_names, [...allergenNames, ...wontEatNames])) {
+            requestBlockedIds.add(r.id);
+            toppedUpIds.delete(r.id);
+          }
+        }
         const requestable = recipeEnriched.filter((r) =>
+          !requestBlockedIds.has(r.id) &&
           !pregnancyUnsafeIds.has(r.id) &&
           !r.ingredient_names.some((n) => shortlistBanned.some((b) => n.toLowerCase().includes(b)))
         );
         for (const id of recipesMatchingIdeas(weekIdeas, requestable)) toppedUpIds.add(id);
+        if (requestBlockedIds.size > 0) {
+          constraintSnapshotSummary = {
+            ...constraintSnapshotSummary,
+            requestsBlocked: recipeEnriched.filter((r) => requestBlockedIds.has(r.id)).map((r) => r.name),
+          };
+        }
       }
       shortlistedIds = [...toppedUpIds];
 

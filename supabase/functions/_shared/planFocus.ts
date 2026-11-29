@@ -51,6 +51,16 @@ export function sanitizeWeekIdeas(raw: unknown): string {
   return raw.replace(/[\x00-\x1F\x7F]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_IDEAS_CHARS);
 }
 
+// True when any ingredient names a banned food as a whole word, singular or
+// plural: "mushrooms" bans "cremini mushroom", "egg" does not ban "eggplant".
+export function containsBannedIngredient(ingredientNames: string[], bannedNames: string[]): boolean {
+  const patterns = bannedNames
+    .map((name) => name.trim().toLowerCase().replace(/(es|s)$/, ""))
+    .filter((stem) => stem.length >= 2)
+    .map((stem) => new RegExp(`\\b${stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(s|es)?\\b`));
+  return ingredientNames.some((ingredient) => patterns.some((pattern) => pattern.test(ingredient.toLowerCase())));
+}
+
 const IDEA_STOPWORDS = new Set([
   "with", "some", "something", "night", "nights", "week", "this", "that", "more", "less", "like", "want",
   "would", "love", "please", "maybe", "have", "from", "once", "twice", "dinner", "dinners", "lunch", "lunches",
