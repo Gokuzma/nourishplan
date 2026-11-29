@@ -217,8 +217,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     title: 'Schedule & Batch Prep',
     intro: 'Real weeks have soccer practice and late meetings. Tell NourishPlan who is home when, and it plans around your life instead of an ideal one.',
     steps: [
-      'On the Household page, tap "Diet & schedule" next to a member and set their weekly schedule: Prep (time to cook), Consume (eating only), Quick (fast meal only), or Away.',
-      'The generator respects it — no slow braise on a Quick night, nothing planned for someone who\'s Away.',
+      'On the Household page, tap "Diet & schedule" next to a member and set their weekly schedule: Cook, Batch (cook extra for later), Eat (leftovers or ready-made, no cooking), Quick (fast meal only), Packed (eating away, taking a meal from home) or Away (no food needed from home).',
+      'The generator plans each meal per person: whoever is home and can cook decides the meal, someone who is Packed gets a portion of an earlier cooked meal to take along (that meal shows "+1 portion"), and nothing is planned for someone who\'s Away.',
+      'Clicking Generate first shows the week\'s schedule, so you can change a day that is different this week (going out for dinner, say) without touching the usual schedule.',
       'Schedule badges label the grid: "Eat" on no-cook meals (filled with "Leftovers", "From freezer" or "Make ahead"), "<20 min" on quick nights, "Away" when a member is out — so the shape of the week is readable at a glance.',
       'Tap "Batch prep" to see which of the week\'s recipes share ingredients or steps — cook once, eat twice.',
       'Cooking multiple recipes in one session? Cook Mode generates a combined, interleaved prep sequence; reheat slots get a simple reheat sequence.',

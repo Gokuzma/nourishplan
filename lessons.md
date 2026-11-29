@@ -437,3 +437,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Rule:** After every deploy, grep for `"message":"Deployed Functions."` and treat anything else as a failure; deploy functions one at a time. If an end-to-end result contradicts a passing local test of the same logic, suspect a stale deployment before the code.
 **Applies to:** All `supabase functions deploy` calls from agent shells.
 
+
+### L-062: Service-key reads across real households are blocked from agent shells
+**Bug:** A read-only script that used `SUPABASE_SERVICE_ROLE_KEY` to list every household's schedule rows (to check how a rule change would affect real data) was denied by the harness as unauthorized access, mid-verification.
+**Root cause:** The service key bypasses RLS, so a query with it reads other people's household data. The harness treats that as off limits unless the user has allowed it, even for a read-only check.
+**Rule:** Do not plan a verification step that needs the service key against real households. Verify through the test accounts in the browser (sim-family / claude-test), and if a change's effect depends on real data you cannot see, say so in the report and tell the user what to look at. The sim harness (`scripts/sim-month.ts`) on the Sim Family household is the only place the service key is expected.
+**Applies to:** Any pre-deploy data audit, backfill dry run, or "does anyone have rows like X" check.
+
+### L-063: A live smoke test only proves the branches its fixture can reach
+**Bug:** The planned live check for packed portions used Sim Family, which had one adult and two children. Marking that adult Packed resolves to "nobody home can cook", which takes the Eat path — the new packed-portion write and name lookup would never have run, and the test would have passed anyway.
+**Root cause:** Chose the fixture by habit (L-046) without tracing which branch its roster reaches in the new logic.
+**Rule:** Before a live validation, trace the fixture through the new code and name the row you expect to see (column and value). If the fixture cannot reach the new branch, change the fixture first. Sim Family now has a managed adult ("Sim Partner") so one adult can be away or packed while another cooks.
+**Applies to:** Every Sim Family / claude-test validation of schedule, roster, or per-member logic.
