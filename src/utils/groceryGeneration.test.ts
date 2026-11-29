@@ -6,6 +6,8 @@ import {
   formatDisplayQuantity,
   addRestockStaples,
   computeItemCost,
+  slotBuyScales,
+  eatersOfSlotMeal,
   type MealItemNode,
   type ResolvedSlot,
 } from './groceryGeneration'
@@ -52,10 +54,12 @@ function makeInventoryItem(overrides: Partial<InventoryItem> = {}): InventoryIte
 function makeResolvedSlot(overrides: {
   meal_id?: string | null
   meal_items?: MealItemNode[]
+  scale?: number
 } = {}): ResolvedSlot {
   return {
     meal_id: 'meal_id' in overrides ? (overrides.meal_id ?? null) : 'meal-1',
     meal_items: overrides.meal_items ?? [],
+    scale: overrides.scale,
   }
 }
 
@@ -166,6 +170,64 @@ describe('aggregateIngredients', () => {
     expect(result[0].food_id).toBe('egg-id')
     expect(result[0].food_name).toBe('Egg')
     expect(result[0].total_grams).toBe(120)
+  })
+})
+
+describe('buying for who is at the table', () => {
+  const chili: MealItemNode = {
+    id: 'mi-chili', item_type: 'recipe', item_id: 'recipe-chili', quantity_grams: 100, item_name: null,
+    recipe_ingredients: [
+      { id: 'ri-beef', ingredient_type: 'food', ingredient_id: 'beef-id', quantity_grams: 500, ingredient_name: 'Ground beef' },
+      { id: 'ri-can', ingredient_type: 'food', ingredient_id: 'tomato-id', quantity_grams: 796, ingredient_name: 'Canned tomatoes', display_amount: 1, display_unit: 'can (796 ml)' },
+    ],
+  }
+
+  it('aggregateIngredients scales a slot by its share: grams and counted amounts alike', () => {
+    const result = aggregateIngredients([makeResolvedSlot({ meal_items: [chili], scale: 1.25 })], new Set())
+    expect(result.find(r => r.food_id === 'beef-id')!.total_grams).toBe(625)
+    expect(result.find(r => r.food_id === 'tomato-id')!.shop_amount).toBe(1.25)
+  })
+
+  it('aggregateIngredients buys nothing for a slot scaled to 0, and as written when no scale is given', () => {
+    expect(aggregateIngredients([makeResolvedSlot({ meal_items: [chili], scale: 0 })], new Set())).toEqual([])
+    const asWritten = aggregateIngredients([makeResolvedSlot({ meal_items: [chili] })], new Set())
+    expect(asWritten.find(r => r.food_id === 'beef-id')!.total_grams).toBe(500)
+  })
+
+  it('slotBuyScales: full table as written, someone away buys less, extra portions buy more', () => {
+    expect(slotBuyScales([
+      { meal_id: 'm-full', fill_source: null, extra_portions: 0, eaters: 4 },
+      { meal_id: 'm-away', fill_source: null, extra_portions: 0, eaters: 3 },
+      { meal_id: 'm-packs', fill_source: null, extra_portions: 1, eaters: 4 },
+      { meal_id: 'm-nobody', fill_source: null, extra_portions: 0, eaters: 0 },
+    ], 4)).toEqual([1, 0.75, 1.25, 0])
+  })
+
+  it('slotBuyScales: leftovers are bought once, at the meal cooked with extra portions', () => {
+    // Tue dinner for 4 feeds Wed dinner for 4: same total as two full recipes, bought at the cook
+    expect(slotBuyScales([
+      { meal_id: 'm-chili', fill_source: null, extra_portions: 4, eaters: 4 },
+      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, eaters: 4 },
+    ], 4)).toEqual([2, 0])
+  })
+
+  it('slotBuyScales: leftovers whose source lost its extra portions are bought for their own eaters', () => {
+    expect(slotBuyScales([
+      { meal_id: 'm-other', fill_source: null, extra_portions: 0, eaters: 4 },
+      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, eaters: 3 },
+    ], 4)).toEqual([1, 0.75])
+  })
+
+  it('slotBuyScales: an unknown household size leaves every recipe as written', () => {
+    expect(slotBuyScales([{ meal_id: 'm', fill_source: 'leftover', extra_portions: 2, eaters: 0 }], 0)).toEqual([1])
+  })
+
+  it('eatersOfSlotMeal: a packed person eats the slot meal only when everyone shares ready-made food', () => {
+    expect(eatersOfSlotMeal({ status: 'prep', homeEaters: 3, packedIds: ['greg'] }, 4)).toBe(3)
+    expect(eatersOfSlotMeal({ status: 'consume', homeEaters: 3, packedIds: ['greg'] }, 4)).toBe(4)
+    expect(eatersOfSlotMeal({ status: 'packed', homeEaters: 0, packedIds: ['greg'] }, 4)).toBe(1)
+    expect(eatersOfSlotMeal({ status: 'away', homeEaters: 0, packedIds: [] }, 4)).toBe(0)
+    expect(eatersOfSlotMeal(undefined, 4)).toBe(4)
   })
 })
 
