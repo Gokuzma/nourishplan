@@ -23,6 +23,8 @@ export interface ResolvedSlot {
   // meal with them, or 'away' when nobody needs food.
   status: string;
   homeEaters: number;
+  // Adults at home who are free to cook this meal (Cook or Batch).
+  cooks: number;
   packedIds: string[];
 }
 
@@ -35,7 +37,7 @@ export function resolveSlot(members: { id: string; status: string; isChild: bool
   const packedIds = members.filter((m) => m.status === "packed").map((m) => m.id);
   const home = members.filter((m) => m.status !== "away" && m.status !== "packed");
   if (home.length === 0) {
-    return { status: packedIds.length > 0 ? "packed" : "away", homeEaters: 0, packedIds };
+    return { status: packedIds.length > 0 ? "packed" : "away", homeEaters: 0, cooks: 0, packedIds };
   }
   // With no adult home to cook, the meal has to be ready-made.
   let status = "consume";
@@ -43,7 +45,8 @@ export function resolveSlot(members: { id: string; status: string; isChild: bool
     if (member.isChild) continue;
     if (COOK_RANK.indexOf(member.status) > COOK_RANK.indexOf(status)) status = member.status;
   }
-  return { status, homeEaters: home.length, packedIds };
+  const cooks = home.filter((m) => !m.isChild && (m.status === "prep" || m.status === "batch")).length;
+  return { status, homeEaters: home.length, cooks, packedIds };
 }
 
 // Resolves every meal of the week. Key: `${day_of_week}:${slot_name}`. A member

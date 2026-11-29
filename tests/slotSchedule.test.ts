@@ -7,7 +7,7 @@ const child = (status: string, id = 'c') => ({ id, status, isChild: true })
 describe('resolveSlot', () => {
   it('armory: Greg takes a packed meal, Stacy is home cooking — the meal is cooked and Greg is packed', () => {
     expect(resolveSlot([adult('packed', 'greg'), adult('prep', 'stacy')]))
-      .toEqual({ status: 'prep', homeEaters: 1, packedIds: ['greg'] })
+      .toEqual({ status: 'prep', homeEaters: 1, cooks: 1, packedIds: ['greg'] })
   })
 
   it('whoever at home can cook decides: Eat does not override Cook', () => {
@@ -20,21 +20,21 @@ describe('resolveSlot', () => {
 
   it('away members need no food and drop out of the head count', () => {
     expect(resolveSlot([adult('away', 'greg'), adult('quick', 'stacy'), child('prep')]))
-      .toEqual({ status: 'quick', homeEaters: 2, packedIds: [] })
+      .toEqual({ status: 'quick', homeEaters: 2, cooks: 0, packedIds: [] })
   })
 
   it('a meal is away only when nobody needs food; packed when the only eaters take it with them', () => {
     expect(resolveSlot([adult('away', 'greg'), adult('away', 'stacy')]))
-      .toEqual({ status: 'away', homeEaters: 0, packedIds: [] })
+      .toEqual({ status: 'away', homeEaters: 0, cooks: 0, packedIds: [] })
     expect(resolveSlot([adult('packed', 'greg'), adult('away', 'stacy')]))
-      .toEqual({ status: 'packed', homeEaters: 0, packedIds: ['greg'] })
+      .toEqual({ status: 'packed', homeEaters: 0, cooks: 0, packedIds: ['greg'] })
   })
 
   it('a child at home eats but never counts as the cook', () => {
     expect(resolveSlot([adult('consume', 'stacy'), child('prep')]))
-      .toEqual({ status: 'consume', homeEaters: 2, packedIds: [] })
+      .toEqual({ status: 'consume', homeEaters: 2, cooks: 0, packedIds: [] })
     expect(resolveSlot([adult('packed', 'greg'), child('prep')]))
-      .toEqual({ status: 'consume', homeEaters: 1, packedIds: ['greg'] })
+      .toEqual({ status: 'consume', homeEaters: 1, cooks: 0, packedIds: ['greg'] })
   })
 })
 
@@ -58,8 +58,8 @@ describe('resolveWeek', () => {
   it('resolves all 28 meals; a member with no row is home and able to cook', () => {
     const week = resolveWeek([row('greg', 3, 'Lunch', 'packed')], roster)
     expect(week.size).toBe(28)
-    expect(week.get('3:Lunch')).toEqual({ status: 'prep', homeEaters: 2, packedIds: ['greg'] })
-    expect(week.get('3:Dinner')).toEqual({ status: 'prep', homeEaters: 3, packedIds: [] })
+    expect(week.get('3:Lunch')).toEqual({ status: 'prep', homeEaters: 2, cooks: 1, packedIds: ['greg'] })
+    expect(week.get('3:Dinner')).toEqual({ status: 'prep', homeEaters: 3, cooks: 2, packedIds: [] })
   })
 
   it('matches profile rows to profile members and ignores rows from people not in the household', () => {
@@ -69,6 +69,6 @@ describe('resolveWeek', () => {
       row('greg', 1, 'Lunch', 'quick'),
       row('stacy', 1, 'Lunch', 'consume'),
     ], roster)
-    expect(week.get('1:Lunch')).toEqual({ status: 'quick', homeEaters: 2, packedIds: [] })
+    expect(week.get('1:Lunch')).toEqual({ status: 'quick', homeEaters: 2, cooks: 0, packedIds: [] })
   })
 })
