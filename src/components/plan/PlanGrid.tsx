@@ -1002,7 +1002,7 @@ export function PlanGrid({
           onEditDay={setDayEditorIndex}
           onGenerate={async options => {
             setConfirmScheduleOpen(false)
-            if (onEditBudget && options.weeklyBudget !== (weeklyBudget ?? null)) {
+            if (onEditBudget && options.weeklyBudget !== null) {
               await onEditBudget(options.weeklyBudget)
             }
             handleGenerate(options)
