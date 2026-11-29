@@ -781,7 +781,7 @@ export function PlanGrid({
         )}
 
         {!isGenerating && budgetNote && (
-          <p className={`text-xs font-sans ${budgetNote.over ? 'text-amber-700 dark:text-amber-400' : 'text-text-secondary'}`}>
+          <p className={`text-xs font-sans ${budgetNote.over ? 'text-amber-700 dark:text-amber-400' : 'text-text/60'}`}>
             {budgetNote.text}
           </p>
         )}

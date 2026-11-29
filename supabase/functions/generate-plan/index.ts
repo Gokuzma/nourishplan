@@ -1593,11 +1593,21 @@ serve(async (req) => {
             swappable: !isLeftoverPlacement(recipeId, slotName) && !requestedIds.has(recipeId),
           };
         });
+        // The pool for a slot type does not change during the pass: build each once.
+        const swapPoolBySlotName = new Map<string, string[]>();
+        const swapPoolFor = (slotName: string): string[] => {
+          let pool = swapPoolBySlotName.get(slotName);
+          if (!pool) {
+            pool = poolForSlot(slotName).filter((id) => !pregnancyUnsafeIds.has(id));
+            swapPoolBySlotName.set(slotName, pool);
+          }
+          return pool;
+        };
         const fit = fitToBudget({
           slots: fitSlots,
           budget: weeklyBudget,
           costOf: (recipeIdByKey) => buyCost(weekMealsFor(recipeIdByKey), stock),
-          poolFor: (slotName) => poolForSlot(slotName).filter((id) => !pregnancyUnsafeIds.has(id)),
+          poolFor: swapPoolFor,
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
           standaloneCost: (id) => standaloneBuyCost.get(id) ?? 0,
         });
