@@ -19,8 +19,10 @@ From user voice feedback: "strictest wins" broke when one adult eats at work whi
   - Children's weekly grid is still Home/Away only (the day editor offers all six).
   - `compute-batch-prep` reads raw schedule rows (last row wins, day_of_week used as day_index) and knows neither Batch nor Packed.
   - `deno check` on generate-plan reports TS2871 twice on the `cost_per_100g` line (from a0ed885, not investigated).
-  - Could not check real households for an adult with no saved schedule (L-062). For those, the other adult's Quick/Eat meals now plan as Cook until that schedule is saved.
-- **Fixture:** Sim Family gained a managed adult "Sim Partner"; sim-family's weekly Wed lunch is Packed (all 28 rows now saved); week 2026-11-29 has exceptions Thu lunch Packed and Thu dinner Away, and was regenerated once.
+  - Could not check real households for an adult with no saved schedule (L-062). For those, the other adult's Quick/Eat meals now plan as Cook until that adult's real statuses are set (saving an all-Cook grid changes nothing).
+  - "Suggest alternative" sends `singleSlot` to generate-plan, which ignores it and regenerates the whole week (older behaviour, seen while checking callers).
+  - The phone layout (`SlotCard`) shows the packed line through the same `slotFillLabels`; only the desktop grid was looked at live.
+- **Fixture:** Sim Family gained a managed adult "Sim Partner"; sim-family's weekly Wed lunch is Packed (all 28 rows now saved); week 2026-11-29 has exceptions Thu lunch Packed and Thu dinner Away, and was regenerated once. The Sat-lunch Away and Tue/Thu-dinner Quick rows that `sim-month.ts` seeds are not there now; they showed as Cook when the grid loaded, before the save, so an earlier session probably changed them.
 - **Suite:** 617 passing. Lessons L-062, L-063.
 
 ## What shipped 2026-11-15 (member profiles + pregnancy safety)
