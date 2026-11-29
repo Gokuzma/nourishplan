@@ -130,23 +130,8 @@ export interface SlotTable {
   meal_id: string | null
   fill_source: string | null
   extra_portions: number
-  /** People eating this slot's own meal, from the schedule. */
+  /** People eating this slot's own meal, from the schedule (see mealEaters). */
   eaters: number
-}
-
-/**
- * People eating a slot's own meal. At a cooked meal that is whoever is home;
- * someone who is Packed gets a portion of an earlier meal instead. At an Eat
- * meal, or one only packed people eat, everyone shares the same food.
- * A slot the schedule does not cover is a full table.
- */
-export function eatersOfSlotMeal(
-  table: { status: string; homeEaters: number; packedIds: string[] } | undefined,
-  householdSize: number
-): number {
-  if (!table) return householdSize
-  const sharesReadyMade = table.status === 'consume' || table.status === 'packed'
-  return table.homeEaters + (sharesReadyMade ? table.packedIds.length : 0)
 }
 
 /**

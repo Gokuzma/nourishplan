@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveSlot, resolveWeek, type MemberStatusRow, type RosterMember } from '../supabase/functions/_shared/slotSchedule'
+import { mealEaters, resolveSlot, resolveWeek, type MemberStatusRow, type RosterMember } from '../supabase/functions/_shared/slotSchedule'
 
 const adult = (status: string, id = 'a') => ({ id, status, isChild: false })
 const child = (status: string, id = 'c') => ({ id, status, isChild: true })
@@ -35,6 +35,17 @@ describe('resolveSlot', () => {
       .toEqual({ status: 'consume', homeEaters: 2, cooks: 0, packedIds: [] })
     expect(resolveSlot([adult('packed', 'greg'), child('prep')]))
       .toEqual({ status: 'consume', homeEaters: 1, cooks: 0, packedIds: ['greg'] })
+  })
+})
+
+describe('mealEaters', () => {
+  it('a packed person eats the planned meal only when everyone shares ready-made food', () => {
+    const stacyHome = [adult('packed', 'greg'), adult('prep', 'stacy'), child('prep', 'kid1'), child('prep', 'kid2')]
+    expect(mealEaters(resolveSlot(stacyHome))).toBe(3)
+    const eatNight = [adult('packed', 'greg'), adult('consume', 'stacy'), child('prep', 'kid1'), child('prep', 'kid2')]
+    expect(mealEaters(resolveSlot(eatNight))).toBe(4)
+    expect(mealEaters(resolveSlot([adult('packed', 'greg'), adult('away', 'stacy')]))).toBe(1)
+    expect(mealEaters(resolveSlot([adult('away', 'greg'), adult('away', 'stacy')]))).toBe(0)
   })
 })
 

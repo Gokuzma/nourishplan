@@ -7,7 +7,6 @@ import {
   addRestockStaples,
   computeItemCost,
   slotBuyScales,
-  eatersOfSlotMeal,
   type MealItemNode,
   type ResolvedSlot,
 } from './groceryGeneration'
@@ -222,13 +221,6 @@ describe('buying for who is at the table', () => {
     expect(slotBuyScales([{ meal_id: 'm', fill_source: 'leftover', extra_portions: 2, eaters: 0 }], 0)).toEqual([1])
   })
 
-  it('eatersOfSlotMeal: a packed person eats the slot meal only when everyone shares ready-made food', () => {
-    expect(eatersOfSlotMeal({ status: 'prep', homeEaters: 3, packedIds: ['greg'] }, 4)).toBe(3)
-    expect(eatersOfSlotMeal({ status: 'consume', homeEaters: 3, packedIds: ['greg'] }, 4)).toBe(4)
-    expect(eatersOfSlotMeal({ status: 'packed', homeEaters: 0, packedIds: ['greg'] }, 4)).toBe(1)
-    expect(eatersOfSlotMeal({ status: 'away', homeEaters: 0, packedIds: [] }, 4)).toBe(0)
-    expect(eatersOfSlotMeal(undefined, 4)).toBe(4)
-  })
 })
 
 // ─── subtractInventory ───────────────────────────────────────────────────────
