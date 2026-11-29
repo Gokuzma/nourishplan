@@ -467,3 +467,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** By the time the script file is written, `\n` in the heredoc body has become an actual newline, so both the search text and the replacement differ from what was typed. (Observed twice; where in the tool chain the unescaping happens was not traced.)
 **Rule:** Never put text containing backslash escapes (`\n`, `\t`, regex escapes) through a heredoc-generated script. Use the Edit tool for those lines. Keep running the parse check after every scripted edit to an edge function.
 **Applies to:** Any scripted multi-edit from the Bash tool on this machine, especially `supabase/functions/**`.
+
+### L-067: Check the fixture's actual rows before calling a result a violation
+**Bug:** A live run planned "Pork Chops with Creamy Mushroom Sauce" on request. I reported it as overriding a child's mushrooms won't-eat, wrote a code block for it, redeployed, and the dish was planned again — because Sim Family had no won't-eat entries at all. The entries exist only in the July seed script; the live rows had since been removed. The first "violation" was correct behaviour.
+**Root cause:** Took fixture state from the seed script (`scripts/sim-month.ts`) instead of reading the household's current rows, then reported the conclusion to the user before checking.
+**Rule:** Before treating a test result as a rule violation, read the rule's input rows from the fixture (won't-eats, restrictions, schedule, budget) with a user-level query. Seed scripts say what a fixture started as, not what it holds now. When a fix "does not work", check the fixture before the code. Sim Family's won't-eats were re-added on 2026-11-28 (Ada: mushrooms, Ben: peanuts allergy).
+**Applies to:** Every live validation on Sim Family or claude-test that depends on per-household data.
