@@ -2,9 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
-import { getWeekStart } from '../utils/mealPlan'
+import { getWeekStart, dayOfWeekFor } from '../utils/mealPlan'
+import { applyExceptions } from '../utils/schedule'
+import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import {
   aggregateIngredients,
+  slotBuyScales,
+  eatersOfSlotMeal,
   subtractInventory,
   assignCategories,
   addRestockStaples,
@@ -13,7 +17,7 @@ import {
   type RecipeIngredientNode,
   type ResolvedSlot,
 } from '../utils/groceryGeneration'
-import type { InventoryItem } from '../types/database'
+import type { InventoryItem, MemberScheduleSlot, MemberScheduleException } from '../types/database'
 
 export function useGenerateGroceryList() {
   const queryClient = useQueryClient()
@@ -45,7 +49,7 @@ export function useGenerateGroceryList() {
       if (mealPlan) {
         const { data: slotsData, error: slotsError } = await supabase
           .from('meal_plan_slots')
-          .select('meal_id, meals(id, meal_items(id, item_type, item_id, item_name, quantity_grams))')
+          .select('meal_id, day_index, slot_name, fill_source, extra_portions, meals(id, meal_items(id, item_type, item_id, item_name, quantity_grams))')
           .eq('plan_id', mealPlan.id)
         if (slotsError) throw slotsError
 
@@ -78,12 +82,48 @@ export function useGenerateGroceryList() {
           }
         }
 
+        // Who is at the table for each meal: quantities follow the schedule
+        // (with this week's changes) and the extra portions the plan asks for.
+        const [scheduleRes, exceptionsRes, membersRes, profilesRes] = await Promise.all([
+          supabase.from('member_schedule_slots').select('*').eq('household_id', householdId),
+          supabase.from('member_schedule_exceptions').select('*').eq('household_id', householdId).eq('week_start', weekStart),
+          supabase.from('household_members').select('user_id').eq('household_id', householdId),
+          supabase.from('member_profiles').select('id, is_child').eq('household_id', householdId),
+        ])
+        const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error
+        if (tableError) throw tableError
+        const roster = [
+          ...(membersRes.data ?? []).map(member => ({ id: member.user_id, isChild: false })),
+          ...(profilesRes.data ?? []).map(profile => ({ id: profile.id, isChild: profile.is_child })),
+        ]
+        const week = resolveWeek(
+          applyExceptions(
+            (scheduleRes.data ?? []) as unknown as MemberScheduleSlot[],
+            (exceptionsRes.data ?? []) as unknown as MemberScheduleException[],
+          ),
+          roster,
+        )
+        const scales = slotBuyScales(
+          (slotsData ?? []).map(slot => ({
+            meal_id: slot.meal_id,
+            fill_source: slot.fill_source,
+            extra_portions: slot.extra_portions,
+            // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
+            eaters: eatersOfSlotMeal(
+              week.get(`${dayOfWeekFor(weekStart, slot.day_index)}:${slot.slot_name === 'Snacks' ? 'Snack' : slot.slot_name}`),
+              roster.length,
+            ),
+          })),
+          roster.length,
+        )
+
         // Build slots array with resolved recipe_ingredients
-        slots = (slotsData ?? []).map(slot => {
+        slots = (slotsData ?? []).map((slot, index) => {
           const mealData = (slot as { meal_id: string | null; meals: { id: string; meal_items: { id: string; item_type: 'food' | 'recipe'; item_id: string; item_name: string; quantity_grams: number }[] } | null }).meals
           if (!mealData) return { meal_id: slot.meal_id as string | null, meal_items: [] }
           return {
             meal_id: slot.meal_id as string | null,
+            scale: scales[index],
             meal_items: mealData.meal_items.map(item => ({
               ...item,
               recipe_ingredients: item.item_type === 'recipe'

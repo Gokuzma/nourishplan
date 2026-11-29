@@ -122,6 +122,49 @@ export interface MealItemNode {
 export interface ResolvedSlot {
   meal_id: string | null
   meal_items: MealItemNode[]
+  /** Share of the meal to buy; 1 (the default) is the recipe as written. See slotBuyScales. */
+  scale?: number
+}
+
+export interface SlotTable {
+  meal_id: string | null
+  fill_source: string | null
+  extra_portions: number
+  /** People eating this slot's own meal, from the schedule. */
+  eaters: number
+}
+
+/**
+ * People eating a slot's own meal. At a cooked meal that is whoever is home;
+ * someone who is Packed gets a portion of an earlier meal instead. At an Eat
+ * meal, or one only packed people eat, everyone shares the same food.
+ * A slot the schedule does not cover is a full table.
+ */
+export function eatersOfSlotMeal(
+  table: { status: string; homeEaters: number; packedIds: string[] } | undefined,
+  householdSize: number
+): number {
+  if (!table) return householdSize
+  const sharesReadyMade = table.status === 'consume' || table.status === 'packed'
+  return table.homeEaters + (sharesReadyMade ? table.packedIds.length : 0)
+}
+
+/**
+ * Share of each slot's meal to buy, where 1 is the recipe as written for the
+ * whole household. Fewer people at the table buys less; a meal cooked with
+ * extra portions buys more, and the leftovers meal those portions feed buys
+ * nothing of its own. Leftovers whose source no longer carries extra portions
+ * (the source was changed by hand) are bought for their own eaters.
+ */
+export function slotBuyScales(slots: SlotTable[], householdSize: number): number[] {
+  if (householdSize <= 0) return slots.map(() => 1)
+  const cookedWithExtra = new Set(
+    slots.filter(slot => slot.meal_id !== null && slot.extra_portions > 0).map(slot => slot.meal_id)
+  )
+  return slots.map(slot => {
+    if (slot.fill_source === 'leftover' && cookedWithExtra.has(slot.meal_id)) return 0
+    return (slot.eaters + slot.extra_portions) / householdSize
+  })
 }
 
 // ─── aggregateIngredients ────────────────────────────────────────────────────
@@ -136,6 +179,7 @@ export function shoppingUnitOf(ing: { display_amount?: number | null; display_un
 /**
  * Traverses resolved slot data and aggregates all food ingredients by food_id.
  * - Skips slots with null meal_id
+ * - Multiplies each slot's quantities by its `scale` (default 1); a scale of 0 skips the slot
  * - Skips recipe meal_items whose item_id is in cookedRecipeIds (already cooked this week)
  * - Handles nested recipe references up to MAX_RECIPE_DEPTH levels
  * - Aggregates by food_id; falls back to case-insensitive food_name when food_id is null
@@ -147,7 +191,7 @@ export function aggregateIngredients(
   // Key: food_id ?? food_name.toLowerCase()
   const map = new Map<string, AggregatedIngredient>()
 
-  function collectFromIngredients(ingredients: RecipeIngredientNode[], depth: number): void {
+  function collectFromIngredients(ingredients: RecipeIngredientNode[], depth: number, scale: number): void {
     if (depth > MAX_RECIPE_DEPTH) {
       console.warn('[groceryGeneration] Max recipe nesting depth reached, stopping traversal')
       return
@@ -160,9 +204,9 @@ export function aggregateIngredients(
         const existing = map.get(key)
         const unit = shoppingUnitOf(ing)
         if (existing) {
-          existing.total_grams += ing.quantity_grams
+          existing.total_grams += ing.quantity_grams * scale
           if (unit !== null && existing.shop_unit === unit) {
-            existing.shop_amount = (existing.shop_amount ?? 0) + ing.display_amount!
+            existing.shop_amount = (existing.shop_amount ?? 0) + ing.display_amount! * scale
           } else {
             existing.shop_unit = null
           }
@@ -170,14 +214,14 @@ export function aggregateIngredients(
           map.set(key, {
             food_id: ing.ingredient_id || null,
             food_name: ing.ingredient_name ?? ing.ingredient_id,
-            total_grams: ing.quantity_grams,
+            total_grams: ing.quantity_grams * scale,
             shop_unit: unit,
-            shop_amount: unit !== null ? ing.display_amount! : undefined,
+            shop_amount: unit !== null ? ing.display_amount! * scale : undefined,
           })
         }
       } else if (ing.ingredient_type === 'recipe') {
         if (ing.recipe_ingredients && ing.recipe_ingredients.length > 0) {
-          collectFromIngredients(ing.recipe_ingredients, depth + 1)
+          collectFromIngredients(ing.recipe_ingredients, depth + 1, scale)
         }
       }
     }
@@ -185,6 +229,8 @@ export function aggregateIngredients(
 
   for (const slot of slots) {
     if (slot.meal_id === null) continue
+    const scale = slot.scale ?? 1
+    if (scale <= 0) continue
 
     for (const item of slot.meal_items) {
       if (item.item_type === 'food') {
@@ -194,20 +240,20 @@ export function aggregateIngredients(
         if (!key) continue
         const existing = map.get(key)
         if (existing) {
-          existing.total_grams += item.quantity_grams
+          existing.total_grams += item.quantity_grams * scale
           existing.shop_unit = null
         } else {
           map.set(key, {
             food_id: item.item_id || null,
             food_name: item.item_name ?? item.item_id,
-            total_grams: item.quantity_grams,
+            total_grams: item.quantity_grams * scale,
           })
         }
       } else if (item.item_type === 'recipe') {
         if (cookedRecipeIds.has(item.item_id)) continue
 
         if (item.recipe_ingredients && item.recipe_ingredients.length > 0) {
-          collectFromIngredients(item.recipe_ingredients, 1)
+          collectFromIngredients(item.recipe_ingredients, 1, scale)
         }
       }
     }
