@@ -11,9 +11,17 @@ export interface SavedFoodInput {
   unit: string | null
   cost: number | null
   store: string
+  /** For a food bought by count (30 eggs): what one of them weighs, in grams. */
+  gramsEach?: number | null
 }
 
 const WEIGHT_UNITS = ['g', 'kg', 'ml', 'l']
+const COUNT_UNITS = ['units', 'unit', 'ea', 'each', 'ct', 'count', 'pack']
+
+/** True when the amount is a count of things (30 units, 12 ct) and not a weight. */
+export function isCountUnit(unit: string | null | undefined): boolean {
+  return COUNT_UNITS.includes((unit ?? '').trim().toLowerCase())
+}
 
 /**
  * True for the note on a price the household entered from its own list. Such a
@@ -36,8 +44,12 @@ export function missingForSavedFood(item: SavedFoodInput): string[] {
   if (!item.name.trim()) missing.push('a name')
   if (item.category !== NON_FOOD_CATEGORY) {
     const unit = (item.unit ?? '').trim().toLowerCase()
-    if (!(item.quantity != null && item.quantity > 0) || !WEIGHT_UNITS.includes(unit)) {
-      missing.push('the amount in g, kg, ml or L')
+    const hasAmount = item.quantity != null && item.quantity > 0
+    if (hasAmount && isCountUnit(unit)) {
+      // Bought by count: the price per 100 g needs the weight of one
+      if (!(item.gramsEach != null && item.gramsEach > 0)) missing.push('what one weighs, in grams')
+    } else if (!hasAmount || !WEIGHT_UNITS.includes(unit)) {
+      missing.push('the amount (g, kg, ml, L, or a count such as 30 units)')
     }
   }
   if (!(item.cost != null && item.cost > 0)) missing.push('the cost')
@@ -45,10 +57,30 @@ export function missingForSavedFood(item: SavedFoodInput): string[] {
   return missing
 }
 
-/** The price of a complete food item per 100 g, and its pack in words ("454 g"). */
-export function savedFoodPrice(item: SavedFoodInput): { costPer100g: number; packSize: string } | null {
+/**
+ * The price of a complete food item per 100 g and its pack in words ("454 g",
+ * "30 ct"); for a food bought by count, also the count, the price of one and
+ * the weight of one.
+ */
+export function savedFoodPrice(item: SavedFoodInput): {
+  costPer100g: number
+  packSize: string
+  packCount?: number
+  costEach?: number
+  gramsEach?: number
+} | null {
   if (item.category === NON_FOOD_CATEGORY || missingForSavedFood(item).length > 0) return null
   const unit = item.unit!.trim()
+  if (isCountUnit(unit)) {
+    const costEach = item.cost! / item.quantity!
+    return {
+      costPer100g: Math.round((costEach / item.gramsEach!) * 100 * 10000) / 10000,
+      packSize: `${item.quantity} ct`,
+      packCount: item.quantity!,
+      costEach: Math.round(costEach * 10000) / 10000,
+      gramsEach: item.gramsEach!,
+    }
+  }
   const costPer100g = normaliseToCostPer100g(item.cost!, item.quantity!, unit.toLowerCase() as 'g' | 'kg' | 'ml' | 'l')
   return { costPer100g: Math.round(costPer100g * 10000) / 10000, packSize: `${item.quantity} ${unit}` }
 }

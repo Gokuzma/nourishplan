@@ -10,8 +10,9 @@ describe('missingForSavedFood', () => {
 
   it('names each thing a food still needs', () => {
     expect(missingForSavedFood({ ...butter, quantity: null, unit: null, cost: null, store: '' }))
-      .toEqual(['the amount in g, kg, ml or L', 'the cost', 'the store'])
-    expect(missingForSavedFood({ ...butter, quantity: 2, unit: 'units' })).toEqual(['the amount in g, kg, ml or L'])
+      .toEqual(['the amount (g, kg, ml, L, or a count such as 30 units)', 'the cost', 'the store'])
+    expect(missingForSavedFood({ ...butter, quantity: 30, unit: 'units' })).toEqual(['what one weighs, in grams'])
+    expect(missingForSavedFood({ ...butter, quantity: 30, unit: 'units', gramsEach: 50 })).toEqual([])
   })
 
   it('asks a household item only for a cost and a store', () => {
@@ -25,6 +26,11 @@ describe('savedFoodPrice', () => {
   it('works out the price per 100 g and the pack', () => {
     expect(savedFoodPrice(butter)).toEqual({ costPer100g: 1.2753, packSize: '454 g' })
     expect(savedFoodPrice({ ...butter, quantity: 4, unit: 'L', cost: 7.09 })).toEqual({ costPer100g: 0.1773, packSize: '4 L' })
+  })
+
+  it('saves a food bought by count with its count, the price of one and the weight of one', () => {
+    expect(savedFoodPrice({ name: 'Eggs', category: 'Dairy', quantity: 30, unit: 'units', cost: 9.19, store: 'Costco', gramsEach: 50 }))
+      .toEqual({ costPer100g: 0.6127, packSize: '30 ct', packCount: 30, costEach: 0.3063, gramsEach: 50 })
   })
 
   it('gives nothing for an incomplete food or a household item', () => {
