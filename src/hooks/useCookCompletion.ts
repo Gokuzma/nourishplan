@@ -9,6 +9,8 @@ export interface CookCompletionInput {
   recipeName: string
   servings: number
   ingredients: RecipeIngredient[]
+  /** Times the recipe was made for the table (the plan's "Make xN"); 1 when not given. */
+  scale?: number
 }
 
 export interface CookCompletionOutcome {
@@ -33,10 +35,11 @@ export function useCookCompletion() {
     const referencePrices = referencePricesQuery.data ?? (await referencePricesQuery.refetch()).data
     const prices = foodPrices ?? []
     const servings = input.servings > 0 ? input.servings : 1
+    const scale = input.scale && input.scale > 0 ? input.scale : 1
 
     // Cost calc — mirrors RecipeBuilder.tsx:578-588 exactly (per D-11)
     const ingredientsWithCost = input.ingredients.map(ing => ({
-      quantity_grams: ing.quantity_grams,
+      quantity_grams: ing.quantity_grams * scale,
       cost_per_100g: getPriceForIngredient(prices, ing.ingredient_id, undefined, ing.ingredient_name, referencePrices),
     }))
     const { costPerServing, pricedCount, totalCount } = computeRecipeCostPerServing(
@@ -64,7 +67,7 @@ export function useCookCompletion() {
     const needs = input.ingredients.map(ing => ({
       food_id: ing.ingredient_id,
       food_name: ing.ingredient_name ?? '',
-      quantity_grams: ing.quantity_grams,
+      quantity_grams: ing.quantity_grams * scale,
     }))
     try {
       const deductionResult = await inventoryDeduct.mutateAsync(needs)
