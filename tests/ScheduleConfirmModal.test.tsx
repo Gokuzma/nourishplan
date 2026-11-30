@@ -66,6 +66,14 @@ describe('ScheduleConfirmModal', () => {
     expect(handlers.onGenerate).toHaveBeenCalledWith(expect.objectContaining({ includeShoppingList: false }))
   })
 
+  it('does not count the shopping list on "New recipes"', () => {
+    const handlers = renderModal()
+    fireEvent.change(screen.getByLabelText('New recipes or what we have'), { target: { value: '0' } })
+    expect(screen.getByLabelText(/Count my shopping list as food we'll have/)).toBeDisabled()
+    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    expect(handlers.onGenerate).toHaveBeenCalledWith(expect.objectContaining({ inventoryFocus: 0, includeShoppingList: false }))
+  })
+
   it('passes the new-recipes / what-we-have choice and the week ideas to the generator', () => {
     const handlers = renderModal()
     expect(screen.getByText(/Budget is always taken into account/)).toBeInTheDocument()
