@@ -45,6 +45,8 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
     'milk', 'cheese', 'yogurt', 'butter', 'cream', 'sour cream', 'cream cheese',
     'cottage cheese', 'mozzarella', 'cheddar', 'parmesan', 'brie', 'ricotta',
     'ghee', 'kefir', 'half and half', 'whipped cream',
+    // Eggs are shelved with the dairy. Not plain 'egg': that would catch egg noodles.
+    'eggs', 'large egg', 'medium egg', 'egg white', 'egg yolk',
   ],
   'Meat & Seafood': [
     'chicken', 'beef', 'pork', 'turkey', 'lamb', 'bacon', 'ham', 'sausage',
@@ -363,6 +365,7 @@ export function subtractInventory(
  */
 export function categorizeFoodName(name: string): string {
   const nameLower = name.toLowerCase()
+  if (nameLower.trim() === 'egg') return 'Dairy'
   for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
     if (keywords.some(kw => nameLower.includes(kw))) {
       return category
