@@ -1,5 +1,23 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## What shipped 2026-11-29, last (typed meals, ideas and bugs log; nutrition warning diagnosed, not fixed)
+
+From the user after generating their first real week. Three asks; two shipped.
+
+- **Typed meal in the picker** (`RecipePicker` in `PlanGrid.tsx`, `typedMealName` in `src/utils/recipePicker.ts`). Typing a name that is not a recipe shows Make "<Name>". It calls the existing `create-recipe-from-suggestion` with `mealTypes: [slot]`, then the normal recipe-to-slot path. No edge function changed. A reply with `warning` (ingredients not saved) counts as a failure and the empty recipe is deleted.
+  - Verified live (claude-test, phone width): "ham sandwich" became Ham Sandwich in Sunday Lunch in 6 s, 347 kcal, P 16 / C 31 / F 17. Test data removed afterwards.
+  - Limits: the recipe's serving count is the model's choice (a sandwich is often 1), and the shopping list buys a recipe as written for a full table, so a 1-serving recipe is bought once for the whole family. If the recipe list has not loaded yet, Make is offered for a name that already exists.
+- **Ideas and bugs log.** Lightbulb button bottom right on every signed-in screen (`src/components/feedback/IdeasAndBugs.tsx`, mounted in `App.tsx`, so Cook Mode has it too). Notes go to `feedback_notes` (migration 047, insert-only; anon, forged email, forged user, other household, select, update and delete all return 42501). Read and close with `node scripts/feedback.mjs` (see `docs/feedback-log.md`).
+  - Verified live: a note saved from the phone layout, listed by the script, closed with `done`.
+  - Left out on purpose: screenshots and a dictation button (the Ledger app has both), and any in-app list of notes. The button sits under pop-ups (z-40) so it does not cover them.
+- **Nutrition warning ("3 members below nutrition target"): cause found, fix waits on the user.**
+  - `calcWeeklyGaps` counts one recipe serving of every meal for every person and flags any of calories, protein, carbs or fat under 90%.
+  - Sim Family, week 2026-11-29: every flag is carbs (59 / 83 / 73%). Calories 92 / 131 / 115%, protein 218 to 311%.
+  - The Sim cookbook gets about 35% of its calories from carbs; targets ask for about 55%. The most carb-heavy week it can make reaches 81 to 87% with portions matched to calories. No recipe shuffle clears the card there.
+  - The planner is sent the targets but no recipe macros, so it cannot plan towards them.
+  - The user's own household cannot be read from here (L-062); which nutrients tripped for them is not known.
+- **Suite:** 678 passing. Lesson L-071.
+
 ## What shipped 2026-11-29, later (the week is fitted to the budget; cook cost race fixed)
 
 - **Budget fit in code.** `supabase/functions/_shared/budgetFit.ts` `fitToBudget`, called in `generate-plan/index.ts` just before the Eat-slot fill. After the AI plans the week it estimates what must be bought after inventory (`weekMealsFor` + `buyCost`). While that is over the weekly budget it makes the single recipe swap that lowers the cost most: up to 12 swaps, candidates are the 6 cheapest safe recipes tagged for that slot type, a replacement is used at most twice a week. It stops when the week fits or nothing cheaper is left.
