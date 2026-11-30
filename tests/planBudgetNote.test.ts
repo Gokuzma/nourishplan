@@ -48,6 +48,18 @@ describe('planBudgetNote', () => {
   })
 })
 
+describe('planBudgetNote with items the household added itself', () => {
+  it('says how much of the estimate is their own items', () => {
+    expect(planBudgetNote({ weekly: 220, estimatedToBuy: 28.5, ownItems: 9.5, overBudget: false, swaps: 0 })?.text)
+      .toBe('Estimated to buy this week: $28.50 of your $220 budget. That includes $9.50 for items you added yourself.')
+  })
+
+  it('says nothing about them when there are none', () => {
+    expect(planBudgetNote({ weekly: 220, estimatedToBuy: 19, ownItems: 0, overBudget: false, swaps: 0 })?.text)
+      .toBe('Estimated to buy this week: $19.00 of your $220 budget.')
+  })
+})
+
 describe('shoppingListNote', () => {
   it('names the listed items the week uses and how many meals use each', () => {
     expect(shoppingListNote(['eggs', 'spinach', 'toilet paper'], [{ name: 'eggs', meals: 3 }, { name: 'spinach', meals: 1 }]))

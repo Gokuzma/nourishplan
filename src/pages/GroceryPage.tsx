@@ -14,7 +14,8 @@ import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan } from '../hooks/useMealPlan'
 import { getWeekStart } from '../utils/mealPlan'
 import { formatCost } from '../utils/cost'
-import { STORE_CATEGORIES } from '../utils/groceryGeneration'
+import { STORE_CATEGORIES, estimateOwnItemCost } from '../utils/groceryGeneration'
+import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { ManualAddItemInput } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
@@ -50,6 +51,8 @@ export function GroceryPage() {
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
   const { data: pantryItems = [] } = useInventoryItems()
+  const { data: foodPrices = [] } = useFoodPrices()
+  const { data: referencePrices = [] } = useReferencePrices()
   const [collapseHave, setCollapseHave] = useState(true)
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
   const [undoTimerId, setUndoTimerId] = useState<ReturnType<typeof setTimeout> | null>(null)
@@ -387,6 +390,7 @@ export function GroceryPage() {
                                   setEditingId(null)
                                 }}
                                 onCancel={() => setEditingId(null)}
+                                estimateCost={(food_name, quantity, unit) => estimateOwnItemCost(food_name, quantity, unit, foodPrices, referencePrices)}
                               />
                             )}
                           </div>
@@ -599,9 +603,11 @@ interface GroceryItemEditProps {
   onSave: (patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null }) => void
   onDelete: () => void
   onCancel: () => void
+  /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
+  estimateCost: (food_name: string, quantity: number | null, unit: string | null) => number | null
 }
 
-function GroceryItemEdit({ item, onSave, onDelete, onCancel }: GroceryItemEditProps) {
+function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost }: GroceryItemEditProps) {
   const [name, setName] = useState(item.food_name)
   const [quantity, setQuantity] = useState<string>(item.quantity != null ? String(item.quantity) : '')
   const [unit, setUnit] = useState<string>(item.unit ?? '')
@@ -609,12 +615,15 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel }: GroceryItemEditPr
   const [cost, setCost] = useState<string>(item.estimated_cost != null ? String(item.estimated_cost) : '')
 
   function handleSave() {
+    const food_name = name.trim() || item.food_name
+    const amount = quantity.trim() === '' ? null : Number(quantity)
+    const amountUnit = unit.trim() === '' ? null : unit.trim()
     onSave({
-      food_name: name.trim() || item.food_name,
-      quantity: quantity.trim() === '' ? null : Number(quantity),
-      unit: unit.trim() === '' ? null : unit.trim(),
+      food_name,
+      quantity: amount,
+      unit: amountUnit,
       category,
-      estimated_cost: cost.trim() === '' ? null : Number(cost),
+      estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit) : Number(cost),
     })
   }
 
@@ -682,6 +691,9 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel }: GroceryItemEditPr
             />
           </label>
         </div>
+        <p className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+          The cost counts towards the week&apos;s budget. Leave it blank and give an amount in g, kg, ml or L to have it estimated.
+        </p>
       </div>
       <div className="flex gap-2 mt-3">
         <button type="button" onClick={handleSave} className="btn btn-primary btn-sm">Save</button>

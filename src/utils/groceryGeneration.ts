@@ -479,3 +479,25 @@ export function computeItemCost(
   if (refCost != null) return (quantity_grams / 100) * refCost
   return null
 }
+
+/**
+ * Estimated cost of an item someone added to the list themselves, from the
+ * amount they gave it: priced like any other row (their saved price, else the
+ * Statistics Canada average), for amounts in g, kg, ml or L. Null when the
+ * amount has no weight (a count, "ea") or the food has no known price.
+ */
+export function estimateOwnItemCost(
+  food_name: string,
+  quantity: number | null,
+  unit: string | null,
+  foodPrices: FoodPrice[],
+  referencePrices?: ReferenceFoodPrice[],
+): number | null {
+  if (quantity == null || !(quantity > 0) || !unit) return null
+  const normalised = unit.trim().toLowerCase() === 'l' ? 'L' : unit.trim().toLowerCase()
+  if (!['g', 'kg', 'ml', 'L'].includes(normalised)) return null
+  const grams = convertToGrams(quantity, normalised as 'g' | 'kg' | 'ml' | 'L')
+  if (grams === null) return null
+  const cost = computeItemCost(grams, null, foodPrices, food_name, referencePrices)
+  return cost === null ? null : Math.round(cost * 100) / 100
+}
