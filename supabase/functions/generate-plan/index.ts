@@ -6,7 +6,7 @@ import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
-import { buildStock, buyCost, stockAfter, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
+import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, stockAfter, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { fitToBudget } from "../_shared/budgetFit.ts";
 import { fitToProtein } from "../_shared/proteinFit.ts";
 import { planWeek, servingsToCook, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
@@ -127,6 +127,10 @@ interface AssignResult {
   violations: string[];
   suggestedRecipes?: SuggestedRecipe[];
 }
+
+// Thrift: at most this many swaps, each saving at least this many dollars.
+const THRIFT_MAX_SWAPS = 4;
+const THRIFT_MIN_SAVING = 1.5;
 
 function sanitizeString(s: string): string {
   return s.replace(/[\x00-\x1F\x7F]/g, "");
@@ -775,16 +779,23 @@ serve(async (req) => {
       // Cooked leftovers and ready meals are meals, not ingredients.
       const stock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal));
       const pricedIngredientsByRecipeId = new Map<string, PricedIngredient[]>();
+      // Nothing is free: a food with no known price is costed at a typical
+      // grocery price, the same one the grocery list uses.
+      const typicalCost = typicalCostPer100g(referencePrices.map((r) => Number(r.cost_per_100g)));
       for (const r of recipes) {
-        pricedIngredientsByRecipeId.set(r.id, (r.recipe_ingredients ?? []).map((i) => ({
-          ingredient_id: i.ingredient_id,
-          ingredient_name: i.ingredient_name,
-          quantity_grams: i.quantity_grams,
+        pricedIngredientsByRecipeId.set(r.id, (r.recipe_ingredients ?? []).map((i) => {
           // Household price wins; fall back to the StatCan reference by name.
-          cost_per_100g: (i.ingredient_id ? priceByFoodId.get(i.ingredient_id) ?? null : null)
+          const known = (i.ingredient_id ? priceByFoodId.get(i.ingredient_id) ?? null : null)
             ?? (i.ingredient_name ? priceByName.get(i.ingredient_name.toLowerCase()) ?? null : null)
-            ?? getReferencePriceForIngredient(referencePrices, i.ingredient_name),
-        })));
+            ?? getReferencePriceForIngredient(referencePrices, i.ingredient_name);
+          return {
+            ingredient_id: i.ingredient_id,
+            ingredient_name: i.ingredient_name,
+            quantity_grams: i.quantity_grams,
+            cost_per_100g: known ?? fallbackCostPer100g(i.ingredient_name, typicalCost),
+            guessed: known === null,
+          };
+        }));
       }
 
       // Locked meals are already decided: they use the stock first, and what
@@ -1780,6 +1791,8 @@ serve(async (req) => {
       // cheaper meals one at a time (biggest saving first) until the week fits.
       // Runs after every other bestResult.slots mutation and before the real fill.
       let budgetSwapCount = 0;
+      let thriftSwapCount = 0;
+      let thriftSaved = 0;
       const requestedIds = weekIdeas
         ? new Set(recipesMatchingIdeas(weekIdeas, recipeEnriched, recipeEnriched.length))
         : new Set<string>();
@@ -1870,6 +1883,45 @@ serve(async (req) => {
         proteinSwapCount = fit.swaps.length;
         if (proteinSwapCount > 0) {
           console.log(`[generate-plan] protein fit made ${proteinSwapCount} swap(s), worst shortfall now ${(fit.shortfall * 100).toFixed(0)}%`);
+        }
+      }
+
+      // ── Thrift (deterministic) ──────────────────────────────────────────────
+      // The budget is a ceiling, not an amount to use up. Even under it, a few
+      // of the meals that cost most to buy are swapped for cheaper ones of the
+      // same slot when a swap saves real money. Runs last so the protein pass
+      // cannot hand the saving back, and a swap that leaves anyone shorter of
+      // protein than they already are is refused (it is costed as unaffordable).
+      // Not on "new recipes", where trying new dishes is the point.
+      if (weeklyBudget > 0 && memberCount > 0 && pass2Completed && inventoryFocus !== 0) {
+        const fitSlots = fitSlotsNow();
+        const startShortfall = worstProteinShortfall(weekFor(new Map(fitSlots.map((slot) => [slot.key, slot.recipe_id]))).week);
+        const standaloneBuyCost = new Map(recipeEnriched.map((r) => [r.id, r.buy_cost]));
+        const thrift = fitToBudget({
+          slots: fitSlots,
+          budget: 0,
+          costOf: (recipeIdByKey) => {
+            const trial = weekFor(recipeIdByKey);
+            if (worstProteinShortfall(trial.week) > startShortfall + 0.001) return Number.POSITIVE_INFINITY;
+            return buyCost(trial.meals, stock);
+          },
+          poolFor: swapPoolFor,
+          maxUsesPerRecipe: smallCatalog ? Infinity : 2,
+          standaloneCost: (id) => standaloneBuyCost.get(id) ?? 0,
+          maxSwaps: THRIFT_MAX_SWAPS,
+          minSaving: THRIFT_MIN_SAVING,
+        });
+        for (const swap of thrift.swaps) {
+          for (const s of bestResult.slots) {
+            if (fillSlotKey(s.day_index, capSlot(s.slot_name)) !== swap.key) continue;
+            s.recipe_id = swap.to;
+            s.rationale = `Swapped to save about $${swap.saved.toFixed(2)} — ${recipeNameById.get(swap.from) ?? "the first choice"} cost more to buy`;
+          }
+          thriftSaved += swap.saved;
+        }
+        thriftSwapCount = thrift.swaps.length;
+        if (thriftSwapCount > 0) {
+          console.log(`[generate-plan] thrift made ${thriftSwapCount} swap(s), saving ~$${thriftSaved.toFixed(2)}`);
         }
       }
 
@@ -2108,6 +2160,7 @@ serve(async (req) => {
       );
       const weekMeals = finalWeek.meals;
       // The meals' ingredients still to buy, plus the household's own list items.
+      const guessedToBuy = Math.round(guessedBuyCost(weekMeals, stock) * 100) / 100;
       const ownItems = Math.round(ownItemsCost * 100) / 100;
       const estimatedToBuy = Math.round((buyCost(weekMeals, stock) + ownItemsCost) * 100) / 100;
       const fullIngredientCost = Math.round(buyCost(weekMeals, buildStock([])) * 100) / 100;
@@ -2118,6 +2171,9 @@ serve(async (req) => {
           weekly: weeklyBudget > 0 ? weeklyBudget : null,
           lockedToBuy: Math.round(lockedBuyCost * 100) / 100,
           estimatedToBuy,
+          guessedToBuy,
+          thriftSwaps: thriftSwapCount,
+          thriftSaved: Math.round(thriftSaved * 100) / 100,
           ownItems,
           fullIngredientCost,
           overBudget: weeklyBudget > 0 && estimatedToBuy > weeklyBudget,

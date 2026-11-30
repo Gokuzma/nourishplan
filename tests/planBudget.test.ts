@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildStock, buyCost, stockAfter, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
+import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, isFreeIngredient, stockAfter, typicalCostPer100g, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
 
 const stockItem = (food_name: string, quantity_remaining: number, unit = 'g', food_id: string | null = null): StockItem =>
   ({ food_id, food_name, quantity_remaining, unit })
@@ -56,5 +56,36 @@ describe('buyCost', () => {
 
   it('an ingredient with no known price adds nothing', () => {
     expect(buyCost([{ ingredients: [ing('Saffron', 2, null)], scale: 1 }], buildStock([]))).toBe(0)
+  })
+})
+
+describe('a price for food with no known price', () => {
+  it('is the lower quartile of the reference prices, to the cent', () => {
+    expect(typicalCostPer100g([2.0, 0.4, 1.2, 0.8, 1.6])).toBe(0.8)
+    expect(typicalCostPer100g([0.44, 0.5])).toBe(0.46)
+    expect(typicalCostPer100g([])).toBe(0)
+    expect(typicalCostPer100g([0, NaN, -1])).toBe(0)
+  })
+
+  it('leaves water and ice free and nothing else', () => {
+    for (const name of ['water', 'Water', ' cold water ', 'boiling water', 'ice', 'ice cubes']) expect(isFreeIngredient(name)).toBe(true)
+    for (const name of ['coconut water', 'watermelon', 'rice', 'water chestnuts', null]) expect(isFreeIngredient(name)).toBe(false)
+    expect(fallbackCostPer100g('water', 0.44)).toBe(0)
+    expect(fallbackCostPer100g('vegetable broth', 0.44)).toBe(0.44)
+  })
+
+  it('reports how much of a cost rests on guessed prices, after stock is used', () => {
+    const meal = {
+      scale: 1,
+      ingredients: [
+        ing('Chicken breast', 500, 1.4),
+        { ...ing('Vegetable broth', 400, 0.44), guessed: true },
+        { ...ing('Tortillas', 200, 0.44), guessed: true },
+      ],
+    }
+    expect(buyCost([meal], buildStock([]))).toBeCloseTo(7 + 1.76 + 0.88)
+    expect(guessedBuyCost([meal], buildStock([]))).toBeCloseTo(2.64)
+    // broth already in the house is not a guess to buy
+    expect(guessedBuyCost([meal], buildStock([stockItem('vegetable broth', 400)]))).toBeCloseTo(0.88)
   })
 })

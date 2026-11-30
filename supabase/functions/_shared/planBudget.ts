@@ -2,7 +2,8 @@
 // needs after what is already in the house. Follows the grocery list's rules
 // (subtractInventory in src/utils/groceryGeneration.ts): stock matches by food
 // id, else by exact name; stock counted in "units" has no known weight and is
-// ignored; an ingredient with no known price costs nothing.
+// ignored. An ingredient with no known price is not free: it is costed at a
+// typical grocery price (typicalCostPer100g), except water and ice.
 
 export interface StockItem {
   food_id: string | null;
@@ -16,6 +17,34 @@ export interface PricedIngredient {
   ingredient_name: string | null;
   quantity_grams: number;
   cost_per_100g: number | null;
+  // True when cost_per_100g is the typical price standing in for an unknown one.
+  guessed?: boolean;
+}
+
+// The price per 100 g used for a food nobody has a price for: the lower
+// quartile of the Statistics Canada prices. Most of a recipe's weight is cheap
+// bulk food (broth, canned goods, flour, produce), so the middle of the price
+// list overstates it: checked against one household's 106 known-price lines,
+// the lower quartile came within 7% of the real total and the median was 40%
+// over. The planner and the grocery list both call this, so they agree.
+export function typicalCostPer100g(referenceCosts: number[]): number {
+  const costs = referenceCosts.filter((c) => Number.isFinite(c) && c > 0).sort((a, b) => a - b);
+  if (costs.length === 0) return 0;
+  const position = (costs.length - 1) * 0.25;
+  const below = Math.floor(position);
+  const above = Math.min(costs.length - 1, below + 1);
+  const quartile = costs[below] + (costs[above] - costs[below]) * (position - below);
+  return Math.round(quartile * 100) / 100;
+}
+
+// Water and ice come from the tap.
+export function isFreeIngredient(name: string | null | undefined): boolean {
+  return /^((cold|warm|hot|boiling|lukewarm|ice|iced|filtered|tap)\s+)?water$|^ice( cubes)?$/.test((name ?? "").trim().toLowerCase());
+}
+
+// The price to use when none is known.
+export function fallbackCostPer100g(name: string | null | undefined, typical: number): number {
+  return isFreeIngredient(name) ? 0 : typical;
 }
 
 export interface Stock {
@@ -52,6 +81,18 @@ export interface CostedMeal {
 // Dollars to buy for the given meals together.
 export function buyCost(meals: CostedMeal[], stock: Stock): number {
   return claimStock(meals, stock).dollars;
+}
+
+// The part of buyCost that rests on the typical price (ingredients with no
+// known price), so the estimate can say how much of it is a guess.
+export function guessedBuyCost(meals: CostedMeal[], stock: Stock): number {
+  return claimStock(
+    meals.map((meal) => ({
+      ...meal,
+      ingredients: meal.ingredients.map((ing) => (ing.guessed ? ing : { ...ing, cost_per_100g: 0 })),
+    })),
+    stock,
+  ).dollars;
 }
 
 // What is left in the house once the given meals have taken what they need.

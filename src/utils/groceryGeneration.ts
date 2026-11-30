@@ -1,6 +1,7 @@
 import { getLowStockStaples, convertToGrams } from './inventory'
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
+import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -531,5 +532,30 @@ export function priceSource(
       : ''
     return { kind: 'reference', text: `Statistics Canada average for Ontario${month}, not a store price` }
   }
-  return { kind: 'none', text: 'No price known. Counted as $0 in the budget.' }
+  if (isFreeIngredient(food_name)) return { kind: 'none', text: 'From the tap. Not counted in the budget.' }
+  const typical = typicalCostPer100g((referencePrices ?? []).map(r => r.cost_per_100g))
+  return {
+    kind: 'none',
+    text: typical > 0
+      ? `No price known. Estimated at $${typical.toFixed(2)} per 100 g, a typical grocery price.`
+      : 'No price known. Counted as $0 in the budget.',
+  }
+}
+
+/**
+ * The cost of a grocery row: its known price, else the typical price for a
+ * food nobody has a price for (nothing is free except water). The planner
+ * costs meals the same way, so the list total equals its estimate.
+ */
+export function estimateItemCost(
+  quantity_grams: number,
+  food_id: string | null,
+  foodPrices: FoodPrice[],
+  food_name: string,
+  referencePrices: ReferenceFoodPrice[],
+): number {
+  const known = computeItemCost(quantity_grams, food_id, foodPrices, food_name, referencePrices)
+  if (known !== null) return known
+  const typical = typicalCostPer100g(referencePrices.map(r => r.cost_per_100g))
+  return (quantity_grams / 100) * fallbackCostPer100g(food_name, typical)
 }

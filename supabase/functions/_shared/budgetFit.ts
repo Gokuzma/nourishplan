@@ -27,6 +27,8 @@ export interface BudgetFitOptions {
   maxSwaps?: number;
   candidatesPerSlot?: number;
   standaloneCost?: (recipeId: string) => number;
+  // The least a swap must save to be worth making (default: any saving).
+  minSaving?: number;
 }
 
 export interface BudgetFitResult {
@@ -71,7 +73,7 @@ export function fitToBudget(opts: BudgetFitOptions): BudgetFitResult {
       }
     }
 
-    if (best === null || cost - best.cost <= MIN_SAVING) break;
+    if (best === null || cost - best.cost <= (opts.minSaving ?? MIN_SAVING)) break;
     current.set(best.key, best.to);
     swaps.push({ key: best.key, from: best.from, to: best.to, saved: cost - best.cost });
     cost = best.cost;
