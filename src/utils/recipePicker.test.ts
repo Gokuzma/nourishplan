@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupRecipesForSlot, type PickerRecipe } from './recipePicker'
+import { typedMealName, groupRecipesForSlot, type PickerRecipe } from './recipePicker'
 
 function recipe(id: string, name: string, meal_types: string[]): PickerRecipe {
   return { id, name, servings: 4, meal_types }
@@ -53,5 +53,16 @@ describe('groupRecipesForSlot', () => {
       '',
     )
     expect(groups.untagged.map((r) => r.id)).toEqual(['x'])
+  })
+})
+
+describe('typedMealName', () => {
+  it('capitalises each word and collapses spaces', () => {
+    expect(typedMealName('  ham   sandwich ')).toBe('Ham Sandwich')
+  })
+
+  it('keeps capitals the user typed and cuts at 80 characters', () => {
+    expect(typedMealName('PB&J on rye')).toBe('PB&J On Rye')
+    expect(typedMealName('a'.repeat(120))).toHaveLength(80)
   })
 })

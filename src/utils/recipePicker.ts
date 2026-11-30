@@ -34,3 +34,11 @@ export function groupRecipesForSlot<T extends PickerRecipe>(
 
   return groups
 }
+
+/**
+ * The recipe name for a meal typed into the picker ("ham sandwich" becomes
+ * "Ham Sandwich"): spaces collapsed, each word capitalised, 80 characters at most.
+ */
+export function typedMealName(text: string): string {
+  return text.trim().replace(/\s+/g, ' ').slice(0, 80).replace(/(^|\s)\S/g, first => first.toUpperCase())
+}
