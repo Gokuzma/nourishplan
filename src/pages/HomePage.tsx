@@ -219,8 +219,11 @@ export function HomePage() {
   const daySlots = allSlots.filter(s => s.day_index === dayIndex && s.meal_id != null)
   const unloggedSlots = getUnloggedSlots(daySlots, logs)
 
-  // Tonight — find dinner-ish slot for selected day, prefer Dinner > Supper > Lunch
-  const tonightSlot = daySlots.find(s => /dinner|supper/i.test(s.slot_name))
+  // Tonight — find dinner-ish slot for selected day, prefer Dinner > Supper > Lunch.
+  // A dinner left open to decide on the day is tonight's meal too, with no recipe.
+  const openDinner = allSlots.find(s => s.day_index === dayIndex && /dinner|supper/i.test(s.slot_name) && isOpenSlot(s))
+  const tonightSlot = openDinner
+    ?? daySlots.find(s => /dinner|supper/i.test(s.slot_name))
     ?? daySlots.find(s => /lunch/i.test(s.slot_name))
     ?? daySlots[0]
     ?? null
