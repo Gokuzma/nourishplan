@@ -7,7 +7,7 @@ import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shar
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, stockAfter, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
-import { fitToBudget } from "../_shared/budgetFit.ts";
+import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
 import { fitToProtein } from "../_shared/proteinFit.ts";
 import { planWeek, servingsToCook, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
 
@@ -30,6 +30,8 @@ interface GenerateRequest {
   weeklyBudget?: number;
   // Plan as if the things typed onto the grocery list and not yet bought are in the house
   includeShoppingList?: boolean;
+  // Also swap some of the planner's picks for cheaper recipes (the thrift pass). Off unless asked for.
+  cheaperSwaps?: boolean;
   // Internal (scheduled) calls only: the household member the run is attributed to
   triggeredBy?: string;
 }
@@ -1886,19 +1888,23 @@ serve(async (req) => {
         }
       }
 
-      // ── Thrift (deterministic) ──────────────────────────────────────────────
-      // The budget is a ceiling, not an amount to use up. Even under it, a few
+      // ── Thrift (deterministic), only when the household asks for it ─────────
+      // "Look for cheaper swaps" at Generate. Even under the budget, a few
       // of the meals that cost most to buy are swapped for cheaper ones of the
       // same slot when a swap saves real money. Runs last so the protein pass
       // cannot hand the saving back, and a swap that leaves anyone shorter of
       // protein than they already are is refused (it is costed as unaffordable).
-      // Not on "new recipes", where trying new dishes is the point.
-      if (weeklyBudget > 0 && memberCount > 0 && pass2Completed && inventoryFocus !== 0) {
+      // Not on "new recipes", where trying new dishes is the point. A favourite
+      // (cooked before, rated 4 or more on average) is never swapped out to
+      // save money; only the budget fit above, when the week is over the
+      // budget, may replace one.
+      if (body.cheaperSwaps === true && weeklyBudget > 0 && memberCount > 0 && pass2Completed && inventoryFocus !== 0) {
         const fitSlots = fitSlotsNow();
         const startShortfall = worstProteinShortfall(weekFor(new Map(fitSlots.map((slot) => [slot.key, slot.recipe_id]))).week);
         const standaloneBuyCost = new Map(recipeEnriched.map((r) => [r.id, r.buy_cost]));
+        const favouriteIds = new Set(recipeEnriched.filter((r) => r.tier_hint === "favorite").map((r) => r.id));
         const thrift = fitToBudget({
-          slots: fitSlots,
+          slots: keepingRecipes(fitSlots, favouriteIds),
           budget: 0,
           costOf: (recipeIdByKey) => {
             const trial = weekFor(recipeIdByKey);

@@ -29,6 +29,8 @@ export function useGeneratePlan() {
       weeklyBudget?: number
       /** Plan as if the things typed onto the grocery list and not yet bought are in the house */
       includeShoppingList?: boolean
+      /** Also replace some of the planner's picks with cheaper recipes when that saves real money */
+      cheaperSwaps?: boolean
     }) => {
       const { data, error } = await supabase.functions.invoke(PLAN_FN, {
         body: {
@@ -41,6 +43,7 @@ export function useGeneratePlan() {
           weekIdeas: params.weekIdeas,
           weeklyBudget: params.weeklyBudget,
           includeShoppingList: params.includeShoppingList,
+          cheaperSwaps: params.cheaperSwaps,
         },
       })
       if (error) throw error

@@ -11,6 +11,11 @@ export interface FitSlot {
   swappable: boolean;
 }
 
+/** The same slots, with those holding one of the given recipes left untouched. */
+export function keepingRecipes(slots: FitSlot[], keep: Set<string>): FitSlot[] {
+  return slots.map((slot) => (slot.recipe_id && keep.has(slot.recipe_id) ? { ...slot, swappable: false } : slot));
+}
+
 export interface BudgetSwap {
   key: string;
   from: string;

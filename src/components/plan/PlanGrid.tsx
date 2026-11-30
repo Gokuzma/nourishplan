@@ -407,6 +407,7 @@ export function PlanGrid({
         weekIdeas: options?.weekIdeas,
         weeklyBudget: options?.weeklyBudget ?? undefined,
         includeShoppingList: options?.includeShoppingList,
+        cheaperSwaps: options?.cheaperSwaps,
       })
       setActiveJobId(result.jobId)
     } catch {

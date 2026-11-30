@@ -29,7 +29,7 @@ describe('ScheduleConfirmModal', () => {
     fireEvent.click(screen.getByText('Looks right — generate plan'))
     expect(handlers.onGenerate).toHaveBeenCalledTimes(1)
     // Untouched: balanced, no ideas, and no budget change to save
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null, includeShoppingList: true })
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null, includeShoppingList: true, cheaperSwaps: false })
   })
 
   it('shows the saved budget to confirm; only a different valid amount is passed on to be saved', () => {
@@ -40,12 +40,12 @@ describe('ScheduleConfirmModal', () => {
     fireEvent.change(budget, { target: { value: '180' } })
     expect(screen.getByText(/new amount is saved as your weekly budget/)).toBeInTheDocument()
     generate()
-    expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: 180, includeShoppingList: true })
+    expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: 180, includeShoppingList: true, cheaperSwaps: false })
     // Clearing the field, typing 0, or retyping the saved amount changes nothing
     for (const value of ['', '0', '220']) {
       fireEvent.change(budget, { target: { value } })
       generate()
-      expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null, includeShoppingList: true })
+      expect(handlers.onGenerate).toHaveBeenLastCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null, includeShoppingList: true, cheaperSwaps: false })
     }
     fireEvent.change(budget, { target: { value: '' } })
     expect(screen.getByText('Enter an amount to change it. Your saved budget of $220 stays as it is.')).toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('ScheduleConfirmModal', () => {
     render(<ScheduleConfirmModal weekStart="2026-11-29" weeklyBudget={187.5} {...handlers} />)
     expect((screen.getByLabelText('Grocery budget for the week') as HTMLInputElement).value).toBe('187.5')
     fireEvent.click(screen.getByText('Looks right — generate plan'))
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null, includeShoppingList: true })
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 1, weekIdeas: '', weeklyBudget: null, includeShoppingList: true, cheaperSwaps: false })
   })
 
   it('counts the shopping list unless it is unticked', () => {
@@ -64,6 +64,17 @@ describe('ScheduleConfirmModal', () => {
     fireEvent.click(screen.getByLabelText(/Count my shopping list as food we'll have/))
     fireEvent.click(screen.getByText('Looks right — generate plan'))
     expect(handlers.onGenerate).toHaveBeenCalledWith(expect.objectContaining({ includeShoppingList: false }))
+  })
+
+  it('looks for cheaper swaps only when asked, and never on "New recipes"', () => {
+    const handlers = renderModal()
+    fireEvent.click(screen.getByLabelText(/Look for cheaper swaps/))
+    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    expect(handlers.onGenerate).toHaveBeenLastCalledWith(expect.objectContaining({ cheaperSwaps: true }))
+    fireEvent.change(screen.getByLabelText('New recipes or what we have'), { target: { value: '0' } })
+    expect(screen.getByLabelText(/Look for cheaper swaps/)).toBeDisabled()
+    fireEvent.click(screen.getByText('Looks right — generate plan'))
+    expect(handlers.onGenerate).toHaveBeenLastCalledWith(expect.objectContaining({ cheaperSwaps: false }))
   })
 
   it('does not count the shopping list on "New recipes"', () => {
@@ -83,6 +94,6 @@ describe('ScheduleConfirmModal', () => {
     expect(screen.getByText(/Using up what is in the house comes first/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Anything you'd like to eat this week/), { target: { value: '  tacos one night  ' } })
     fireEvent.click(screen.getByText('Looks right — generate plan'))
-    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night', weeklyBudget: null, includeShoppingList: true })
+    expect(handlers.onGenerate).toHaveBeenCalledWith({ inventoryFocus: 2, weekIdeas: 'tacos one night', weeklyBudget: null, includeShoppingList: true, cheaperSwaps: false })
   })
 })

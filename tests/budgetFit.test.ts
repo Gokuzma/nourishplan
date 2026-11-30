@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fitToBudget, type FitSlot } from '../supabase/functions/_shared/budgetFit'
+import { fitToBudget, keepingRecipes, type FitSlot } from '../supabase/functions/_shared/budgetFit'
 
 const prices: Record<string, number> = { steak: 12, pasta: 4, beans: 2, soup: 3, toast: 1 }
 
@@ -124,5 +124,22 @@ describe('fitToBudget', () => {
     expect(second.swaps).toEqual(first.swaps)
     expect([...second.recipeIdByKey]).toEqual([...first.recipeIdByKey])
     expect(second.cost).toBe(first.cost)
+  })
+})
+
+describe('keepingRecipes', () => {
+  it('leaves a favourite where it is while cheaper swaps are made around it', () => {
+    const slots = [dinner('0|Dinner', 'steak'), dinner('1|Dinner', 'pasta'), dinner('2|Dinner', 'soup')]
+    const result = fitToBudget({
+      slots: keepingRecipes(slots, new Set(['steak'])),
+      budget: 0, costOf: sumCost, poolFor: allRecipes, maxUsesPerRecipe: Infinity, minSaving: 1.5,
+    })
+    expect(result.recipeIdByKey.get('0|Dinner')).toBe('steak')
+    expect(result.swaps.map(swap => swap.from)).toEqual(['pasta'])
+  })
+
+  it('does not unlock a slot that was already fixed', () => {
+    const kept = keepingRecipes([dinner('0|Dinner', 'pasta', false), dinner('1|Dinner', null)], new Set(['steak']))
+    expect(kept.map(slot => slot.swappable)).toEqual([false, true])
   })
 })
