@@ -1,5 +1,6 @@
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { PlanCell } from './PlanCell'
+import { slotRecipeId } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import type { ScheduleStatus } from '../../types/database'
 
@@ -25,6 +26,8 @@ interface DesktopPlanGridProps {
   onDropReplace: () => void
   onDropCancel: () => void
   onEditDay?: (dayIndex: number) => void
+  /** Opens a planned meal's recipe. */
+  onViewRecipe?: (recipeId: string) => void
 }
 
 function dayDateLabel(weekStart: string, dayIndex: number): string {
@@ -65,6 +68,7 @@ export function DesktopPlanGrid({
   onDropReplace,
   onDropCancel,
   onEditDay,
+  onViewRecipe,
 }: DesktopPlanGridProps) {
   return (
     <div className="plan-grid">
@@ -107,6 +111,7 @@ export function DesktopPlanGrid({
             onDropReplace={onDropReplace}
             onDropCancel={onDropCancel}
             onEditDay={onEditDay}
+            onViewRecipe={onViewRecipe}
           />
         )
       })}
@@ -133,6 +138,8 @@ interface DayRowProps {
   onDropReplace: () => void
   onDropCancel: () => void
   onEditDay?: (dayIndex: number) => void
+  /** Opens a planned meal's recipe. */
+  onViewRecipe?: (recipeId: string) => void
 }
 
 function DayRow({
@@ -154,6 +161,7 @@ function DayRow({
   onDropReplace,
   onDropCancel,
   onEditDay,
+  onViewRecipe,
 }: DayRowProps) {
   return (
     <>
@@ -192,6 +200,7 @@ function DayRow({
             onSwap={() => onSwap(dayIndex, slotName)}
             onClear={() => slot && onClear(slot.id)}
             onToggleLock={() => slot && onToggleLock(slot.id, !slot.is_locked)}
+            onView={slotRecipeId(slot) && onViewRecipe ? () => onViewRecipe(slotRecipeId(slot)!) : undefined}
             onDropSwap={onDropSwap}
             onDropReplace={onDropReplace}
             onDropCancel={onDropCancel}

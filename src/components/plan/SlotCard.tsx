@@ -35,6 +35,8 @@ interface SlotCardProps {
   scheduleTooltip?: string
   isFreezerFriendly?: boolean
   onCook?: () => void
+  /** Opens the recipe this meal was planned from (its ingredients and steps). */
+  onView?: () => void
 }
 
 function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
@@ -53,7 +55,7 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
   return calcMealNutrition(items)
 }
 
-function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook }: SlotCardProps & { slot: SlotWithMeal }) {
+function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
@@ -229,6 +231,11 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                   aria-hidden="true"
                 />
                 <div className="menu-pop" role="menu">
+                  {onView && (
+                    <button role="menuitem" onClick={e => { e.stopPropagation(); setMenuOpen(false); onView() }}>
+                      View recipe
+                    </button>
+                  )}
                   {onLog && (
                     <button role="menuitem" onClick={e => { e.stopPropagation(); setMenuOpen(false); onLog() }}>
                       Log meal

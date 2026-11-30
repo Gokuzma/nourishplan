@@ -840,6 +840,7 @@ export function PlanGrid({
           const scale = cookScaleBySlotId?.get(_slotId)
           navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}`)
         }}
+        onViewRecipe={recipeId => navigate(`/recipes/${recipeId}`)}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
       />
     )
@@ -1002,6 +1003,7 @@ export function PlanGrid({
               onDropReplace={executeReplace}
               onDropCancel={handleDropCancel}
               onEditDay={householdId ? setDayEditorIndex : undefined}
+              onViewRecipe={recipeId => navigate(`/recipes/${recipeId}`)}
             />
           )}
         </div>
