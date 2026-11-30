@@ -16,6 +16,7 @@ import { formatCost } from '../utils/cost'
 import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
+import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { ManualAddItemInput } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
@@ -56,7 +57,9 @@ export function GroceryPage() {
   const [undoTimerId, setUndoTimerId] = useState<ReturnType<typeof setTimeout> | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const needToBuy = items.filter((i: GroceryItem) => i.notes !== 'inventory-covered')
+  const needToBuy = items.filter((i: GroceryItem) => i.notes !== 'inventory-covered' && !isOffTheList(i.notes))
+  // Rows someone took off the list; the Plan page warns when a meal still needs one
+  const offTheList = items.filter((i: GroceryItem) => isOffTheList(i.notes))
   const alreadyHave = items.filter((i: GroceryItem) => i.notes === 'inventory-covered')
 
   const categoriesMap = new Map<string, GroceryItem[]>()
@@ -177,6 +180,15 @@ export function GroceryPage() {
   function handleRegenerate() {
     setShowRegenerateConfirm(false)
     generateMutation.mutate()
+  }
+
+  // One tap takes a row off the list. A row the plan generated is kept as
+  // "removed" so the Plan page can warn if a meal still needs it and it is not
+  // in the inventory; a row you added yourself is simply deleted.
+  function handleRemove(item: GroceryItem) {
+    if (item.is_manual) deleteItem.mutate({ id: item.id, list_id: item.list_id })
+    else updateItem.mutate({ id: item.id, list_id: item.list_id, notes: REMOVED_NOTE })
+    if (editingId === item.id) setEditingId(null)
   }
 
   function handleManualAdd(name: string) {
@@ -341,7 +353,7 @@ export function GroceryPage() {
                             <div
                               className="grid items-baseline"
                               style={{
-                                gridTemplateColumns: '28px 1fr auto auto',
+                                gridTemplateColumns: '28px 1fr auto auto 24px',
                                 gap: 14,
                                 padding: '12px 0',
                                 opacity: isDone ? 0.45 : 1,
@@ -380,6 +392,15 @@ export function GroceryPage() {
                               <span className="mono tnum" style={{ fontSize: 14, color: 'var(--tomato)', minWidth: 54, textAlign: 'right' }}>
                                 {item.estimated_cost != null ? formatCost(item.estimated_cost) : '—'}
                               </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemove(item)}
+                                aria-label={`Take ${item.food_name} off the list`}
+                                title="Take off the list"
+                                style={{ background: 'transparent', border: 0, padding: 2, color: 'var(--ink-soft)', cursor: 'pointer', lineHeight: 0 }}
+                              >
+                                <Icon name="x" size={14} />
+                              </button>
                             </div>
                             {isEditing && (
                               <GroceryItemEdit
@@ -417,6 +438,28 @@ export function GroceryPage() {
               <div className="mt-4">
                 <ManualAddItemInput onAdd={handleManualAdd} />
               </div>
+
+              {/* Taken off the list — kept so a mistake can be undone */}
+              {offTheList.length > 0 && (
+                <div className="mt-4" data-testid="off-the-list">
+                  <p className="mono" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
+                    Taken off the list — {offTheList.length}
+                  </p>
+                  {offTheList.map(item => (
+                    <div key={item.id} className="flex items-baseline justify-between gap-3" style={{ padding: '6px 0', borderBottom: '1px dashed var(--rule-softer)' }}>
+                      <span className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)', textDecoration: 'line-through' }}>{item.food_name}</span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: null })}
+                        aria-label={`Put ${item.food_name} back on the list`}
+                      >
+                        Put back
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {/* Already have — collapsible */}
               {alreadyHave.length > 0 && (

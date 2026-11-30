@@ -15,6 +15,7 @@ import { BudgetStrip } from '../components/plan/BudgetStrip'
 import { IssuesPanel } from '../components/plan/IssuesPanel'
 import { usePlanViolations } from '../hooks/usePlanViolations'
 import { useMonotonyWarnings } from '../hooks/useMonotonyWarnings'
+import { useMissingIngredients } from '../hooks/useMissingIngredients'
 import { Nameplate, StoryHead, Folio } from '../components/editorial'
 
 function addDays(dateStr: string, days: number): string {
@@ -94,21 +95,29 @@ export function PlanPage() {
   const { violations, hasAllergyViolation } = usePlanViolations(householdId, slots, members)
   const monotonyWarnings = useMonotonyWarnings(slots, weekStart, priorWeekSlots)
 
+  const missingIngredients = useMissingIngredients(weekStart, slots)
+
+  // The warning count on each meal: restriction conflicts, plus anything it
+  // needs that was taken off the grocery list and is not in the house.
   const slotViolationsByDay = useMemo(() => {
     const byDay = new Map<number, Map<string, { count: number; hasAllergy: boolean }>>()
-    for (const v of violations) {
-      let dayMap = byDay.get(v.dayIndex)
+    const bump = (dayIndex: number, mealType: string, isAllergy: boolean) => {
+      let dayMap = byDay.get(dayIndex)
       if (!dayMap) {
         dayMap = new Map()
-        byDay.set(v.dayIndex, dayMap)
+        byDay.set(dayIndex, dayMap)
       }
-      const existing = dayMap.get(v.mealType) ?? { count: 0, hasAllergy: false }
+      const existing = dayMap.get(mealType) ?? { count: 0, hasAllergy: false }
       existing.count++
-      if (v.strength === 'allergy') existing.hasAllergy = true
-      dayMap.set(v.mealType, existing)
+      if (isAllergy) existing.hasAllergy = true
+      dayMap.set(mealType, existing)
+    }
+    for (const v of violations) bump(v.dayIndex, v.mealType, v.strength === 'allergy')
+    for (const m of missingIngredients.missing) {
+      for (const need of m.neededFor) bump(need.dayIndex, need.slotName, false)
     }
     return byDay
-  }, [violations])
+  }, [violations, missingIngredients.missing])
 
   const createPlan = useCreateMealPlan()
   const repeatLastWeek = useRepeatLastWeek()
@@ -243,6 +252,11 @@ export function PlanPage() {
               hasAllergyViolation={hasAllergyViolation}
               planId={plan?.id}
               weekStart={weekStart}
+              missing={missingIngredients.missing}
+              onHaveIt={missingIngredients.haveIt}
+              onPutBack={missingIngredients.putBack}
+              onDismissMissing={missingIngredients.dismiss}
+              missingBusy={missingIngredients.isSaving}
             />
           </div>
 
