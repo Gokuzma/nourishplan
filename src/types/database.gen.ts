@@ -434,6 +434,8 @@ export type Database = {
           grams_per_unit: number | null
           household_id: string
           id: string
+          source_date: string | null
+          source_note: string | null
           store: string
           updated_at: string
         }
@@ -447,6 +449,8 @@ export type Database = {
           grams_per_unit?: number | null
           household_id: string
           id?: string
+          source_date?: string | null
+          source_note?: string | null
           store?: string
           updated_at?: string
         }
@@ -460,6 +464,8 @@ export type Database = {
           grams_per_unit?: number | null
           household_id?: string
           id?: string
+          source_date?: string | null
+          source_note?: string | null
           store?: string
           updated_at?: string
         }
