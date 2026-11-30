@@ -35,6 +35,8 @@ export function useInventoryItems(location?: StorageLocation) {
 
 interface AddInventoryItemParams {
   food_name: string
+  /** Eaten as it is (a snack): the planner does not cook with it. */
+  eat_as_is?: boolean
   brand?: string
   food_id?: string
   quantity_remaining: number
@@ -104,6 +106,7 @@ export function useAddInventoryItem() {
           expires_at: params.expires_at ?? null,
           purchase_price: params.purchase_price ?? null,
           is_leftover: params.is_leftover ?? false,
+          eat_as_is: params.eat_as_is ?? false,
           leftover_from_recipe_id: params.leftover_from_recipe_id ?? null,
           ...readyMealColumns(params),
         })
@@ -167,6 +170,7 @@ export function useBulkAddInventoryItems() {
           expires_at: params.expires_at ?? null,
           purchase_price: params.purchase_price ?? null,
           is_leftover: params.is_leftover ?? false,
+          eat_as_is: params.eat_as_is ?? false,
           leftover_from_recipe_id: params.leftover_from_recipe_id ?? null,
           ...readyMealColumns(params),
         }))

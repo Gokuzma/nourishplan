@@ -8,10 +8,12 @@ interface InventoryItemRowProps {
   onRemove: (id: string, reason: RemovalReason) => void
   /** Marks or unmarks the item as one to use up in the next plan. */
   onToggleUseUp?: (item: InventoryItem) => void
+  /** Marks or unmarks the item as eaten as it is, so the planner does not cook with it. */
+  onToggleEatAsIs?: (item: InventoryItem) => void
   isRemoving?: boolean
 }
 
-export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, isRemoving }: InventoryItemRowProps) {
+export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onToggleEatAsIs, isRemoving }: InventoryItemRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [confirming, setConfirming] = useState(false)
 
@@ -73,6 +75,11 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, isRemo
                   Use up
                 </span>
               )}
+              {item.eat_as_is && (
+                <span className="bg-secondary/40 text-text text-xs px-1.5 py-0.5 rounded-full" title="Eaten as it is. The planner does not cook with it.">
+                  Snack
+                </span>
+              )}
               {item.is_opened && (
                 <span className="text-xs text-text/50">Opened</span>
               )}
@@ -111,6 +118,15 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, isRemo
           >
             Edit
           </button>
+          {onToggleEatAsIs && (
+            <button
+              onClick={e => { e.stopPropagation(); onToggleEatAsIs(item) }}
+              aria-pressed={!!item.eat_as_is}
+              className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
+            >
+              {item.eat_as_is ? 'Use in cooking' : 'Snack, not for cooking'}
+            </button>
+          )}
           {onToggleUseUp && (
             <button
               onClick={e => { e.stopPropagation(); onToggleUseUp(item) }}

@@ -588,6 +588,11 @@ describe('household (non-food) items', () => {
     expect(categorizeFoodName('Eggplant')).toBe('Produce')
   })
 
+  it('files snacks named after a food under Snacks', () => {
+    expect(['Cheese strings', 'Granola bars', 'String cheese'].map(categorizeFoodName)).toEqual(['Snacks', 'Snacks', 'Snacks'])
+    expect(categorizeFoodName('Cheddar cheese')).toBe('Dairy')
+  })
+
   it('leaves food where it was', () => {
     expect(categorizeFoodName('Eggs')).not.toBe('Household')
     expect(categorizeFoodName('Chicken breast')).toBe('Meat & Seafood')

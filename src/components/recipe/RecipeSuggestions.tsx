@@ -82,7 +82,8 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
           servings,
           mode: chosen,
           ingredients: lines,
-          inventory: [...new Set(inStock.map(item => item.food_name))],
+          // Snacks eaten as they are (granola bars, cheese strings) are not offered as ingredients
+          inventory: [...new Set(inStock.filter(item => !item.eat_as_is).map(item => item.food_name))],
           avoid,
         },
       })

@@ -613,6 +613,8 @@ export interface InventoryItem {
   removed_reason: RemovalReason | null
   /** Marked by the household to be used up: the planner favours recipes that use it. */
   use_up?: boolean
+  /** Eaten as it is (a snack): the planner does not cook with it. */
+  eat_as_is?: boolean
   is_leftover: boolean
   leftover_from_recipe_id: string | null
   is_ready_meal: boolean
