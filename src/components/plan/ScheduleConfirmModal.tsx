@@ -9,6 +9,8 @@ export interface GenerateOptions {
   weekIdeas: string
   /** A new budget the user typed, in dollars; null when the saved budget is kept. */
   weeklyBudget: number | null
+  /** Plan as if the things typed onto the grocery list and not yet bought are in the house. */
+  includeShoppingList: boolean
 }
 
 interface ScheduleConfirmModalProps {
@@ -54,6 +56,7 @@ export function ScheduleConfirmModal({
 }: ScheduleConfirmModalProps) {
   const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
   const [weekIdeas, setWeekIdeas] = useState('')
+  const [includeShoppingList, setIncludeShoppingList] = useState(true)
   const [budgetText, setBudgetText] = useState(weeklyBudget != null ? String(weeklyBudget) : '')
   // Only a valid amount that differs from the saved one counts as a change;
   // confirming, clearing the field or typing 0 leaves the saved budget alone.
@@ -106,6 +109,22 @@ export function ScheduleConfirmModal({
           {FOCUS_HELP[inventoryFocus]} Budget is always taken into account.
         </p>
 
+        <label className="flex items-start gap-2 mt-4 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeShoppingList}
+            onChange={e => setIncludeShoppingList(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="block text-sm font-semibold text-text">Count my shopping list as food we&apos;ll have</span>
+            <span className="block text-xs text-text/60">
+              Things you added to the grocery list yourself and have not ticked off (eggs you are about to buy)
+              are planned with as if they were in the pantry. Untick to plan only from what is in the house now.
+            </span>
+          </span>
+        </label>
+
         <label htmlFor="week-ideas" className="block text-sm font-bold text-primary mt-5 mb-1">
           Anything you&apos;d like to eat this week?
         </label>
@@ -157,7 +176,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan

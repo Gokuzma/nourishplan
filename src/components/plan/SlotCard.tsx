@@ -10,8 +10,9 @@ import { AIRationaleTooltip } from './AIRationaleTooltip'
 import { FreezerBadge } from './FreezerBadge'
 import type { MealPlanSlot, Meal, MealItem, NutritionTarget } from '../../types/database'
 import type { PortionResult } from '../../utils/portionSuggestions'
+import { isOpenSlot, leftoverLink, type SlotDisplay, type SlotTarget } from '../../utils/slotStates'
 
-export type SlotWithMeal = MealPlanSlot & {
+export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
   meals: (Meal & { meal_items: MealItem[] }) | null
 }
 
@@ -283,6 +284,87 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
   )
 }
 
+function targetText(target: SlotTarget): string {
+  const parts = [`${Math.round(target.calories ?? 0)} kcal`]
+  if (target.protein !== null) parts.push(`${Math.round(target.protein)} g protein`)
+  if (target.carbs !== null) parts.push(`${Math.round(target.carbs)} g carbs`)
+  if (target.fat !== null) parts.push(`${Math.round(target.fat)} g fat`)
+  return parts.join(' · ')
+}
+
+/**
+ * A slot held by hand with no meal in it: left open to decide on the day, or
+ * leftovers of a meal that is not planned yet. Generate Plan keeps it.
+ */
+function HeldSlotCard({ slotName, slot, onAssign, onClear, currentUserId }: Pick<SlotCardProps, 'slotName' | 'onAssign' | 'onClear' | 'currentUserId'> & { slot: SlotWithMeal }) {
+  const [showEveryone, setShowEveryone] = useState(false)
+  const open = isOpenSlot(slot)
+  const targets = slot.open_targets ?? []
+  const mine = targets.find(t => t.memberId === currentUserId) ?? null
+  const others = targets.filter(t => t !== mine)
+  const from = (slot.fill_note ?? '').replace(/^from\s+/i, '')
+
+  return (
+    <div
+      className="py-2 px-3 rounded-lg border border-dashed border-primary/40 border-l-[3px] border-l-primary bg-background/50"
+      data-testid={open ? 'open-slot' : 'leftover-slot'}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-sm text-text font-sans">
+            <span className="text-text/50">{slotName} · </span>
+            {open ? 'Decide on the day' : `Leftovers${from ? ` · ${from}` : ''}`}
+          </p>
+          {open ? (
+            <>
+              <p className="text-xs text-text/60 font-sans">
+                {mine
+                  ? `Aim for about ${targetText(mine)} (you)`
+                  : 'Nothing is planned or bought for this meal.'}
+              </p>
+              {showEveryone && others.map(target => (
+                <p key={target.memberId} className="text-xs text-text/60 font-sans">
+                  {target.memberName}: {targetText(target)}
+                </p>
+              ))}
+              {others.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowEveryone(s => !s)}
+                  className="text-xs text-primary underline font-sans"
+                  aria-expanded={showEveryone}
+                >
+                  {showEveryone ? 'Hide the others' : mine ? 'Show everyone' : 'Show what it should provide'}
+                </button>
+              )}
+            </>
+          ) : (
+            <p className="text-xs text-text/60 font-sans">
+              Nothing is planned there yet. This meal will follow it.
+            </p>
+          )}
+        </div>
+        <div className="flex gap-1 shrink-0">
+          <button
+            onClick={onAssign}
+            className="w-7 h-7 rounded-full bg-primary/10 text-primary text-lg font-semibold flex items-center justify-center hover:bg-primary/20 transition-colors"
+            aria-label={`Choose a meal for ${slotName}`}
+          >
+            +
+          </button>
+          <button
+            onClick={onClear}
+            className="w-7 h-7 rounded-full bg-accent/10 text-text/50 text-sm flex items-center justify-center hover:bg-accent/20 transition-colors"
+            aria-label={`Clear ${slotName}`}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /**
  * Single meal slot card showing assigned meal name + calories, or an empty state.
  * When suggestions are provided, shows the current user's portion inline with an
@@ -290,6 +372,10 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
  */
 export function SlotCard(props: SlotCardProps) {
   const { slotName, slot, onAssign, scheduleStatus, scheduleTooltip } = props
+
+  if (slot && !slot.meal_id && !slot.meals && (isOpenSlot(slot) || leftoverLink(slot))) {
+    return <HeldSlotCard slotName={slotName} slot={slot} onAssign={onAssign} onClear={props.onClear} currentUserId={props.currentUserId} />
+  }
 
   if (!slot?.meal_id && !slot?.meals) {
     return (

@@ -1,0 +1,198 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import React from 'react'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+vi.mock('../src/contexts/AuthContext', () => ({
+  useAuth: vi.fn().mockReturnValue({
+    session: { user: { id: 'user-1', email: 'test@example.com' } },
+    loading: false,
+    signOut: vi.fn(),
+  }),
+  AuthProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+}))
+
+vi.mock('../src/hooks/useHousehold', () => ({
+  useHousehold: vi.fn().mockReturnValue({
+    data: { household_id: 'hh-1', role: 'admin', households: { name: 'Test' } },
+    isPending: false,
+    isError: false,
+  }),
+  useHouseholdMembers: vi.fn().mockReturnValue({ data: [], isPending: false, isError: false }),
+  useMemberProfiles: vi.fn().mockReturnValue({ data: [], isPending: false, isError: false }),
+}))
+
+const holdSlotMock = vi.fn().mockResolvedValue(undefined)
+const clearSlotMock = vi.fn()
+
+// Week of Monday 2026-04-06. Monday lunch is planned; Monday snacks are left open.
+const SLOTS = [
+  {
+    id: 'slot-lunch', plan_id: 'plan-1', day_index: 0, slot_name: 'Lunch', slot_order: 1, meal_id: 'meal-chili',
+    is_override: false, is_locked: false, generation_rationale: null, fill_source: null, fill_note: null, extra_portions: 0,
+    packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null,
+    created_at: '', meals: { id: 'meal-chili', name: 'Chili', meal_items: [] },
+  },
+  {
+    id: 'slot-snacks', plan_id: 'plan-1', day_index: 0, slot_name: 'Snacks', slot_order: 3, meal_id: null,
+    is_override: true, is_locked: true, generation_rationale: null, fill_source: null, fill_note: null, extra_portions: 0,
+    packed_source: null, packed_for: null, packed_note: null, is_placeholder: true, leftover_of_day: null, leftover_of_slot: null,
+    created_at: '', meals: null,
+  },
+]
+
+vi.mock('../src/hooks/useMealPlan', () => ({
+  useMealPlanSlots: vi.fn(() => ({ data: SLOTS, isPending: false, isError: false })),
+  useAssignSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
+  useClearSlot: vi.fn(() => ({ mutate: clearSlotMock, mutateAsync: clearSlotMock })),
+  useToggleLock: vi.fn(() => ({ mutate: vi.fn() })),
+  useHoldSlot: vi.fn(() => ({ mutateAsync: holdSlotMock })),
+}))
+
+vi.mock('../src/hooks/useMeals', () => ({
+  useMeals: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useGetOrCreateMealForRecipe: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+}))
+
+vi.mock('../src/hooks/useRecipes', () => ({
+  useRecipes: vi.fn(() => ({
+    data: [{ id: 'r-toast', name: 'Avocado Toast', servings: 2, meal_types: ['Breakfast'] }],
+    isPending: false,
+    isError: false,
+  })),
+  useRecipeMacros: vi.fn(() => ({ data: new Map(), isPending: false, isError: false })),
+}))
+
+vi.mock('../src/hooks/useFoodLogs', () => ({
+  useHouseholdDayLogs: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+}))
+
+vi.mock('../src/hooks/useNutritionTargets', () => ({
+  useNutritionTargets: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+}))
+
+vi.mock('../src/hooks/usePlanGeneration', () => ({
+  useGeneratePlan: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
+  useGenerationJob: vi.fn(() => ({ data: null, isPending: false, isError: false })),
+  useLatestGeneration: vi.fn(() => ({ data: null, isPending: false, isError: false })),
+  useSuggestAlternative: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+  useTypicalGenerationSeconds: vi.fn(() => 45),
+}))
+
+vi.mock('../src/hooks/useNutritionGaps', () => ({
+  useNutritionGaps: vi.fn(() => ({
+    gaps: [],
+    hasGeneration: false,
+    latestGeneration: null,
+    targetsBySlotId: new Map([['slot-snacks', [
+      { memberId: 'user-1', memberName: 'Stacy', calories: 210, protein: 12, carbs: 25, fat: 7 },
+      { memberId: 'kid-1', memberName: 'Kid', calories: 140, protein: 5, carbs: 18, fat: 5 },
+    ]]]),
+  })),
+}))
+
+vi.mock('../src/hooks/useSchedule', () => ({
+  useHouseholdSchedules: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useScheduleExceptions: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+}))
+
+vi.mock('../src/lib/supabase', () => ({
+  supabase: {
+    functions: { invoke: vi.fn() },
+  },
+}))
+
+vi.mock('../src/components/plan/DayCarousel', () => ({
+  DayCarousel: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+}))
+
+vi.mock('@dnd-kit/core', () => ({
+  DndContext: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+  DragOverlay: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
+  PointerSensor: vi.fn(),
+  TouchSensor: vi.fn(),
+  useSensor: vi.fn(),
+  useSensors: vi.fn().mockReturnValue([]),
+  useDraggable: vi.fn().mockReturnValue({ attributes: {}, listeners: {}, setNodeRef: vi.fn(), isDragging: false, transform: null }),
+  useDroppable: vi.fn().mockReturnValue({ setNodeRef: vi.fn(), isOver: false }),
+}))
+
+async function renderGrid() {
+  const { PlanGrid } = await import('../src/components/plan/PlanGrid')
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    React.createElement(
+      QueryClientProvider,
+      { client: queryClient },
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(PlanGrid, {
+          planId: 'plan-1',
+          weekStart: '2026-04-06',
+          weekStartDay: 1,
+          memberTarget: null,
+          householdId: 'hh-1',
+          currentUserId: 'user-1',
+        }),
+      ),
+    ),
+  )
+}
+
+describe('PlanGrid meal picker: slots held by hand', () => {
+  beforeEach(() => {
+    holdSlotMock.mockClear()
+    clearSlotMock.mockClear()
+  })
+
+  it('leaves a slot open to decide on the day', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Decide on the day/ }))
+
+    await waitFor(() => expect(holdSlotMock).toHaveBeenCalledTimes(1))
+    expect(holdSlotMock).toHaveBeenCalledWith({
+      planId: 'plan-1', dayIndex: 0, slotName: 'Dinner', slotOrder: 2, hold: { kind: 'open' },
+    })
+  })
+
+  it('makes a dinner the leftovers of that day’s lunch', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Leftovers from an earlier meal/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Mon lunch.*Chili/ }))
+
+    await waitFor(() => expect(holdSlotMock).toHaveBeenCalledTimes(1))
+    expect(holdSlotMock).toHaveBeenCalledWith({
+      planId: 'plan-1',
+      dayIndex: 0,
+      slotName: 'Dinner',
+      slotOrder: 2,
+      hold: { kind: 'leftover', sourceDayIndex: 0, sourceSlotName: 'Lunch', sourceMealId: 'meal-chili', note: 'from Mon lunch' },
+    })
+  })
+
+  it('offers no leftovers where no earlier meal could provide them', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Breakfast')[0])
+
+    expect(screen.getByRole('button', { name: /^Decide on the day/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Leftovers from an earlier meal/ })).toBeNull()
+  })
+
+  it('shows an open slot with what the meal should provide, and clears it', async () => {
+    await renderGrid()
+    const card = screen.getAllByTestId('open-slot')[0]
+
+    expect(card).toHaveTextContent('Snacks · Decide on the day')
+    expect(card).toHaveTextContent('Aim for about 210 kcal · 12 g protein · 25 g carbs · 7 g fat (you)')
+    expect(card).not.toHaveTextContent('Kid:')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show everyone' })[0])
+    expect(card).toHaveTextContent('Kid: 140 kcal')
+
+    fireEvent.click(screen.getAllByLabelText('Clear Snacks')[0])
+    expect(clearSlotMock).toHaveBeenCalledWith({ slotId: 'slot-snacks', planId: 'plan-1' })
+  })
+})

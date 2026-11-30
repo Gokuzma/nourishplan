@@ -11,7 +11,7 @@ import {
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { useMealPlanSlots, useAssignSlot, useClearSlot, useToggleLock } from '../../hooks/useMealPlan'
+import { useMealPlanSlots, useAssignSlot, useClearSlot, useHoldSlot, useToggleLock, type SlotHold } from '../../hooks/useMealPlan'
 import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
@@ -42,6 +42,7 @@ import { NutritionGapCard } from './NutritionGapCard'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+import { isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, type LeftoverSource } from '../../utils/slotStates'
 import { useQueryClient } from '@tanstack/react-query'
 import type { NutritionTarget, Meal, MealItem, MacroSummary, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -81,6 +82,11 @@ interface RecipePickerProps {
   onSelect: (recipeId: string) => void
   /** Makes a recipe from a typed meal name and puts it in the slot. Rejects when it could not be made. */
   onCreate: (name: string) => Promise<void>
+  /** Leaves the slot open to decide on the day. */
+  onHoldOpen: () => void
+  /** Earlier meals whose leftovers this slot could eat, each with its label ("Mon dinner"). */
+  leftoverOptions: (LeftoverSource & { label: string })[]
+  onLeftover: (source: LeftoverSource) => void
   onClose: () => void
 }
 
@@ -108,9 +114,10 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onHoldOpen, leftoverOptions, onLeftover, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [showLeftovers, setShowLeftovers] = useState(false)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
   const groups = useMemo(() => groupRecipesForSlot(recipes, slotName, query), [recipes, slotName, query])
@@ -139,7 +146,7 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onClo
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-sm max-h-[70vh] flex flex-col">
         <div className="flex items-center justify-between p-4 border-b border-accent/20">
-          <h3 className="font-semibold text-text font-sans">Choose a Recipe{slotName ? ` — ${slotName}` : ''}</h3>
+          <h3 className="font-semibold text-text font-sans">Choose a Meal{slotName ? ` — ${slotName}` : ''}</h3>
           <button
             onClick={onClose}
             className="text-text/40 hover:text-text transition-colors text-xl leading-none"
@@ -159,6 +166,46 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onClo
           />
         </div>
         <div className="overflow-y-auto flex-1 p-3 space-y-1">
+          {query.trim() === '' && (
+            <div className="pb-2 mb-1 border-b border-accent/20 space-y-1" data-testid="slot-holds">
+              <button
+                type="button"
+                onClick={onHoldOpen}
+                className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
+              >
+                <span className="block">Decide on the day</span>
+                <span className="block text-xs text-text/50 mt-0.5">
+                  Holds the spot with no recipe. Nothing is bought for it, and it shows what the meal should provide.
+                </span>
+              </button>
+              {leftoverOptions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowLeftovers(s => !s)}
+                  aria-expanded={showLeftovers}
+                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
+                >
+                  <span className="block">Leftovers from an earlier meal</span>
+                  <span className="block text-xs text-text/50 mt-0.5">
+                    That meal is cooked with enough for this one too, and shopping buys for it once.
+                  </span>
+                </button>
+              )}
+              {showLeftovers && leftoverOptions.map(option => (
+                <button
+                  key={`${option.dayIndex}:${option.slotName}`}
+                  type="button"
+                  onClick={() => onLeftover(option)}
+                  className="w-full text-left pl-6 pr-3 py-2 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
+                >
+                  <span className="block">{option.label}</span>
+                  <span className="block text-xs text-text/50 mt-0.5">
+                    {option.mealName ?? 'Nothing planned there yet. This meal will follow whatever is chosen.'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           {canCreate && (
             <button
               type="button"
@@ -254,6 +301,7 @@ export function PlanGrid({
   const navigate = useNavigate()
   const assignSlot = useAssignSlot()
   const clearSlot = useClearSlot()
+  const holdSlot = useHoldSlot()
   const toggleLock = useToggleLock()
   const getOrCreateMealForRecipe = useGetOrCreateMealForRecipe()
   const queryClient = useQueryClient()
@@ -273,7 +321,7 @@ export function PlanGrid({
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
-  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId } = useNutritionGaps(planId, weekStart)
+  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId, targetsBySlotId } = useNutritionGaps(planId, weekStart)
 
   const swapSuggestions = useMemo(() => {
     if (gaps.length === 0 || !slots.length || !meals.length) return []
@@ -357,6 +405,7 @@ export function PlanGrid({
         inventoryFocus: options?.inventoryFocus,
         weekIdeas: options?.weekIdeas,
         weeklyBudget: options?.weeklyBudget ?? undefined,
+        includeShoppingList: options?.includeShoppingList,
       })
       setActiveJobId(result.jobId)
     } catch {
@@ -480,12 +529,22 @@ export function PlanGrid({
     useSensor(TouchSensor, { activationConstraint: { distance: 8 } }),
   )
 
-  // Use optimistic slots when available. cook_scale is how many times the
-  // slot's recipe has to be made for the people eating it (see slotFillLabels).
+  // Use optimistic slots when available, with the values worked out for each
+  // card (SlotDisplay): how many times its recipe has to be made, the later
+  // meals that eat its leftovers, and what a meal left open should provide.
   const displaySlots = useMemo(
-    () => (pendingSlots ?? slots).map(slot => ({ ...slot, cook_scale: cookScaleBySlotId?.get(slot.id) })),
-    [pendingSlots, slots, cookScaleBySlotId],
+    () => {
+      const shown = pendingSlots ?? slots
+      return shown.map(slot => ({
+        ...slot,
+        cook_scale: cookScaleBySlotId?.get(slot.id),
+        leftover_for: slot.meal_id ? leftoversFedBy(shown, slot, weekStart) : [],
+        open_targets: targetsBySlotId?.get(slot.id),
+      }))
+    },
+    [pendingSlots, slots, cookScaleBySlotId, targetsBySlotId, weekStart],
   )
+  const openMealCount = slots.filter(slot => isOpenSlot(slot)).length
 
   function openPicker(dayIndex: number, slotName: string, isSwap: boolean) {
     setPickerState({ dayIndex, slotName, isSwap })
@@ -508,6 +567,31 @@ export function PlanGrid({
       isOverride: isSwap,
     })
     setPickerState(null)
+  }
+
+  async function handleHold(hold: SlotHold) {
+    if (!pickerState) return
+    const { dayIndex, slotName } = pickerState
+    const slotOrder = DEFAULT_SLOTS.indexOf(slotName as typeof DEFAULT_SLOTS[number])
+    await holdSlot.mutateAsync({
+      planId,
+      dayIndex,
+      slotName,
+      slotOrder: slotOrder >= 0 ? slotOrder : DEFAULT_SLOTS.length,
+      hold,
+    })
+    setPickerState(null)
+  }
+
+  function handleLeftover(source: LeftoverSource) {
+    const sourceSlot = slots.find(s => s.day_index === source.dayIndex && s.slot_name === source.slotName)
+    return handleHold({
+      kind: 'leftover',
+      sourceDayIndex: source.dayIndex,
+      sourceSlotName: source.slotName,
+      sourceMealId: sourceSlot?.meal_id ?? null,
+      note: `from ${slotLabel(weekStart, source.dayIndex, source.slotName)}`,
+    })
   }
 
   async function handleCreateTypedMeal(name: string) {
@@ -939,7 +1023,7 @@ export function PlanGrid({
       {/* Nutrition gap card — after generation */}
       {latestGeneration && (gaps.length > 0 || (memberPortions?.length ?? 0) > 0) && (
         <div className="mt-4">
-          <NutritionGapCard gaps={gaps} members={memberPortions} swapSuggestions={swapSuggestions} onApplySwap={handleApplySwap} />
+          <NutritionGapCard gaps={gaps} members={memberPortions} openMeals={openMealCount} swapSuggestions={swapSuggestions} onApplySwap={handleApplySwap} />
         </div>
       )}
 
@@ -969,6 +1053,12 @@ export function PlanGrid({
           macrosById={recipeMacros}
           onSelect={handleRecipeSelect}
           onCreate={handleCreateTypedMeal}
+          onHoldOpen={() => handleHold({ kind: 'open' })}
+          leftoverOptions={leftoverSources(slots, pickerState.dayIndex, pickerState.slotName).map(source => ({
+            ...source,
+            label: slotLabel(weekStart, source.dayIndex, source.slotName),
+          }))}
+          onLeftover={handleLeftover}
           onClose={() => setPickerState(null)}
         />
       )}

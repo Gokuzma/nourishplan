@@ -7,8 +7,9 @@ export interface FillLabel {
 
 type FillFields = Pick<MealPlanSlot, 'fill_source' | 'fill_note' | 'extra_portions'>
   & Partial<Pick<MealPlanSlot, 'packed_source' | 'packed_for' | 'packed_note'>>
-  // How many times the recipe has to be made for the people eating it (PlanGrid sets it)
-  & { cook_scale?: number }
+  // Worked out by PlanGrid: how many times the recipe has to be made, and the
+  // later meals that eat this one's leftovers
+  & { cook_scale?: number; leftover_for?: string[] }
 
 // Labels for how the planner filled an "Eat" slot, for a cooked meal that
 // must be made with extra portions to provide those leftovers, and for what
@@ -32,6 +33,10 @@ export function slotFillLabels(slot: FillFields | null): FillLabel[] {
   if (slot.cook_scale !== undefined && slot.cook_scale > 0 && Math.abs(slot.cook_scale - 1) >= 0.1) {
     const times = Number(slot.cook_scale.toFixed(1))
     labels.push({ text: `Make ×${times}`, tooltip: `Make ${times} times the recipe: that is what the people eating this meal need. The grocery list buys for it.` })
+  }
+  if (slot.leftover_for && slot.leftover_for.length > 0) {
+    const meals = slot.leftover_for.join(', ')
+    labels.push({ text: `Also ${meals}`, tooltip: `Cooked with enough for ${meals} as leftovers. The grocery list buys for it.` })
   }
   if (slot.extra_portions > 0) {
     const n = slot.extra_portions

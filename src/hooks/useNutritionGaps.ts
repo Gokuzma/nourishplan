@@ -8,7 +8,8 @@ import { useRecipes } from './useRecipes'
 import { applyExceptions } from '../utils/schedule'
 import { weekPortions } from '../utils/planPortions'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
-import type { MemberWeek } from '../../supabase/functions/_shared/planPortions'
+import { mealTargets, type MemberWeek } from '../../supabase/functions/_shared/planPortions'
+import { isOpenSlot, type SlotTarget } from '../utils/slotStates'
 import type { WeeklyGap } from '../utils/nutritionGaps'
 
 export interface MemberPortion extends MemberWeek {
@@ -21,6 +22,7 @@ const NO_GAPS: WeeklyGap[] = []
 const NO_MEMBERS: MemberPortion[] = []
 const NO_EATERS = new Map<string, MemberPortion[]>()
 const NO_SCALES = new Map<string, number>()
+const NO_TARGETS = new Map<string, SlotTarget[]>()
 
 /**
  * Each member's portion for the planned week (recipe servings of every meal,
@@ -42,7 +44,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
-      return { gaps: NO_GAPS, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES }
+      return { gaps: NO_GAPS, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS }
     }
 
     const roster = [
@@ -84,7 +86,17 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     const servingsByRecipeId = new Map((recipes ?? []).map(recipe => [recipe.id, recipe.servings]))
     const eatersBySlotId = new Map<string, MemberPortion[]>()
     const cookScaleBySlotId = new Map<string, number>()
+    // A meal left open has no recipe to size: show what it should give each
+    // person eating it instead (the slot's share of their daily targets).
+    const targetsBySlotId = new Map<string, SlotTarget[]>()
     slots.forEach((slot, index) => {
+      if (isOpenSlot(slot)) {
+        targetsBySlotId.set(slot.id, eaterIdsBySlot[index].flatMap(id => {
+          const target = targets.find(t => t.user_id === id || t.member_profile_id === id)
+          const share = mealTargets({ id, calories: target?.calories ?? null, protein_g: target?.protein_g, carbs_g: target?.carbs_g, fat_g: target?.fat_g }, slot.slot_name)
+          return share.calories === null ? [] : [{ memberId: id, memberName: roster.find(r => r.id === id)?.name ?? '', ...share }]
+        }))
+      }
       if (!slot.meals) return
       eatersBySlotId.set(slot.id, eaterIdsBySlot[index].map(id => portionById.get(id)).filter((m): m is MemberPortion => !!m))
       // Leftovers and ready meals are not cooked at this meal
@@ -94,7 +106,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       if (makes && makes > 0) cookScaleBySlotId.set(slot.id, servingsBySlot[index] / makes)
     })
 
-    return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId }
+    return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, targetsBySlotId }
   }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }

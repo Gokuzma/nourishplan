@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  mealTargets,
   planWeek,
   servingsToCook,
   worstProteinShortfall,
@@ -109,6 +110,13 @@ describe('servingsToCook', () => {
   it('counts extra portions at the household average portion', () => {
     // average of 1.5 and 0.75 is 1.125
     expect(servingsToCook(['adult', 'child'], 2, week)).toBeCloseTo(2.25 + 2.25)
+  })
+
+  it('gives a meal left open its slot share of each daily target', () => {
+    const member = { id: 'adult', calories: 2000, protein_g: 100, carbs_g: 250, fat_g: null }
+    expect(mealTargets(member, 'Dinner')).toEqual({ calories: 700, protein: 35, carbs: 87.5, fat: null })
+    expect(mealTargets(member, 'Snacks').calories).toBe(200)
+    expect(mealTargets({ id: 'guest', calories: null }, 'Lunch').calories).toBeNull()
   })
 
   it('counts one serving for someone the week does not know', () => {

@@ -32,6 +32,7 @@ vi.mock('../src/hooks/useMealPlan', () => ({
   useAssignSlot: vi.fn(() => ({ mutate: assignSlotMock, mutateAsync: assignSlotMock, isPending: false })),
   useClearSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn() })),
   useToggleLock: vi.fn(() => ({ mutate: vi.fn() })),
+  useHoldSlot: vi.fn(() => ({ mutateAsync: vi.fn() })),
 }))
 
 vi.mock('../src/hooks/useMeals', () => ({

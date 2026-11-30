@@ -1,0 +1,83 @@
+import { describe, it, expect } from 'vitest'
+import { isOpenSlot, leftoverLink, leftoverSources, leftoversFedBy, slotLabel, type StateSlot } from './slotStates'
+
+function slot(day_index: number, slot_name: string, over: Partial<StateSlot> = {}): StateSlot {
+  return {
+    day_index,
+    slot_name,
+    meal_id: `meal-${day_index}-${slot_name}`,
+    fill_source: null,
+    is_placeholder: false,
+    leftover_of_day: null,
+    leftover_of_slot: null,
+    meals: { name: `${slot_name} ${day_index}` },
+    ...over,
+  }
+}
+
+describe('leftoverSources', () => {
+  it('offers earlier lunches and dinners for a lunch, latest first, up to three days back', () => {
+    const sources = leftoverSources([slot(3, 'Dinner'), slot(0, 'Dinner')], 4, 'Lunch')
+
+    expect(sources.map(s => `${s.dayIndex}:${s.slotName}`)).toEqual([
+      '3:Dinner', '3:Lunch', '2:Dinner', '2:Lunch', '1:Dinner', '1:Lunch',
+    ])
+    expect(sources[0].mealName).toBe('Dinner 3')
+  })
+
+  it('offers the same day’s lunch for a dinner, and nothing from later meals', () => {
+    const sources = leftoverSources([], 0, 'Dinner')
+    expect(sources).toEqual([{ dayIndex: 0, slotName: 'Lunch', mealName: null }])
+    expect(leftoverSources([], 0, 'Lunch')).toEqual([])
+  })
+
+  it('offers a meal that is not planned yet, with no name', () => {
+    const sources = leftoverSources([slot(1, 'Dinner', { meal_id: null, meals: null })], 2, 'Lunch')
+    expect(sources[0]).toEqual({ dayIndex: 1, slotName: 'Dinner', mealName: null })
+  })
+
+  it('keeps breakfast to breakfasts and snacks to snacks', () => {
+    expect(leftoverSources([], 2, 'Breakfast').map(s => s.slotName)).toEqual(['Breakfast', 'Breakfast'])
+    expect(leftoverSources([], 1, 'Snacks').map(s => s.slotName)).toEqual(['Snacks'])
+  })
+
+  it('leaves out meals that are not cooked: leftovers, ready meals and meals left open', () => {
+    const slots = [
+      slot(1, 'Dinner', { leftover_of_day: 0, leftover_of_slot: 'Dinner' }),
+      slot(1, 'Lunch', { fill_source: 'leftover' }),
+      slot(0, 'Dinner', { fill_source: 'ready_meal' }),
+      slot(0, 'Lunch', { meal_id: null, meals: null, is_placeholder: true }),
+    ]
+    expect(leftoverSources(slots, 2, 'Lunch')).toEqual([])
+  })
+})
+
+describe('slot states', () => {
+  it('a slot is open only while it holds no meal', () => {
+    expect(isOpenSlot({ is_placeholder: true, meal_id: null })).toBe(true)
+    expect(isOpenSlot({ is_placeholder: true, meal_id: 'meal-1' })).toBe(false)
+    expect(isOpenSlot({ is_placeholder: false, meal_id: null })).toBe(false)
+    expect(isOpenSlot(null)).toBe(false)
+  })
+
+  it('reads a leftover link only when both parts are set', () => {
+    expect(leftoverLink({ leftover_of_day: 0, leftover_of_slot: 'Dinner' })).toEqual({ dayIndex: 0, slotName: 'Dinner' })
+    expect(leftoverLink({ leftover_of_day: null, leftover_of_slot: null })).toBeNull()
+  })
+
+  it('labels a slot by its weekday, whatever day the week starts on', () => {
+    expect(slotLabel('2026-11-29', 0, 'Dinner')).toBe('Sun dinner')
+    expect(slotLabel('2026-11-30', 1, 'Lunch')).toBe('Tue lunch')
+  })
+
+  it('lists the later meals a meal feeds, in week order', () => {
+    const slots = [
+      slot(0, 'Dinner'),
+      slot(2, 'Lunch', { leftover_of_day: 0, leftover_of_slot: 'Dinner' }),
+      slot(1, 'Lunch', { leftover_of_day: 0, leftover_of_slot: 'Dinner' }),
+      slot(1, 'Dinner', { leftover_of_day: 1, leftover_of_slot: 'Lunch' }),
+    ]
+    expect(leftoversFedBy(slots, slots[0], '2026-11-29')).toEqual(['Mon lunch', 'Tue lunch'])
+    expect(leftoversFedBy(slots, slots[3], '2026-11-29')).toEqual([])
+  })
+})

@@ -19,6 +19,11 @@ describe('slotFillLabels', () => {
     ])
     expect(slotFillLabels({ fill_source: null, fill_note: null, extra_portions: 0 })).toEqual([])
   })
+  it('names the later meals that eat a meal as leftovers', () => {
+    const plain = { fill_source: null, fill_note: null, extra_portions: 0 }
+    expect(slotFillLabels({ ...plain, leftover_for: ['Tue lunch', 'Wed lunch'] })[0].text).toBe('Also Tue lunch, Wed lunch')
+    expect(slotFillLabels({ ...plain, leftover_for: [] })).toEqual([])
+  })
   it('says how many times to make the recipe when that is not once', () => {
     const plain = { fill_source: null, fill_note: null, extra_portions: 0 }
     expect(slotFillLabels({ ...plain, cook_scale: 2.04 })[0].text).toBe('Make ×2')
