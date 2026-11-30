@@ -54,6 +54,8 @@ export function SettingsPage() {
   const { data: foodPrices } = useFoodPrices()
   const deleteFoodPrice = useDeleteFoodPrice()
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState<string | null>(null)
+  // The list runs to a hundred rows or more: closed until asked for
+  const [showFoodPrices, setShowFoodPrices] = useState(false)
 
   // Sync profile data into form state
   useEffect(() => {
@@ -274,8 +276,19 @@ export function SettingsPage() {
             <p className="serif-italic" style={{ fontSize: 14, color: 'var(--ink-dim)', padding: '14px 0' }}>
               No ingredient prices yet. Add prices in the recipe builder or manage them here.
             </p>
+          ) : !showFoodPrices ? (
+            <div style={{ padding: '14px 0' }}>
+              <button onClick={() => setShowFoodPrices(true)} className="btn btn-sm" aria-expanded={false}>
+                Show {foodPrices.length} saved prices
+              </button>
+            </div>
           ) : (
             <div>
+              <div style={{ padding: '14px 0 4px' }}>
+                <button onClick={() => setShowFoodPrices(false)} className="btn btn-sm" aria-expanded={true}>
+                  Hide saved prices
+                </button>
+              </div>
               {foodPrices.map(price => (
                 <div key={price.id}>
                   <div
