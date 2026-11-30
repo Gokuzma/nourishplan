@@ -63,6 +63,7 @@ ourishplan-backups\store-prices\saved-to-household-2026-11-30.json`. Undo: delet
   - A non-admin member now sees every child profile and its diet editor, but can only add a first restriction or won't-eat entry for a profile they created. No such member exists in the households today.
 - **Also built on `next` at the end of 2026-11-30:**
   - **"Suggest alternative"** on a planned meal (phone slot menu) now opens two or three screened replacements for that one slot (`SwapSuggestions` with `slotId`). It used to call the planner, which ignored `singleSlot` and regenerated the whole week, using up a run. `useSuggestAlternative` is deleted. Offered on any planned meal, not only planner-filled ones. The desktop grid has no such item (it has Change and View recipe).
+  - The wide grid's cells now show the picked person's portion too (`getSlotPortion`, `PlanCell` `portion`); they used to show one serving's calories only, whoever was picked. Logging a meal from the phone card prefills the picked person's portion, which is also who the log is saved for. "Suggest alternative" is not offered on a leftover slot. `tests/DayCard.focusMember.test.tsx` covers the portion line, the day total, the ring letters and the menu item; the swap dialog's `slotId` target and the cleared reason were checked in the browser and the database only.
   - Changing a meal by hand clears `generation_rationale` (it used to keep the planner's reason for the meal it had replaced).
   - The four small rings on a slot card carry a letter (E, P, C, F). Their fill is the picked person's portion of that meal against that person's daily target, so the energy ring is about the same for everyone and the others differ with each person's targets.
 - **Waiting on her:** go live (merge `next`); whether the thrift pass should leave favourites alone; whether "Spent", cook cost and the recipe page should also use the typical price for unpriced items; the diet-for-other-adults question above. The preview address still needs the Vercel login, which is the account owner's call.
@@ -386,7 +387,7 @@ lessons.md and this handoff remain in force — they're project knowledge.
 
 ## Fixture state
 
-- **Sim Family, 2026-11-30:** the week of 2026-11-29 is not a clean planner output any more. Monday dinner is locked; Tuesday, Wednesday and Thursday lunch are leftovers of the dinner before; Wednesday snacks is an open slot. The last run was the preview planner with thrift (4 swaps). Eight planner runs were used in 24 hours (limit 10), so regenerate it another day if a clean week is needed. Test edits made while checking features were put back exactly (28 slots compared before and after).
+- **Sim Family, 2026-11-30:** the week of 2026-11-29 is not a clean planner output any more. Monday dinner is locked; Tuesday, Wednesday and Thursday lunch are leftovers of the dinner before; Wednesday snacks is an open slot. The last run was the preview planner with thrift (4 swaps). Eight planner runs were used in 24 hours (limit 10), so regenerate it another day if a clean week is needed. Test edits made while checking features were put back: the 28 slots match on meal, lock, open and leftover fields; one slot's override flag and planner reason were set back by hand from what the run had written.
 
 ### Older (2026-07)
 
