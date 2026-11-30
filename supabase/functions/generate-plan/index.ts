@@ -84,6 +84,7 @@ interface InventoryItemRow {
   is_leftover: boolean;
   expires_at: string | null;
   use_up?: boolean | null;
+  eat_as_is?: boolean | null;
   is_ready_meal: boolean;
   ready_meal_slots: string[] | null;
   serving_grams: number | null;
@@ -421,7 +422,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("inventory_items")
-          .select("id, food_name, food_id, quantity_remaining, unit, storage_location, is_leftover, expires_at, use_up, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
+          .select("id, food_name, food_id, quantity_remaining, unit, storage_location, is_leftover, expires_at, use_up, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
           .eq("household_id", householdId)
           .is("removed_at", null),
         adminClient
@@ -522,7 +523,8 @@ serve(async (req) => {
           shoppingListNames = [...new Set(
             (listItems ?? []).flatMap((item) => {
               // Household items (dish soap) are in the budget but are not food
-              if (item.category === "Household") return [];
+              // ...and snacks bought to be eaten as they are are not for cooking
+              if (item.category === "Household" || item.category === "Snacks") return [];
               const name = plannableListName(item.food_name);
               return name ? [name] : [];
             }),
@@ -744,7 +746,8 @@ serve(async (req) => {
       // Inventory ingredient names for AI context. On "new recipes" the pantry
       // and expiring lists are not sent, so they cannot steer the choice;
       // real leftovers and ready meals are still placed by the rules below.
-      const inventoryNames = sendPantry ? [...inventory.map((i) => sanitizeString(i.food_name)), ...shoppingListNames] : [];
+      // Snacks eaten as they are (granola bars, cheese strings) are not offered to recipes
+      const inventoryNames = sendPantry ? [...inventory.filter((i) => i.eat_as_is !== true).map((i) => sanitizeString(i.food_name)), ...shoppingListNames] : [];
 
       // Leftovers and soon-to-expire items — soft constraints so food gets
       // eaten instead of dying in the fridge (sim finding #2).
@@ -758,12 +761,12 @@ serve(async (req) => {
       // Items the household marked "use this up" count as expiring, whatever
       // their date and whichever way the week leans: marking one is a request.
       const markedUseUp = inventory
-        .filter((i) => i.use_up === true && !i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
+        .filter((i) => i.use_up === true && i.eat_as_is !== true && !i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
         .map((i) => `${sanitizeString(i.food_name)} (the household wants this used up)`);
       const expiringSoonNames = [
         ...markedUseUp,
         ...(!sendPantry ? [] : inventory
-          .filter((i) => i.use_up !== true && !i.is_leftover && i.expires_at && i.expires_at >= todayStr && i.expires_at <= soonStr)
+          .filter((i) => i.use_up !== true && i.eat_as_is !== true && !i.is_leftover && i.expires_at && i.expires_at >= todayStr && i.expires_at <= soonStr)
           .map((i) => `${sanitizeString(i.food_name)} (expires ${i.expires_at})`)),
       ];
 

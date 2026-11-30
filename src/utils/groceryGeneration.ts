@@ -87,7 +87,7 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
   'Snacks': [
     'chips', 'crackers', 'popcorn', 'pretzel', 'chocolate', 'candy', 'gummy',
     'protein bar', 'granola bar', 'trail mix', 'dried fruit', 'rice cake',
-    'jerky', 'fruit snack',
+    'jerky', 'fruit snack', 'cheese string', 'string cheese', 'fruit leather', 'applesauce pouch', 'goldfish', 'cookie',
   ],
 }
 
@@ -363,9 +363,13 @@ export function subtractInventory(
  * Returns 'Other' on no match. Used by manual-add flows that
  * don't go through the full assignCategories batch.
  */
+const SNACKS_BEFORE_FOODS = ['cheese string', 'string cheese', 'granola bar', 'protein bar', 'fruit snack', 'fruit leather', 'rice cake', 'applesauce pouch']
+
 export function categorizeFoodName(name: string): string {
   const nameLower = name.toLowerCase()
   if (nameLower.trim() === 'egg') return 'Dairy'
+  // Snacks named after a food (cheese strings, granola bars) are snacks first
+  if (SNACKS_BEFORE_FOODS.some(kw => nameLower.includes(kw))) return 'Snacks'
   for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
     if (keywords.some(kw => nameLower.includes(kw))) {
       return category

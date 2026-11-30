@@ -204,6 +204,8 @@ export function GroceryPage() {
           storage_location: location,
           expires_at: expiresAt,
           purchase_price: item.estimated_cost ?? null,
+          // Snacks are eaten as they are: the planner will not cook with them
+          eat_as_is: item.category === 'Snacks',
         })
       }
     }

@@ -300,6 +300,7 @@ export function InventoryPage() {
                   onEdit={handleEdit}
                   onRemove={handleRemove}
                   onToggleUseUp={target => updateItem.mutate({ id: target.id, updates: { use_up: !target.use_up } })}
+                  onToggleEatAsIs={target => updateItem.mutate({ id: target.id, updates: { eat_as_is: !target.eat_as_is } })}
                   isRemoving={removeItem.isPending && removeItem.variables?.id === item.id}
                 />
               </div>

@@ -783,6 +783,7 @@ export type Database = {
           added_by: string
           brand: string | null
           created_at: string
+          eat_as_is: boolean
           expires_at: string | null
           food_id: string | null
           food_name: string
@@ -815,6 +816,7 @@ export type Database = {
           added_by: string
           brand?: string | null
           created_at?: string
+          eat_as_is?: boolean
           expires_at?: string | null
           food_id?: string | null
           food_name: string
@@ -847,6 +849,7 @@ export type Database = {
           added_by?: string
           brand?: string | null
           created_at?: string
+          eat_as_is?: boolean
           expires_at?: string | null
           food_id?: string | null
           food_name?: string
