@@ -1,5 +1,9 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## NOT YET ON THE LIVE SITE (as of 2026-11-30 21:35 UTC): the Vercel daily deployment limit was hit (L-080)
+
+`main` is at the snack commit (`4936874`) or later, but the live site is stuck on `4538e02` ("eggs are filed under Dairy") until Vercel allows deployments again (free plan, 100 a day, "try again in 1 day"). Waiting to go out: the "Snack, not for cooking" mark on inventory items (migration 060 and the planner are already live; only the site is behind). To release: `npx vercel deploy --prod --yes` from `main`, then confirm the live bundle contains "not for cooking". Push in batches from now on.
+
 ## LIVE since 2026-11-30 19:23 UTC: everything that was on `next` (user said "yes let's do it")
 
 `main` and `next` are both at `20d43db`. Restore point taken first: tag `backup-2026-11-30-golive` (`6be270d`), previous deployment `nourishplan-eyposte0l-gokuzmas-projects.vercel.app`, dump `C:\Claude\nourishplan-backups\2026-11-30-golive` (35 tables, 10,784 rows; the `verify` step was refused with 429 by the Management API twice, retry it). Pushing `main` rebuilds the live site by itself; `vercel deploy --prod` was not needed. Live functions deployed from a `main` worktree: `generate-plan`, `compute-batch-prep`, `generate-cook-sequence`. No empty locked slots needed unlocking (0 rows). Live planner smoke test on the claude-test household: `done` in 14 s.
