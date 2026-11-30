@@ -607,6 +607,8 @@ export interface InventoryItem {
   purchase_price: number | null
   removed_at: string | null
   removed_reason: RemovalReason | null
+  /** Marked by the household to be used up: the planner favours recipes that use it. */
+  use_up?: boolean
   is_leftover: boolean
   leftover_from_recipe_id: string | null
   is_ready_meal: boolean

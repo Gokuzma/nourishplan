@@ -6,10 +6,12 @@ interface InventoryItemRowProps {
   item: InventoryItem
   onEdit: (item: InventoryItem) => void
   onRemove: (id: string, reason: RemovalReason) => void
+  /** Marks or unmarks the item as one to use up in the next plan. */
+  onToggleUseUp?: (item: InventoryItem) => void
   isRemoving?: boolean
 }
 
-export function InventoryItemRow({ item, onEdit, onRemove, isRemoving }: InventoryItemRowProps) {
+export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, isRemoving }: InventoryItemRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [confirming, setConfirming] = useState(false)
 
@@ -66,6 +68,11 @@ export function InventoryItemRow({ item, onEdit, onRemove, isRemoving }: Invento
                   Staple
                 </span>
               )}
+              {item.use_up && (
+                <span className="bg-amber-400/20 text-text text-xs px-1.5 py-0.5 rounded-full" title="The next plan will favour recipes that use this">
+                  Use up
+                </span>
+              )}
               {item.is_opened && (
                 <span className="text-xs text-text/50">Opened</span>
               )}
@@ -104,6 +111,15 @@ export function InventoryItemRow({ item, onEdit, onRemove, isRemoving }: Invento
           >
             Edit
           </button>
+          {onToggleUseUp && (
+            <button
+              onClick={e => { e.stopPropagation(); onToggleUseUp(item) }}
+              aria-pressed={!!item.use_up}
+              className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
+            >
+              {item.use_up ? 'Stop prioritising' : 'Use this up'}
+            </button>
+          )}
           <button
             onClick={handleRemoveClick}
             className="text-xs text-red-600 hover:text-red-700 transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-red-200 hover:border-red-300 min-h-[44px] flex items-center"
