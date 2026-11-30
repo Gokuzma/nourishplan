@@ -1,3 +1,4 @@
+import { gramsEachFromPrices } from '../utils/inventory'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
@@ -202,7 +203,7 @@ export function useGenerateGroceryList() {
 
       // 7. Run generation algorithm
       const aggregated = aggregateIngredients(slots, cookedRecipeIds)
-      const { needToBuy, alreadyHave } = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[])
+      const { needToBuy, alreadyHave } = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[], gramsEachFromPrices(foodPrices ?? []))
       const categorizedNeedToBuy = assignCategories(needToBuy, previousItems ?? [])
 
       // 8. Add restock staples

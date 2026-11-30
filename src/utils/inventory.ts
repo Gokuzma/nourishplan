@@ -52,6 +52,36 @@ export function convertToGrams(quantity: number, unit: InventoryUnit): number | 
   }
 }
 
+/** What one of a counted food weighs, in grams, when that is known. */
+export type GramsEach = (foodName: string) => number | null
+
+const singular = (name: string) => name.trim().toLowerCase().replace(/s$/, '')
+
+/**
+ * The weight of one item for foods kept by count (an egg is 50 g), from the
+ * household's saved prices. "Eggs" and "egg" are the same food.
+ */
+export function gramsEachFromPrices(prices: { food_name: string; grams_per_unit?: number | null }[]): GramsEach {
+  const byName = new Map<string, number>()
+  for (const price of prices) {
+    const grams = Number(price.grams_per_unit)
+    if (grams > 0 && !byName.has(singular(price.food_name))) byName.set(singular(price.food_name), grams)
+  }
+  return name => byName.get(singular(name)) ?? null
+}
+
+/**
+ * An inventory item's amount in grams/ml. An item kept by count converts only
+ * when the weight of one is known; otherwise null (it cannot be compared with
+ * a recipe's grams).
+ */
+export function itemGrams(item: Pick<InventoryItem, 'quantity_remaining' | 'unit' | 'food_name'>, gramsEach?: GramsEach): number | null {
+  const grams = convertToGrams(item.quantity_remaining, item.unit)
+  if (grams !== null) return grams
+  const each = gramsEach?.(item.food_name) ?? null
+  return each !== null ? item.quantity_remaining * each : null
+}
+
 export interface FifoNeed {
   food_id: string | null
   food_name: string
@@ -72,9 +102,10 @@ export interface FifoResult {
  * Computes FIFO deductions for a list of ingredient needs against available inventory.
  * Matches by food_id first (exact), falls back to case-insensitive food_name.
  * Deducts from oldest purchased_at items first.
- * Items with unit='units' are skipped (cannot deduct by weight).
+ * An item kept by count is deducted when the weight of one is known (gramsEach);
+ * otherwise it is skipped.
  */
-export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[]): FifoResult {
+export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[], gramsEach?: GramsEach): FifoResult {
   const deductions: FifoDeduction[] = []
   const missing: string[] = []
 
@@ -92,6 +123,10 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[])
     if (matches.length === 0) {
       const nameLower = need.food_name.toLowerCase()
       matches = activeItems.filter(item => item.food_name.toLowerCase() === nameLower)
+    }
+    // "egg" in a recipe is "Eggs" in the inventory
+    if (matches.length === 0) {
+      matches = activeItems.filter(item => singular(item.food_name) === singular(need.food_name))
     }
 
     if (matches.length === 0) {
@@ -111,9 +146,9 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[])
     for (const item of sorted) {
       if (remaining <= 0) break
 
-      const availableGrams = convertToGrams(item.quantity_remaining, item.unit)
+      const availableGrams = itemGrams(item, gramsEach)
       if (availableGrams === null) {
-        // 'units' type — skip, cannot deduct by weight
+        // Kept by count with no known weight per item: cannot deduct by weight
         continue
       }
 
