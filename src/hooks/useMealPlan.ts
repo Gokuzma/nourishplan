@@ -149,7 +149,8 @@ export function useAssignSlot() {
 }
 
 /**
- * Mutation to clear a slot (set meal_id = null).
+ * Mutation to clear a slot (set meal_id = null). The slot is unlocked too: an
+ * empty locked slot shows no lock to tap, and Generate Plan would skip it.
  */
 export function useClearSlot() {
   const queryClient = useQueryClient()
@@ -163,7 +164,7 @@ export function useClearSlot() {
     }): Promise<void> => {
       const { error } = await supabase
         .from('meal_plan_slots')
-        .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0, packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null })
+        .update({ meal_id: null, is_override: false, is_locked: false, fill_source: null, fill_note: null, extra_portions: 0, packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null })
         .eq('id', slotId)
 
       if (error) throw error
