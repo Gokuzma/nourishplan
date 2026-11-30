@@ -5,9 +5,51 @@ import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { MealPlan, MealPlanSlot, Meal, MealItem } from '../types/database'
 import type { SlotDisplay } from '../utils/slotStates'
+import { getWeekStart } from '../utils/mealPlan'
 
 export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
   meals: (Meal & { meal_items: MealItem[] }) | null
+}
+
+/**
+ * The start date of the plan that covers `date` (YYYY-MM-DD). A plan can be
+ * started on any day (the "Plan start date" on the Plan page), so the
+ * household's usual first day of the week cannot find it: a week started on a
+ * Monday in a Sunday household was invisible to every page that worked the
+ * week out from the calendar. Falls back to the household's usual week when no
+ * plan covers the date.
+ */
+export async function fetchPlanWeekStart(householdId: string, date: string, weekStartDay: number): Promise<string> {
+  const earliest = new Date(date + 'T00:00:00Z')
+  earliest.setUTCDate(earliest.getUTCDate() - 6)
+  const { data, error } = await supabase
+    .from('meal_plans')
+    .select('week_start')
+    .eq('household_id', householdId)
+    .gte('week_start', earliest.toISOString().slice(0, 10))
+    .lte('week_start', date)
+    .order('week_start', { ascending: false })
+    .limit(1)
+  if (error) throw error
+  return data?.[0]?.week_start ?? getWeekStart(new Date(date + 'T00:00:00Z'), weekStartDay)
+}
+
+/**
+ * The week to show for `date` (today when omitted): the start of the plan
+ * covering it, or the household's usual week while that loads or when there
+ * is no such plan.
+ */
+export function usePlanWeekStart(date?: string): string {
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const weekStartDay = membership?.households?.week_start_day ?? 0
+  const day = date ?? new Date().toISOString().slice(0, 10)
+  const { data } = useQuery({
+    queryKey: ['meal-plan', householdId, 'covering', day, weekStartDay],
+    queryFn: () => fetchPlanWeekStart(householdId!, day, weekStartDay),
+    enabled: !!householdId,
+  })
+  return data ?? getWeekStart(new Date(day + 'T00:00:00Z'), weekStartDay)
 }
 
 /**
@@ -63,9 +105,9 @@ export function useCreateMealPlan() {
       if (error) throw error
       return data
     },
-    onSuccess: (data) => {
-      const householdId = membership?.household_id
-      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.root(householdId, data.week_start) })
+    onSuccess: () => {
+      // Every week's plan lookup, including which plan covers today
+      queryClient.invalidateQueries({ queryKey: ['meal-plan', membership?.household_id] })
     },
   })
 }
@@ -271,10 +313,8 @@ export function useDeleteMealPlan() {
       const { error } = await supabase.from('meal_plans').delete().eq('id', planId)
       if (error) throw error
     },
-    onSuccess: (_, { weekStart }) => {
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.mealPlan.root(membership?.household_id, weekStart),
-      })
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['meal-plan', membership?.household_id] })
     },
   })
 }

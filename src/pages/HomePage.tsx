@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useHousehold } from '../hooks/useHousehold'
 import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog } from '../hooks/useFoodLogs'
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
-import { useMealPlan, useMealPlanSlots } from '../hooks/useMealPlan'
+import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { isOpenSlot } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
@@ -21,7 +21,6 @@ import {
   MICRONUTRIENT_LABELS,
   MICRONUTRIENT_UNITS,
 } from '../utils/nutrition'
-import { getWeekStart } from '../utils/mealPlan'
 import { getUnloggedSlots } from '../utils/foodLogs'
 import { InventorySummaryWidget } from '../components/inventory/InventorySummaryWidget'
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
@@ -182,7 +181,6 @@ export function HomePage() {
   const isOnline = useOnlineStatus()
 
   const householdId = membership?.household_id
-  const weekStartDay = membership?.households?.week_start_day ?? 0
 
   const [selectedDate, setSelectedDate] = useState(todayString)
   const [selectedMemberId, setSelectedMemberId] = useState<string>(session?.user.id ?? '')
@@ -193,7 +191,7 @@ export function HomePage() {
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false)
   const [showMicroDetail, setShowMicroDetail] = useState(false)
 
-  const weekStart = getWeekStart(new Date(`${selectedDate}T00:00:00Z`), weekStartDay)
+  const weekStart = usePlanWeekStart(selectedDate)
 
   const { data: logs = [] } = useFoodLogs(householdId, selectedDate, selectedMemberId, selectedMemberType)
   const { data: target = null } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
