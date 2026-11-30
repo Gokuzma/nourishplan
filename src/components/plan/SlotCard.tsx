@@ -3,6 +3,7 @@ import { slotFillLabels } from '../../utils/slotFill'
 import { useDraggable } from '@dnd-kit/core'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import { ProgressRing } from './ProgressRing'
+import { EaterDots } from './EaterDots'
 import { PortionSuggestionRow } from './PortionSuggestionRow'
 import { DragHandle } from './DragHandle'
 import { LockBadge } from './LockBadge'
@@ -160,6 +161,9 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                   <span className="ml-1 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400 text-white text-[8px] font-bold leading-none align-middle">!</span>
                 )}
               </span>
+            )}
+            {suggestions && (
+              <EaterDots eaters={suggestions.suggestions.map(s => ({ id: s.memberId, name: s.fullName ?? s.memberName }))} />
             )}
             {!currentUserSuggestion && suggestions && absentLabel && (
               <span className="text-xs text-amber-700 dark:text-amber-400 font-sans" data-testid="focus-absent">{absentLabel}</span>

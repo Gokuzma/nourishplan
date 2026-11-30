@@ -12,6 +12,8 @@ export interface MemberInput {
 export interface MemberSuggestion {
   memberId: string
   memberName: string
+  /** The person's own name, where memberName is "You". */
+  fullName?: string
   memberType: 'user' | 'profile'
   percentage: number | null  // null for members without targets
   servings: number           // 1.0 default for no-target members
