@@ -527,3 +527,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The chosen start date lived only in the Plan page's state. Every page worked the current week out from the calendar and `week_start_day`, and looked for a plan with exactly that `week_start`.
 **Rule:** Find the current plan by asking which plan covers the date (`fetchPlanWeekStart` / `usePlanWeekStart`), never by computing a week start from the calendar. When adding a page that needs "this week", use that hook. When copying or creating fixture data, check the plan shows on Plan, Grocery and Today after a reload.
 **Applies to:** `src/hooks/useMealPlan.ts`, `PlanPage`, `GroceryPage`, `HomePage`, `useGenerateGroceryList`, any new page keyed by week.
+
+### L-077: Rows visible only to their creator hid a duplicate from both parents
+**Bug:** A two-adult household had the same child entered twice. Each adult had created one profile and could not see the other's, while the planner (service role) counted both, so meals and shopping were sized for an extra child and each adult's screens used a different roster from the planner's.
+**Root cause:** `member_profiles` access was `managed_by = auth.uid()` and the hook filtered the same way: household data scoped to one person, in an app where everything else is scoped to the household.
+**Rule:** Household data is scoped to the household: access rules use `household_id = get_user_household_id()` (with creator-or-admin for changes), and hooks filter by household, never by creator. When the server sees more rows than any one user's client does, that is a bug. Check any new table with a probe as two members of the same household.
+**Applies to:** `supabase/migrations/` access rules, hooks in `src/hooks/` that filter by the current user, anything the planner reads with the service role.
