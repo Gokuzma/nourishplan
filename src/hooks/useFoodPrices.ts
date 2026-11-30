@@ -133,7 +133,10 @@ export function useSavePurchasedFoodPrice() {
   const { session } = useAuth()
   const { data: membership } = useHousehold()
   return useMutation({
-    mutationFn: async (params: { name: string; store: string; costPer100g: number; packSize: string; packPrice: number }) => {
+    mutationFn: async (params: {
+      name: string; store: string; costPer100g: number; packSize: string; packPrice: number
+      packCount?: number; costEach?: number; gramsEach?: number
+    }) => {
       const userId = session?.user.id
       const householdId = membership?.household_id
       if (!userId || !householdId) throw new Error('Not signed in to a household')
@@ -148,6 +151,9 @@ export function useSavePurchasedFoodPrice() {
           cost_per_100g: params.costPer100g,
           pack_size: params.packSize,
           pack_price: params.packPrice,
+          pack_count: params.packCount ?? null,
+          cost_per_unit: params.costEach ?? null,
+          grams_per_unit: params.gramsEach ?? null,
           source_note: 'Price from your grocery list',
           source_date: new Date().toISOString().slice(0, 10),
           created_by: userId,

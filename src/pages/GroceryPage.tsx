@@ -15,7 +15,10 @@ import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, NON_FOOD_CATEGORY, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
-import { isOwnEntryNote, missingForSavedFood, savedFoodPrice } from '../utils/savedFood'
+import { isCountUnit, isOwnEntryNote, missingForSavedFood, savedFoodPrice } from '../utils/savedFood'
+
+/** Marks a list item whose cost is a sale price (kept in its note). */
+const SALE_NOTE = 'sale price'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
@@ -454,10 +457,14 @@ export function GroceryPage() {
                               <GroceryItemEdit
                                 item={item}
                                 knownStores={knownStores}
-                                onSave={(patch, store, typedCost) => {
+                                gramsEachFor={name => {
+                                  const known = foodPrices.find(price => price.food_name.toLowerCase() === name.trim().toLowerCase() && price.grams_per_unit != null)
+                                  return known ? Number(known.grams_per_unit) : null
+                                }}
+                                onSave={(patch, store, typedCost, extra) => {
                                   updateItem.mutate({
                                     id: item.id, list_id: item.list_id, ...patch,
-                                    ...(item.is_manual ? { notes: store ? `Added by you · ${store}` : 'Added by you' } : {}),
+                                    ...(item.is_manual ? { notes: ['Added by you', store, extra.isSale ? SALE_NOTE : ''].filter(Boolean).join(' · ') } : {}),
                                   })
                                   // Once nothing is missing, the price is remembered for next time
                                   const complete = {
@@ -467,14 +474,16 @@ export function GroceryPage() {
                                     unit: patch.unit ?? null,
                                     cost: typedCost,
                                     store,
+                                    gramsEach: extra.gramsEach,
                                   }
-                                  if (item.is_manual && missingForSavedFood(complete).length === 0 && typedCost != null) {
+                                  // A sale price is for this shop only: the saved regular price stays
+                                  if (item.is_manual && !extra.isSale && missingForSavedFood(complete).length === 0 && typedCost != null) {
                                     if (complete.category === NON_FOOD_CATEGORY) {
                                       const count = complete.unit === 'units' && complete.quantity && complete.quantity > 0 ? complete.quantity : 1
                                       saveHouseholdItemPrice.mutate({ name: complete.name, store, costEach: typedCost / count })
                                     } else {
                                       const price = savedFoodPrice(complete)
-                                      if (price) savePurchasedFoodPrice.mutate({ name: complete.name, store, costPer100g: price.costPer100g, packSize: price.packSize, packPrice: typedCost })
+                                      if (price) savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, ...price })
                                     }
                                   }
                                   setEditingId(null)
@@ -718,18 +727,32 @@ function ReceiptRow({ label, value, accent }: { label: string; value: string; ac
 interface GroceryItemEditProps {
   item: GroceryItem
   /** `typedCost` is the cost the person typed, null when it was left blank to be estimated. */
-  onSave: (patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null }, store: string, typedCost: number | null) => void
+  onSave: (
+    patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null },
+    store: string,
+    typedCost: number | null,
+    extra: { gramsEach: number | null; isSale: boolean },
+  ) => void
   /** Stores the household already has prices from, offered while typing. */
   knownStores: string[]
+  /** What one of this food weighs, when a saved price already says. */
+  gramsEachFor: (name: string) => number | null
   onDelete: () => void
   onCancel: () => void
   /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
   estimateCost: (food_name: string, quantity: number | null, unit: string | null) => number | null
 }
 
-function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores }: GroceryItemEditProps) {
+function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, gramsEachFor }: GroceryItemEditProps) {
   // The store is kept on an item you added yourself as "Added by you · Store"
-  const [store, setStore] = useState<string>(item.is_manual ? (item.notes ?? '').split(' · ')[1] ?? '' : '')
+  const noteParts = item.is_manual ? (item.notes ?? '').split(' · ').slice(1) : []
+  const [store, setStore] = useState<string>(noteParts.find(part => part !== SALE_NOTE) ?? '')
+  // A sale price counts on this list but leaves the saved regular price alone
+  const [isSale, setIsSale] = useState(noteParts.includes(SALE_NOTE))
+  const [gramsEach, setGramsEach] = useState<string>(() => {
+    const known = gramsEachFor(item.food_name)
+    return known != null ? String(known) : ''
+  })
   const [name, setName] = useState(item.food_name)
   const [quantity, setQuantity] = useState<string>(item.quantity != null ? String(item.quantity) : '')
   const [unit, setUnit] = useState<string>(item.unit ?? '')
@@ -744,6 +767,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
     unit: unit.trim() === '' ? null : unit.trim(),
     cost: cost.trim() === '' ? null : Number(cost),
     store,
+    gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach),
   })
 
   function handleSave() {
@@ -756,7 +780,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit) : Number(cost),
-    }, store.trim(), cost.trim() === '' ? null : Number(cost))
+    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach), isSale })
   }
 
   return (
@@ -841,11 +865,34 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
             </datalist>
           </label>
         )}
+        {item.is_manual && category !== NON_FOOD_CATEGORY && isCountUnit(unit) && (
+          <label className="block">
+            <span className="eyebrow">Weight of one (g)</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              value={gramsEach}
+              onChange={e => setGramsEach(e.target.value)}
+              placeholder="e.g. 50 for a large egg"
+              className="w-full mt-1 mono tnum"
+              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
+            />
+          </label>
+        )}
         {item.is_manual && (
-          <p style={{ fontSize: 12, fontWeight: 600, color: stillMissing.length === 0 ? 'var(--ink)' : 'var(--tomato)' }} data-testid="saved-food-status" role="status">
-            {stillMissing.length === 0
-              ? '✓ Complete. Saving will remember this with its price and store.'
-              : `Not saved to your foods yet. Still needed: ${stillMissing.join(', ')}.`}
+          <label className="flex items-center gap-2 cursor-pointer" style={{ fontSize: 13 }}>
+            <input type="checkbox" checked={isSale} onChange={e => setIsSale(e.target.checked)} />
+            This is a sale price
+          </label>
+        )}
+        {item.is_manual && (
+          <p style={{ fontSize: 12, fontWeight: 600, color: isSale || stillMissing.length === 0 ? 'var(--ink)' : 'var(--tomato)' }} data-testid="saved-food-status" role="status">
+            {isSale
+              ? 'Sale price: it counts on this list, and your saved regular price is left as it is.'
+              : stillMissing.length === 0
+                ? '✓ Complete. Saving will remember this with its price and store.'
+                : `Not saved to your foods yet. Still needed: ${stillMissing.join(', ')}.`}
           </p>
         )}
         <p className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
