@@ -254,7 +254,7 @@ export function DayCard({
         <div className="flex items-center justify-around">
           <div className="flex flex-col items-center gap-0.5">
             <ProgressRing value={dayTotal.calories} target={memberTarget?.calories ?? 0} size={44} strokeWidth={4} color="#A8C5A0" showValue />
-            <span className="text-[10px] text-text/50">cal</span>
+            <span className="text-[10px] text-text/50">E</span>
           </div>
           <div className="flex flex-col items-center gap-0.5">
             <ProgressRing value={dayTotal.protein} target={memberTarget?.protein_g ?? 0} size={36} strokeWidth={4} color="#93C5FD" showValue />
