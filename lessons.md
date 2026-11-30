@@ -533,3 +533,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `member_profiles` access was `managed_by = auth.uid()` and the hook filtered the same way: household data scoped to one person, in an app where everything else is scoped to the household.
 **Rule:** Household data is scoped to the household: access rules use `household_id = get_user_household_id()` (with creator-or-admin for changes), and hooks filter by household, never by creator. When the server sees more rows than any one user's client does, that is a bug. Check any new table with a probe as two members of the same household.
 **Applies to:** `supabase/migrations/` access rules, hooks in `src/hooks/` that filter by the current user, anything the planner reads with the service role.
+
+### L-078: An access probe reported "allowed" for an insert that inserted nothing
+**Bug:** A probe of new insert rules reported that an outsider could rate a recipe in another household. The rule was fine. The probe used `insert ... select ... from recipes where household_id = X limit 1` while acting as the outsider, who cannot see that household's recipes, so the select returned no rows, nothing was inserted, no error was raised, and the probe printed "allowed".
+**Root cause:** "No error" was taken as "allowed". An insert that selects its rows under the same restricted role can be empty.
+**Rule:** In an access probe, fetch the ids as the owner first and insert with `values (...)`, and count the rows the statement touched; zero rows is "nothing tested", not "allowed". Run every probe inside a transaction that is rolled back, and afterwards count what was left behind.
+**Applies to:** any hand-written RLS probe (Management API SQL, `set local role authenticated`), especially `insert ... select` and `update ... where` forms.
