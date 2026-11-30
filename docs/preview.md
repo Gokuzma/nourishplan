@@ -53,7 +53,10 @@ data**. A plan changed in the preview is changed on the live site too. So:
 1. Merge `next` into `main`, run the tests, then the usual deploy: push `main`,
    `npx vercel deploy --prod --yes`, and
    `npx supabase functions deploy generate-plan --project-ref qyablbzodmftobjslgri --no-verify-jwt --yes`.
-2. Leave `generate-plan-next` and the preview address in place for the next round.
+2. Unlock any empty locked slot that is neither open nor linked (the old live
+   code left one behind whenever a locked meal was removed):
+   `update public.meal_plan_slots set is_locked = false where is_locked and meal_id is null and not is_placeholder and leftover_of_day is null;`
+3. Leave `generate-plan-next` and the preview address in place for the next round.
 
 ## Taking the preview down
 
