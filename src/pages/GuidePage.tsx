@@ -195,7 +195,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'If the week would cost more to buy than your budget, the planner swaps in cheaper meals until it fits (never meals you locked or dishes you asked for), and the Plan page shows the estimate against your budget.',
       'The AI then fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement. A requested dish never overrides an allergy or a won\'t-eat food.',
       'Review the result: the Portions card under the grid gives each person\'s portion — a number of servings of every meal, sized to their calorie target — with protein, carbs and fat against their targets. It turns into a warning only when someone is short of calories or protein, with one-tap swap suggestions; the planner already swaps in higher-protein meals where it can.',
-      'A meal marked "Make ×2" needs the recipe made twice to feed the people eating it. The grocery list buys for it, and Cook Mode deducts it.',
+      'A meal marked "Make ×2" needs the recipe made twice to feed the people eating it. The grocery list buys for it, and Cook Mode opened from the Plan or Today page deducts it.',
       'Rearrange freely — drag meals between slots (press and hold on mobile); dropping on an occupied slot offers Swap or Replace.',
       'Happy with the shape of the week? Save it as a template to reuse later.',
     ],

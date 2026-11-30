@@ -25,12 +25,14 @@ From the user after generating their first real week. Three asks, all shipped.
   - The protein pass was seen to work once, on one household. A cookbook with no richer recipes for a slot type leaves the warning up.
   - A calorie warning now means a portion hit the 2-serving cap, not that a meal is missing. Empty slots are not counted as a shortfall.
   - Extra portions (leftovers, packed meals) are counted at the household's average portion, not the portion of the person who eats them. A packed person's own portion does not count the meal they take along.
-  - Recipe pages and Cook Mode steps still show amounts as written. Cook Mode only names the multiple, and a cook session resumed later loses it (deducts once).
+  - Recipe pages and Cook Mode steps still show amounts as written; Cook Mode only names the multiple in its subtitle.
+  - Cook Mode gets the multiple only when opened from a Plan slot (phone layout; the desktop grid has no cook button) or from "Cook this" on the Today page. A session resumed from the session list, batch prep or the standalone picker deducts stock and logs spend once.
+  - The budget fit and the protein fit have not fired together in a live run. The protein fit's cost cap has unit tests only.
   - Locked meals keep whatever `extra_portions` an earlier run gave them; the planner counts them without.
   - The Plan page reads per-serving values from the meal's snapshot row; the planner reads the recipe. A recipe edited after it was first planned can make the two differ slightly.
   - A meal that is not a recipe (old food-item meals) is still bought as feeding the whole household.
   - Carbs and fat are never flagged, however far off. Sim's cookbook gets about 35% of its calories from carbs against targets near 55%; the most carb-heavy week it can make reaches 81 to 87%.
-  - `calcPortionSuggestions` (`src/utils/portionSuggestions.ts`) is no longer used by the Plan page; other callers not checked.
+  - `calcPortionSuggestions`, `calcRemainingCalories` and `hasMacroWarning` (`src/utils/portionSuggestions.ts`) are no longer called by app code, only by their tests; left in place (the types are still used).
 - **The user's own week** does not change until they act: the card recalculates on reload, the shopping list changes on Regenerate List, and the protein pass runs on the next Generate Plan.
 
 ### 2. Typed meal in the picker
