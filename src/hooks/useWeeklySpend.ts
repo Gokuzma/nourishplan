@@ -14,10 +14,12 @@ export function useWeeklySpend(
       cookSpend: number
       grocerySpend: number
       foodLogSpend: number
+      /** Some of the cooked spend was costed at the typical price, for want of a known one. */
+      hasEstimates: boolean
     }> => {
       const { data: spendData, error: spendErr } = await supabase
         .from('spend_logs')
-        .select('amount, source')
+        .select('amount, source, is_partial')
         .eq('household_id', householdId!)
         .eq('week_start', weekStart!)
       if (spendErr) throw spendErr
@@ -36,10 +38,14 @@ export function useWeeklySpend(
         .not('cost', 'is', null)
       if (logErr) throw logErr
 
-      return summariseWeeklySpend(
+      const summary = summariseWeeklySpend(
         spendData ?? [],
         (logData ?? []).map(r => (r as { cost: number | null }).cost)
       )
+      // Cooked spend only counts towards the total while no receipts are in
+      const cookedCounts = summary.grocerySpend === 0
+      const hasEstimates = cookedCounts && (spendData ?? []).some(r => r.source !== 'grocery' && r.is_partial)
+      return { ...summary, hasEstimates }
     },
     enabled: !!householdId && !!weekStart,
   })

@@ -1,7 +1,8 @@
 import { useCreateSpendLog } from './useSpendLog'
 import { useInventoryDeduct, type DeductionResult } from './useInventoryDeduct'
 import { useFoodPrices, useReferencePrices, getPriceForIngredient } from './useFoodPrices'
-import { computeRecipeCostPerServing } from '../utils/cost'
+import { computeRecipeCostWithEstimates } from '../utils/cost'
+import { typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
 import type { RecipeIngredient } from '../types/database'
 
 export interface CookCompletionInput {
@@ -37,17 +38,18 @@ export function useCookCompletion() {
     const servings = input.servings > 0 ? input.servings : 1
     const scale = input.scale && input.scale > 0 ? input.scale : 1
 
-    // Cost calc — mirrors RecipeBuilder.tsx:578-588 exactly (per D-11)
+    // Cost calc, the same as the recipe page shows. An ingredient with no known
+    // price is costed at the typical grocery price; the spend is then marked
+    // as partly estimated (is_partial).
     const ingredientsWithCost = input.ingredients.map(ing => ({
       quantity_grams: ing.quantity_grams * scale,
       cost_per_100g: getPriceForIngredient(prices, ing.ingredient_id, undefined, ing.ingredient_name, referencePrices),
+      name: ing.ingredient_name,
     }))
-    const { costPerServing, pricedCount, totalCount } = computeRecipeCostPerServing(
-      ingredientsWithCost,
-      servings
-    )
+    const typical = typicalCostPer100g((referencePrices ?? []).map(r => r.cost_per_100g))
+    const { costPerServing, unpricedCount } = computeRecipeCostWithEstimates(ingredientsWithCost, servings, typical)
     const totalCost = costPerServing * servings
-    const isPartial = pricedCount < totalCount
+    const isPartial = unpricedCount > 0
 
     // Spend log FIRST (per D-11)
     let spendLogged = false

@@ -17,7 +17,8 @@ import {
   YIELD_FACTORS,
 } from '../../utils/nutrition'
 import { useFoodPrices, useReferencePrices, useSaveFoodPrice, getPriceForIngredient } from '../../hooks/useFoodPrices'
-import { normaliseToCostPer100g, computeRecipeCostPerServing, formatCost } from '../../utils/cost'
+import { normaliseToCostPer100g, computeRecipeCostWithEstimates, formatCost } from '../../utils/cost'
+import { typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
 import type { DeductionResult } from '../../hooks/useInventoryDeduct'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
 import { supabase } from '../../lib/supabase'
@@ -683,7 +684,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
     })
     if (outcome.spendLogged) {
       const msg = outcome.isPartial
-        ? `Cooked — partial spend recorded (${formatCost(outcome.totalCost)} of estimated total)`
+        ? `Cooked — ${formatCost(outcome.totalCost)} recorded, part of it an estimate`
         : 'Cooked — spend recorded'
       setCookConfirmation(msg)
       setTimeout(() => setCookConfirmation(null), 2000)
@@ -898,16 +899,17 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             const ingredientsWithCost = (ingredients ?? []).map(ing => ({
               quantity_grams: ing.quantity_grams,
               cost_per_100g: getPriceForIngredient(foodPrices ?? [], ing.ingredient_id, undefined, ing.ingredient_name, referencePrices),
+              name: ing.ingredient_name,
             }))
-            const { costPerServing, pricedCount, totalCount } = computeRecipeCostPerServing(ingredientsWithCost, recipe.servings)
-            const isPartial = pricedCount < totalCount && pricedCount > 0
-            const hasAnyPrice = pricedCount > 0
-            if (!hasAnyPrice) return null
+            const typical = typicalCostPer100g((referencePrices ?? []).map(r => r.cost_per_100g))
+            const { costPerServing, estimatedPerServing, unpricedCount, totalCount } =
+              computeRecipeCostWithEstimates(ingredientsWithCost, recipe.servings, typical)
+            if (totalCount === 0 || costPerServing === 0) return null
             return (
-              <p className="mono tnum" style={{ fontSize: 11, letterSpacing: '0.08em', color: 'var(--tomato)' }}>
-                {isPartial
-                  ? `${formatCost(costPerServing)}+/serving · (${pricedCount} of ${totalCount} priced)`
-                  : `${formatCost(costPerServing)}/serving · ${recipe.servings} servings`}
+              <p className="mono tnum" style={{ fontSize: 11, letterSpacing: '0.08em', color: 'var(--tomato)' }} data-testid="recipe-cost">
+                {`${formatCost(costPerServing)}/serving · ${recipe.servings} servings`}
+                {estimatedPerServing > 0 &&
+                  ` · about ${formatCost(estimatedPerServing)} of it is an estimate (${unpricedCount} of ${totalCount} ingredients have no price)`}
               </p>
             )
           })()}

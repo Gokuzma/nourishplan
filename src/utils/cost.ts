@@ -1,3 +1,4 @@
+import { isFreeIngredient } from '../../supabase/functions/_shared/planBudget'
 /**
  * Normalises a user-entered price to cost per 100g.
  * Per D-09: supports per-weight ("$4.50 per kg") or per-package ("$7.99 for 900g").
@@ -36,6 +37,38 @@ export function computeRecipeCostPerServing(
   return {
     costPerServing: servings > 0 ? total / servings : 0,
     pricedCount,
+    totalCount: ingredients.length,
+  }
+}
+
+/**
+ * Recipe cost per serving where nothing is free: an ingredient with no known
+ * price is costed at the typical grocery price (water and ice at nothing), the
+ * same estimate the planner and the grocery list use. `estimatedPerServing` is
+ * the part of the cost that is such a guess, so it can be shown as one.
+ */
+export function computeRecipeCostWithEstimates(
+  ingredients: { quantity_grams: number; cost_per_100g: number | null; name?: string | null }[],
+  servings: number,
+  typicalPer100g: number,
+): { costPerServing: number; estimatedPerServing: number; unpricedCount: number; totalCount: number } {
+  let known = 0
+  let estimated = 0
+  let unpricedCount = 0
+  for (const ing of ingredients) {
+    if (ing.cost_per_100g != null) {
+      known += (ing.quantity_grams / 100) * ing.cost_per_100g
+      continue
+    }
+    if (isFreeIngredient(ing.name)) continue
+    unpricedCount++
+    estimated += (ing.quantity_grams / 100) * typicalPer100g
+  }
+  const per = (amount: number) => (servings > 0 ? amount / servings : 0)
+  return {
+    costPerServing: per(known + estimated),
+    estimatedPerServing: per(estimated),
+    unpricedCount,
     totalCount: ingredients.length,
   }
 }
