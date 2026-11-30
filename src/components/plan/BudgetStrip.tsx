@@ -105,6 +105,11 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
             <span className="of"> / {formatCost(weeklyBudget)}</span>
           )}
         </div>
+        {spendData?.hasEstimates && (
+          <div className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4 }}>
+            includes estimates
+          </div>
+        )}
         {grocerySpend > 0 && cookSpend > 0 && (
           <div className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4 }}>
             bought {formatCost(grocerySpend)} · cooked {formatCost(cookSpend)}

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   normaliseToCostPer100g,
   computeRecipeCostPerServing,
+  computeRecipeCostWithEstimates,
   formatCost,
   summariseWeeklySpend,
 } from './cost'
@@ -143,5 +144,27 @@ describe('summariseWeeklySpend', () => {
       totalSpend: 0, cookSpend: 0, grocerySpend: 0, foodLogSpend: 0,
     })
     expect(summariseWeeklySpend([{ amount: null, source: 'grocery' }], [null]).totalSpend).toBe(0)
+  })
+})
+
+describe('computeRecipeCostWithEstimates', () => {
+  const ingredients = [
+    { quantity_grams: 200, cost_per_100g: 1.5, name: 'chicken' },
+    { quantity_grams: 100, cost_per_100g: null, name: 'saffron rice mix' },
+    { quantity_grams: 500, cost_per_100g: null, name: 'water' },
+  ]
+
+  it('costs an unpriced ingredient at the typical price and says how much is a guess', () => {
+    const result = computeRecipeCostWithEstimates(ingredients, 2, 0.44)
+    expect(result.costPerServing).toBeCloseTo((3 + 0.44) / 2)
+    expect(result.estimatedPerServing).toBeCloseTo(0.22)
+    expect(result.unpricedCount).toBe(1)
+    expect(result.totalCount).toBe(3)
+  })
+
+  it('has no estimate when every price is known, and water stays free', () => {
+    const result = computeRecipeCostWithEstimates([ingredients[0], ingredients[2]], 2, 0.44)
+    expect(result.estimatedPerServing).toBe(0)
+    expect(result.costPerServing).toBeCloseTo(1.5)
   })
 })
