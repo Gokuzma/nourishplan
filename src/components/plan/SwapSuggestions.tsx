@@ -1,4 +1,10 @@
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { useHousehold } from '../../hooks/useHousehold'
+import { useNutritionTargets } from '../../hooks/useNutritionTargets'
+import { containsBannedIngredient } from '../../../supabase/functions/_shared/planFocus'
+import { isCurrentlyPregnant, isPregnancyUnsafe } from '../../../supabase/functions/_shared/pregnancySafety'
 import { useAssignSlot, useMealPlanSlots } from '../../hooks/useMealPlan'
 import { useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useRecipeMacros, useRecipes } from '../../hooks/useRecipes'
@@ -18,6 +24,11 @@ interface SwapSuggestionsProps {
  * place at one of its slots, closest in calories and protein so the week's
  * nutrition holds. Nothing changes until one is chosen. The text box narrows
  * the suggestions to recipes with those words in their name.
+ *
+ * Suggestions are screened the way the planner screens its own candidates: no
+ * recipe containing a food someone in the household will not or cannot eat,
+ * and none that is unsafe in pregnancy while someone is pregnant. Nothing is
+ * offered until the ingredients needed for that check have loaded.
  */
 export function SwapSuggestions({ planId, weekStart, mealId }: SwapSuggestionsProps) {
   const { data: slots = [] } = useMealPlanSlots(planId)
@@ -28,11 +39,50 @@ export function SwapSuggestions({ planId, weekStart, mealId }: SwapSuggestionsPr
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
 
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const { data: targets } = useNutritionTargets(householdId)
+  const { data: wontEat } = useQuery({
+    queryKey: ['wont-eat', householdId],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('wont_eat_entries').select('*').eq('household_id', householdId!)
+      if (error) throw error
+      return data ?? []
+    },
+    enabled: !!householdId,
+  })
+
   const target = useMemo(() => swapTargetFor(slots, mealId), [slots, mealId])
-  const candidates = useMemo(
-    () => (target ? swapCandidates(recipes, macrosById, slots, target, query) : []),
+  // A wider pool than is shown, so screening can drop some and still leave three
+  const pool = useMemo(
+    () => (target ? swapCandidates(recipes, macrosById, slots, target, query, 15) : []),
     [recipes, macrosById, slots, target, query],
   )
+  const poolIds = pool.map(recipe => recipe.id).sort()
+  const { data: ingredientNames } = useQuery({
+    queryKey: ['swap-ingredients', poolIds.join(',')],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('recipe_ingredients').select('recipe_id, ingredient_name').in('recipe_id', poolIds)
+      if (error) throw error
+      const byRecipe = new Map<string, string[]>()
+      for (const row of data ?? []) byRecipe.set(row.recipe_id, [...(byRecipe.get(row.recipe_id) ?? []), row.ingredient_name ?? ''])
+      return byRecipe
+    },
+    enabled: poolIds.length > 0,
+  })
+  const screening = !!target && pool.length > 0 && (!ingredientNames || !wontEat || !targets)
+  const candidates = useMemo(() => {
+    if (!ingredientNames || !wontEat || !targets) return []
+    const banned = wontEat.map(entry => entry.food_name)
+    const anyonePregnant = targets.some(row => isCurrentlyPregnant(row, new Date()))
+    return pool
+      .filter(recipe => {
+        const names = ingredientNames.get(recipe.id) ?? []
+        if (containsBannedIngredient([recipe.name, ...names], banned)) return false
+        return !(anyonePregnant && isPregnancyUnsafe(recipe.name, names))
+      })
+      .slice(0, 3)
+  }, [pool, ingredientNames, wontEat, targets])
   const busy = assignSlot.isPending || mealForRecipe.isPending
 
   if (!target) {
@@ -67,7 +117,9 @@ export function SwapSuggestions({ planId, weekStart, mealId }: SwapSuggestionsPr
       <p className="text-xs text-text/60 font-sans">
         Replace it on {slotLabel(weekStart, target.day_index, target.slot_name)} with:
       </p>
-      {candidates.length === 0 ? (
+      {screening ? (
+        <p className="text-xs text-text/60 font-sans">Checking recipes against your household's restrictions…</p>
+      ) : candidates.length === 0 ? (
         <p className="text-xs text-text/60 font-sans">
           {query.trim() ? 'No recipe with those words fits this meal.' : 'No other recipe in your cookbook fits this meal.'}
         </p>
