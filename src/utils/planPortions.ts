@@ -35,6 +35,14 @@ export interface TargetRow {
   fat_g: number | null
 }
 
+/** A meal one person eats away from home: it counts for them as described. */
+export interface AwayPortion {
+  day_index: number
+  slot_name: string
+  memberId: string
+  perServing: Macros
+}
+
 export interface WeekPortions {
   /** Each household member's portion and how the planned meals meet their targets. */
   week: Map<string, MemberWeek>
@@ -69,11 +77,15 @@ export function weekPortions(
   weekStart: string,
   rosterIds: string[],
   targets: TargetRow[],
+  awayMeals: AwayPortion[] = [],
 ): WeekPortions {
   const eaterIdsBySlot = slots.map(slot => {
     // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
     const resolved = table.get(`${dayOfWeekFor(weekStart, slot.day_index)}:${slot.slot_name === 'Snacks' ? 'Snack' : slot.slot_name}`)
-    return resolved ? mealEaterIds(resolved) : rosterIds
+    const atTable = resolved ? mealEaterIds(resolved) : rosterIds
+    // Someone eating out at this meal is not eating the one cooked at home
+    const out = new Set(awayMeals.filter(meal => meal.day_index === slot.day_index && meal.slot_name === slot.slot_name).map(meal => meal.memberId))
+    return out.size > 0 ? atTable.filter(id => !out.has(id)) : atTable
   })
   const members: PortionMember[] = rosterIds.map(id => {
     const target = targets.find(t => t.user_id === id || t.member_profile_id === id)
@@ -86,11 +98,14 @@ export function weekPortions(
     }
   })
   const week = planWeek(
-    slots.map((slot, index) => ({
-      slot_name: slot.slot_name,
-      perServing: mealPerServing(slot.meals),
-      eaterIds: eaterIdsBySlot[index],
-    })),
+    [
+      ...slots.map((slot, index) => ({
+        slot_name: slot.slot_name,
+        perServing: mealPerServing(slot.meals),
+        eaterIds: eaterIdsBySlot[index],
+      })),
+      ...awayMeals.map(meal => ({ slot_name: meal.slot_name, perServing: meal.perServing, eaterIds: [meal.memberId], fixed: true })),
+    ],
     members,
   )
   // A slot linked as leftovers is cooked at its source, when that meal exists.

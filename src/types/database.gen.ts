@@ -56,6 +56,79 @@ export type Database = {
           },
         ]
       }
+      away_meals: {
+        Row: {
+          calories: number
+          carbs_g: number
+          created_at: string
+          created_by: string | null
+          day_index: number
+          description: string
+          fat_g: number
+          household_id: string
+          id: string
+          member_profile_id: string | null
+          member_user_id: string | null
+          plan_id: string
+          protein_g: number
+          slot_name: string
+        }
+        Insert: {
+          calories?: number
+          carbs_g?: number
+          created_at?: string
+          created_by?: string | null
+          day_index: number
+          description: string
+          fat_g?: number
+          household_id: string
+          id?: string
+          member_profile_id?: string | null
+          member_user_id?: string | null
+          plan_id: string
+          protein_g?: number
+          slot_name: string
+        }
+        Update: {
+          calories?: number
+          carbs_g?: number
+          created_at?: string
+          created_by?: string | null
+          day_index?: number
+          description?: string
+          fat_g?: number
+          household_id?: string
+          id?: string
+          member_profile_id?: string | null
+          member_user_id?: string | null
+          plan_id?: string
+          protein_g?: number
+          slot_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "away_meals_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "away_meals_member_profile_id_fkey"
+            columns: ["member_profile_id"]
+            isOneToOne: false
+            referencedRelation: "member_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "away_meals_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_errors: {
         Row: {
           context: Json
@@ -727,6 +800,7 @@ export type Database = {
           storage_location: string
           unit: string
           updated_at: string
+          use_up: boolean
         }
         Insert: {
           added_by: string
@@ -758,6 +832,7 @@ export type Database = {
           storage_location: string
           unit: string
           updated_at?: string
+          use_up?: boolean
         }
         Update: {
           added_by?: string
@@ -789,6 +864,7 @@ export type Database = {
           storage_location?: string
           unit?: string
           updated_at?: string
+          use_up?: boolean
         }
         Relationships: [
           {

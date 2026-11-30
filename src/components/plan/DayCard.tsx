@@ -78,6 +78,10 @@ interface DayCardProps {
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
   onEditSchedule?: () => void
+  /** What the chosen person eats away from home this day, added to the day's totals. */
+  awayTotal?: { calories: number; protein: number; fat: number; carbs: number }
+  /** Shown under the meals: the "eating out" entries and their form. */
+  footer?: React.ReactNode
 }
 
 /**
@@ -107,6 +111,8 @@ export function DayCard({
   onCookSlot,
   onViewRecipe,
   onEditSchedule,
+  awayTotal,
+  footer,
 }: DayCardProps) {
   const weekStartDate = new Date(weekStart + 'T00:00:00Z')
   const dayDate = new Date(weekStartDate)
@@ -132,11 +138,14 @@ export function DayCard({
   }
 
   const filledSlots = slots.filter(s => s.meals !== null)
-  const dayTotal = calcDayNutrition(filledSlots.map(s => {
-    const one = slotNutrition(s)
-    const servings = servingsOf(s.slot_name)
-    return { calories: one.calories * servings, protein: one.protein * servings, fat: one.fat * servings, carbs: one.carbs * servings }
-  }))
+  const dayTotal = calcDayNutrition([
+    ...filledSlots.map(s => {
+      const one = slotNutrition(s)
+      const servings = servingsOf(s.slot_name)
+      return { calories: one.calories * servings, protein: one.protein * servings, fat: one.fat * servings, carbs: one.carbs * servings }
+    }),
+    ...(awayTotal ? [awayTotal] : []),
+  ])
 
   function getSuggestedServings(slotName: string): number | undefined {
     if (!currentUserId || !slotSuggestions) return undefined
@@ -248,6 +257,8 @@ export function DayCard({
           )
         })}
       </div>
+
+      {footer}
 
       {/* Day nutrition bar */}
       <div className="mt-4 pt-3 border-t border-accent/20">

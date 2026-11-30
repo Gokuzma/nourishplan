@@ -96,6 +96,11 @@ export function useGenerateGroceryList() {
         ])
         const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error ?? targetsRes.error ?? servingsRes.error
         if (tableError) throw tableError
+        const awayRes = await supabase
+          .from('away_meals')
+          .select('day_index, slot_name, member_user_id, member_profile_id, calories, protein_g, carbs_g, fat_g')
+          .eq('plan_id', mealPlan.id)
+        if (awayRes.error) throw awayRes.error
         const servingsByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.servings]))
         const roster = [
           ...(membersRes.data ?? []).map(member => ({ id: member.user_id, isChild: false })),
@@ -114,6 +119,13 @@ export function useGenerateGroceryList() {
           weekStart,
           roster.map(member => member.id),
           targetsRes.data ?? [],
+          // Someone eating out at a meal is not cooked for
+          (awayRes.data ?? []).map(meal => ({
+            day_index: meal.day_index,
+            slot_name: meal.slot_name,
+            memberId: meal.member_user_id ?? meal.member_profile_id ?? '',
+            perServing: { calories: Number(meal.calories), protein: Number(meal.protein_g), fat: Number(meal.fat_g), carbs: Number(meal.carbs_g) },
+          })),
         )
         const scales = slotBuyScales(
           (slotsData ?? []).map((slot, index) => {

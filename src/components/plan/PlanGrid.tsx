@@ -40,6 +40,8 @@ import { getPriorityOrder } from './PriorityOrderPanel'
 import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
+import { AwayMealEditor } from './AwayMealEditor'
+import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
@@ -803,6 +805,10 @@ export function PlanGrid({
     ? `${pendingDrop.targetDayIndex}:${pendingDrop.targetSlotName}`
     : null
 
+  const { data: awayMeals } = useAwayMeals(planId)
+  const focusMemberName = (memberProfiles ?? []).find(p => p.id === focusMemberId)?.name
+    ?? (householdMembers ?? []).find(hm => hm.user_id === focusMemberId)?.profiles?.display_name
+    ?? 'They'
   const dayCards = Array.from({ length: DAY_COUNT }, (_, i) => {
     const daySuggestions = new Map<string, PortionResult | null>()
     const dayFreezerFriendly = new Map<string, boolean>()
@@ -813,6 +819,9 @@ export function PlanGrid({
       }
       dayFreezerFriendly.set(slot.slot_name, getSlotFreezerFriendly(slot))
     }
+
+    // What the chosen person eats away from home on this day
+    const dayAway = (awayMeals ?? []).filter(meal => meal.day_index === i && awayMealMemberId(meal) === focusMemberId)
 
     return (
       <DayCard
@@ -846,6 +855,22 @@ export function PlanGrid({
         }}
         onViewRecipe={setPeekRecipeId}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
+        awayTotal={dayAway.length > 0 ? {
+          calories: dayAway.reduce((sum, meal) => sum + Number(meal.calories), 0),
+          protein: dayAway.reduce((sum, meal) => sum + Number(meal.protein_g), 0),
+          fat: dayAway.reduce((sum, meal) => sum + Number(meal.fat_g), 0),
+          carbs: dayAway.reduce((sum, meal) => sum + Number(meal.carbs_g), 0),
+        } : undefined}
+        footer={focusMemberId ? (
+          <AwayMealEditor
+            planId={planId}
+            dayIndex={i}
+            memberId={focusMemberId}
+            memberType={selectedMemberId ? (selectedMemberType ?? 'user') : 'user'}
+            memberLabel={focusMemberId === currentUserId ? 'You' : focusMemberName}
+            meals={dayAway}
+          />
+        ) : undefined}
       />
     )
   })
