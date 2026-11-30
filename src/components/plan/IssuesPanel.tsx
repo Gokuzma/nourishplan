@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { IssueRow } from './IssueRow'
+import { SwapSuggestions } from './SwapSuggestions'
 import type { SlotViolation } from '../../hooks/usePlanViolations'
 import type { MonotonyWarning } from '../../utils/monotonyDetection'
 
@@ -9,11 +10,16 @@ interface IssuesPanelProps {
   violations: SlotViolation[]
   monotonyWarnings: MonotonyWarning[]
   hasAllergyViolation: boolean
+  /** The week's plan: with it, a repeated meal can be swapped from its notice. */
+  planId?: string
+  weekStart?: string
 }
 
-export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation }: IssuesPanelProps) {
+export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart }: IssuesPanelProps) {
   const totalCount = violations.length + monotonyWarnings.length
   const [expanded, setExpanded] = useState(hasAllergyViolation)
+  // The repeated meal whose replacements are showing
+  const [swapMealId, setSwapMealId] = useState<string | null>(null)
 
   if (totalCount === 0) {
     return (
@@ -68,11 +74,27 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation 
             )
           })}
           {monotonyWarnings.map((w, i) => (
-            <IssueRow
-              key={`monotony-${i}`}
-              type="monotony"
-              text={`${w.recipeName} appears ${w.count}x this week — consider a swap.`}
-            />
+            <div key={`monotony-${i}`}>
+              <IssueRow
+                type="monotony"
+                text={`${w.recipeName} appears ${w.count}x this week — consider a swap.`}
+              />
+              {planId && weekStart && (
+                <div className="pl-8 pr-3 pb-2">
+                  <button
+                    type="button"
+                    className="text-xs text-primary underline font-sans"
+                    aria-expanded={swapMealId === w.recipeId}
+                    onClick={() => setSwapMealId(id => (id === w.recipeId ? null : w.recipeId))}
+                  >
+                    {swapMealId === w.recipeId ? 'Hide suggestions' : 'Suggest a swap'}
+                  </button>
+                  {swapMealId === w.recipeId && (
+                    <SwapSuggestions planId={planId} weekStart={weekStart} mealId={w.recipeId} />
+                  )}
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}
