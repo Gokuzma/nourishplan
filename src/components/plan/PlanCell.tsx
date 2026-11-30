@@ -1,3 +1,4 @@
+import { EaterDots } from './EaterDots'
 import { useState } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { Icon } from '../Icon'
@@ -22,6 +23,8 @@ interface PlanCellProps {
   isFreezerFriendly?: boolean
   /** The picked person's share of this meal, in servings. */
   portion?: { name: string; servings: number }
+  /** The people eating this meal. */
+  eaters?: { id: string; name: string }[]
   pendingDrop: boolean
   onAssign: () => void
   onSwap: () => void
@@ -79,6 +82,7 @@ export function PlanCell({
   hasAllergyViolation,
   isFreezerFriendly,
   portion,
+  eaters,
   pendingDrop,
   onAssign,
   onSwap,
@@ -177,6 +181,9 @@ export function PlanCell({
               </button>
             )}
           </div>
+          {eaters && eaters.length > 0 && (
+            <div style={{ marginTop: 3 }}><EaterDots eaters={eaters} /></div>
+          )}
           {portion && (
             <div className="slot-meta tnum" data-testid="cell-portion">
               {portion.servings > 0

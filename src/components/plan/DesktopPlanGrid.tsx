@@ -19,6 +19,8 @@ interface DesktopPlanGridProps {
   getSlotFreezerFriendly: (slot: SlotWithMeal) => boolean
   /** The picked person's share of a planned meal, when they are eating it. */
   getSlotPortion?: (slot: SlotWithMeal) => { name: string; servings: number } | undefined
+  /** The people eating a planned meal. */
+  getSlotEaters?: (slot: SlotWithMeal) => { id: string; name: string }[]
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
   onSwap: (dayIndex: number, slotName: string) => void
@@ -62,6 +64,7 @@ export function DesktopPlanGrid({
   slotViolationsByDay,
   getSlotFreezerFriendly,
   getSlotPortion,
+  getSlotEaters,
   pendingDropSlotKey,
   onAssign,
   onSwap,
@@ -106,6 +109,7 @@ export function DesktopPlanGrid({
             slotViolations={slotViolationsByDay?.get(di)}
             getSlotFreezerFriendly={getSlotFreezerFriendly}
             getSlotPortion={getSlotPortion}
+            getSlotEaters={getSlotEaters}
             pendingDropSlotKey={pendingDropSlotKey}
             onAssign={onAssign}
             onSwap={onSwap}
@@ -135,6 +139,8 @@ interface DayRowProps {
   getSlotFreezerFriendly: (slot: SlotWithMeal) => boolean
   /** The picked person's share of a planned meal, when they are eating it. */
   getSlotPortion?: (slot: SlotWithMeal) => { name: string; servings: number } | undefined
+  /** The people eating a planned meal. */
+  getSlotEaters?: (slot: SlotWithMeal) => { id: string; name: string }[]
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
   onSwap: (dayIndex: number, slotName: string) => void
@@ -159,6 +165,7 @@ function DayRow({
   slotViolations,
   getSlotFreezerFriendly,
   getSlotPortion,
+  getSlotEaters,
   pendingDropSlotKey,
   onAssign,
   onSwap,
@@ -203,6 +210,7 @@ function DayRow({
             hasAllergyViolation={slotViolations?.get(slotName)?.hasAllergy}
             isFreezerFriendly={slot ? getSlotFreezerFriendly(slot) : false}
             portion={slot && getSlotPortion ? getSlotPortion(slot) : undefined}
+            eaters={slot && slot.meals && getSlotEaters ? getSlotEaters(slot) : undefined}
             pendingDrop={pendingDropSlotKey === `${dayIndex}:${slotName}`}
             onAssign={() => onAssign(dayIndex, slotName)}
             onSwap={() => onSwap(dayIndex, slotName)}

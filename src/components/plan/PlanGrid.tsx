@@ -782,6 +782,7 @@ export function PlanGrid({
         .map(eater => ({
           memberId: eater.memberId,
           memberName: eater.memberId === currentUserId ? 'You' : eater.memberName,
+          fullName: eater.memberName,
           memberType: eater.memberType,
           percentage: null,
           servings: eater.servings,
@@ -1027,6 +1028,9 @@ export function PlanGrid({
               slotTooltipsByDay={slotTooltipsByDay}
               slotViolationsByDay={slotViolationsByDay}
               getSlotFreezerFriendly={getSlotFreezerFriendly}
+              getSlotEaters={slot =>
+                (slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions ?? [])
+                  .map(s => ({ id: s.memberId, name: s.fullName ?? s.memberName }))}
               getSlotPortion={slot => {
                 const eaters = slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions
                 const mine = eaters?.find(s => s.memberId === focusMemberId)
