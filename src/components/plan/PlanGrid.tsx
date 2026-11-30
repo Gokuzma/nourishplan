@@ -324,7 +324,7 @@ export function PlanGrid({
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
-  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId, targetsBySlotId } = useNutritionGaps(planId, weekStart)
+  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId, targetsBySlotId, awaySlotsByMember } = useNutritionGaps(planId, weekStart)
 
   const swapSuggestions = useMemo(() => {
     if (gaps.length === 0 || !slots.length || !meals.length) return []
@@ -822,6 +822,8 @@ export function PlanGrid({
 
     // What the chosen person eats away from home on this day
     const dayAway = (awayMeals ?? []).filter(meal => meal.day_index === i && awayMealMemberId(meal) === focusMemberId)
+    // ...and the meals that day their schedule marks them away for
+    const dayAwaySlots = (awaySlotsByMember?.get(focusMemberId ?? '') ?? []).filter(slot => slot.dayIndex === i).map(slot => slot.slotName)
 
     return (
       <DayCard
@@ -861,8 +863,9 @@ export function PlanGrid({
           fat: dayAway.reduce((sum, meal) => sum + Number(meal.fat_g), 0),
           carbs: dayAway.reduce((sum, meal) => sum + Number(meal.carbs_g), 0),
         } : undefined}
-        footer={focusMemberId ? (
+        footer={focusMemberId && (dayAwaySlots.length > 0 || dayAway.length > 0) ? (
           <AwayMealEditor
+            slotNames={dayAwaySlots}
             planId={planId}
             dayIndex={i}
             memberId={focusMemberId}

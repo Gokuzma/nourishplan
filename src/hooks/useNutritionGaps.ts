@@ -8,6 +8,7 @@ import { useHouseholdSchedules, useScheduleExceptions } from './useSchedule'
 import { useRecipes } from './useRecipes'
 import { applyExceptions } from '../utils/schedule'
 import { weekPortions } from '../utils/planPortions'
+import { DEFAULT_SLOTS, dayOfWeekFor } from '../utils/mealPlan'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import { mealTargets, type MemberWeek } from '../../supabase/functions/_shared/planPortions'
 import { isOpenSlot, type SlotTarget } from '../utils/slotStates'
@@ -22,6 +23,7 @@ export interface MemberPortion extends MemberWeek {
 const NO_GAPS: WeeklyGap[] = []
 const NO_MEMBERS: MemberPortion[] = []
 const NO_EATERS = new Map<string, MemberPortion[]>()
+const NO_AWAY = new Map<string, { dayIndex: number; slotName: string }[]>()
 const NO_SCALES = new Map<string, number>()
 const NO_TARGETS = new Map<string, SlotTarget[]>()
 
@@ -46,7 +48,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
-      return { gaps: NO_GAPS, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS }
+      return { gaps: NO_GAPS, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY }
     }
 
     const roster = [
@@ -116,7 +118,21 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       if (makes && makes > 0) cookScaleBySlotId.set(slot.id, servingsBySlot[index] / makes)
     })
 
-    return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, targetsBySlotId }
+    // The meals each person is marked away for in their schedule this week
+    // (not at home and not taking a packed meal): where a meal out can be added.
+    const awaySlotsByMember = new Map<string, { dayIndex: number; slotName: string }[]>()
+    for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
+      for (const slotName of DEFAULT_SLOTS) {
+        const resolved = table.get(`${dayOfWeekFor(weekStart, dayIndex)}:${slotName === 'Snacks' ? 'Snack' : slotName}`)
+        if (!resolved) continue
+        for (const person of roster) {
+          if (resolved.homeIds.includes(person.id) || resolved.packedIds.includes(person.id)) continue
+          awaySlotsByMember.set(person.id, [...(awaySlotsByMember.get(person.id) ?? []), { dayIndex, slotName }])
+        }
+      }
+    }
+
+    return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
   }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
