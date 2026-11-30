@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import type { StorageLocation, InventoryItem, RemovalReason } from '../types/database'
 import type { BarcodeProduct } from '../utils/barcodeLookup'
-import { useInventoryItems, useRemoveInventoryItem, useConsolidateInventory, useDiscardInventoryItems } from '../hooks/useInventory'
+import { useInventoryItems, useRemoveInventoryItem, useConsolidateInventory, useDiscardInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
 import { getExpiryUrgency, planInventoryConsolidation } from '../utils/inventory'
 import { InventoryItemRow } from '../components/inventory/InventoryItemRow'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
@@ -20,6 +20,7 @@ const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' |
 
 export function InventoryPage() {
   const [activeTab, setActiveTab] = useState<StorageLocation>('fridge')
+  const updateItem = useUpdateInventoryItem()
   const [showAddModal, setShowAddModal] = useState(false)
   const [showBulkAdd, setShowBulkAdd] = useState(false)
   const [receiptFiles, setReceiptFiles] = useState<File[] | null>(null)
@@ -298,6 +299,7 @@ export function InventoryPage() {
                   item={item}
                   onEdit={handleEdit}
                   onRemove={handleRemove}
+                  onToggleUseUp={target => updateItem.mutate({ id: target.id, updates: { use_up: !target.use_up } })}
                   isRemoving={removeItem.isPending && removeItem.variables?.id === item.id}
                 />
               </div>

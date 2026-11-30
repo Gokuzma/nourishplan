@@ -83,6 +83,7 @@ interface InventoryItemRow {
   storage_location: string;
   is_leftover: boolean;
   expires_at: string | null;
+  use_up?: boolean | null;
   is_ready_meal: boolean;
   ready_meal_slots: string[] | null;
   serving_grams: number | null;
@@ -420,7 +421,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("inventory_items")
-          .select("id, food_name, food_id, quantity_remaining, unit, storage_location, is_leftover, expires_at, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
+          .select("id, food_name, food_id, quantity_remaining, unit, storage_location, is_leftover, expires_at, use_up, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
           .eq("household_id", householdId)
           .is("removed_at", null),
         adminClient
@@ -752,9 +753,17 @@ serve(async (req) => {
       const leftoverNames = inventory
         .filter((i) => i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
         .map((i) => sanitizeString(i.food_name) + (i.expires_at ? ` (expires ${i.expires_at})` : ""));
-      const expiringSoonNames = !sendPantry ? [] : inventory
-        .filter((i) => !i.is_leftover && i.expires_at && i.expires_at >= todayStr && i.expires_at <= soonStr)
-        .map((i) => `${sanitizeString(i.food_name)} (expires ${i.expires_at})`);
+      // Items the household marked "use this up" count as expiring, whatever
+      // their date and whichever way the week leans: marking one is a request.
+      const markedUseUp = inventory
+        .filter((i) => i.use_up === true && !i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
+        .map((i) => `${sanitizeString(i.food_name)} (the household wants this used up)`);
+      const expiringSoonNames = [
+        ...markedUseUp,
+        ...(!sendPantry ? [] : inventory
+          .filter((i) => i.use_up !== true && !i.is_leftover && i.expires_at && i.expires_at >= todayStr && i.expires_at <= soonStr)
+          .map((i) => `${sanitizeString(i.food_name)} (expires ${i.expires_at})`)),
+      ];
 
       // Won't-eat and restriction ingredient lists
       const wontEatNames = wontEat.map((w) => sanitizeString(w.food_name));
@@ -1101,6 +1110,23 @@ serve(async (req) => {
         const before = toppedUpIds.size;
         for (const id of recipesUsingListed(shoppingListNames, usable)) toppedUpIds.add(id);
         constraintSnapshotSummary = { ...constraintSnapshotSummary, shoppingListCandidatesAdded: toppedUpIds.size - before };
+      }
+      // The same for items the household marked "use this up": recipes that use
+      // one are always among the candidates, so the model can place them.
+      const useUpNames = inventory
+        .filter((i) => i.use_up === true && !i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
+        .map((i) => sanitizeString(i.food_name).toLowerCase());
+      if (useUpNames.length > 0) {
+        const usable = recipeEnriched
+          .filter((r) =>
+            !pregnancyUnsafeIds.has(r.id) &&
+            !containsBannedIngredient(r.ingredient_names, [...allergenNames, ...wontEatNames]) &&
+            !r.ingredient_names.some((n) => shortlistBanned.some((b) => n.toLowerCase().includes(b)))
+          )
+          .sort((a, b) => (tierRank[a.tier_hint] ?? 3) - (tierRank[b.tier_hint] ?? 3));
+        const before = toppedUpIds.size;
+        for (const id of recipesUsingListed(useUpNames, usable)) toppedUpIds.add(id);
+        constraintSnapshotSummary = { ...constraintSnapshotSummary, useUpMarked: useUpNames, useUpCandidatesAdded: toppedUpIds.size - before };
       }
       shortlistedIds = [...toppedUpIds];
 
