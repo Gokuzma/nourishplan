@@ -3,29 +3,40 @@ import { useMemo, useState } from 'react'
 interface ManualAddItemInputProps {
   onAdd: (name: string) => void
   /** Foods the household already knows (inventory, saved prices): offered as you type. */
-  suggestions?: string[]
+  suggestions?: SavedFood[]
 }
 
-const MAX_SUGGESTIONS = 6
+export interface SavedFood {
+  name: string
+  /** What tells this entry apart: the store, product and price, or how much is in the house. */
+  detail?: string
+}
+
+const MAX_SUGGESTIONS = 8
 
 /**
  * The saved foods that match what has been typed: those starting with it
  * first, then those containing it. Names differing only by case count once.
  */
-export function matchSuggestions(typed: string, suggestions: string[], limit = MAX_SUGGESTIONS): string[] {
+export function matchSuggestions(typed: string, suggestions: SavedFood[], limit = MAX_SUGGESTIONS): SavedFood[] {
   const query = typed.trim().toLowerCase()
   if (!query) return []
   const seen = new Set<string>()
-  const unique = suggestions.filter(name => {
-    const key = name.trim().toLowerCase()
-    if (!key || key === query || seen.has(key)) return false
+  const unique = suggestions.filter(food => {
+    const name = food.name.trim().toLowerCase()
+    // Without a detail to show, an entry that is exactly what was typed adds nothing
+    if (!name || (name === query && !food.detail)) return false
+    const key = `${name}|${(food.detail ?? '').toLowerCase()}`
+    if (seen.has(key)) return false
     seen.add(key)
     return true
   })
-  const starts = unique.filter(name => name.trim().toLowerCase().startsWith(query))
-  const contains = unique.filter(name => !name.trim().toLowerCase().startsWith(query) && name.toLowerCase().includes(query))
-  const byName = (a: string, b: string) => a.localeCompare(b)
-  return [...starts.sort(byName), ...contains.sort(byName)].slice(0, limit)
+  const startsWith = (food: SavedFood) => food.name.trim().toLowerCase().startsWith(query)
+  const byName = (a: SavedFood, b: SavedFood) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.detail ?? '').localeCompare(b.detail ?? '')
+  return [
+    ...unique.filter(startsWith).sort(byName),
+    ...unique.filter(food => !startsWith(food) && food.name.toLowerCase().includes(query)).sort(byName),
+  ].slice(0, limit)
 }
 
 export function ManualAddItemInput({ onAdd, suggestions = [] }: ManualAddItemInputProps) {
@@ -64,14 +75,15 @@ export function ManualAddItemInput({ onAdd, suggestions = [] }: ManualAddItemInp
       </div>
       {matches.length > 0 && (
         <ul className="mt-1 border border-secondary rounded-[--radius-btn] bg-surface overflow-hidden" aria-label="Saved items">
-          {matches.map(name => (
-            <li key={name}>
+          {matches.map(food => (
+            <li key={`${food.name}|${food.detail ?? ''}`}>
               <button
                 type="button"
-                onClick={() => add(name)}
+                onClick={() => add(food.name)}
                 className="w-full text-left px-3 py-2 text-sm text-text hover:bg-primary/5 min-h-[40px]"
               >
-                {name}
+                <span className="block">{food.name}</span>
+                {food.detail && <span className="block text-xs text-text/50">{food.detail}</span>}
               </button>
             </li>
           ))}
