@@ -16,10 +16,23 @@ export const STORE_CATEGORIES = [
   'Beverages',
   'Condiments & Spices',
   'Snacks',
+  'Household',
   'Other',
 ] as const
 
+/** Things bought with the groceries that are not food: dish soap, paper towels.
+ *  They count towards the budget; they are never planned with or put in the inventory. */
+export const NON_FOOD_CATEGORY = 'Household'
+
 export const CATEGORY_KEYWORDS: Record<string, string[]> = {
+  // Checked first, so "dish soap" is not filed under a food
+  'Household': [
+    'dish soap', 'soap', 'detergent', 'dishwasher', 'paper towel', 'toilet paper', 'tissue', 'napkin',
+    'garbage bag', 'trash bag', 'compost bag', 'ziploc', 'plastic wrap', 'foil', 'parchment', 'wax paper',
+    'sponge', 'cleaner', 'bleach', 'disinfect', 'laundry', 'fabric softener', 'dryer sheet',
+    'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'floss', 'deodorant', 'lotion', 'sunscreen', 'razor',
+    'diaper', 'wipes', 'battery', 'batteries', 'light bulb', 'candle', 'cat litter', 'pet food', 'dog food', 'cat food',
+  ],
   'Produce': [
     'apple', 'banana', 'orange', 'tomato', 'lettuce', 'spinach', 'carrot', 'onion',
     'garlic', 'broccoli', 'cucumber', 'pepper', 'potato', 'mushroom', 'zucchini',

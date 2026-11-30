@@ -504,7 +504,7 @@ serve(async (req) => {
         if (weekStart > new Date().toISOString().slice(0, 10)) earliest.setUTCDate(earliest.getUTCDate() - 7);
         const { data: listItems, error: listItemsError } = await adminClient
           .from("grocery_items")
-          .select("food_name, estimated_cost, grocery_lists!inner(week_start)")
+          .select("food_name, estimated_cost, category, grocery_lists!inner(week_start)")
           .eq("household_id", householdId)
           .eq("is_manual", true)
           .eq("is_checked", false)
@@ -521,6 +521,8 @@ serve(async (req) => {
         if (body.includeShoppingList === true && sendPantry) {
           shoppingListNames = [...new Set(
             (listItems ?? []).flatMap((item) => {
+              // Household items (dish soap) are in the budget but are not food
+              if (item.category === "Household") return [];
               const name = plannableListName(item.food_name);
               return name ? [name] : [];
             }),
