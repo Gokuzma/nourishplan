@@ -8,6 +8,7 @@ import {
   PREGNANCY_AVOID_RULE,
   pregnancyAvoidRule,
   pregnancyAllowedFor,
+  pregnancyUnsafeMatch,
 } from '../supabase/functions/_shared/pregnancySafety'
 
 const ROOT = path.resolve(__dirname, '..')
@@ -229,5 +230,13 @@ describe('pregnancy rules a person has switched off', () => {
 
   it('says nothing to the model when every rule is off', () => {
     expect(pregnancyAvoidRule(['deli', 'raw', 'mercury', 'dairy', 'sprouts', 'liver', 'alcohol'])).toBe('')
+  })
+})
+
+describe('pregnancyUnsafeMatch', () => {
+  it('names the rule and the word a recipe trips, and respects a switched-off rule', () => {
+    expect(pregnancyUnsafeMatch('Pork chops', ['White wine'])).toEqual({ key: 'alcohol', label: 'Alcohol, including in sauces', term: 'wine' })
+    expect(pregnancyUnsafeMatch('Pork chops', ['White wine'], ['alcohol'])).toBeNull()
+    expect(pregnancyUnsafeMatch('Salad', ['red wine vinegar'])).toBeNull()
   })
 })

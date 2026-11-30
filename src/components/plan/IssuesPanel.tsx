@@ -100,8 +100,12 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
               <IssueRow
                 key={`violation-${i}`}
                 type="violation"
-                text={`${v.foodName} in ${dayName} ${v.mealType} (${v.memberName} ${v.strength}s)`}
-                detail={`Contains: ${v.foodName}`}
+                text={v.pregnancyRule
+                  ? `${v.recipeName} on ${dayName} ${v.mealType} has ${v.foodName}, which ${v.memberName}'s pregnancy rules avoid`
+                  : `${v.foodName} in ${dayName} ${v.mealType} (${v.memberName} ${v.strength}s)`}
+                detail={v.pregnancyRule
+                  ? `Rule: ${v.pregnancyRule}. It can be switched off on ${v.memberName}'s profile.`
+                  : `Contains: ${v.foodName}`}
                 strength={v.strength}
               />
             )

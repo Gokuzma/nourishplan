@@ -97,10 +97,12 @@ function termPattern(term: string): RegExp {
   return new RegExp(`(^|[^a-z0-9])${body}([^a-z0-9]|$)`);
 }
 
-const PATTERNS_BY_CATEGORY: { key: string; patterns: RegExp[] }[] = PREGNANCY_CATEGORIES.map((category) => ({
-  key: category.key,
-  patterns: category.terms.map(termPattern),
-}));
+const PATTERNS_BY_CATEGORY: { key: string; label: string; patterns: { term: string; pattern: RegExp }[] }[] =
+  PREGNANCY_CATEGORIES.map((category) => ({
+    key: category.key,
+    label: category.label,
+    patterns: category.terms.map((term) => ({ term, pattern: termPattern(term) })),
+  }));
 
 // Non-alcoholic phrases that contain a banned term; removed before matching.
 const SAFE_PHRASE_PATTERN =
@@ -112,7 +114,27 @@ export function isPregnancyUnsafe(recipeName: string, ingredientNames: string[],
     (t ?? "").normalize("NFC").toLowerCase().replace(SAFE_PHRASE_PATTERN, "$1 ")
   );
   const patterns = PATTERNS_BY_CATEGORY.filter((category) => !allowed.includes(category.key)).flatMap((category) => category.patterns);
-  return texts.some((text) => patterns.some((pattern) => pattern.test(text)));
+  return texts.some((text) => patterns.some(({ pattern }) => pattern.test(text)));
+}
+
+// Which rule a recipe trips, and on which word: for telling the household why.
+// Only the rules that can be recognised by a word are found this way; deli
+// meats, soft cheeses and raw sprouts are not.
+export function pregnancyUnsafeMatch(
+  recipeName: string,
+  ingredientNames: string[],
+  allowed: string[] = [],
+): { key: string; label: string; term: string } | null {
+  const texts = [recipeName, ...ingredientNames].map((t) =>
+    (t ?? "").normalize("NFC").toLowerCase().replace(SAFE_PHRASE_PATTERN, "$1 ")
+  );
+  for (const category of PATTERNS_BY_CATEGORY) {
+    if (allowed.includes(category.key)) continue;
+    for (const { term, pattern } of category.patterns) {
+      if (texts.some((text) => pattern.test(text))) return { key: category.key, label: category.label, term };
+    }
+  }
+  return null;
 }
 
 // The rules switched off for the household as a whole: only those that every
