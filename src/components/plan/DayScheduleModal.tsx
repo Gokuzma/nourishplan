@@ -9,6 +9,8 @@ import {
 } from '../../hooks/useSchedule'
 import type { DayExceptionEntry } from '../../hooks/useSchedule'
 import { SLOT_NAMES, STATUS_LABELS, STATUS_ORDER } from '../../utils/schedule'
+
+const CHILD_STATUSES: ScheduleStatus[] = ['prep', 'away']
 import { dayOfWeekFor } from '../../utils/mealPlan'
 import type { ScheduleStatus } from '../../types/database'
 
@@ -24,6 +26,8 @@ interface EditableMember {
   type: 'user' | 'profile'
   name: string
   editable: boolean
+  /** A child is only ever home or away, as in their weekly schedule. */
+  isChild?: boolean
 }
 
 function dayTitle(weekStart: string, dayIndex: number): string {
@@ -69,7 +73,7 @@ export function DayScheduleModal({
       })
     }
     for (const mp of memberProfiles) {
-      result.push({ id: mp.id, type: 'profile', name: mp.name, editable: true })
+      result.push({ id: mp.id, type: 'profile', name: mp.name, editable: true, isChild: !!mp.is_child })
     }
     return result
   }, [householdMembers, memberProfiles, isAdmin, currentUserId])
@@ -158,7 +162,11 @@ export function DayScheduleModal({
             <div className="text-sm text-text truncate pr-1">{member.name}</div>
             {SLOT_NAMES.map(slotName => {
               const key = `${member.id}:${slotName}`
-              const value = values.get(key) ?? 'prep'
+              const stored = values.get(key) ?? 'prep'
+              // A child cooks nothing: anything but away is simply "home"
+              const value: ScheduleStatus = member.isChild && stored !== 'away' ? 'prep' : stored
+              const labelFor = (status: ScheduleStatus) =>
+                member.isChild ? (status === 'away' ? 'Away' : 'Home') : STATUS_LABELS[status]
               const differsFromUsual = value !== (baseStatus.get(key) ?? 'prep')
               return (
                 <select
@@ -166,15 +174,15 @@ export function DayScheduleModal({
                   value={value}
                   disabled={!member.editable}
                   onChange={e => handleChange(member.id, slotName, e.target.value as ScheduleStatus)}
-                  aria-label={`${member.name} ${slotName}: ${STATUS_LABELS[value]}`}
+                  aria-label={`${member.name} ${slotName}: ${labelFor(value)}`}
                   title={differsFromUsual ? 'Differs from the usual weekly schedule' : undefined}
                   className={`min-h-[36px] border rounded text-xs font-semibold text-center appearance-none bg-background text-text disabled:opacity-40 ${
                     differsFromUsual ? 'border-primary ring-1 ring-primary/40' : 'border-secondary'
                   }`}
                 >
-                  {STATUS_ORDER.map(option => (
+                  {(member.isChild ? CHILD_STATUSES : STATUS_ORDER).map(option => (
                     <option key={option} value={option}>
-                      {STATUS_LABELS[option]}
+                      {labelFor(option)}
                     </option>
                   ))}
                 </select>
