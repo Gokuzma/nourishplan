@@ -5,6 +5,7 @@ import { useHousehold } from '../hooks/useHousehold'
 import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog } from '../hooks/useFoodLogs'
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots } from '../hooks/useMealPlan'
+import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
@@ -222,6 +223,12 @@ export function HomePage() {
     ?? daySlots.find(s => /lunch/i.test(s.slot_name))
     ?? daySlots[0]
     ?? null
+  // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
+  const { cookScaleBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  const tonightScale = tonightSlot ? cookScaleBySlotId.get(tonightSlot.id) : undefined
+  const tonightCookLink = tonightSlot
+    ? `/cook/${tonightSlot.meal_id}?slotId=${tonightSlot.id}${tonightScale ? `&scale=${tonightScale.toFixed(2)}` : ''}`
+    : ''
 
   function handleMemberSelect(id: string, type: 'user' | 'profile') {
     setSelectedMemberId(id)
@@ -465,7 +472,7 @@ export function HomePage() {
                     </div>
                   )}
                   {tonightSlot.meal_id && (
-                    <Link to={`/cook/${tonightSlot.meal_id}`} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
+                    <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                       Cook this →
                     </Link>
                   )}
@@ -549,7 +556,7 @@ export function HomePage() {
                   {tonightSlot.meals?.name ?? '—'}
                 </div>
                 {tonightSlot.meal_id && (
-                  <Link to={`/cook/${tonightSlot.meal_id}`} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
+                  <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                     Cook this →
                   </Link>
                 )}
