@@ -24,6 +24,8 @@ interface SlotCardProps {
   onSwap: () => void
   onLog?: () => void
   onSuggestAlternative?: () => void
+  /** Shown when the chosen person is not eating this meal, e.g. "You're away for this meal". */
+  absentLabel?: string
   suggestions?: PortionResult | null
   currentUserId?: string
   memberTarget?: NutritionTarget | null
@@ -55,7 +57,7 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
   return calcMealNutrition(items)
 }
 
-function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView }: SlotCardProps & { slot: SlotWithMeal }) {
+function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
@@ -158,6 +160,9 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                   <span className="ml-1 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400 text-white text-[8px] font-bold leading-none align-middle">!</span>
                 )}
               </span>
+            )}
+            {!currentUserSuggestion && suggestions && absentLabel && (
+              <span className="text-xs text-amber-700 dark:text-amber-400 font-sans" data-testid="focus-absent">{absentLabel}</span>
             )}
           </div>
           {memberTarget && (

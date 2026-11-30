@@ -82,6 +82,8 @@ interface DayCardProps {
   awayTotal?: { calories: number; protein: number; fat: number; carbs: number }
   /** Shown under the meals: the "eating out" entries and their form. */
   footer?: React.ReactNode
+  /** Shown on a meal the chosen person is not eating. */
+  absentLabel?: string
 }
 
 /**
@@ -113,6 +115,7 @@ export function DayCard({
   onEditSchedule,
   awayTotal,
   footer,
+  absentLabel,
 }: DayCardProps) {
   const weekStartDate = new Date(weekStart + 'T00:00:00Z')
   const dayDate = new Date(weekStartDate)
@@ -191,6 +194,7 @@ export function DayCard({
                 slot={s}
                 suggestions={slotSuggestions?.get(slotName) ?? null}
                 currentUserId={currentUserId}
+                absentLabel={absentLabel}
                 memberTarget={memberTarget}
                 onAssign={() => onAssignSlot(slotName)}
                 onClear={() => {
@@ -230,6 +234,7 @@ export function DayCard({
                 slot={s}
                 suggestions={slotSuggestions?.get(s.slot_name) ?? null}
                 currentUserId={currentUserId}
+                absentLabel={absentLabel}
                 memberTarget={memberTarget}
                 onAssign={() => onAssignSlot(s.slot_name)}
                 onClear={() => onClearSlot(s.id)}
