@@ -86,14 +86,14 @@ export function useSaveFoodPrice() {
 /**
  * Remembers what a non-food item costs (dish soap, paper towels), so it is
  * offered with its price the next time it is typed onto the grocery list.
- * Saved per item ("each"); a non-food has no price by weight.
+ * Saved per item ("each") and per store; a non-food has no price by weight.
  */
 export function useSaveHouseholdItemPrice() {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
   return useMutation({
-    mutationFn: async (params: { name: string; costEach: number }) => {
+    mutationFn: async (params: { name: string; store: string; costEach: number }) => {
       const userId = session?.user.id
       const householdId = membership?.household_id
       if (!userId || !householdId) throw new Error('Not signed in to a household')
@@ -105,7 +105,7 @@ export function useSaveHouseholdItemPrice() {
           household_id: householdId,
           food_id: `name:${name.toLowerCase()}`,
           food_name: name,
-          store: '',
+          store: params.store.trim(),
           cost_per_100g: 0,
           cost_per_unit: each,
           pack_size: 'each',
