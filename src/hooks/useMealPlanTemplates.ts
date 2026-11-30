@@ -120,6 +120,9 @@ export function useLoadTemplate() {
         packed_source: null,
         packed_for: null,
         packed_note: null,
+        is_placeholder: false,
+        leftover_of_day: null,
+        leftover_of_slot: null,
       }))
 
       const { error: upsertError } = await supabase
@@ -210,6 +213,9 @@ export function useRepeatLastWeek() {
         packed_source: null,
         packed_for: null,
         packed_note: null,
+        is_placeholder: false,
+        leftover_of_day: null,
+        leftover_of_slot: null,
       }))
 
       const { error: upsertError } = await supabase

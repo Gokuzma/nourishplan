@@ -185,6 +185,11 @@ export interface MealPlanSlot {
   packed_source: string | null
   packed_for: string | null
   packed_note: string | null
+  /** "Decide on the day": holds the meal's place with no recipe; also locked. */
+  is_placeholder: boolean
+  /** Set when this slot eats the leftovers of another slot of the same plan. */
+  leftover_of_day: number | null
+  leftover_of_slot: string | null
   created_at: string
 }
 
