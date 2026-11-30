@@ -20,6 +20,10 @@ recovery). Take a restore point before any change that alters or rewrites data.
    compares every row with the live table and drops the schema. Each table is
    read in its own query, so dump when nobody is using the app.
 
+On Windows, limit the backup folder to your own account (done once for
+`C:\Claude\nourishplan-backups`; new dumps inside it inherit this):
+`icacls "C:\Claude\nourishplan-backups" /inheritance:r /grant:r "%USERNAME%:(OI)(CI)F" /T`
+
 The dump holds every household's real data and login records. It never goes in
 git, and its contents are not to be read or printed (L-062): the script prints
 row counts only.

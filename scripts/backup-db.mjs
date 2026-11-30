@@ -7,7 +7,9 @@
 //   node scripts/backup-db.mjs verify <dir>          load, compare with live, drop
 //
 // The dump holds every household's real data plus login records. Keep <dir>
-// outside the repo. Nothing here prints row contents.
+// outside the repo. Nothing here prints row contents. File modes are owner-only
+// where the OS honours them; on Windows restrict the folder with icacls
+// (docs/backup.md).
 //
 // Uses SUPABASE_ACCESS_TOKEN + VITE_SUPABASE_URL from .env.local.
 
@@ -53,7 +55,7 @@ const fileFor = (schema, table) => `${schema}.${table}.json`
 
 async function dump(dir) {
   if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) throw new Error(`${dir} is not empty`)
-  fs.mkdirSync(dir, { recursive: true })
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
   const publicTables = (await sql(
     "select tablename from pg_tables where schemaname = 'public' order by tablename",
   )).map(r => r.tablename)
@@ -69,11 +71,11 @@ async function dump(dir) {
     const [{ rows }] = await sql(
       `select coalesce(json_agg(t), '[]'::json) as rows from ${ident(schema)}.${ident(table)} t`,
     )
-    fs.writeFileSync(path.join(dir, fileFor(schema, table)), JSON.stringify(rows))
+    fs.writeFileSync(path.join(dir, fileFor(schema, table)), JSON.stringify(rows), { mode: 0o600 })
     manifest.tables.push({ schema, table, rows: rows.length })
     console.log(`${schema}.${table}: ${rows.length} rows`)
   }
-  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2))
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 })
   const total = manifest.tables.reduce((n, t) => n + t.rows, 0)
   console.log(`\n${manifest.tables.length} tables, ${total} rows -> ${dir}`)
 }
