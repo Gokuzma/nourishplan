@@ -26,6 +26,8 @@ interface GenerateRequest {
   weekIdeas?: string;
   // Grocery budget for this week in dollars; defaults to the household's saved budget
   weeklyBudget?: number;
+  // Plan as if the things typed onto the grocery list and not yet bought are in the house
+  includeShoppingList?: boolean;
   // Internal (scheduled) calls only: the household member the run is attributed to
   triggeredBy?: string;
 }
@@ -54,6 +56,9 @@ interface SlotRow {
   meal_id: string | null;
   is_locked: boolean;
   is_override: boolean;
+  // Set when the slot eats the leftovers of another slot (migration 048)
+  leftover_of_day: number | null;
+  leftover_of_slot: string | null;
 }
 
 interface ScheduleSlotRow {
@@ -425,7 +430,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("meal_plan_slots")
-          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override")
+          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, leftover_of_day, leftover_of_slot")
           .eq("plan_id", planId),
         // Phase 24: cook history — drives cook_count, last_cooked_date
         adminClient
@@ -469,6 +474,30 @@ serve(async (req) => {
       const wontEat = wontEatResult.data ?? [];
       const scheduleSlots: ScheduleSlotRow[] = (scheduleResult.data ?? []) as ScheduleSlotRow[];
       const inventory: InventoryItemRow[] = (inventoryResult.data ?? []) as InventoryItemRow[];
+
+      // Things the household typed onto its grocery list and has not bought
+      // yet. With includeShoppingList they are planned as food that will be in
+      // the house: the model sees them with the pantry. They are still paid
+      // for when bought, so the budget counts them as usual. Looks at the list
+      // of the planned week and of the week before (a plan made ahead).
+      let shoppingListNames: string[] = [];
+      if (body.includeShoppingList === true) {
+        const earliest = new Date(weekStart + "T00:00:00Z");
+        earliest.setUTCDate(earliest.getUTCDate() - 7);
+        const { data: listItems, error: listItemsError } = await adminClient
+          .from("grocery_items")
+          .select("food_name, grocery_lists!inner(week_start)")
+          .eq("household_id", householdId)
+          .eq("is_manual", true)
+          .eq("is_checked", false)
+          .gte("grocery_lists.week_start", earliest.toISOString().slice(0, 10))
+          .lte("grocery_lists.week_start", weekStart)
+          .limit(60);
+        if (listItemsError) console.error("[generate-plan] grocery list read failed:", listItemsError);
+        shoppingListNames = [...new Set(
+          (listItems ?? []).map((item) => sanitizeString(String(item.food_name ?? ""))).filter((name) => name.length > 0),
+        )];
+      }
       const ratings: RatingRow[] = (ratingsResult.data ?? []) as RatingRow[];
       const nutritionTargets: NutritionTargetRow[] = (nutritionResult.data ?? []) as NutritionTargetRow[];
       const members = membersResult.data ?? [];
@@ -517,6 +546,7 @@ serve(async (req) => {
         hasActiveRestrictions,
         smallCatalog,
         inventoryCount: inventory.length,
+        ...(body.includeShoppingList === true ? { shoppingListCounted: shoppingListNames } : {}),
         weekStart,
         priorityOrder,
         recipeMix,
@@ -569,6 +599,18 @@ serve(async (req) => {
       const lockedSlots = slots.filter((s) => s.is_locked);
       const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
       const lockedKey = new Set(lockedSlots.map((s) => `${s.day_index}_${capitalize(s.slot_name)}`));
+
+      // Locked slots linked by hand as the leftovers of another slot. They are
+      // cooked at that slot, whose meal must cover their eaters too, and the
+      // database keeps them on the same meal as it (migration 048 trigger).
+      const isLinkedLeftover = (s: SlotRow) => s.leftover_of_day != null && !!s.leftover_of_slot;
+      const linkedBySourceKey = new Map<string, SlotRow[]>();
+      for (const s of lockedSlots) {
+        if (!isLinkedLeftover(s)) continue;
+        const sourceKey = fillSlotKey(s.leftover_of_day!, s.leftover_of_slot!);
+        linkedBySourceKey.set(sourceKey, [...(linkedBySourceKey.get(sourceKey) ?? []), s]);
+      }
+      const lockedSlotByKey = new Map(lockedSlots.map((s) => [fillSlotKey(s.day_index, capitalize(s.slot_name)), s]));
 
       // Build schedule status lookup: key = `${day_index}_${SlotName}` (capitalized).
       // 1. Overlay week-specific exceptions on the recurring pattern, per member.
@@ -635,10 +677,13 @@ serve(async (req) => {
       const fillInput = (recipeIdFor: (key: string) => string | null) =>
         slotsToFill.map((s) => {
           const resolved = resolvedByKey[`${s.day_index}_${s.slot_name}`];
+          const status = resolved?.status ?? "prep";
+          // A meal someone linked leftovers to is cooked, whatever the schedule says.
+          const feedsLinked = linkedBySourceKey.has(fillSlotKey(s.day_index, s.slot_name));
           return {
             day_index: s.day_index,
             slot_name: s.slot_name,
-            status: resolved?.status ?? "prep",
+            status: feedsLinked && (status === "consume" || status === "packed" || status === "quick") ? "batch" : status,
             recipe_id: recipeIdFor(fillSlotKey(s.day_index, s.slot_name)),
             eaters: resolved?.homeEaters ?? memberCount,
             packed: resolved?.packedIds.length ?? 0,
@@ -656,12 +701,15 @@ serve(async (req) => {
         else if (s.scheduleStatus === "prep" && plannedPackedSources.has(fillSlotKey(s.day_index, s.slot_name))) {
           s.scheduleStatus = "batch";
         }
+        if (s.scheduleStatus !== "away" && linkedBySourceKey.has(fillSlotKey(s.day_index, s.slot_name))) {
+          s.scheduleStatus = "batch";
+        }
       }
 
       // Inventory ingredient names for AI context. On "new recipes" the pantry
       // and expiring lists are not sent, so they cannot steer the choice;
       // real leftovers and ready meals are still placed by the rules below.
-      const inventoryNames = sendPantry ? inventory.map((i) => sanitizeString(i.food_name)) : [];
+      const inventoryNames = sendPantry ? [...inventory.map((i) => sanitizeString(i.food_name)), ...shoppingListNames] : [];
 
       // Leftovers and soon-to-expire items — soft constraints so food gets
       // eaten instead of dying in the fridge (sim finding #2).
@@ -741,6 +789,10 @@ serve(async (req) => {
         const resolved = resolvedByKey[`${dayIndex}_${slotName}`];
         return resolved ? mealEaterIds(resolved) : rosterIds;
       };
+      // The people eating a meal's leftovers at the slots linked to it.
+      const linkedEaterIds = (dayIndex: number, slotName: string): string[] =>
+        (linkedBySourceKey.get(fillSlotKey(dayIndex, slotName)) ?? [])
+          .flatMap((linked) => eaterIdsAt(linked.day_index, capitalize(linked.slot_name)));
       const portionMembers: PortionMember[] = roster.map((member) => {
         const target = nutritionTargets.find((t) => t.user_id === member.id || t.member_profile_id === member.id);
         return { id: member.id, calories: target?.calories ?? null, protein_g: target?.protein_g ?? null };
@@ -799,10 +851,12 @@ serve(async (req) => {
       const lockedMealsFor = (week: Map<string, MemberWeek>): CostedMeal[] => {
         const meals: CostedMeal[] = [];
         for (const s of lockedSlots) {
+          if (isLinkedLeftover(s)) continue; // cooked and bought at its source
           const recipeId = recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "";
           const ingredients = pricedIngredientsByRecipeId.get(recipeId);
           if (!ingredients || memberCount <= 0) continue;
-          const servings = servingsToCook(eaterIdsAt(s.day_index, capitalize(s.slot_name)), 0, week);
+          const slotName = capitalize(s.slot_name);
+          const servings = servingsToCook([...eaterIdsAt(s.day_index, slotName), ...linkedEaterIds(s.day_index, slotName)], 0, week);
           meals.push({ ingredients, scale: recipeScale(recipeId, servings) });
         }
         return meals;
@@ -1646,7 +1700,16 @@ serve(async (req) => {
         }
         for (const s of lockedSlots) {
           const slotName = capitalize(s.slot_name);
-          const perServing = perServingByRecipeId.get(recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "");
+          // Linked leftovers are whatever their source holds in this trial.
+          let recipeId = recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "";
+          if (isLinkedLeftover(s)) {
+            const sourceKey = fillSlotKey(s.leftover_of_day!, s.leftover_of_slot!);
+            const lockedSource = lockedSlotByKey.get(sourceKey);
+            recipeId = lockedSource
+              ? recipeIdByLockedMealId.get(lockedSource.meal_id ?? "") ?? ""
+              : recipeIdByKey.get(sourceKey) ?? "";
+          }
+          const perServing = perServingByRecipeId.get(recipeId);
           eaten.push({ slot_name: slotName, perServing: perServing ?? NO_MACROS, eaterIds: eaterIdsAt(s.day_index, slotName) });
         }
         const week = planWeek(eaten, portionMembers);
@@ -1658,7 +1721,11 @@ serve(async (req) => {
             if (!recipeId) continue;
             const fillSource = fill.fills.get(key)?.fill_source;
             if (fillSource === "leftover" || fillSource === "ready_meal") continue;
-            const servings = servingsToCook(eaterIdsAt(day_index, slotName), fill.extraPortions.get(key) ?? 0, week);
+            const servings = servingsToCook(
+              [...eaterIdsAt(day_index, slotName), ...linkedEaterIds(day_index, slotName)],
+              fill.extraPortions.get(key) ?? 0,
+              week,
+            );
             plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: recipeScale(recipeId, servings) });
           }
         }
@@ -1909,6 +1976,9 @@ serve(async (req) => {
             packed_source: packedByKey.get(key)?.packed_source ?? null,
             packed_for: packedByKey.get(key)?.packed_for ?? null,
             packed_note: packedByKey.get(key)?.packed_note ?? null,
+            is_placeholder: false,
+            leftover_of_day: null,
+            leftover_of_slot: null,
           };
         });
       for (const r of readyMealSlotRows) {
@@ -1926,6 +1996,9 @@ serve(async (req) => {
           packed_source: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_source ?? null,
           packed_for: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_for ?? null,
           packed_note: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_note ?? null,
+          is_placeholder: false,
+          leftover_of_day: null,
+          leftover_of_slot: null,
         });
       }
 
