@@ -12,7 +12,7 @@ import { useUpdateGroceryItem, useDeleteGroceryItem } from '../hooks/useUpdateGr
 import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
-import { formatCost } from '../utils/cost'
+import { formatCost, formatFoodPrice } from '../utils/cost'
 import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
@@ -52,8 +52,23 @@ export function GroceryPage() {
   const { data: pantryItems = [] } = useInventoryItems()
   const { data: foodPrices = [] } = useFoodPrices()
   // Foods the household already knows, offered while typing a new list item
+  // Each saved price is its own entry (store, product and price), so the same
+  // food bought at two stores shows twice; inventory entries say how much is in.
   const savedFoodNames = useMemo(
-    () => [...pantryItems.map(item => item.food_name), ...foodPrices.map(price => price.food_name)],
+    () => [
+      ...foodPrices.map(price => ({
+        name: price.food_name,
+        detail: [
+          price.store,
+          // The product and pack the price was read from, without the bracketed working
+          price.source_note ? price.source_note.split(' (')[0] : null,
+          formatFoodPrice(price),
+        ].filter(Boolean).join(' · '),
+      })),
+      ...pantryItems
+        .filter(item => item.removed_at === null && item.quantity_remaining > 0)
+        .map(item => ({ name: item.food_name, detail: `In the house: ${item.quantity_remaining} ${item.unit}` })),
+    ],
     [pantryItems, foodPrices],
   )
   const { data: referencePrices = [] } = useReferencePrices()
