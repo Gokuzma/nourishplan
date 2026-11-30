@@ -1,22 +1,52 @@
 # NourishPlan — session handoff (2026-11-29)
 
-## What shipped 2026-11-29, last (typed meals, ideas and bugs log; nutrition warning diagnosed, not fixed)
+## What shipped 2026-11-29, last (portions, typed meals, ideas and bugs log)
 
-From the user after generating their first real week. Three asks; two shipped.
+From the user after generating their first real week. Three asks, all shipped.
 
-- **Typed meal in the picker** (`RecipePicker` in `PlanGrid.tsx`, `typedMealName` in `src/utils/recipePicker.ts`). Typing a name that is not a recipe shows Make "<Name>". It calls the existing `create-recipe-from-suggestion` with `mealTypes: [slot]`, then the normal recipe-to-slot path. No edge function changed. A reply with `warning` (ingredients not saved) counts as a failure and the empty recipe is deleted.
-  - Verified live (claude-test, phone width): "ham sandwich" became Ham Sandwich in Sunday Lunch in 6 s, 347 kcal, P 16 / C 31 / F 17. Test data removed afterwards.
-  - Limits: the recipe's serving count is the model's choice (a sandwich is often 1), and the shopping list buys a recipe as written for a full table, so a 1-serving recipe is bought once for the whole family. If the recipe list has not loaded yet, Make is offered for a name that already exists.
-- **Ideas and bugs log.** Lightbulb button bottom right on every signed-in screen (`src/components/feedback/IdeasAndBugs.tsx`, mounted in `App.tsx`, so Cook Mode has it too). Notes go to `feedback_notes` (migration 047, insert-only; anon, forged email, forged user, other household, select, update and delete all return 42501). Read and close with `node scripts/feedback.mjs` (see `docs/feedback-log.md`).
-  - Verified live: a note saved from the phone layout, listed by the script, closed with `done`.
-  - Left out on purpose: screenshots and a dictation button (the Ledger app has both), and any in-app list of notes. The button sits under pop-ups (z-40) so it does not cover them.
-- **Nutrition warning ("3 members below nutrition target"): cause found, fix waits on the user.**
-  - `calcWeeklyGaps` counts one recipe serving of every meal for every person and flags any of calories, protein, carbs or fat under 90%.
-  - Sim Family, week 2026-11-29: every flag is carbs (59 / 83 / 73%). Calories 92 / 131 / 115%, protein 218 to 311%.
-  - The Sim cookbook gets about 35% of its calories from carbs; targets ask for about 55%. The most carb-heavy week it can make reaches 81 to 87% with portions matched to calories. No recipe shuffle clears the card there.
-  - The planner is sent the targets but no recipe macros, so it cannot plan towards them.
-  - The user's own household cannot be read from here (L-062); which nutrients tripped for them is not known.
-- **Suite:** 678 passing. Lesson L-071.
+### 1. Portions: the "N members below nutrition target" warning
+
+- **What the user saw:** "3 members are below nutrition targets" on a new plan; they later said all four nutrients were listed short on their own card. Their household cannot be read from here (L-062).
+- **Cause:** the card counted one recipe serving of every meal for every person and flagged any of calories, protein, carbs or fat under 90%. The planner was sent the targets but no recipe macros.
+- **Decision (the user's, 2026-11-29):** size each person's portion to their calorie target, make shopping buy for those portions, warn only on calories or protein, show carbs and fat as a balance.
+- **Portion model** (`supabase/functions/_shared/planPortions.ts`, `planWeek`): one number of servings per person for every meal, sized so the meals the schedule has them eating add up to their calorie target. Kept between 0.5 and 2. A slot carries a share of the day (breakfast 25%, lunch 30%, dinner 35%, snacks 10%), so a week with only dinners planned, or a member away for lunches, does not inflate the portion. No calorie target means 1 serving. Calories are short only when the portion hits 2.
+- **Card** (`NutritionGapCard`, `useNutritionGaps`): title "Portions for this week" with each person's portion and protein / carbs / fat against target; it becomes the amber "N members below nutrition target" only when calories or protein are under 90%. Phone slots show "You: 1.4 serv" from the same number.
+- **Shopping** (`slotBuyScales`, `useGenerateGroceryList`): a meal buys servings-to-cook over the servings the recipe makes. This replaces the 2026-11-28 rule "a full table is the recipe as written" for every household. A recipe that serves 2 is bought about twice for four average portions; one that serves 12 is bought about a third.
+- **"Make xN"** label on a slot when the recipe is not made once (`slotFillLabels`, `cook_scale`). Cook Mode gets the multiple in the URL (`&scale=`), shows it in the subtitle, and `useCookCompletion` deducts stock and logs spend at that multiple.
+- **Planner** (`generate-plan`): `weekFor` costs the week with the same portions (locked meals included). Locked meals and candidate `buy_cost` use portions estimated from a typical week of the cookbook, before the week exists. After the budget fit, a protein fit (`_shared/proteinFit.ts`) swaps in richer meals of the same slot type while someone is short at their portion; it never takes the week over the budget. Rationale: "Swapped in for more protein — <old> left someone short". Snapshot gained `nutrition: { proteinSwaps, portions: [{ id, servings, protein, short }] }`. No prompt changed.
+- **Verified live (Sim Family, week 2026-11-29, budget 220):**
+  - Fixture first (L-063): sim-family's targets set to 2600 kcal / 140 g protein and Sim Partner given 2100 kcal / 150 g. On the old card that week read 71% calories and 78% protein for sim-family and 88% / 73% for Sim Partner, with all four members flagged: the user's case.
+  - New card on the same week, before a new run: "1 member below nutrition target", Sim Partner protein 83%.
+  - One planner run on the new code: 97 s, 28 of 28 filled, `nutrition.proteinSwaps: 3`, Sim Partner protein 0.91, nobody short. Portions in the snapshot 1.37 / 0.74 / 0.85 / 1.11, the same as `scripts/portion-replay.ts` gives from the client side.
+  - `budget.estimatedToBuy: 22.61` (full ingredient cost 219.25, up from 143.77 under the old rule). The regenerated grocery list's to-buy total was $22.61, equal to the estimate.
+  - Plan page after the run: "Portions for this week", no warning; phone shows "You: 1.4 serv" and "Make ×2".
+- **Known limits:**
+  - That run was `partial` with 3 passes. The status is set before the new passes run (a correction pass ran, as on the tight-budget run earlier today). The new adult targets may make the model report a violation; one run, cause not checked.
+  - The protein pass was seen to work once, on one household. A cookbook with no richer recipes for a slot type leaves the warning up.
+  - A calorie warning now means a portion hit the 2-serving cap, not that a meal is missing. Empty slots are not counted as a shortfall.
+  - Extra portions (leftovers, packed meals) are counted at the household's average portion, not the portion of the person who eats them. A packed person's own portion does not count the meal they take along.
+  - Recipe pages and Cook Mode steps still show amounts as written. Cook Mode only names the multiple, and a cook session resumed later loses it (deducts once).
+  - Locked meals keep whatever `extra_portions` an earlier run gave them; the planner counts them without.
+  - The Plan page reads per-serving values from the meal's snapshot row; the planner reads the recipe. A recipe edited after it was first planned can make the two differ slightly.
+  - A meal that is not a recipe (old food-item meals) is still bought as feeding the whole household.
+  - Carbs and fat are never flagged, however far off. Sim's cookbook gets about 35% of its calories from carbs against targets near 55%; the most carb-heavy week it can make reaches 81 to 87%.
+  - `calcPortionSuggestions` (`src/utils/portionSuggestions.ts`) is no longer used by the Plan page; other callers not checked.
+- **The user's own week** does not change until they act: the card recalculates on reload, the shopping list changes on Regenerate List, and the protein pass runs on the next Generate Plan.
+
+### 2. Typed meal in the picker
+
+- `RecipePicker` in `PlanGrid.tsx`, `typedMealName` in `src/utils/recipePicker.ts`. Typing a name that is not a recipe shows Make "<Name>". It calls the existing `create-recipe-from-suggestion` with `mealTypes: [slot]`, then the normal recipe-to-slot path. No edge function changed. A reply with `warning` (ingredients not saved) counts as a failure and the empty recipe is deleted.
+- Verified live (claude-test, phone width): "ham sandwich" became Ham Sandwich in Sunday Lunch in 6 s, 347 kcal, P 16 / C 31 / F 17. Test data removed afterwards.
+- Limits: the recipe's serving count is the model's choice (a sandwich is often 1; with portions it is now bought once per portion, not once for the family). If the recipe list has not loaded yet, Make is offered for a name that already exists.
+
+### 3. Ideas and bugs log
+
+- Lightbulb button bottom right on every signed-in screen (`src/components/feedback/IdeasAndBugs.tsx`, mounted in `App.tsx`, so Cook Mode has it too). Notes go to `feedback_notes` (migration 047, insert-only; anon, forged email, forged user, other household, select, update and delete all return 42501). Read and close with `node scripts/feedback.mjs` (see `docs/feedback-log.md`).
+- Verified live: a note saved from the phone layout, listed by the script, closed with `done`.
+- Left out on purpose: screenshots and a dictation button (the Ledger app has both), and any in-app list of notes. The button sits under pop-ups (z-40) so it does not cover them.
+
+- **Fixture:** Sim Family's adult targets changed as above (kids unchanged). Week 2026-11-29 regenerated once at budget 220 and its grocery list regenerated; 4 planner runs in the 24 h to 03:16Z on 2026-11-30. claude-test is as it was.
+- **Suite:** 698 passing. Lessons L-071 to L-073.
 
 ## What shipped 2026-11-29, later (the week is fitted to the budget; cook cost race fixed)
 

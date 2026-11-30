@@ -497,3 +497,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `calcWeeklyGaps` flags any of four nutrients under 90%, and the collapsed card shows only a member count. I named a cause before printing the per-nutrient numbers. The Sim cookbook gets about 35% of its calories from carbs against targets near 55%, and the most carb-heavy week it can make reaches only 81 to 87%.
 **Rule:** For any nutrition-gap report, first print each member's percent for all four nutrients, and check what the best possible week from that cookbook reaches (a script over `recipes` + `recipe_ingredients`, no planner run needed). Only then pick the fix. A warning the cookbook cannot clear is a question for the user (what counts as "below"), not a planner bug.
 **Applies to:** `src/utils/nutritionGaps.ts`, `NutritionGapCard`, any planner pass that targets nutrition.
+
+### L-072: `git add` with one bad path stages nothing, and the commit still goes through
+**Bug:** A commit meant to carry 17 files held only one deletion. `git add a b c missing-path` failed with "pathspec did not match" (the path had already been removed with `git rm`), staged none of the others, and the `;`-chained `git commit` then committed what was staged earlier under the full message.
+**Root cause:** `git add` is all-or-nothing on a bad pathspec, and chaining the commit with `;` ran it after the failure. The error line was hidden by a `grep -v` on the add's output.
+**Rule:** Chain `git add ... && git commit ...` (never `;`), do not list a path already removed with `git rm`, and read `git show --stat HEAD` after every commit. If the commit is wrong and not pushed, add the files and `git commit --amend`.
+**Applies to:** Every commit made from the agent shell, especially after `git rm`.
+
+### L-073: A wait for something already on screen does not wait
+**Bug:** After clicking Generate, a Playwright wait for the nutrition card returned in 3 seconds with the old numbers; the card stays on screen while a plan generates. I nearly read the old week as the result of the new run.
+**Root cause:** The wait condition was true before the action, the same trap as L-026 and L-065.
+**Rule:** After starting a planner run, wait on the run itself: poll `plan_generations` for a row newer than the click whose status is no longer `running`, then read the page. For any browser wait, pick a condition that is false before the action (the old value gone, a new timestamp).
+**Applies to:** Live checks of generate-plan, grocery regeneration, any long-running action whose old result stays visible.

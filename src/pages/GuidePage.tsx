@@ -54,7 +54,7 @@ const OUTCOME_PLAYS: OutcomePlay[] = [
     plays: [
       'Set honest targets per person — a 9-year-old and an adult should not share calorie or protein numbers. Targets live on each member\'s page.',
       'Record restrictions and won\'t-eats per member, then trust the generator: it treats allergies as law and dislikes as strong preferences, so healthy food that actually gets eaten wins over perfect food that doesn\'t.',
-      'After generating, act on the Nutrition Gaps card — it names who is short on what and offers one-tap swaps.',
+      'After generating, open the Portions card — it gives each person\'s portion, and names anyone short of calories or protein with one-tap swaps.',
       'Keep breakfast and snack supply stocked (Discover or Fill gaps). Thin slots are how weeks drift into heavy, repetitive dinners.',
       'Log real portions on Today and glance at the micronutrient breakdown a couple of times a week — patterns show up fast.',
     ],
@@ -194,7 +194,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'The budget counts only what you would still need to buy after what is in your inventory, and meals you have locked count first.',
       'If the week would cost more to buy than your budget, the planner swaps in cheaper meals until it fits (never meals you locked or dishes you asked for), and the Plan page shows the estimate against your budget.',
       'The AI then fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement. A requested dish never overrides an allergy or a won\'t-eat food.',
-      'Review the result: a Nutrition Gaps card appears if someone falls short of their targets, with one-tap swap suggestions.',
+      'Review the result: the Portions card under the grid gives each person\'s portion — a number of servings of every meal, sized to their calorie target — with protein, carbs and fat against their targets. It turns into a warning only when someone is short of calories or protein, with one-tap swap suggestions; the planner already swaps in higher-protein meals where it can.',
+      'A meal marked "Make ×2" needs the recipe made twice to feed the people eating it. The grocery list buys for it, and Cook Mode deducts it.',
       'Rearrange freely — drag meals between slots (press and hold on mobile); dropping on an occupied slot offers Swap or Replace.',
       'Happy with the shape of the week? Save it as a template to reuse later.',
     ],
@@ -276,7 +277,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Check items off as you shop; the list syncs live, so two people can split the store.',
       'After shopping, tap "Add purchased to inventory" — items are routed by store section (dairy to the fridge, frozen to the freezer) with a sensible expiry, so expiry tracking works without any retyping.',
       'Regenerate after plan changes — cooked or removed meals drop their ingredients automatically.',
-      'Amounts follow who is eating: a meal with someone Away buys less, a meal marked "+1 portion" buys more, and a full table buys the recipe as written. Change the schedule, then regenerate.',
+      'Amounts follow who is eating and how much: each meal buys the servings its eaters need (their portions from the Plan page) over the servings the recipe makes. A meal with someone Away buys less, a meal marked "+1 portion" buys more, and a recipe that serves 2 is bought twice for four average portions. Change the schedule or the targets, then regenerate.',
     ],
     tips: [
       'Tip: Generate the list after locking in the plan, not before — it\'s always a mirror of the current week.',
