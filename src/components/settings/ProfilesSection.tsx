@@ -79,7 +79,8 @@ export function ProfilesSection({ householdId, currentUserId, isAdmin, weekStart
         const summary = buildSummary(row.target, row.isChild, today)
         const canEdit = isAdmin || row.id === currentUserId
         const isSelf = row.id === currentUserId
-        const showPreferences = isSelf || row.memberType === 'profile'
+        // An admin can set anyone's diet; the adult concerned gets a notice (migration 052)
+        const showPreferences = isSelf || row.memberType === 'profile' || isAdmin
         const showSchedule = showPreferences || isAdmin
         const isOpen = openId === row.id
         const memberName = isSelf ? undefined : row.name
