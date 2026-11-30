@@ -167,6 +167,8 @@ export function useAssignSlot() {
             slot_order: slotOrder,
             meal_id: mealId,
             is_override: isOverride,
+            // The planner's reason was about the meal it chose, not this one
+            generation_rationale: null,
             fill_source: null,
             fill_note: null,
             extra_portions: 0,
