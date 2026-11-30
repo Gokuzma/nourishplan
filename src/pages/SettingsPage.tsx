@@ -10,6 +10,7 @@ import { toggleTheme } from '../utils/theme'
 import type { ThemePreference } from '../utils/theme'
 import { NotificationsSection } from '../components/settings/NotificationsSection'
 import { MarketPricesSection } from '../components/settings/MarketPricesSection'
+import { AppUpdateSection } from '../components/settings/AppUpdateSection'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
 
 const fieldStyle: React.CSSProperties = {
@@ -366,6 +367,7 @@ export function SettingsPage() {
       <section className="mt-6">
         <SectionHead no="06" label="Account" />
         <Rule />
+        <AppUpdateSection />
         <div style={{ padding: '14px 0' }}>
           <button
             onClick={signOut}
