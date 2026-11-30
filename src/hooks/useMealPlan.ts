@@ -4,8 +4,9 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { MealPlan, MealPlanSlot, Meal, MealItem } from '../types/database'
+import type { SlotDisplay } from '../utils/slotStates'
 
-export type SlotWithMeal = MealPlanSlot & {
+export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
   meals: (Meal & { meal_items: MealItem[] }) | null
 }
 
@@ -149,7 +150,8 @@ export function useAssignSlot() {
 }
 
 /**
- * Mutation to clear a slot (set meal_id = null).
+ * Mutation to clear a slot (set meal_id = null). The slot is unlocked too: an
+ * empty locked slot shows no lock to tap, and Generate Plan would skip it.
  */
 export function useClearSlot() {
   const queryClient = useQueryClient()
@@ -163,9 +165,68 @@ export function useClearSlot() {
     }): Promise<void> => {
       const { error } = await supabase
         .from('meal_plan_slots')
-        .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0, packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null })
+        .update({ meal_id: null, is_override: false, is_locked: false, fill_source: null, fill_note: null, extra_portions: 0, packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null })
         .eq('id', slotId)
 
+      if (error) throw error
+    },
+    onSuccess: (_, { planId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+    },
+  })
+}
+
+/** What a slot holds when it is not a recipe picked for it (see src/utils/slotStates.ts). */
+export type SlotHold =
+  | { kind: 'open' }
+  | { kind: 'leftover'; sourceDayIndex: number; sourceSlotName: string; sourceMealId: string | null; note: string }
+
+/**
+ * Mutation to leave a slot open ("decide on the day") or make it the leftovers
+ * of an earlier slot. Both lock the slot so Generate Plan keeps it; a
+ * leftovers slot then follows its source's meal (migration 048 trigger).
+ */
+export function useHoldSlot() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({
+      planId,
+      dayIndex,
+      slotName,
+      slotOrder,
+      hold,
+    }: {
+      planId: string
+      dayIndex: number
+      slotName: string
+      slotOrder: number
+      hold: SlotHold
+    }): Promise<void> => {
+      const { error } = await supabase
+        .from('meal_plan_slots')
+        .upsert(
+          {
+            plan_id: planId,
+            day_index: dayIndex,
+            slot_name: slotName,
+            slot_order: slotOrder,
+            meal_id: hold.kind === 'leftover' ? hold.sourceMealId : null,
+            is_override: true,
+            is_locked: true,
+            generation_rationale: null,
+            fill_source: hold.kind === 'leftover' ? 'leftover' : null,
+            fill_note: hold.kind === 'leftover' ? hold.note : null,
+            extra_portions: 0,
+            packed_source: null,
+            packed_for: null,
+            packed_note: null,
+            is_placeholder: hold.kind === 'open',
+            leftover_of_day: hold.kind === 'leftover' ? hold.sourceDayIndex : null,
+            leftover_of_slot: hold.kind === 'leftover' ? hold.sourceSlotName : null,
+          },
+          { onConflict: 'plan_id,day_index,slot_name' },
+        )
       if (error) throw error
     },
     onSuccess: (_, { planId }) => {

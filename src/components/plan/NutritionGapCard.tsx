@@ -18,6 +18,8 @@ interface NutritionGapCardProps {
   gaps: WeeklyGap[]
   /** Each member's portion for the week; listed under the gaps. */
   members?: MemberPortion[]
+  /** Meals left open to decide on the day: they are not counted for or against anyone. */
+  openMeals?: number
   swapSuggestions?: SwapSuggestion[]
   onApplySwap?: (swap: SwapSuggestion) => void
 }
@@ -30,7 +32,7 @@ function balanceText(member: MemberPortion): string {
   return parts.length > 0 ? `${parts.join(' · ')} of target` : ''
 }
 
-export function NutritionGapCard({ gaps, members = [], swapSuggestions = [], onApplySwap }: NutritionGapCardProps) {
+export function NutritionGapCard({ gaps, members = [], openMeals = 0, swapSuggestions = [], onApplySwap }: NutritionGapCardProps) {
   const [expanded, setExpanded] = useState(false)
 
   if (gaps.length === 0 && members.length === 0) return null
@@ -107,6 +109,7 @@ export function NutritionGapCard({ gaps, members = [], swapSuggestions = [], onA
             <div className={`flex flex-col gap-1.5 ${gaps.length > 0 ? 'pt-2 border-t border-accent/20' : ''}`} data-testid="member-portions">
               <p className="text-xs text-text/50 font-sans">
                 Each person's portion is sized to their calorie target. The grocery list buys for these portions.
+                {openMeals > 0 && ` ${openMeals} meal${openMeals === 1 ? ' is' : 's are'} left open to decide on the day and not counted here.`}
               </p>
               {members.map(member => (
                 <div key={member.memberId} className="flex flex-col">

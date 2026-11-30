@@ -5,6 +5,11 @@ import { queryKeys } from '../lib/queryKeys'
 import type { PlanGeneration } from '../types/database'
 import type { RecipeMix } from '../components/plan/RecipeMixPanel'
 
+// The planner function to call. A preview build sets VITE_PLAN_FN to the
+// preview copy (generate-plan-next) so planner changes can be tried while the
+// live site keeps its own planner. See docs/preview.md.
+const PLAN_FN: string = import.meta.env.VITE_PLAN_FN || 'generate-plan'
+
 export function useGeneratePlan() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
@@ -22,8 +27,10 @@ export function useGeneratePlan() {
       weekIdeas?: string
       /** Grocery budget for the week in dollars; the saved budget is used when omitted */
       weeklyBudget?: number
+      /** Plan as if the things typed onto the grocery list and not yet bought are in the house */
+      includeShoppingList?: boolean
     }) => {
-      const { data, error } = await supabase.functions.invoke('generate-plan', {
+      const { data, error } = await supabase.functions.invoke(PLAN_FN, {
         body: {
           householdId,
           planId: params.planId,
@@ -33,6 +40,7 @@ export function useGeneratePlan() {
           inventoryFocus: params.inventoryFocus,
           weekIdeas: params.weekIdeas,
           weeklyBudget: params.weeklyBudget,
+          includeShoppingList: params.includeShoppingList,
         },
       })
       if (error) throw error
@@ -144,7 +152,7 @@ export function useSuggestAlternative() {
       priorityOrder: string[]
       recipeMix?: RecipeMix
     }) => {
-      const { data, error } = await supabase.functions.invoke('generate-plan', {
+      const { data, error } = await supabase.functions.invoke(PLAN_FN, {
         body: {
           householdId,
           planId: params.planId,

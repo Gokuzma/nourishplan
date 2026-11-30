@@ -179,8 +179,7 @@ export function GroceryPage() {
   }
 
   function handleManualAdd(name: string) {
-    if (!list?.id) return
-    addManualItem.mutate({ listId: list.id, name })
+    addManualItem.mutate({ listId: list?.id, weekStart, name })
   }
 
   useEffect(() => {
@@ -254,6 +253,16 @@ export function GroceryPage() {
               Couldn&apos;t generate your list. Check your connection and try again.
             </p>
           )}
+        </div>
+      )}
+
+      {/* Before any list exists: things you already know you will buy */}
+      {!list && !listLoading && householdId && (
+        <div className="max-w-md mx-auto" data-testid="pre-list-add">
+          <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
+            Already know something you will buy this week? Add it here. Generate Plan can count it as food you will have.
+          </p>
+          <ManualAddItemInput onAdd={handleManualAdd} />
         </div>
       )}
 

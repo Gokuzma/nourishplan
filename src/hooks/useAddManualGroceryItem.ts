@@ -1,17 +1,40 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
+import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import { categorizeFoodName } from '../utils/groceryGeneration'
 
+/**
+ * Adds an item typed by hand to the week's grocery list. The list is started
+ * when there is none yet, so things can be put on it before the plan or the
+ * list is generated (Generate Plan can count them as food you will have).
+ */
 export function useAddManualGroceryItem() {
   const queryClient = useQueryClient()
+  const { session } = useAuth()
   const { data: membership } = useHousehold()
 
   return useMutation({
-    mutationFn: async ({ listId, name }: { listId: string; name: string }) => {
+    mutationFn: async ({ listId: existingListId, weekStart, name }: { listId?: string; weekStart: string; name: string }) => {
       const householdId = membership?.household_id
       if (!householdId) throw new Error('No household found')
+      const userId = session?.user.id
+      if (!userId) throw new Error('Not authenticated')
+
+      let listId = existingListId
+      if (!listId) {
+        const { data: list, error: listError } = await supabase
+          .from('grocery_lists')
+          .upsert(
+            { household_id: householdId, week_start: weekStart, generated_by: userId },
+            { onConflict: 'household_id,week_start' },
+          )
+          .select('id')
+          .single()
+        if (listError) throw listError
+        listId = list.id
+      }
 
       const { data, error } = await supabase
         .from('grocery_items')
@@ -37,8 +60,9 @@ export function useAddManualGroceryItem() {
       if (error) throw error
       return data
     },
-    onSuccess: (_data, { listId }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.grocery.items(listId) })
+    onSuccess: (data, { listId, weekStart }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.grocery.items(data.list_id) })
+      if (!listId) queryClient.invalidateQueries({ queryKey: queryKeys.grocery.list(membership?.household_id, weekStart) })
     },
   })
 }

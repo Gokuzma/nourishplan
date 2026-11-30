@@ -5,6 +5,7 @@ import { Chip } from '../editorial'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import { DropActionMenu } from './DropActionMenu'
 import { slotFillLabels } from '../../utils/slotFill'
+import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import type { ScheduleStatus } from '../../types/database'
 
@@ -98,6 +99,10 @@ export function PlanCell({
   const kcal = calcSlotKcal(slot)
   const occupied = slot?.meal_id != null && slot?.meals != null
   const fillLabels = occupied ? slotFillLabels(slot) : []
+  // Held by hand with no meal in it: left open, or leftovers of a meal not planned yet
+  const heldOpen = !occupied && isOpenSlot(slot)
+  const heldLeftover = !occupied && !heldOpen && leftoverLink(slot) !== null
+  const openTarget = heldOpen ? slot?.open_targets?.[0] : undefined
 
   return (
     <div
@@ -195,6 +200,37 @@ export function PlanCell({
                 lineHeight: 0,
                 opacity: 0.7,
               }}
+              aria-label="Clear slot"
+              title="Clear"
+            >
+              <Icon name="x" size={11} />
+            </button>
+          )}
+        </div>
+      ) : heldOpen || heldLeftover ? (
+        <div className="slot" data-testid={heldOpen ? 'open-slot' : 'leftover-slot'}>
+          <button
+            type="button"
+            onClick={onAssign}
+            className="slot-title"
+            style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', fontStyle: 'italic', textAlign: 'left', cursor: 'pointer' }}
+            aria-label={`Choose a meal for ${slotName}`}
+          >
+            {heldOpen ? 'Decide on the day' : 'Leftovers'}
+          </button>
+          <div className="slot-meta tnum">
+            {heldOpen
+              ? openTarget?.calories ? `aim ~${Math.round(openTarget.calories)} kcal each` : 'nothing planned or bought'
+              : `${slot?.fill_note ?? ''} · not planned yet`}
+          </div>
+          <div className="slot-tags">
+            <Chip kind="butter" ariaLabel="Kept when the plan is generated" title="Kept when the plan is generated">{heldOpen ? 'OPEN' : 'LEFTOVERS'}</Chip>
+          </div>
+          {hovered && (
+            <button
+              type="button"
+              onClick={onClear}
+              style={{ position: 'absolute', bottom: 4, right: 4, background: 'none', border: 0, padding: 2, color: 'var(--ink-soft)', cursor: 'pointer', lineHeight: 0, opacity: 0.7 }}
               aria-label="Clear slot"
               title="Clear"
             >

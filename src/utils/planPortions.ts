@@ -20,6 +20,9 @@ export interface PortionSlot {
   day_index: number
   slot_name: string
   extra_portions: number
+  /** Set when this slot eats the leftovers of another slot (see leftoverSources). */
+  leftover_of_day?: number | null
+  leftover_of_slot?: string | null
   meals: { meal_items: MacroItem[] } | null
 }
 
@@ -37,7 +40,8 @@ export interface WeekPortions {
   week: Map<string, MemberWeek>
   /** The people eating each slot's meal, in the order of the slots given. */
   eaterIdsBySlot: string[][]
-  /** Recipe servings to cook for each slot, extra portions included. */
+  /** Recipe servings to cook for each slot: its eaters, its extra portions and
+   *  the eaters of any slot linked to it as leftovers. A linked slot cooks 0. */
   servingsBySlot: number[]
 }
 
@@ -89,6 +93,20 @@ export function weekPortions(
     })),
     members,
   )
-  const servingsBySlot = slots.map((slot, index) => servingsToCook(eaterIdsBySlot[index], slot.extra_portions, week))
+  // A slot linked as leftovers is cooked at its source, when that meal exists.
+  const indexByPosition = new Map(slots.map((slot, index) => [`${slot.day_index}:${slot.slot_name}`, index]))
+  const sourceIndexBySlot = slots.map(slot => {
+    if (slot.leftover_of_day == null || !slot.leftover_of_slot || !slot.meals) return -1
+    const sourceIndex = indexByPosition.get(`${slot.leftover_of_day}:${slot.leftover_of_slot}`)
+    return sourceIndex !== undefined && slots[sourceIndex].meals ? sourceIndex : -1
+  })
+  const servingsBySlot = slots.map((slot, index) => {
+    if (sourceIndexBySlot[index] >= 0) return 0
+    const eaterIds = [...eaterIdsBySlot[index]]
+    sourceIndexBySlot.forEach((sourceIndex, linkedIndex) => {
+      if (sourceIndex === index) eaterIds.push(...eaterIdsBySlot[linkedIndex])
+    })
+    return servingsToCook(eaterIds, slot.extra_portions, week)
+  })
   return { week, eaterIdsBySlot, servingsBySlot }
 }
