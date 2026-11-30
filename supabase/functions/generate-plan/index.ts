@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
+import { isCurrentlyPregnant, isPregnancyUnsafe, pregnancyAllowedFor, pregnancyAvoidRule } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
 import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
@@ -109,6 +109,7 @@ interface NutritionTargetRow {
   fat_g: number | null;
   is_pregnant: boolean;
   due_date: string | null;
+  pregnancy_allowed?: string[] | null;
   notes: string | null;
 }
 
@@ -428,7 +429,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("nutrition_targets")
-          .select("user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, is_pregnant, due_date, notes")
+          .select("user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, pregnancy_allowed, is_pregnant, due_date, notes")
           .eq("household_id", householdId),
         adminClient
           .from("household_members")
@@ -556,7 +557,11 @@ serve(async (req) => {
       const pregnancySystemSuffix = pregnancyActive
         ? " If constraints.pregnancySafety is present it is a HARD rule like allergens."
         : "";
-      const pregnancyConstraint = pregnancyActive ? { pregnancySafety: PREGNANCY_AVOID_RULE } : {};
+      // The pregnancy rules every pregnant person in the household has switched
+      // off on their own profile. With the targets unreadable, every rule applies.
+      const pregnancyAllowed: string[] = pregnancyUnknown ? [] : pregnancyAllowedFor(nutritionTargets, new Date());
+      const pregnancyRule = pregnancyAvoidRule(pregnancyAllowed);
+      const pregnancyConstraint = pregnancyActive && pregnancyRule ? { pregnancySafety: pregnancyRule } : {};
       const nutritionTargetsForModel = nutritionTargets.map((t) => ({
         user_id: t.user_id,
         member_profile_id: t.member_profile_id,
@@ -944,7 +949,7 @@ serve(async (req) => {
 
       const pregnancyUnsafeIds = new Set(
         pregnancyActive
-          ? recipeEnriched.filter((r) => isPregnancyUnsafe(r.name, r.ingredient_names)).map((r) => r.id)
+          ? recipeEnriched.filter((r) => isPregnancyUnsafe(r.name, r.ingredient_names, pregnancyAllowed)).map((r) => r.id)
           : [],
       );
 
@@ -1704,7 +1709,7 @@ serve(async (req) => {
       }
       if (pregnancyActive && suggestedRecipes) {
         suggestedRecipes = suggestedRecipes.filter(
-          (r) => !isPregnancyUnsafe(String(r.name ?? ""), [String(r.description ?? "")]),
+          (r) => !isPregnancyUnsafe(String(r.name ?? ""), [String(r.description ?? "")], pregnancyAllowed),
         );
       }
 
@@ -1724,7 +1729,7 @@ serve(async (req) => {
       }));
       // Unsafe = pregnancy banned term, allergen or won't-eat in the name.
       const isUnsafeReadyMealName = (name: string) =>
-        (pregnancyActive && isPregnancyUnsafe(name, [])) ||
+        (pregnancyActive && isPregnancyUnsafe(name, [], pregnancyAllowed)) ||
         bannedIngredient.some((b) => name.toLowerCase().includes(b));
       const slotDates = Array.from({ length: 7 }, (_, i) => {
         const d = new Date(weekStart + "T00:00:00Z");

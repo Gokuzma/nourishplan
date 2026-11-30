@@ -1,3 +1,4 @@
+import { PregnancyRulesSection } from '../settings/PregnancyRulesSection'
 import { useState, useEffect } from 'react'
 import { useNutritionTarget, useSaveMemberStats } from '../../hooks/useNutritionTargets'
 import { ageInYears } from '../../utils/nutritionProfile'
@@ -390,6 +391,15 @@ export function ProfileForm({
               />
             </div>
           </>
+        )}
+
+        {showPregnancy && target?.is_pregnant && (
+          <PregnancyRulesSection
+            householdId={householdId}
+            targetId={target.id}
+            allowed={target.pregnancy_allowed ?? []}
+            canEdit={canEdit}
+          />
         )}
 
         {showTargetWeight && (

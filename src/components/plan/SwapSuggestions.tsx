@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { containsBannedIngredient } from '../../../supabase/functions/_shared/planFocus'
-import { isCurrentlyPregnant, isPregnancyUnsafe } from '../../../supabase/functions/_shared/pregnancySafety'
+import { isCurrentlyPregnant, isPregnancyUnsafe, pregnancyAllowedFor } from '../../../supabase/functions/_shared/pregnancySafety'
 import { useAssignSlot, useMealPlanSlots } from '../../hooks/useMealPlan'
 import { useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useRecipeMacros, useRecipes } from '../../hooks/useRecipes'
@@ -118,7 +118,7 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
     const safe = pool.filter(recipe => {
       const names = (ingredientsByRecipe.get(recipe.id) ?? []).map(row => row.ingredient_name ?? '')
       if (containsBannedIngredient([recipe.name, ...names], banned)) return false
-      return !(anyonePregnant && isPregnancyUnsafe(recipe.name, names))
+      return !(anyonePregnant && isPregnancyUnsafe(recipe.name, names, pregnancyAllowedFor(targets, new Date())))
     })
     if (!cheaperOnly || currentCost == null) return safe.slice(0, 3)
     const costOf = (id: string) => costPerServing.get(id) ?? Number.POSITIVE_INFINITY

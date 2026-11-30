@@ -246,6 +246,8 @@ export interface NutritionTarget {
   pre_pregnancy_weight_kg: number | null
   activity_level: ActivityLevel | null
   is_pregnant: boolean
+  /** Keys of the pregnancy food rules this person has switched off for themselves. */
+  pregnancy_allowed?: string[]
   due_date: string | null
   notes: string | null
   created_at: string

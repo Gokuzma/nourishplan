@@ -6,6 +6,8 @@ import {
   isCurrentlyPregnant,
   PREGNANCY_BANNED_TERMS,
   PREGNANCY_AVOID_RULE,
+  pregnancyAvoidRule,
+  pregnancyAllowedFor,
 } from '../supabase/functions/_shared/pregnancySafety'
 
 const ROOT = path.resolve(__dirname, '..')
@@ -191,7 +193,7 @@ describe('generate-plan pregnancy wiring', () => {
   })
 
   it('screens suggested recipe descriptions, not just names', () => {
-    expect(source).toContain('isPregnancyUnsafe(String(r.name ?? ""), [String(r.description ?? "")])')
+    expect(source).toContain('isPregnancyUnsafe(String(r.name ?? ""), [String(r.description ?? "")], pregnancyAllowed)')
   })
 
   it('Eat-slot fill: leftovers can fill an empty slot, rescued slots are not wiped, ready meals keyed by item', () => {
@@ -203,5 +205,29 @@ describe('generate-plan pregnancy wiring', () => {
 
   it('selects the new profile columns from nutrition_targets', () => {
     expect(source).toMatch(/from\("nutrition_targets"\)\s*\.select\("[^"]*is_pregnant, due_date, notes/)
+  })
+})
+
+describe('pregnancy rules a person has switched off', () => {
+  const today = new Date('2026-11-30T12:00:00Z')
+  const pregnant = (allowed: string[]) => ({ is_pregnant: true, due_date: '2027-05-01', pregnancy_allowed: allowed })
+
+  it('leaves a switched-off rule out of the instruction and the screening', () => {
+    expect(pregnancyAvoidRule(['deli'])).not.toContain('deli meats')
+    expect(pregnancyAvoidRule(['deli'])).toContain('high-mercury fish')
+    expect(isPregnancyUnsafe('Coq au vin', ['red wine'])).toBe(true)
+    expect(isPregnancyUnsafe('Coq au vin', ['red wine'], ['alcohol'])).toBe(false)
+    expect(isPregnancyUnsafe('Swordfish steaks', [], ['alcohol'])).toBe(true)
+  })
+
+  it('is per person: a food is allowed only when every pregnant person allows it', () => {
+    expect(pregnancyAllowedFor([pregnant(['deli', 'liver'])], today)).toEqual(['deli', 'liver'])
+    expect(pregnancyAllowedFor([pregnant(['deli', 'liver']), pregnant(['deli'])], today)).toEqual(['deli'])
+    expect(pregnancyAllowedFor([pregnant(['deli']), { is_pregnant: false, due_date: null, pregnancy_allowed: [] }], today)).toEqual(['deli'])
+    expect(pregnancyAllowedFor([{ is_pregnant: false, due_date: null, pregnancy_allowed: ['deli'] }], today)).toEqual([])
+  })
+
+  it('says nothing to the model when every rule is off', () => {
+    expect(pregnancyAvoidRule(['deli', 'raw', 'mercury', 'dairy', 'sprouts', 'liver', 'alcohol'])).toBe('')
   })
 })

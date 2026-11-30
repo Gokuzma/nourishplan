@@ -1,7 +1,74 @@
 // Pure module (no Deno/URL imports) so vitest can import it directly.
 
-export const PREGNANCY_AVOID_RULE =
-  "A household member is pregnant. NEVER include recipes containing: deli meats or cold cured meats (salami, prosciutto, cold cuts) unless the recipe heats them until steaming hot; raw or undercooked meat, eggs, fish or shellfish, including sushi, sashimi, tartare and ceviche; high-mercury fish (shark, swordfish, king mackerel, tilefish, bigeye tuna, marlin); unpasteurized milk or dairy, and soft mould-ripened or blue-veined cheeses (brie, camembert, gorgonzola, roquefort) unless they are pasteurized; raw sprouts (alfalfa, bean, clover, radish); liver and pâté; alcohol in any form (wine, beer, spirits, liqueur), including in sauces.";
+// The foods kept out of the plan while someone is pregnant, one rule each. A
+// household can switch a rule off (households.pregnancy_allowed holds the keys
+// it has switched off); the defaults follow common public-health guidance.
+// `rule` is what the planner's model is told; `terms` are the words the code
+// itself refuses, whatever the model says.
+export interface PregnancyCategory {
+  key: string;
+  label: string;
+  rule: string;
+  terms: string[];
+}
+
+export const PREGNANCY_CATEGORIES: PregnancyCategory[] = [
+  {
+    key: "deli",
+    label: "Deli meats and cold cured meats",
+    rule: "deli meats or cold cured meats (salami, prosciutto, cold cuts) unless the recipe heats them until steaming hot",
+    terms: [],
+  },
+  {
+    key: "raw",
+    label: "Raw or undercooked meat, eggs, fish and shellfish",
+    rule: "raw or undercooked meat, eggs, fish or shellfish, including sushi, sashimi, tartare and ceviche",
+    terms: ["sushi", "sashimi", "tartare", "ceviche", "carpaccio", "gravlax", "crudo"],
+  },
+  {
+    key: "mercury",
+    label: "High-mercury fish",
+    rule: "high-mercury fish (shark, swordfish, king mackerel, tilefish, bigeye tuna, marlin)",
+    terms: ["shark", "swordfish", "king mackerel", "tilefish", "bigeye tuna", "marlin"],
+  },
+  {
+    key: "dairy",
+    label: "Unpasteurized dairy and soft or blue cheeses",
+    rule: "unpasteurized milk or dairy, and soft mould-ripened or blue-veined cheeses (brie, camembert, gorgonzola, roquefort) unless they are pasteurized",
+    terms: [],
+  },
+  {
+    key: "sprouts",
+    label: "Raw sprouts",
+    rule: "raw sprouts (alfalfa, bean, clover, radish)",
+    terms: [],
+  },
+  {
+    key: "liver",
+    label: "Liver and pâté",
+    rule: "liver and pâté",
+    terms: ["liver", "pâté", "pate", "liverwurst", "foie gras"],
+  },
+  {
+    key: "alcohol",
+    label: "Alcohol, including in sauces",
+    rule: "alcohol in any form (wine, beer, spirits, liqueur), including in sauces",
+    terms: [
+      "wine", "beer", "liqueur", "rum", "vodka", "whisky", "whiskey", "bourbon", "brandy", "sake",
+      "sherry", "tequila", "vermouth", "champagne", "prosecco", "cognac", "marsala", "gin", "mirin",
+    ],
+  },
+];
+
+// The instruction for the planner's model, leaving out the rules the household
+// has switched off. Empty when every rule is off.
+export function pregnancyAvoidRule(allowed: string[] = []): string {
+  const rules = PREGNANCY_CATEGORIES.filter((category) => !allowed.includes(category.key)).map((category) => category.rule);
+  if (rules.length === 0) return "";
+  return `A household member is pregnant. NEVER include recipes containing: ${rules.join("; ")}.`;
+}
+
+export const PREGNANCY_AVOID_RULE = pregnancyAvoidRule();
 
 export const PREGNANCY_BANNED_TERMS: string[] = [
   "wine", "beer", "liqueur", "rum", "vodka", "whisky", "whiskey", "bourbon", "brandy", "sake",
@@ -21,24 +88,45 @@ function escapeRegex(s: string): string {
 // "pate" takes no plural suffix so "pates" stays safe ("pâtés" still matches via "pâté").
 const NO_PLURAL_TERMS = new Set(["pate"]);
 
-const BANNED_TERM_PATTERNS: RegExp[] = PREGNANCY_BANNED_TERMS.map((term) => {
+function termPattern(term: string): RegExp {
   const normalized = escapeRegex(term.normalize("NFC").toLowerCase());
   let body: string;
   if (NO_PLURAL_TERMS.has(term)) body = normalized;
   else if (normalized.endsWith("y")) body = `${normalized.slice(0, -1)}(y|ys|ies)`;
   else body = `${normalized}(s|es)?`;
   return new RegExp(`(^|[^a-z0-9])${body}([^a-z0-9]|$)`);
-});
+}
+
+const PATTERNS_BY_CATEGORY: { key: string; patterns: RegExp[] }[] = PREGNANCY_CATEGORIES.map((category) => ({
+  key: category.key,
+  patterns: category.terms.map(termPattern),
+}));
 
 // Non-alcoholic phrases that contain a banned term; removed before matching.
 const SAFE_PHRASE_PATTERN =
   /(^|[^a-z0-9])(wine vinegars?|ginger beers?|root beers?|pate (brisee|brisée|sucree|sucrée))(?=[^a-z0-9]|$)/g;
 
-export function isPregnancyUnsafe(recipeName: string, ingredientNames: string[]): boolean {
+// `allowed` holds the keys of the rules the household has switched off.
+export function isPregnancyUnsafe(recipeName: string, ingredientNames: string[], allowed: string[] = []): boolean {
   const texts = [recipeName, ...ingredientNames].map((t) =>
     (t ?? "").normalize("NFC").toLowerCase().replace(SAFE_PHRASE_PATTERN, "$1 ")
   );
-  return texts.some((text) => BANNED_TERM_PATTERNS.some((pattern) => pattern.test(text)));
+  const patterns = PATTERNS_BY_CATEGORY.filter((category) => !allowed.includes(category.key)).flatMap((category) => category.patterns);
+  return texts.some((text) => patterns.some((pattern) => pattern.test(text)));
+}
+
+// The rules switched off for the household as a whole: only those that every
+// currently pregnant person has switched off for themselves. One person keeping
+// a rule keeps it for the shared plan.
+export function pregnancyAllowedFor(
+  rows: { is_pregnant: boolean; due_date: string | null; pregnancy_allowed?: string[] | null }[],
+  today: Date,
+): string[] {
+  const pregnant = rows.filter((row) => isCurrentlyPregnant(row, today));
+  if (pregnant.length === 0) return [];
+  return PREGNANCY_CATEGORIES.map((category) => category.key).filter((key) =>
+    pregnant.every((row) => (row.pregnancy_allowed ?? []).includes(key))
+  );
 }
 
 function utcDayNumber(date: Date): number {
