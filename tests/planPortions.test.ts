@@ -124,3 +124,24 @@ describe('servingsToCook', () => {
     expect(servingsToCook(['a', 'b'], 1, new Map())).toBe(3)
   })
 })
+
+describe('planWeek with a meal eaten out', () => {
+  const member = { id: 'a', calories: 2000, protein_g: 100 }
+  const home = (slot_name: string) => ({ slot_name, perServing: { calories: 500, protein: 30, fat: 20, carbs: 50 }, eaterIds: ['a'] })
+
+  it('counts a meal out as described and sizes the home meals to what is left', () => {
+    const out = { slot_name: 'Dinner', perServing: { calories: 900, protein: 20, fat: 40, carbs: 100 }, eaterIds: ['a'], fixed: true }
+    const week = planWeek([home('Breakfast'), home('Lunch'), out], [member]).get('a')!
+    // Breakfast + lunch + dinner carry 0.9 of the day: 1800 kcal, 900 of it eaten out
+    expect(week.servings).toBeCloseTo(0.9)
+    expect(week.percent.calories).toBeCloseTo(1)
+    expect(week.percent.protein).toBeCloseTo((0.9 * 60 + 20) / 90)
+  })
+
+  it('still reports on a day that is only a meal out', () => {
+    const out = { slot_name: 'Dinner', perServing: { calories: 700, protein: 35, fat: 30, carbs: 60 }, eaterIds: ['a'], fixed: true }
+    const week = planWeek([out], [member]).get('a')!
+    expect(week.servings).toBe(1)
+    expect(week.percent.calories).toBeCloseTo(1)
+  })
+})

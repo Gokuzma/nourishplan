@@ -1,3 +1,4 @@
+import { awayMealMemberId, useAwayMeals } from './useAwayMeals'
 import { useMemo } from 'react'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from './useHousehold'
 import { useMealPlanSlots } from './useMealPlan'
@@ -34,6 +35,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const { data: slots } = useMealPlanSlots(planId)
+  const { data: awayMeals } = useAwayMeals(planId)
   const { data: targets } = useNutritionTargets(householdId)
   const { data: members } = useHouseholdMembers()
   const { data: profiles } = useMemberProfiles()
@@ -57,7 +59,15 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       ...profiles.map(p => ({ id: p.id, isChild: !!p.is_child, type: 'profile' as const, name: p.name })),
     ]
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
-    const { week, eaterIdsBySlot, servingsBySlot } = weekPortions(slots, table, weekStart, roster.map(r => r.id), targets)
+    const { week, eaterIdsBySlot, servingsBySlot } = weekPortions(
+      slots, table, weekStart, roster.map(r => r.id), targets,
+      (awayMeals ?? []).map(meal => ({
+        day_index: meal.day_index,
+        slot_name: meal.slot_name,
+        memberId: awayMealMemberId(meal),
+        perServing: { calories: Number(meal.calories), protein: Number(meal.protein_g), fat: Number(meal.fat_g), carbs: Number(meal.carbs_g) },
+      })),
+    )
 
     const memberPortions: MemberPortion[] = roster.map(r => ({
       memberId: r.id,
@@ -107,7 +117,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     })
 
     return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, targetsBySlotId }
-  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart])
+  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
 }

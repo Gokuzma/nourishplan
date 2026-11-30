@@ -26,6 +26,9 @@ export interface PlannedMeal {
   perServing: Macros;
   // The people eating it.
   eaterIds: string[];
+  // A meal eaten away from home: one serving as described, whatever the
+  // person's portion of the home-cooked meals is.
+  fixed?: boolean;
 }
 
 export interface MemberWeek {
@@ -60,13 +63,16 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
   const week = new Map<string, MemberWeek>();
   for (const member of members) {
     const eaten = meals.filter((meal) => meal.perServing.calories > 0 && meal.eaterIds.includes(member.id));
+    // Home-cooked meals scale with the person's portion; meals out do not.
     const oneServing: Macros = { calories: 0, protein: 0, fat: 0, carbs: 0 };
+    const out: Macros = { calories: 0, protein: 0, fat: 0, carbs: 0 };
     let days = 0;
     for (const meal of eaten) {
-      oneServing.calories += meal.perServing.calories;
-      oneServing.protein += meal.perServing.protein;
-      oneServing.fat += meal.perServing.fat;
-      oneServing.carbs += meal.perServing.carbs;
+      const sum = meal.fixed ? out : oneServing;
+      sum.calories += meal.perServing.calories;
+      sum.protein += meal.perServing.protein;
+      sum.fat += meal.perServing.fat;
+      sum.carbs += meal.perServing.carbs;
       days += SLOT_SHARE[meal.slot_name] ?? DEFAULT_SLOT_SHARE;
     }
 
@@ -76,14 +82,17 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
       continue;
     }
 
-    const servings = Math.min(MAX_PORTION, Math.max(MIN_PORTION, (kcalTarget * days) / oneServing.calories));
-    const percentOf = (perServingTotal: number, dailyTarget: number | null | undefined) =>
-      dailyTarget && dailyTarget > 0 ? (servings * perServingTotal) / (dailyTarget * days) : null;
+    // The home-cooked meals make up what the meals out leave of the target.
+    const servings = oneServing.calories > 0
+      ? Math.min(MAX_PORTION, Math.max(MIN_PORTION, (kcalTarget * days - out.calories) / oneServing.calories))
+      : 1;
+    const percentOf = (perServingTotal: number, outTotal: number, dailyTarget: number | null | undefined) =>
+      dailyTarget && dailyTarget > 0 ? (servings * perServingTotal + outTotal) / (dailyTarget * days) : null;
     const percent = {
-      calories: percentOf(oneServing.calories, kcalTarget),
-      protein: percentOf(oneServing.protein, member.protein_g),
-      carbs: percentOf(oneServing.carbs, member.carbs_g),
-      fat: percentOf(oneServing.fat, member.fat_g),
+      calories: percentOf(oneServing.calories, out.calories, kcalTarget),
+      protein: percentOf(oneServing.protein, out.protein, member.protein_g),
+      carbs: percentOf(oneServing.carbs, out.carbs, member.carbs_g),
+      fat: percentOf(oneServing.fat, out.fat, member.fat_g),
     };
     const short: ("calories" | "protein")[] = [];
     if (percent.calories !== null && percent.calories < SHORT_BELOW) short.push("calories");
