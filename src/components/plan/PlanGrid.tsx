@@ -41,6 +41,8 @@ import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
+import { SideEditor } from './SideEditor'
+import { useSlotSides } from '../../hooks/useSlotSides'
 import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
@@ -807,6 +809,7 @@ export function PlanGrid({
     : null
 
   const { data: awayMeals } = useAwayMeals(planId)
+  const { data: slotSides } = useSlotSides(planId)
   const focusMemberName = (memberProfiles ?? []).find(p => p.id === focusMemberId)?.name
     ?? (householdMembers ?? []).find(hm => hm.user_id === focusMemberId)?.profiles?.display_name
     ?? 'They'
@@ -825,6 +828,10 @@ export function PlanGrid({
     const dayAway = (awayMeals ?? []).filter(meal => meal.day_index === i && awayMealMemberId(meal) === focusMemberId)
     // ...and the meals that day their schedule marks them away for
     const dayAwaySlots = (awaySlotsByMember?.get(focusMemberId ?? '') ?? []).filter(slot => slot.dayIndex === i).map(slot => slot.slotName)
+    // Ready meals this day (each can take a side), and the sides the chosen person gets
+    const dayReadyMeals = (slotsByDay[i] ?? []).filter(slot => slot.meals && slot.fill_source === 'ready_meal')
+    const daySides = (slotSides ?? []).filter(side => side.day_index === i)
+    const mySides = daySides.filter(side => daySuggestions.get(side.slot_name)?.suggestions.some(s => s.memberId === focusMemberId))
 
     return (
       <DayCard
@@ -859,23 +866,37 @@ export function PlanGrid({
         onViewRecipe={setPeekRecipeId}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
         absentLabel={focusMemberId === currentUserId ? "You're away for this meal" : `${focusMemberName} is away for this meal`}
-        awayTotal={dayAway.length > 0 ? {
-          calories: dayAway.reduce((sum, meal) => sum + Number(meal.calories), 0),
-          protein: dayAway.reduce((sum, meal) => sum + Number(meal.protein_g), 0),
-          fat: dayAway.reduce((sum, meal) => sum + Number(meal.fat_g), 0),
-          carbs: dayAway.reduce((sum, meal) => sum + Number(meal.carbs_g), 0),
+        awayTotal={dayAway.length + mySides.length > 0 ? {
+          calories: [...dayAway, ...mySides].reduce((sum, meal) => sum + Number(meal.calories), 0),
+          protein: [...dayAway, ...mySides].reduce((sum, meal) => sum + Number(meal.protein_g), 0),
+          fat: [...dayAway, ...mySides].reduce((sum, meal) => sum + Number(meal.fat_g), 0),
+          carbs: [...dayAway, ...mySides].reduce((sum, meal) => sum + Number(meal.carbs_g), 0),
         } : undefined}
-        footer={focusMemberId && (dayAwaySlots.length > 0 || dayAway.length > 0) ? (
-          <AwayMealEditor
-            slotNames={dayAwaySlots}
-            planId={planId}
-            dayIndex={i}
-            memberId={focusMemberId}
-            memberType={selectedMemberId ? (selectedMemberType ?? 'user') : 'user'}
-            memberLabel={focusMemberId === currentUserId ? 'You' : focusMemberName}
-            meals={dayAway}
-          />
-        ) : undefined}
+        footer={
+          <>
+            {dayReadyMeals.map(slot => (
+              <SideEditor
+                key={slot.id}
+                planId={planId}
+                dayIndex={i}
+                slotName={slot.slot_name}
+                mealName={slot.meals?.name ?? 'ready meal'}
+                sides={daySides.filter(side => side.slot_name === slot.slot_name)}
+              />
+            ))}
+            {focusMemberId && (dayAwaySlots.length > 0 || dayAway.length > 0) && (
+              <AwayMealEditor
+                slotNames={dayAwaySlots}
+                planId={planId}
+                dayIndex={i}
+                memberId={focusMemberId}
+                memberType={selectedMemberId ? (selectedMemberType ?? 'user') : 'user'}
+                memberLabel={focusMemberId === currentUserId ? 'You' : focusMemberName}
+                meals={dayAway}
+              />
+            )}
+          </>
+        }
       />
     )
   })
