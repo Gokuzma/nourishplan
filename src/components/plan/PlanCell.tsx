@@ -102,7 +102,14 @@ export function PlanCell({
   // Held by hand with no meal in it: left open, or leftovers of a meal not planned yet
   const heldOpen = !occupied && isOpenSlot(slot)
   const heldLeftover = !occupied && !heldOpen && leftoverLink(slot) !== null
-  const openTarget = heldOpen ? slot?.open_targets?.[0] : undefined
+  // What the open meal should give: the range across the people eating it
+  const openKcals = heldOpen ? (slot?.open_targets ?? []).map(t => Math.round(t.calories ?? 0)) : []
+  const openAim = openKcals.length === 0
+    ? 'nothing planned or bought'
+    : Math.min(...openKcals) === Math.max(...openKcals)
+      ? `aim ~${openKcals[0]} kcal a person`
+      : `aim ${Math.min(...openKcals)}–${Math.max(...openKcals)} kcal a person`
+  const openDetail = (slot?.open_targets ?? []).map(t => `${t.memberName}: ${Math.round(t.calories ?? 0)} kcal`).join(', ')
 
   return (
     <div
@@ -218,10 +225,8 @@ export function PlanCell({
           >
             {heldOpen ? 'Decide on the day' : 'Leftovers'}
           </button>
-          <div className="slot-meta tnum">
-            {heldOpen
-              ? openTarget?.calories ? `aim ~${Math.round(openTarget.calories)} kcal each` : 'nothing planned or bought'
-              : `${slot?.fill_note ?? ''} · not planned yet`}
+          <div className="slot-meta tnum" title={heldOpen ? openDetail : undefined}>
+            {heldOpen ? openAim : `${slot?.fill_note ?? ''} · not planned yet`}
           </div>
           <div className="slot-tags">
             <Chip kind="butter" ariaLabel="Kept when the plan is generated" title="Kept when the plan is generated">{heldOpen ? 'OPEN' : 'LEFTOVERS'}</Chip>

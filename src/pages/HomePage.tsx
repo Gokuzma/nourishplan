@@ -6,6 +6,7 @@ import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog 
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
+import { isOpenSlot } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
@@ -462,9 +463,9 @@ export function HomePage() {
                 <SectionHead label="Tonight" aux={tonightSlot.slot_name.toUpperCase()} />
                 <Rule />
                 <div className="py-3">
-                  <div className="eyebrow" style={{ marginBottom: 6 }}>{tonightSlot.is_locked ? 'Locked in —' : 'Planned —'}</div>
+                  <div className="eyebrow" style={{ marginBottom: 6 }}>{isOpenSlot(tonightSlot) ? 'Left open —' : tonightSlot.is_locked ? 'Locked in —' : 'Planned —'}</div>
                   <div className="serif" style={{ fontSize: 24, lineHeight: 1.05, letterSpacing: '-0.02em' }}>
-                    {tonightSlot.meals?.name ?? '—'}
+                    {tonightSlot.meals?.name ?? (isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                   </div>
                   {tonightSlot.meals && (
                     <div className="mono tnum" style={{ fontSize: 10, color: 'var(--ink-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginTop: 10 }}>
@@ -553,7 +554,7 @@ export function HomePage() {
               <Rule />
               <div className="py-3">
                 <div className="serif" style={{ fontSize: 22, lineHeight: 1.05 }}>
-                  {tonightSlot.meals?.name ?? '—'}
+                  {tonightSlot.meals?.name ?? (isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                 </div>
                 {tonightSlot.meal_id && (
                   <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">

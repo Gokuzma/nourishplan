@@ -31,7 +31,7 @@ const { data: plan } = await sb.from('meal_plans').select('id').eq('household_id
 if (!plan) throw new Error(`No plan for week ${weekStart}`)
 
 const [slotsRes, scheduleRes, exceptionsRes, membersRes, profilesRes, targetsRes, recipesRes, genRes] = await Promise.all([
-  sb.from('meal_plan_slots').select('id, meal_id, day_index, slot_name, fill_source, extra_portions, meals(name, meal_items(item_type, item_id, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g))').eq('plan_id', plan.id).order('day_index'),
+  sb.from('meal_plan_slots').select('id, meal_id, day_index, slot_name, fill_source, extra_portions, leftover_of_day, leftover_of_slot, meals(name, meal_items(item_type, item_id, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g))').eq('plan_id', plan.id).order('day_index'),
   sb.from('member_schedule_slots').select('*').eq('household_id', householdId),
   sb.from('member_schedule_exceptions').select('*').eq('household_id', householdId).eq('week_start', weekStart),
   sb.from('household_members').select('user_id, profiles(display_name)').eq('household_id', householdId),
