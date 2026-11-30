@@ -30,7 +30,24 @@ Asked for by Stacy (a household member, working in this session). She has not tr
 - **"Spent"** on the Plan page is not receipts: it is the grocery trips recorded with "Add purchased to inventory" when there are any, else the cost of what was cooked and logged.
 - **Own list items (on `next`):** a hand-added item's cost counts towards the budget: the planner takes it out before planning meals and the estimate includes it (`budget.ownItems`). Leaving the cost blank with an amount in g, kg, ml or L estimates it. Checked on Sim: estimate $25.18 = list total $25.18 with $11.00 of own items. A count ("12 eggs") is not estimated, and an own item the plan also uses is counted twice (her row and the generated row).
 
+### Store prices from the household's own accounts (2026-11-30, with Stacy's go-ahead)
+
+- Stacy opened their Superstore account, Costco on Instacart and (later) their Costco account in Chrome and asked for prices to be read from past orders and saved to **the real household** (`b7322b95-...`). This is the one household whose recipes and prices may be read for this purpose; L-062 still applies to everything else.
+- **How it is read:** in her own Chrome through the Claude in Chrome tools, as a person would. Superstore: Account → My Orders → an order lists name, quantity and amount paid; each item's Quick View gives pack size and the current shelf price per kg / 100 g (about 5 s a product). Instacart: order → "Your items" lists name and price; the product page gives size, but element refs disappear after going back, so it is slow and unreliable there. No store API, no bot-check workarounds; never click "Add to cart", "Reorder" or "Add all items to cart".
+- **Done:** Superstore orders of the last three months (Nov 18, Nov 5, Oct 20, Oct 19, Oct 3, Sep 28, Sep 2) and part of two Costco orders. 70 rows saved to `food_prices` (store `Superstore` or `Costco`, `food_id = 'name:<ingredient name>'`), one row for each recipe ingredient name a product covers, at the regular shelf price. A few are from an assumed weight (English cucumber 400 g, lemon 120 g, 3 garlic bulbs 150 g). Record of every row and its source: `C:\Claude
+ourishplan-backups\store-prices\saved-to-household-2026-11-30.json`. Undo: delete that household's `food_prices` rows with those stores created on 2026-11-30.
+- **Effect on their week of 2026-11-30:** 51 of 261 ingredient lines now use their own store prices (17% by weight), from 0.
+- **Not done:** the Costco account's warehouse receipts (she opened it; not looked at), the other Costco/Instacart orders (eggs, ketchup, cornstarch, shredded cheddar sizes unread), anything older than three months, store stock.
+
+### Also on `next` from this session
+
+- Desktop week grid now runs days down and meals across, with columns that cannot grow past the page (it used to run 1,730 px wide in a 1,269 px space). Stacy's suggestion.
+- "View recipe" on a planned meal (phone slot menu, desktop cell) opens a card over the plan with ingredients, amounts, per-serving macros and steps; "Open full recipe" goes to the recipe page.
+
 ### Asked for, not built
+- **"Consider a swap" notice** (the monotony line in the issues panel): Stacy wants to tap it and get suggested replacements, with a text box to steer. Proposed: two or three replacements that fit the slot and keep nutrition close, nothing changes until she accepts. Waiting on whether she wants that or a straight swap. Note "Suggest alternative" still regenerates the whole week (`singleSlot` is ignored by the planner).
+- **Several weeks at once / freezer stock-up** (for May and June, after the baby): asked as "eventually". The using-up side exists (freezer-friendly flag, ready meals in inventory fill Eat slots); missing is planning a cook-ahead batch and more than one week in a run.
+- **Favour what they actually buy** (e.g. their sourdough multigrain bread in a typed "ham sandwich"): asked as "eventually". The order history read above is the raw material: a household list of usual products to hand to recipe creation and to map generic ingredients to.
 
 - More control over individual slots: the picker now holds recipe, typed meal, open and leftovers. She was asked which other tweaks she cannot make today.
 - Filling the plan in by hand (choose or discover recipes) and having the app balance servings and nutrition against the schedule. She said "not right now, maybe after all this". Portions already rebalance for whatever is on the plan; what is missing is a guided fill-in flow.
