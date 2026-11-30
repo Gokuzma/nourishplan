@@ -857,6 +857,7 @@ export function PlanGrid({
         }}
         onViewRecipe={setPeekRecipeId}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
+        absentLabel={focusMemberId === currentUserId ? "You're away for this meal" : `${focusMemberName} is away for this meal`}
         awayTotal={dayAway.length > 0 ? {
           calories: dayAway.reduce((sum, meal) => sum + Number(meal.calories), 0),
           protein: dayAway.reduce((sum, meal) => sum + Number(meal.protein_g), 0),
@@ -1027,9 +1028,11 @@ export function PlanGrid({
               slotViolationsByDay={slotViolationsByDay}
               getSlotFreezerFriendly={getSlotFreezerFriendly}
               getSlotPortion={slot => {
-                const mine = slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions
-                  .find(s => s.memberId === focusMemberId)
-                return mine ? { name: mine.memberName, servings: mine.servings } : undefined
+                const eaters = slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions
+                const mine = eaters?.find(s => s.memberId === focusMemberId)
+                if (mine) return { name: mine.memberName, servings: mine.servings }
+                // The meal has eaters, and the chosen person is not one of them
+                return eaters ? { name: focusMemberId === currentUserId ? 'You' : focusMemberName, servings: 0 } : undefined
               }}
               pendingDropSlotKey={pendingDropSlotKey}
               onAssign={(di, sn) => openPicker(di, sn, false)}

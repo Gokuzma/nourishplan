@@ -179,7 +179,9 @@ export function PlanCell({
           </div>
           {portion && (
             <div className="slot-meta tnum" data-testid="cell-portion">
-              {portion.name}: {portion.servings.toFixed(1)} serv = {Math.round(kcal * portion.servings)} kcal
+              {portion.servings > 0
+                ? `${portion.name}: ${portion.servings.toFixed(1)} serv = ${Math.round(kcal * portion.servings)} kcal`
+                : `${portion.name}: away for this meal`}
             </div>
           )}
           {(fillLabels.length > 0 || (scheduleStatus && scheduleStatus !== 'prep')) && (
