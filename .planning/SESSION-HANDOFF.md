@@ -5,7 +5,8 @@
 - Git tag `backup-2026-11-30` = commit `e4cebce`, pushed to GitHub. It holds the app, all edge functions and migrations through 047.
 - Live Vercel deployment at that commit: `nourishplan-5l1bvl0mb-gokuzmas-projects.vercel.app` (`dpl_5dnNsn474uhQieHu7K28YRfvP6DW`).
 - To revert the site: `npx vercel rollback nourishplan-5l1bvl0mb-gokuzmas-projects.vercel.app`, then redeploy any edge function changed since from a checkout of the tag.
-- **The database has no backup.** Supabase reports no automatic backups and no point-in-time recovery for this project. Migrations only go forward: a revert needs a new migration that undoes the change, and dropped columns or rewritten rows cannot be recovered without a data dump taken first. No data dump has been taken (it would copy real household data to this machine; ask first, L-062).
+- **Supabase keeps no backups** (no automatic backups, no point-in-time recovery). Migrations only go forward: a revert needs a new migration that undoes the change.
+- Data dump taken with the user's go-ahead: `C:\Claude\nourishplan-backups\2026-11-30` (outside the repo; 35 tables, 7,563 rows; `verify` matched live on every table). Do not read its contents (L-062). How to dump, verify and load: `docs/backup.md`, `scripts/backup-db.mjs`.
 
 ## What shipped 2026-11-29, last (portions, typed meals, ideas and bugs log)
 
