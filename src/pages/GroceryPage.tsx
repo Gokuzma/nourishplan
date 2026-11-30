@@ -14,7 +14,8 @@ import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, NON_FOOD_CATEGORY, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
-import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice } from '../hooks/useFoodPrices'
+import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
+import { isOwnEntryNote, missingForSavedFood, savedFoodPrice } from '../utils/savedFood'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
@@ -64,6 +65,7 @@ export function GroceryPage() {
   const [pantryStatus, setPantryStatus] = useState<'idle' | 'adding' | 'done'>('idle')
   const bulkAddInventoryItems = useBulkAddInventoryItems()
   const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
+  const savePurchasedFoodPrice = useSavePurchasedFoodPrice()
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
   const { data: pantryItems = [] } = useInventoryItems()
@@ -79,12 +81,12 @@ export function GroceryPage() {
     () => [
       ...foodPrices.map(price => ({
         name: price.food_name,
-        group: price.source_note && !price.source_note.startsWith('Household item') ? `${price.store}|${price.source_note}` : undefined,
+        group: price.source_note && !isOwnEntryNote(price.source_note) ? `${price.store}|${price.source_note}` : undefined,
         pack: packOf(price),
         detail: [
           price.store,
           // The product the price was read from, without the bracketed working
-          price.source_note && !price.source_note.startsWith('Household item') ? price.source_note.split(' (')[0].split(' $')[0] : null,
+          price.source_note && !isOwnEntryNote(price.source_note) ? price.source_note.split(' (')[0].split(' $')[0] : null,
           formatFoodPriceDetail(price),
         ].filter(Boolean).join(' · '),
       })),
@@ -452,15 +454,28 @@ export function GroceryPage() {
                               <GroceryItemEdit
                                 item={item}
                                 knownStores={knownStores}
-                                onSave={(patch, store) => {
+                                onSave={(patch, store, typedCost) => {
                                   updateItem.mutate({
                                     id: item.id, list_id: item.list_id, ...patch,
                                     ...(item.is_manual ? { notes: store ? `Added by you · ${store}` : 'Added by you' } : {}),
                                   })
-                                  // A non-food item's price is remembered for next time, once it has both a cost and a store
-                                  if (patch.category === NON_FOOD_CATEGORY && store && patch.estimated_cost != null && patch.estimated_cost > 0) {
-                                    const count = patch.unit === 'units' && patch.quantity && patch.quantity > 0 ? patch.quantity : 1
-                                    saveHouseholdItemPrice.mutate({ name: patch.food_name ?? item.food_name, store, costEach: patch.estimated_cost / count })
+                                  // Once nothing is missing, the price is remembered for next time
+                                  const complete = {
+                                    name: patch.food_name ?? item.food_name,
+                                    category: patch.category ?? item.category,
+                                    quantity: patch.quantity ?? null,
+                                    unit: patch.unit ?? null,
+                                    cost: typedCost,
+                                    store,
+                                  }
+                                  if (item.is_manual && missingForSavedFood(complete).length === 0 && typedCost != null) {
+                                    if (complete.category === NON_FOOD_CATEGORY) {
+                                      const count = complete.unit === 'units' && complete.quantity && complete.quantity > 0 ? complete.quantity : 1
+                                      saveHouseholdItemPrice.mutate({ name: complete.name, store, costEach: typedCost / count })
+                                    } else {
+                                      const price = savedFoodPrice(complete)
+                                      if (price) savePurchasedFoodPrice.mutate({ name: complete.name, store, costPer100g: price.costPer100g, packSize: price.packSize, packPrice: typedCost })
+                                    }
                                   }
                                   setEditingId(null)
                                 }}
@@ -702,7 +717,8 @@ function ReceiptRow({ label, value, accent }: { label: string; value: string; ac
 
 interface GroceryItemEditProps {
   item: GroceryItem
-  onSave: (patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null }, store: string) => void
+  /** `typedCost` is the cost the person typed, null when it was left blank to be estimated. */
+  onSave: (patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null }, store: string, typedCost: number | null) => void
   /** Stores the household already has prices from, offered while typing. */
   knownStores: string[]
   onDelete: () => void
@@ -720,6 +736,16 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
   const [category, setCategory] = useState<string>(item.category)
   const [cost, setCost] = useState<string>(item.estimated_cost != null ? String(item.estimated_cost) : '')
 
+  // What this item still needs before its price can be remembered
+  const stillMissing = missingForSavedFood({
+    name: name.trim() || item.food_name,
+    category,
+    quantity: quantity.trim() === '' ? null : Number(quantity),
+    unit: unit.trim() === '' ? null : unit.trim(),
+    cost: cost.trim() === '' ? null : Number(cost),
+    store,
+  })
+
   function handleSave() {
     const food_name = name.trim() || item.food_name
     const amount = quantity.trim() === '' ? null : Number(quantity)
@@ -730,7 +756,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit) : Number(cost),
-    }, store.trim())
+    }, store.trim(), cost.trim() === '' ? null : Number(cost))
   }
 
   return (
@@ -815,11 +841,11 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
             </datalist>
           </label>
         )}
-        {category === NON_FOOD_CATEGORY && (
-          <p className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-            {cost.trim() !== '' && store.trim() !== ''
-              ? 'This price will be remembered for next time.'
-              : 'Give both a cost and a store to have this price remembered for next time.'}
+        {item.is_manual && (
+          <p style={{ fontSize: 12, fontWeight: 600, color: stillMissing.length === 0 ? 'var(--ink)' : 'var(--tomato)' }} data-testid="saved-food-status" role="status">
+            {stillMissing.length === 0
+              ? '✓ Complete. Saving will remember this with its price and store.'
+              : `Not saved to your foods yet. Still needed: ${stillMissing.join(', ')}.`}
           </p>
         )}
         <p className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>

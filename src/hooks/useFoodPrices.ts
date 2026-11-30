@@ -123,6 +123,43 @@ export function useSaveHouseholdItemPrice() {
   })
 }
 
+/**
+ * Remembers what a food cost at a store, from a grocery item the household
+ * filled in completely (amount by weight, cost and store). Saved per 100 g, so
+ * recipes and the planner can use it, with the pack it was bought in.
+ */
+export function useSavePurchasedFoodPrice() {
+  const queryClient = useQueryClient()
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  return useMutation({
+    mutationFn: async (params: { name: string; store: string; costPer100g: number; packSize: string; packPrice: number }) => {
+      const userId = session?.user.id
+      const householdId = membership?.household_id
+      if (!userId || !householdId) throw new Error('Not signed in to a household')
+      const name = params.name.trim()
+      const { error } = await supabase
+        .from('food_prices')
+        .upsert({
+          household_id: householdId,
+          food_id: `name:${name.toLowerCase()}`,
+          food_name: name,
+          store: params.store.trim(),
+          cost_per_100g: params.costPer100g,
+          pack_size: params.packSize,
+          pack_price: params.packPrice,
+          source_note: 'Price from your grocery list',
+          source_date: new Date().toISOString().slice(0, 10),
+          created_by: userId,
+        }, { onConflict: 'household_id,food_id,store' })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.foodPrices.list(membership?.household_id) })
+    },
+  })
+}
+
 export function useDeleteFoodPrice() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
