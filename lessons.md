@@ -509,3 +509,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The wait condition was true before the action, the same trap as L-026 and L-065.
 **Rule:** After starting a planner run, wait on the run itself: poll `plan_generations` for a row newer than the click whose status is no longer `running`, then read the page. For any browser wait, pick a condition that is false before the action (the old value gone, a new timestamp).
 **Applies to:** Live checks of generate-plan, grocery regeneration, any long-running action whose old result stays visible.
+
+### L-074: A locked slot protected only by the prompt was overwritten by the planner
+**Bug:** Two slots held by hand (locked, no meal in them) came back from a planner run filled with recipes, the hold wiped. The planner left locked slots out of the list of slots to fill and told the model not to assign them, but wrote whatever the model returned.
+**Root cause:** The only thing keeping locked slots untouched was a prompt rule. A locked slot holding a meal looks done, so the model obeyed; an empty locked slot looks unfilled, so it filled it.
+**Rule:** An invariant about what the planner may write is enforced in code on the model's output (`dropLockedAssignments`, `_shared/lockedSlots.ts`), never only in the prompt. When adding a slot state, run the real planner on it and read the rows back.
+**Applies to:** `supabase/functions/generate-plan/index.ts`, any new slot state or lock-like flag.
+
+### L-075: Vercel preview builds had no build variables, and preview addresses sit behind the Vercel login
+**Bug:** A preview build of a branch would have had no Supabase URL or key, and a custom domain pointed at the preview still redirected to the Vercel login.
+**Root cause:** The `VITE_*` variables were set for Production only. The project protects every deployment except the production domains; an alias or a domain assigned to a branch is still protected. Also, `vercel api /v9/...` fails in Git Bash ("Endpoint must start with /") because the shell rewrites the leading slash.
+**Rule:** Before relying on a preview: check `vercel env ls` covers Preview for that branch (the branch must be pushed first), and check the address with a logged-out `curl` (200, not 302 to `vercel.com/sso-api`). Opening previews to people without the Vercel login is a protection setting, which is the account owner's decision: ask, do not route around it. Prefix `vercel api` calls with `MSYS_NO_PATHCONV=1`.
+**Applies to:** `docs/preview.md`, any branch preview on Vercel, `vercel api` from Git Bash.
