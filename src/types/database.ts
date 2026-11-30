@@ -286,6 +286,9 @@ export interface FoodPrice {
   cost_per_100g: number
   cost_per_unit: number | null
   grams_per_unit: number | null
+  /** The product and pack the price was read from; null when entered by hand. */
+  source_note?: string | null
+  source_date?: string | null
   created_by: string
   created_at: string
   updated_at: string
