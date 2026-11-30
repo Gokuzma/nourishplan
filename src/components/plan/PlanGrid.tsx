@@ -23,7 +23,7 @@ import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSch
 import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../../utils/schedule'
 import { calcPortionSuggestions } from '../../utils/portionSuggestions'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
-import { groupRecipesForSlot } from '../../utils/recipePicker'
+import { groupRecipesForSlot, typedMealName } from '../../utils/recipePicker'
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
 import { planBudgetNote } from '../../utils/planBudgetNote'
 import { LogMealModal } from '../log/LogMealModal'
@@ -82,6 +82,8 @@ interface RecipePickerProps {
   slotName: string
   macrosById?: Map<string, MacroSummary>
   onSelect: (recipeId: string) => void
+  /** Makes a recipe from a typed meal name and puts it in the slot. Rejects when it could not be made. */
+  onCreate: (name: string) => Promise<void>
   onClose: () => void
 }
 
@@ -109,12 +111,29 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, slotName, macrosById, onSelect, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
   const groups = useMemo(() => groupRecipesForSlot(recipes, slotName, query), [recipes, slotName, query])
   const primary = [...groups.slotMatch, ...groups.untagged]
   const total = primary.length + groups.rest.length
+
+  const typedName = typedMealName(query)
+  const alreadyARecipe = recipes.some(r => r.name.toLowerCase() === typedName.toLowerCase())
+  const canCreate = typedName.length >= 3 && !alreadyARecipe
+
+  async function handleCreate() {
+    setCreating(true)
+    setCreateError(null)
+    try {
+      await onCreate(typedName)
+    } catch {
+      setCreateError(`“${typedName}” could not be made. Try again, or change the name.`)
+      setCreating(false)
+    }
+  }
 
   // Portaled to body: fixed overlays inside PlanPage content get trapped
   // under later z-index:1 stacking contexts (L-054).
@@ -136,12 +155,31 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, onClose }: Reci
             type="text"
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder="Search recipes…"
+            placeholder="Search recipes, or type a new meal…"
             autoFocus
+            disabled={creating}
             className="w-full px-3 py-2 text-sm rounded-lg border border-accent/20 bg-transparent text-text font-sans"
           />
         </div>
         <div className="overflow-y-auto flex-1 p-3 space-y-1">
+          {canCreate && (
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={creating}
+              className="w-full text-left px-3 py-2.5 rounded-lg border border-dashed border-primary/40 hover:bg-primary/5 text-sm text-text font-sans transition-colors disabled:opacity-60"
+            >
+              <span className="block">{creating ? `Making “${typedName}”…` : `Make “${typedName}”`}</span>
+              <span className="block text-xs text-text/50 mt-0.5">
+                {creating
+                  ? 'Working out the ingredients and macros. This takes about 10 seconds.'
+                  : 'A new meal. The app works out its ingredients and macros.'}
+              </span>
+            </button>
+          )}
+          {createError && (
+            <p role="alert" className="text-xs text-red-600 font-sans px-3 py-1">{createError}</p>
+          )}
           {recipes.length === 0 ? (
             <div className="text-center py-8">
               <p className="text-sm text-text/50 font-sans">No recipes yet.</p>
@@ -487,6 +525,21 @@ export function PlanGrid({
       isOverride: isSwap,
     })
     setPickerState(null)
+  }
+
+  async function handleCreateTypedMeal(name: string) {
+    if (!pickerState) return
+    const slotName = pickerState.slotName === 'Snack' ? 'Snacks' : pickerState.slotName
+    const { data, error } = await supabase.functions.invoke('create-recipe-from-suggestion', {
+      body: { name, mealTypes: [slotName] },
+    })
+    if (error || !data?.success || data.warning) {
+      // A recipe saved without its ingredients would sit in the slot at 0 kcal
+      if (data?.recipeId) await supabase.from('recipes').delete().eq('id', data.recipeId)
+      throw new Error(data?.error ?? data?.warning ?? 'The meal could not be made')
+    }
+    queryClient.invalidateQueries({ queryKey: ['recipes'] })
+    await handleRecipeSelect(data.recipeId)
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -954,6 +1007,7 @@ export function PlanGrid({
           slotName={pickerState.slotName}
           macrosById={recipeMacros}
           onSelect={handleRecipeSelect}
+          onCreate={handleCreateTypedMeal}
           onClose={() => setPickerState(null)}
         />
       )}
