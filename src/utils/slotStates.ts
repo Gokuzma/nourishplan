@@ -72,6 +72,13 @@ export function leftoverLink(slot: Pick<StateSlot, 'leftover_of_day' | 'leftover
  */
 export function leftoverSources(slots: StateSlot[], dayIndex: number, slotName: string): LeftoverSource[] {
   if (!SLOT_ORDER.includes(slotName)) return []
+  // A meal that already feeds later meals has to be cooked: it cannot become
+  // leftovers itself, or the meals it feeds would be cooked nowhere.
+  const feedsOthers = slots.some(slot => {
+    const link = leftoverLink(slot)
+    return link !== null && link.dayIndex === dayIndex && link.slotName === slotName
+  })
+  if (feedsOthers) return []
   const byPosition = new Map(slots.map(slot => [`${slot.day_index}:${slot.slot_name}`, slot]))
   const here = timeIndex(dayIndex, slotName)
   const sources: LeftoverSource[] = []

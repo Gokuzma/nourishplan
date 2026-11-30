@@ -41,6 +41,12 @@ describe('leftoverSources', () => {
     expect(leftoverSources([], 1, 'Snacks').map(s => s.slotName)).toEqual(['Snacks'])
   })
 
+  it('offers nothing for a meal that already feeds a later one', () => {
+    const slots = [slot(0, 'Lunch'), slot(0, 'Dinner'), slot(1, 'Lunch', { leftover_of_day: 0, leftover_of_slot: 'Dinner' })]
+    expect(leftoverSources(slots, 0, 'Dinner')).toEqual([])
+    expect(leftoverSources(slots, 1, 'Dinner').map(s => `${s.dayIndex}:${s.slotName}`)).toEqual(['0:Dinner', '0:Lunch'])
+  })
+
   it('leaves out meals that are not cooked: leftovers, ready meals and meals left open', () => {
     const slots = [
       slot(1, 'Dinner', { leftover_of_day: 0, leftover_of_slot: 'Dinner' }),
