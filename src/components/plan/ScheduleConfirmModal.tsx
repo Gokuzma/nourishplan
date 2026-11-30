@@ -112,7 +112,8 @@ export function ScheduleConfirmModal({
         <label className="flex items-start gap-2 mt-4 cursor-pointer">
           <input
             type="checkbox"
-            checked={includeShoppingList}
+            checked={includeShoppingList && inventoryFocus !== 0}
+            disabled={inventoryFocus === 0}
             onChange={e => setIncludeShoppingList(e.target.checked)}
             className="mt-0.5"
           />
@@ -120,7 +121,8 @@ export function ScheduleConfirmModal({
             <span className="block text-sm font-semibold text-text">Count my shopping list as food we&apos;ll have</span>
             <span className="block text-xs text-text/60">
               Things you added to the grocery list yourself and have not ticked off (eggs you are about to buy)
-              are planned with as if they were in the pantry. Untick to plan only from what is in the house now.
+              are planned with as if they were in the pantry. They still count towards the budget.
+              {inventoryFocus === 0 ? ' Not used with "New recipes".' : ' Untick to plan only from what is in the house now.'}
             </span>
           </span>
         </label>
@@ -176,7 +178,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && inventoryFocus !== 0 })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan

@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
 import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
-import { listedItemsUsed, recipesUsingListed } from "../_shared/shoppingList.ts";
+import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, stockAfter, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
@@ -482,11 +482,12 @@ serve(async (req) => {
       // yet. With includeShoppingList they are planned as food that will be in
       // the house: the model sees them with the pantry, and recipes that use
       // them are always among its candidates (see below). They are still paid
-      // for when bought, so the budget counts them as usual. Reads the planned
+      // for when bought, so the budget counts them as usual. Not on "new
+      // recipes", where what is in the house does not steer the choice. Reads the planned
       // week's list; for a week that has not started yet, also the list of the
       // week before it, which is the one on the Grocery page while planning ahead.
       let shoppingListNames: string[] = [];
-      if (body.includeShoppingList === true) {
+      if (body.includeShoppingList === true && sendPantry) {
         const earliest = new Date(weekStart + "T00:00:00Z");
         if (weekStart > new Date().toISOString().slice(0, 10)) earliest.setUTCDate(earliest.getUTCDate() - 7);
         const { data: listItems, error: listItemsError } = await adminClient
@@ -499,8 +500,13 @@ serve(async (req) => {
           .lte("grocery_lists.week_start", weekStart)
           .limit(60);
         if (listItemsError) console.error("[generate-plan] grocery list read failed:", listItemsError);
+        // Typed by household members: passed on only as short food names
+        // (plannableListName), never as directions to the model.
         shoppingListNames = [...new Set(
-          (listItems ?? []).map((item) => sanitizeString(String(item.food_name ?? ""))).filter((name) => name.length > 0),
+          (listItems ?? []).flatMap((item) => {
+            const name = plannableListName(item.food_name);
+            return name ? [name] : [];
+          }),
         )];
       }
       const ratings: RatingRow[] = (ratingsResult.data ?? []) as RatingRow[];
@@ -551,7 +557,7 @@ serve(async (req) => {
         hasActiveRestrictions,
         smallCatalog,
         inventoryCount: inventory.length,
-        ...(body.includeShoppingList === true ? { shoppingListCounted: shoppingListNames } : {}),
+        ...(body.includeShoppingList === true && sendPantry ? { shoppingListCounted: shoppingListNames } : {}),
         weekStart,
         priorityOrder,
         recipeMix,
@@ -1062,7 +1068,9 @@ serve(async (req) => {
             !r.ingredient_names.some((n) => shortlistBanned.some((b) => n.toLowerCase().includes(b)))
           )
           .sort((a, b) => (tierRank[a.tier_hint] ?? 3) - (tierRank[b.tier_hint] ?? 3));
+        const before = toppedUpIds.size;
         for (const id of recipesUsingListed(shoppingListNames, usable)) toppedUpIds.add(id);
+        constraintSnapshotSummary = { ...constraintSnapshotSummary, shoppingListCandidatesAdded: toppedUpIds.size - before };
       }
       shortlistedIds = [...toppedUpIds];
 
