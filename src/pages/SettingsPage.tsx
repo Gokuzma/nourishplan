@@ -59,7 +59,8 @@ export function SettingsPage() {
   const priceGroups = useMemo(() => {
     const groups = new Map<string, { price: NonNullable<typeof foodPrices>[number]; names: string[]; ids: string[] }>()
     for (const price of foodPrices ?? []) {
-      const key = price.source_note ? `${price.store}|${price.source_note}` : price.id
+      // Household items all carry the same note: each is its own row
+      const key = price.source_note && !price.source_note.startsWith('Household item') ? `${price.store}|${price.source_note}` : price.id
       const group = groups.get(key)
       if (group) { group.names.push(price.food_name); group.ids.push(price.id) }
       else groups.set(key, { price, names: [price.food_name], ids: [price.id] })
