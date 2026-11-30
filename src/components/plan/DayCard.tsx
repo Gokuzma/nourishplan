@@ -122,8 +122,21 @@ export function DayCard({
 
   const customSlots = slots.filter(s => !DEFAULT_SLOTS.includes(s.slot_name as typeof DEFAULT_SLOTS[number]))
 
+  // What the chosen person gets from the day: each meal at their own portion,
+  // and nothing from a meal they are not at. With no portions worked out yet
+  // (no targets), one serving of each.
+  function servingsOf(slotName: string): number {
+    const result = slotSuggestions?.get(slotName)
+    if (!result) return 1
+    return result.suggestions.find(s => s.memberId === currentUserId)?.servings ?? 0
+  }
+
   const filledSlots = slots.filter(s => s.meals !== null)
-  const dayTotal = calcDayNutrition(filledSlots.map(s => slotNutrition(s)))
+  const dayTotal = calcDayNutrition(filledSlots.map(s => {
+    const one = slotNutrition(s)
+    const servings = servingsOf(s.slot_name)
+    return { calories: one.calories * servings, protein: one.protein * servings, fat: one.fat * servings, carbs: one.carbs * servings }
+  }))
 
   function getSuggestedServings(slotName: string): number | undefined {
     if (!currentUserId || !slotSuggestions) return undefined

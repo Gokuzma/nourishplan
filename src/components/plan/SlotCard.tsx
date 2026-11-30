@@ -90,6 +90,9 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
 
   const currentUserSuggestion = suggestions?.suggestions.find(s => s.memberId === currentUserId) ?? null
   const hasExpandableSuggestions = suggestions && suggestions.suggestions.length > 0
+  // The chosen person's share of this meal, for the rings: their servings, or
+  // none when they are not eating it; one serving while no portions are known.
+  const portion = currentUserSuggestion ? currentUserSuggestion.servings : suggestions ? 0 : 1
 
   return (
     <div
@@ -144,13 +147,13 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
               ))}
             </p>
           )}
-          <div className="flex items-center gap-2">
-            <p className="text-xs text-text/50 font-sans">{Math.round(calories)} kcal</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-xs text-text/50 font-sans">{Math.round(calories)} kcal a serving</p>
             {currentUserSuggestion && (
-              <span className="text-xs text-primary/80 font-sans">
-                You: {currentUserSuggestion.percentage !== null
+              <span className="text-xs text-primary/80 font-sans" data-testid="focus-portion">
+                {currentUserSuggestion.memberName}: {currentUserSuggestion.percentage !== null
                   ? `${Math.round(currentUserSuggestion.percentage)}% (${currentUserSuggestion.servings.toFixed(1)} serv)`
-                  : `${currentUserSuggestion.servings.toFixed(1)} serv`}
+                  : `${currentUserSuggestion.servings.toFixed(1)} serv = ${Math.round(calories * currentUserSuggestion.servings)} kcal`}
                 {currentUserSuggestion.hasMacroWarning && (
                   <span className="ml-1 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400 text-white text-[8px] font-bold leading-none align-middle">!</span>
                 )}
@@ -159,10 +162,10 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
           </div>
           {memberTarget && (
             <div className="flex items-center gap-1.5 mt-1">
-              <ProgressRing value={nutrition.calories} target={memberTarget.calories ?? 0} size={20} strokeWidth={2} color="#A8C5A0" />
-              <ProgressRing value={nutrition.protein} target={memberTarget.protein_g ?? 0} size={20} strokeWidth={2} color="#93C5FD" />
-              <ProgressRing value={nutrition.carbs} target={memberTarget.carbs_g ?? 0} size={20} strokeWidth={2} color="#FCD34D" />
-              <ProgressRing value={nutrition.fat} target={memberTarget.fat_g ?? 0} size={20} strokeWidth={2} color="#F9A8D4" />
+              <ProgressRing value={nutrition.calories * portion} target={memberTarget.calories ?? 0} size={20} strokeWidth={2} color="#A8C5A0" />
+              <ProgressRing value={nutrition.protein * portion} target={memberTarget.protein_g ?? 0} size={20} strokeWidth={2} color="#93C5FD" />
+              <ProgressRing value={nutrition.carbs * portion} target={memberTarget.carbs_g ?? 0} size={20} strokeWidth={2} color="#FCD34D" />
+              <ProgressRing value={nutrition.fat * portion} target={memberTarget.fat_g ?? 0} size={20} strokeWidth={2} color="#F9A8D4" />
             </div>
           )}
         </div>
