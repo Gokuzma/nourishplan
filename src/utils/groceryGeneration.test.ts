@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   aggregateIngredients,
+  categorizeFoodName,
   subtractInventory,
   assignCategories,
   formatDisplayQuantity,
@@ -571,5 +572,18 @@ describe('estimateItemCost', () => {
     expect(estimateItemCost(500, null, [], 'water', reference)).toBe(0)
     expect(estimateItemCost(200, null, [], 'Ice cubes', reference)).toBe(0)
     expect(estimateItemCost(200, null, [], 'coconut water', reference)).toBeCloseTo(1.6)
+  })
+})
+
+describe('household (non-food) items', () => {
+  it('files common non-food items under Household, before any food keyword', () => {
+    expect(categorizeFoodName('Dawn dish soap')).toBe('Household')
+    expect(categorizeFoodName('Paper towels')).toBe('Household')
+    expect(categorizeFoodName('Toilet paper')).toBe('Household')
+  })
+
+  it('leaves food where it was', () => {
+    expect(categorizeFoodName('Eggs')).not.toBe('Household')
+    expect(categorizeFoodName('Chicken breast')).toBe('Meat & Seafood')
   })
 })

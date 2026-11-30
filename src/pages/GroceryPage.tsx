@@ -13,7 +13,7 @@ import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } f
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
-import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
+import { STORE_CATEGORIES, NON_FOOD_CATEGORY, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
@@ -157,6 +157,8 @@ export function GroceryPage() {
     const merges: { id: string; updates: Partial<InventoryItem> }[] = []
     const newRows: Parameters<typeof bulkAddInventoryItems.mutateAsync>[0] = []
     for (const item of purchased) {
+      // Dish soap and the like are bought with the groceries but are not food
+      if (item.category === NON_FOOD_CATEGORY) continue
       const unit = validUnits.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units'
       const quantity = item.quantity ?? 1
       // Route by store category — milk to the fridge, frozen peas to the
