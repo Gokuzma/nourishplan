@@ -39,6 +39,7 @@ import { ScheduleConfirmModal, type GenerateOptions } from './ScheduleConfirmMod
 import { getPriorityOrder } from './PriorityOrderPanel'
 import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
+import { RecipePeek } from './RecipePeek'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
@@ -507,6 +508,8 @@ export function PlanGrid({
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0)
   const [dayEditorIndex, setDayEditorIndex] = useState<number | null>(null)
+  // The planned meal whose recipe is shown in a card over the page
+  const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
   const [pickerState, setPickerState] = useState<{
     dayIndex: number
@@ -840,7 +843,7 @@ export function PlanGrid({
           const scale = cookScaleBySlotId?.get(_slotId)
           navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}`)
         }}
-        onViewRecipe={recipeId => navigate(`/recipes/${recipeId}`)}
+        onViewRecipe={setPeekRecipeId}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
       />
     )
@@ -1003,7 +1006,7 @@ export function PlanGrid({
               onDropReplace={executeReplace}
               onDropCancel={handleDropCancel}
               onEditDay={householdId ? setDayEditorIndex : undefined}
-              onViewRecipe={recipeId => navigate(`/recipes/${recipeId}`)}
+              onViewRecipe={setPeekRecipeId}
             />
           )}
         </div>
@@ -1063,6 +1066,15 @@ export function PlanGrid({
           }))}
           onLeftover={handleLeftover}
           onClose={() => setPickerState(null)}
+        />
+      )}
+
+      {/* A planned meal's recipe, shown without leaving the plan */}
+      {peekRecipeId && (
+        <RecipePeek
+          recipeId={peekRecipeId}
+          onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
+          onClose={() => setPeekRecipeId(null)}
         />
       )}
 
