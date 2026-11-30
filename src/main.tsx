@@ -5,8 +5,10 @@ import '@fontsource-variable/nunito'
 import './styles/global.css'
 import App from './App.tsx'
 import { installGlobalErrorReporting } from './lib/errorReporting'
+import { checkForUpdateOnReturn } from './lib/appUpdate'
 
 installGlobalErrorReporting()
+checkForUpdateOnReturn()
 
 // Force immediate update when new SW is available — no stale cache
 registerSW({
