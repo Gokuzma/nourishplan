@@ -479,12 +479,13 @@ serve(async (req) => {
       // Things the household typed onto its grocery list and has not bought
       // yet. With includeShoppingList they are planned as food that will be in
       // the house: the model sees them with the pantry. They are still paid
-      // for when bought, so the budget counts them as usual. Looks at the list
-      // of the planned week and of the week before (a plan made ahead).
+      // for when bought, so the budget counts them as usual. Reads the planned
+      // week's list; for a week that has not started yet, also the list of the
+      // week before it, which is the one on the Grocery page while planning ahead.
       let shoppingListNames: string[] = [];
       if (body.includeShoppingList === true) {
         const earliest = new Date(weekStart + "T00:00:00Z");
-        earliest.setUTCDate(earliest.getUTCDate() - 7);
+        if (weekStart > new Date().toISOString().slice(0, 10)) earliest.setUTCDate(earliest.getUTCDate() - 7);
         const { data: listItems, error: listItemsError } = await adminClient
           .from("grocery_items")
           .select("food_name, grocery_lists!inner(week_start)")
