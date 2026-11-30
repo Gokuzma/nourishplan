@@ -498,10 +498,12 @@
 .menu-pop button.danger { color: var(--tomato); }
 .menu-pop button.danger:hover { background: var(--tomato); color: var(--on-accent); }
 
-/* Planner grid — ruled + hand-numbered */
+/* Planner grid — ruled: a row for each day, a column for each meal.
+   minmax(0, 1fr) keeps a long meal name or label from pushing the grid wider
+   than the page. */
 .plan-grid {
   display: grid;
-  grid-template-columns: 88px repeat(7, 1fr);
+  grid-template-columns: 88px repeat(4, minmax(0, 1fr));
   border-top: 2px solid var(--rule-c);
   border-bottom: 2px solid var(--rule-c);
   background: var(--paper);
@@ -531,6 +533,40 @@
 .plan-grid .ghead.today { background: var(--plum); }
 .plan-grid .ghead.today .dn,
 .plan-grid .ghead.today .dd { color: var(--on-accent); }
+.plan-grid .ghead .lab {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+/* The day at the start of each row */
+.plan-grid .gday {
+  padding: 10px;
+  border-right: 2px solid var(--rule-c);
+  border-bottom: 1px dashed var(--rule-soft);
+  background: var(--paper-2);
+}
+.plan-grid .gday .dn {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+.plan-grid .gday .dd {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.plan-grid .gday .gday-schedule { color: var(--ink-dim); }
+.plan-grid .gday.today { background: var(--plum); }
+.plan-grid .gday.today .dn,
+.plan-grid .gday.today .dd,
+.plan-grid .gday.today .gday-schedule { color: var(--on-accent); }
 .plan-grid .gmeal-label {
   padding: 12px 10px;
   border-right: 2px solid var(--rule-c);
@@ -566,7 +602,7 @@
   min-height: 82px;
   position: relative;
 }
-.plan-grid .gcell:last-child { border-right: 0; }
+.plan-grid .gcell:nth-child(5n) { border-right: 0; }
 .plan-grid .gcell.today-col { background: rgba(168, 158, 192, 0.08); }
 
 /* Slot card (inside plan grid cell) */

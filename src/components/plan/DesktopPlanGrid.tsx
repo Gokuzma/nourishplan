@@ -40,9 +40,11 @@ function dayDateStr(weekStart: string, dayIndex: number): string {
 }
 
 /**
- * Desktop 7×4 ruled meal-plan grid (Gazette editorial style).
- * Header row: corner block + 7 day headers (today highlighted tomato).
- * 4 meal rows: italic Fraunces roman numeral label + 7 PlanCell cells per row.
+ * Desktop ruled meal-plan grid (Gazette editorial style): one row for each
+ * day, one column for each meal, so a meal's name and its labels have room
+ * and the week never runs wider than the page.
+ * Header row: corner block + the 4 meals. Each day row: the day (today
+ * highlighted) + 4 PlanCell cells.
  */
 export function DesktopPlanGrid({
   weekStart,
@@ -72,64 +74,55 @@ export function DesktopPlanGrid({
         <div className="dd" style={{ fontSize: 14, fontStyle: 'italic' }}>{weekRange}</div>
       </div>
 
-      {/* 7 day-of-week headers */}
+      {/* The 4 meals across the top */}
+      {DEFAULT_SLOTS.map(slotName => (
+        <div key={slotName} className="ghead">
+          <div className="lab">{slotName}</div>
+        </div>
+      ))}
+
+      {/* One row for each day */}
       {Array.from({ length: DAY_COUNT }, (_, di) => {
-        const dayName = DAY_NAMES[dayOfWeekFor(weekStart, di)]
-        const dateStr = dayDateStr(weekStart, di)
-        const isToday = dateStr === todayDateStr
+        const dayOfWeek = dayOfWeekFor(weekStart, di)
+        const dayName = DAY_NAMES[dayOfWeek]
+        const isToday = dayDateStr(weekStart, di) === todayDateStr
         return (
-          <div key={di} className={`ghead ${isToday ? 'today' : ''}`}>
-            <div className="dn">{dayName.toUpperCase()}</div>
-            <div className="dd">{dayDateLabel(weekStart, di)}</div>
-            {onEditDay && (
-              <button
-                type="button"
-                onClick={() => onEditDay(di)}
-                aria-label={`Edit who's around on ${dayName} ${dayDateLabel(weekStart, di)}`}
-                title="Who's around this day?"
-                className="text-[10px] text-text/40 hover:text-primary transition-colors underline decoration-dotted underline-offset-2"
-              >
-                schedule
-              </button>
-            )}
-          </div>
+          <DayRow
+            key={di}
+            dayIndex={di}
+            dayName={dayName}
+            dateLabel={dayDateLabel(weekStart, di)}
+            isToday={isToday}
+            slots={slotsByDay[di] ?? []}
+            slotSchedules={slotSchedulesByDay?.get(dayOfWeek)}
+            slotTooltips={slotTooltipsByDay?.get(dayOfWeek)}
+            slotViolations={slotViolationsByDay?.get(di)}
+            getSlotFreezerFriendly={getSlotFreezerFriendly}
+            pendingDropSlotKey={pendingDropSlotKey}
+            onAssign={onAssign}
+            onSwap={onSwap}
+            onClear={onClear}
+            onToggleLock={onToggleLock}
+            onDropSwap={onDropSwap}
+            onDropReplace={onDropReplace}
+            onDropCancel={onDropCancel}
+            onEditDay={onEditDay}
+          />
         )
       })}
-
-      {/* 4 meal rows */}
-      {DEFAULT_SLOTS.map((slotName) => (
-        <Row
-          key={slotName}
-          slotName={slotName}
-          weekStart={weekStart}
-          slotsByDay={slotsByDay}
-          todayDateStr={todayDateStr}
-          slotSchedulesByDay={slotSchedulesByDay}
-          slotTooltipsByDay={slotTooltipsByDay}
-          slotViolationsByDay={slotViolationsByDay}
-          getSlotFreezerFriendly={getSlotFreezerFriendly}
-          pendingDropSlotKey={pendingDropSlotKey}
-          onAssign={onAssign}
-          onSwap={onSwap}
-          onClear={onClear}
-          onToggleLock={onToggleLock}
-          onDropSwap={onDropSwap}
-          onDropReplace={onDropReplace}
-          onDropCancel={onDropCancel}
-        />
-      ))}
     </div>
   )
 }
 
-interface RowProps {
-  slotName: string
-  weekStart: string
-  slotsByDay: Record<number, SlotWithMeal[]>
-  todayDateStr: string
-  slotSchedulesByDay?: Map<number, Map<string, ScheduleStatus>>
-  slotTooltipsByDay?: Map<number, Map<string, string>>
-  slotViolationsByDay?: Map<number, Map<string, { count: number; hasAllergy: boolean }>>
+interface DayRowProps {
+  dayIndex: number
+  dayName: string
+  dateLabel: string
+  isToday: boolean
+  slots: SlotWithMeal[]
+  slotSchedules?: Map<string, ScheduleStatus>
+  slotTooltips?: Map<string, string>
+  slotViolations?: Map<string, { count: number; hasAllergy: boolean }>
   getSlotFreezerFriendly: (slot: SlotWithMeal) => boolean
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
@@ -139,16 +132,18 @@ interface RowProps {
   onDropSwap: () => void
   onDropReplace: () => void
   onDropCancel: () => void
+  onEditDay?: (dayIndex: number) => void
 }
 
-function Row({
-  slotName,
-  weekStart,
-  slotsByDay,
-  todayDateStr,
-  slotSchedulesByDay,
-  slotTooltipsByDay,
-  slotViolationsByDay,
+function DayRow({
+  dayIndex,
+  dayName,
+  dateLabel,
+  isToday,
+  slots,
+  slotSchedules,
+  slotTooltips,
+  slotViolations,
   getSlotFreezerFriendly,
   pendingDropSlotKey,
   onAssign,
@@ -158,34 +153,43 @@ function Row({
   onDropSwap,
   onDropReplace,
   onDropCancel,
-}: RowProps) {
+  onEditDay,
+}: DayRowProps) {
   return (
     <>
-      <div className="gmeal-label">
-        <div className="lab">{slotName}</div>
+      <div className={`gday ${isToday ? 'today' : ''}`}>
+        <div className="dn">{dayName.toUpperCase()}</div>
+        <div className="dd">{dateLabel}</div>
+        {onEditDay && (
+          <button
+            type="button"
+            onClick={() => onEditDay(dayIndex)}
+            aria-label={`Edit who's around on ${dayName} ${dateLabel}`}
+            title="Who's around this day?"
+            className="gday-schedule text-[10px] transition-colors underline decoration-dotted underline-offset-2"
+          >
+            schedule
+          </button>
+        )}
       </div>
-      {Array.from({ length: DAY_COUNT }, (_, di) => {
-        const slot = (slotsByDay[di] ?? []).find(s => s.slot_name === slotName) ?? null
-        const dateStr = dayDateStr(weekStart, di)
-        const isToday = dateStr === todayDateStr
-        const dropKey = `${di}:${slotName}`
-        const dayOfWeek = dayOfWeekFor(weekStart, di)
+      {DEFAULT_SLOTS.map(slotName => {
+        const slot = slots.find(s => s.slot_name === slotName) ?? null
         return (
           <PlanCell
-            key={di}
-            dayIndex={di}
+            key={slotName}
+            dayIndex={dayIndex}
             slotName={slotName}
             slot={slot}
             isToday={isToday}
             isLocked={!!slot?.is_locked}
-            scheduleStatus={slotSchedulesByDay?.get(dayOfWeek)?.get(slotName)}
-            scheduleTooltip={slotTooltipsByDay?.get(dayOfWeek)?.get(slotName)}
-            violationCount={slotViolationsByDay?.get(di)?.get(slotName)?.count}
-            hasAllergyViolation={slotViolationsByDay?.get(di)?.get(slotName)?.hasAllergy}
+            scheduleStatus={slotSchedules?.get(slotName)}
+            scheduleTooltip={slotTooltips?.get(slotName)}
+            violationCount={slotViolations?.get(slotName)?.count}
+            hasAllergyViolation={slotViolations?.get(slotName)?.hasAllergy}
             isFreezerFriendly={slot ? getSlotFreezerFriendly(slot) : false}
-            pendingDrop={pendingDropSlotKey === dropKey}
-            onAssign={() => onAssign(di, slotName)}
-            onSwap={() => onSwap(di, slotName)}
+            pendingDrop={pendingDropSlotKey === `${dayIndex}:${slotName}`}
+            onAssign={() => onAssign(dayIndex, slotName)}
+            onSwap={() => onSwap(dayIndex, slotName)}
             onClear={() => slot && onClear(slot.id)}
             onToggleLock={() => slot && onToggleLock(slot.id, !slot.is_locked)}
             onDropSwap={onDropSwap}

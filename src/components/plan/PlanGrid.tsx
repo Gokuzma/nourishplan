@@ -947,28 +947,20 @@ export function PlanGrid({
           </div>
         </div>
 
-        {/* DESKTOP — 7×4 ruled plan grid */}
+        {/* DESKTOP — ruled plan grid: a row for each day, a column for each meal */}
         <div className="hidden md:block">
           {isGenerating ? (
-            <div
-              className="grid"
-              style={{ gridTemplateColumns: '72px repeat(7, 1fr)', borderTop: '2px solid var(--rule-c)', borderBottom: '2px solid var(--rule-c)' }}
-            >
-              {Array.from({ length: 8 }, (_, i) => (
-                <div
-                  key={`gh-${i}`}
-                  className="ghead"
-                  style={i === 0 ? { borderRight: '2px solid var(--rule-c)' } : undefined}
-                >
-                  &nbsp;
+            <div className="plan-grid">
+              <div className="ghead" style={{ borderRight: '2px solid var(--rule-c)' }}>&nbsp;</div>
+              {DEFAULT_SLOTS.map(slotName => (
+                <div key={`gh-${slotName}`} className="ghead">
+                  <div className="lab">{slotName}</div>
                 </div>
               ))}
-              {DEFAULT_SLOTS.map(slotName => (
-                <Fragment key={`row-${slotName}`}>
-                  <div className="gmeal-label">
-                    <div className="lab">{slotName}</div>
-                  </div>
-                  {Array.from({ length: 7 }, (_, di) => {
+              {Array.from({ length: 7 }, (_, di) => (
+                <Fragment key={`row-${di}`}>
+                  <div className="gday">&nbsp;</div>
+                  {DEFAULT_SLOTS.map(slotName => {
                     const slot = displaySlots.find(s => s.day_index === di && s.slot_name === slotName)
                     return (
                       <div key={`shim-${slotName}-${di}`} className="gcell" data-testid={`shimmer-cell-${di}-desktop`}>
