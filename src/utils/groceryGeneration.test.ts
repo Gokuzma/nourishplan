@@ -6,6 +6,7 @@ import {
   formatDisplayQuantity,
   addRestockStaples,
   computeItemCost,
+  estimateOwnItemCost,
   slotBuyScales,
   type MealItemNode,
   type ResolvedSlot,
@@ -482,5 +483,29 @@ describe('computeItemCost', () => {
   it('returns null when neither id nor name matches', () => {
     const cost = computeItemCost(400, 'unknown-id', prices, 'Dragonfruit')
     expect(cost).toBeNull()
+  })
+})
+
+// ─── estimateOwnItemCost ─────────────────────────────────────────────────────
+
+describe('estimateOwnItemCost', () => {
+  const prices: FoodPrice[] = [
+    {
+      id: 'price-eggs', household_id: 'hh-1', food_id: 'eggs-id', food_name: 'Eggs', store: '',
+      cost_per_100g: 0.75, cost_per_unit: null, grams_per_unit: null, created_by: 'u', created_at: '', updated_at: '',
+    },
+  ]
+
+  it('prices an amount by weight or volume from the saved price for that name', () => {
+    expect(estimateOwnItemCost('eggs', 600, 'g', prices)).toBe(4.5)
+    expect(estimateOwnItemCost('Eggs', 1.2, 'kg', prices)).toBe(9)
+    expect(estimateOwnItemCost('eggs', 2, 'l', prices)).toBe(15)
+  })
+
+  it('gives no estimate for a count, a missing amount or a food with no price', () => {
+    expect(estimateOwnItemCost('eggs', 12, 'ea', prices)).toBeNull()
+    expect(estimateOwnItemCost('eggs', null, 'g', prices)).toBeNull()
+    expect(estimateOwnItemCost('eggs', 600, null, prices)).toBeNull()
+    expect(estimateOwnItemCost('dragon fruit', 600, 'g', prices)).toBeNull()
   })
 })

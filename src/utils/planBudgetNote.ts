@@ -10,18 +10,20 @@ function formatBudget(dollars: number): string {
 // (which may be missing or an older shape).
 export function planBudgetNote(budget: unknown): { text: string; over: boolean } | null {
   if (typeof budget !== 'object' || budget === null) return null
-  const { weekly, estimatedToBuy, overBudget, swaps } = budget as Record<string, unknown>
+  const { weekly, estimatedToBuy, overBudget, swaps, ownItems } = budget as Record<string, unknown>
   if (!isNumber(weekly) || weekly <= 0 || !isNumber(estimatedToBuy)) return null
 
   const estimate = `$${estimatedToBuy.toFixed(2)}`
+  // Items the household added to the list itself, with the cost it gave them
+  const own = isNumber(ownItems) && ownItems > 0 ? ` That includes $${ownItems.toFixed(2)} for items you added yourself.` : ''
   if (overBudget === true) {
     return {
-      text: `Estimated to buy this week: ${estimate}, over your ${formatBudget(weekly)} budget. No cheaper meals were left to swap in.`,
+      text: `Estimated to buy this week: ${estimate}, over your ${formatBudget(weekly)} budget.${own} No cheaper meals were left to swap in.`,
       over: true,
     }
   }
 
-  let text = `Estimated to buy this week: ${estimate} of your ${formatBudget(weekly)} budget.`
+  let text = `Estimated to buy this week: ${estimate} of your ${formatBudget(weekly)} budget.${own}`
   if (isNumber(swaps) && swaps > 0) {
     text += swaps === 1
       ? ' 1 meal was swapped for a cheaper one to fit.'

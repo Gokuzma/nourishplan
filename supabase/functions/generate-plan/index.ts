@@ -486,13 +486,16 @@ serve(async (req) => {
       // recipes", where what is in the house does not steer the choice. Reads the planned
       // week's list; for a week that has not started yet, also the list of the
       // week before it, which is the one on the Grocery page while planning ahead.
+      // Whatever the tick box says, the cost the household put on its own
+      // items is money already spoken for: it comes out of the week's budget.
       let shoppingListNames: string[] = [];
-      if (body.includeShoppingList === true && sendPantry) {
+      let ownItemsCost = 0;
+      {
         const earliest = new Date(weekStart + "T00:00:00Z");
         if (weekStart > new Date().toISOString().slice(0, 10)) earliest.setUTCDate(earliest.getUTCDate() - 7);
         const { data: listItems, error: listItemsError } = await adminClient
           .from("grocery_items")
-          .select("food_name, grocery_lists!inner(week_start)")
+          .select("food_name, estimated_cost, grocery_lists!inner(week_start)")
           .eq("household_id", householdId)
           .eq("is_manual", true)
           .eq("is_checked", false)
@@ -500,14 +503,20 @@ serve(async (req) => {
           .lte("grocery_lists.week_start", weekStart)
           .limit(60);
         if (listItemsError) console.error("[generate-plan] grocery list read failed:", listItemsError);
+        for (const item of listItems ?? []) {
+          const cost = Number(item.estimated_cost);
+          if (Number.isFinite(cost) && cost > 0) ownItemsCost += cost;
+        }
         // Typed by household members: passed on only as short food names
         // (plannableListName), never as directions to the model.
-        shoppingListNames = [...new Set(
-          (listItems ?? []).flatMap((item) => {
-            const name = plannableListName(item.food_name);
-            return name ? [name] : [];
-          }),
-        )];
+        if (body.includeShoppingList === true && sendPantry) {
+          shoppingListNames = [...new Set(
+            (listItems ?? []).flatMap((item) => {
+              const name = plannableListName(item.food_name);
+              return name ? [name] : [];
+            }),
+          )];
+        }
       }
       const ratings: RatingRow[] = (ratingsResult.data ?? []) as RatingRow[];
       const nutritionTargets: NutritionTargetRow[] = (nutritionResult.data ?? []) as NutritionTargetRow[];
@@ -876,7 +885,9 @@ serve(async (req) => {
       const lockedBuyCost = buyCost(lockedMeals, stock);
       const stockForCandidates = stockAfter(lockedMeals, stock);
       // Dollars left for the slots being filled; sent whenever a budget is set.
-      const budgetForModel = Math.max(0, Math.round(weeklyBudget - lockedBuyCost));
+      // What the meals may cost: the budget less the household's own list items.
+      const mealBudget = Math.max(0, weeklyBudget - ownItemsCost);
+      const budgetForModel = Math.max(0, Math.round(mealBudget - lockedBuyCost));
 
       const recipeEnriched: EnrichedRecipe[] = recipes.map((r) => {
         const ings = r.recipe_ingredients ?? [];
@@ -1804,7 +1815,7 @@ serve(async (req) => {
         const fitSlots = fitSlotsNow();
         const fit = fitToBudget({
           slots: fitSlots,
-          budget: weeklyBudget,
+          budget: mealBudget,
           costOf: (recipeIdByKey) => buyCost(weekMealsFor(recipeIdByKey), stock),
           poolFor: swapPoolFor,
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
@@ -1846,7 +1857,7 @@ serve(async (req) => {
           proteinDensity,
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
           ...(weeklyBudget > 0
-            ? { costOf: (recipeIdByKey: Map<string, string | null>) => buyCost(weekMealsFor(recipeIdByKey), stock), maxCost: Math.max(weeklyBudget, startCost) }
+            ? { costOf: (recipeIdByKey: Map<string, string | null>) => buyCost(weekMealsFor(recipeIdByKey), stock), maxCost: Math.max(mealBudget, startCost) }
             : {}),
         });
         for (const swap of fit.swaps) {
@@ -2096,7 +2107,9 @@ serve(async (req) => {
         }),
       );
       const weekMeals = finalWeek.meals;
-      const estimatedToBuy = Math.round(buyCost(weekMeals, stock) * 100) / 100;
+      // The meals' ingredients still to buy, plus the household's own list items.
+      const ownItems = Math.round(ownItemsCost * 100) / 100;
+      const estimatedToBuy = Math.round((buyCost(weekMeals, stock) + ownItemsCost) * 100) / 100;
       const fullIngredientCost = Math.round(buyCost(weekMeals, buildStock([])) * 100) / 100;
 
       constraintSnapshotSummary = {
@@ -2105,6 +2118,7 @@ serve(async (req) => {
           weekly: weeklyBudget > 0 ? weeklyBudget : null,
           lockedToBuy: Math.round(lockedBuyCost * 100) / 100,
           estimatedToBuy,
+          ownItems,
           fullIngredientCost,
           overBudget: weeklyBudget > 0 && estimatedToBuy > weeklyBudget,
           swaps: budgetSwapCount,
