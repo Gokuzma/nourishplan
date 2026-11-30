@@ -1,5 +1,27 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## On the `next` branch, NOT live yet (2026-11-30): open slots, leftovers you choose, shopping list counts as stock
+
+Asked for by Stacy (a household member, working in this session). She has not tried it yet: **do not merge until she says so.** How the branch and its preview work, and the rules while on it: `docs/preview.md` (never `vercel deploy --prod` or deploy `generate-plan` from a `next` checkout).
+
+- **Live already (main, add-only, invisible):** migration 048 (`meal_plan_slots.is_placeholder`, `leftover_of_day`, `leftover_of_slot`, and a trigger that keeps a linked slot on its source's meal); assign, clear and templates reset those columns.
+- **On `next`:**
+  - **Decide on the day** (picker option): slot is locked with `is_placeholder`, no meal. Buys nothing, not counted in nutrition, card shows the slot's share of each eater's targets (`mealTargets`).
+  - **Leftovers from an earlier meal** (picker option): slot is locked with a link to the source slot's position. Lunch and dinner carry each other, breakfast and snacks only their own kind, up to 3 days back, same week only. The source is cooked and bought for both tables (read at display/list time by `weekPortions`, not stored in `extra_portions`); the linked slot follows the source's meal through the trigger, and can be linked before the source is chosen.
+  - **Removing a meal now unlocks the slot** (an empty locked slot had no lock to tap and the planner skipped it for good; 3 such rows existed).
+  - **Count my shopping list** (ticked by default in the pre-generate dialog): unticked hand-added grocery items of the planned week's list or the week before are sent to the model with the pantry names. They are not treated as free: the budget and list total are unchanged. Items can now be added on the Grocery page before a list exists.
+  - **Planner:** hand-linked leftovers are costed at the source, the source is planned as a batch meal, and `dropLockedAssignments` now removes anything the model assigns to a locked slot (L-074: before this, an empty locked slot was overwritten).
+- **Verified on Sim Family through a local dev server on `next` with the preview planner** (week 2026-11-29): leftover lunch shows "Leftovers · Mon dinner", source shows "Also Tue lunch" and Make ×0.7 → ×1.7; changing the source's recipe moved the lunch with it; open slot showed per-person targets and the card note; planner run 2: `done`, 2 passes, 67 s, both held slots kept, a lunch linked to an empty Wednesday dinner picked up the dinner the planner chose, `shoppingListCounted: ["eggs"]`; regenerated list total $17.88 = planner estimate $17.88. Live site loaded the same week with no errors (it shows the open slot as empty and does not add the linked portions to the source).
+- **Not verified:** that counting the shopping list changes which recipes are picked (it only adds names to the model's pantry list); the preview address in a browser (needs the Vercel login); cross-week leftovers (not supported); the Today page with an open dinner (code change only).
+- **Preview access is unsettled.** `https://nourishplan-next.gregok.ca` follows the `next` branch but redirects to the Vercel login (L-075). Options put to the user: sign in to Vercel in the browser, the account owner opens previews, or try it on this computer with the dev server.
+- **Fixture:** Sim Family week 2026-11-29 now has Tue lunch ← Mon dinner, Thu lunch ← Wed dinner and Wed snacks left open; 3 planner runs in the 24 h to 16:40Z on 2026-11-30. claude-test is as it was.
+- **Known limits:** the live site under-buys hand-linked leftovers until `next` is merged; a link is per week (no "every week" setting; the schedule's Eat status is the recurring way); list shows the user's own "eggs" beside any generated egg row; `leftover_for` is not shown on the Today page.
+
+### Asked for, not built
+
+- More control over individual slots: the picker now holds recipe, typed meal, open and leftovers. She was asked which other tweaks she cannot make today.
+- Filling the plan in by hand (choose or discover recipes) and having the app balance servings and nutrition against the schedule. She said "not right now, maybe after all this". Portions already rebalance for whatever is on the plan; what is missing is a guided fill-in flow.
+
 ## Restore point 2026-11-30 (before the next round of big logic changes)
 
 - Git tag `backup-2026-11-30` = commit `e4cebce`, pushed to GitHub. It holds the app, all edge functions and migrations through 047.

@@ -3,6 +3,13 @@
 Bigger changes are built on the `next` branch and tried at
 **https://nourishplan-next.gregok.ca** before they are merged to `main`.
 
+The preview address opens only in a browser that is signed in to the Vercel
+account that owns the project (it redirects to the Vercel login otherwise).
+That is the project's deployment protection; changing it is the account
+owner's decision. Without it, try the branch on this computer:
+`VITE_PLAN_FN=generate-plan-next npx vite --port 5199`, then open
+http://localhost:5199.
+
 ## What is separate and what is shared
 
 | | Live site | Preview |
@@ -37,9 +44,9 @@ data**. A plan changed in the preview is changed on the live site too. So:
   see `src/hooks/usePlanGeneration.ts`.
 - Vercel: the `VITE_*` build variables exist for "Preview (next)" with
   `VITE_PLAN_FN=generate-plan-next`; the domain `nourishplan-next.gregok.ca` is
-  assigned to the git branch `next`. The project's protection mode
-  (`all_except_custom_domains`) leaves custom domains open, so the preview
-  address needs no Vercel login. Other preview addresses do.
+  assigned to the git branch `next`. The project's protection covers every
+  deployment except the production domains, so this address needs the Vercel
+  login like any other preview (L-075).
 
 ## Going live
 
