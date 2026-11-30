@@ -53,6 +53,7 @@ export type IconName =
   | 'sun'
   | 'moon'
   | 'door'
+  | 'bulb'
 
 export interface IconProps {
   name: IconName
@@ -339,6 +340,12 @@ export function Icon({
       return (
         <svg {...commonProps} {...SHARED}>
           <path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2zM10 20a2 2 0 0 0 4 0" />
+        </svg>
+      )
+    case 'bulb':
+      return (
+        <svg {...commonProps} {...SHARED}>
+          <path d="M9 17.5h6M10 20.5h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-1 1.2-1 2v1h-5v-1c0-.8-.4-1.5-1-2z" />
         </svg>
       )
     case 'sun':

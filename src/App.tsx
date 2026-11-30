@@ -26,6 +26,7 @@ import { StandaloneCookPickerPage } from './pages/StandaloneCookPickerPage'
 import { AppShell } from './components/layout/AppShell'
 import { JoinHousehold } from './components/household/JoinHousehold'
 import { InstallPrompt } from './components/log/InstallPrompt'
+import { IdeasAndBugs } from './components/feedback/IdeasAndBugs'
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -202,6 +203,7 @@ function App() {
         <AuthProvider>
           <AppRoutes />
           <InstallPrompt />
+          <IdeasAndBugs />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

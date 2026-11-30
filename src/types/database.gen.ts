@@ -281,6 +281,51 @@ export type Database = {
           },
         ]
       }
+      feedback_notes: {
+        Row: {
+          author_email: string
+          body: string
+          context: Json
+          created_at: string
+          household_id: string | null
+          id: string
+          kind: string
+          resolution: string | null
+          resolved_at: string | null
+          route: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          author_email: string
+          body: string
+          context?: Json
+          created_at?: string
+          household_id?: string | null
+          id?: string
+          kind: string
+          resolution?: string | null
+          resolved_at?: string | null
+          route: string
+          status?: string
+          user_id?: string
+        }
+        Update: {
+          author_email?: string
+          body?: string
+          context?: Json
+          created_at?: string
+          household_id?: string | null
+          id?: string
+          kind?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          route?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       food_logs: {
         Row: {
           calories_per_serving: number
@@ -382,11 +427,11 @@ export type Database = {
         Row: {
           cost_per_100g: number
           cost_per_unit: number | null
-          grams_per_unit: number | null
           created_at: string
           created_by: string
           food_id: string
           food_name: string
+          grams_per_unit: number | null
           household_id: string
           id: string
           store: string
@@ -395,11 +440,11 @@ export type Database = {
         Insert: {
           cost_per_100g: number
           cost_per_unit?: number | null
-          grams_per_unit?: number | null
           created_at?: string
           created_by: string
           food_id: string
           food_name: string
+          grams_per_unit?: number | null
           household_id: string
           id?: string
           store?: string
@@ -408,11 +453,11 @@ export type Database = {
         Update: {
           cost_per_100g?: number
           cost_per_unit?: number | null
-          grams_per_unit?: number | null
           created_at?: string
           created_by?: string
           food_id?: string
           food_name?: string
+          grams_per_unit?: number | null
           household_id?: string
           id?: string
           store?: string
@@ -1363,9 +1408,9 @@ export type Database = {
         Row: {
           calories_per_100g: number | null
           carbs_per_100g: number | null
+          created_at: string
           display_amount: number | null
           display_unit: string | null
-          created_at: string
           fat_per_100g: number | null
           id: string
           ingredient_id: string
@@ -1381,9 +1426,9 @@ export type Database = {
         Insert: {
           calories_per_100g?: number | null
           carbs_per_100g?: number | null
+          created_at?: string
           display_amount?: number | null
           display_unit?: string | null
-          created_at?: string
           fat_per_100g?: number | null
           id?: string
           ingredient_id: string
@@ -1399,9 +1444,9 @@ export type Database = {
         Update: {
           calories_per_100g?: number | null
           carbs_per_100g?: number | null
+          created_at?: string
           display_amount?: number | null
           display_unit?: string | null
-          created_at?: string
           fat_per_100g?: number | null
           id?: string
           ingredient_id?: string
