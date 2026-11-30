@@ -240,6 +240,8 @@ export function PlanPage() {
               violations={violations}
               monotonyWarnings={monotonyWarnings}
               hasAllergyViolation={hasAllergyViolation}
+              planId={plan?.id}
+              weekStart={weekStart}
             />
           </div>
 
