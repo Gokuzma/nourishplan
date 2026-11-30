@@ -187,6 +187,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Head to the Plan page and start the week: fresh, repeat last week, or from a saved template.',
       'Tap "+ add" on any slot to open the recipe picker — search by name, with recipes that fit the slot listed first and per-serving calories and macros on every row.',
+      'Want something that is not in your cookbook? Type it in the picker ("ham sandwich") and tap Make: the app works out the ingredients and macros, adds it to your recipes, and puts it in the slot. Tap a planned meal to change it the same way.',
       'Fill the slots you already have opinions about — the Sunday roast, taco Tuesday — and tap the lock badge on each so generation can\'t touch them.',
       'Expand the Recipe Mix panel if you want to steer the balance of Favorites, Liked, and Novel recipes.',
       'Tap "Generate Plan". First confirm the week: the schedule, whether to lean towards new recipes or what you already have, anything you\'d like to eat (matching cookbook recipes are worked in; the rest come back as ideas to add), and the grocery budget.',
@@ -339,6 +340,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
     tips: [
       'Tip: Two admins is a good default for couples — either can manage the household if the other is away.',
+      'Tip: See a bug or have an idea? Tap the lightbulb at the bottom right of any screen and write it down. The notes are kept for the next round of fixes.',
     ],
   },
 ]
