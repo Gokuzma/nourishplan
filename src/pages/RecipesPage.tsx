@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useIngredientUnitBackfill } from '../hooks/useIngredientUnitBackfill'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
@@ -9,6 +9,9 @@ import { ImportRecipeModal } from '../components/recipe/ImportRecipeModal'
 import { FillGapsModal } from '../components/recipe/FillGapsModal'
 import { DiscoverRecipesModal } from '../components/recipe/DiscoverRecipesModal'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
+import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
+import { useRecipeFacts } from '../hooks/useRecipeFacts'
+import { NO_FILTERS, filterRecipes, type RecipeFilters } from '../utils/recipeFilters'
 
 function relativeTime(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime()
@@ -30,6 +33,11 @@ export function RecipesPage() {
   const createRecipe = useCreateRecipe()
   const deleteRecipe = useDeleteRecipe()
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  // Search, filters and sort order for the list
+  const [filters, setFilters] = useState<RecipeFilters>(NO_FILTERS)
+  const recipeIds = useMemo(() => (recipes ?? []).map(recipe => recipe.id), [recipes])
+  const facts = useRecipeFacts(recipeIds)
+  const shownRecipes = useMemo(() => filterRecipes(recipes ?? [], filters, facts), [recipes, filters, facts])
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [fillGapsOpen, setFillGapsOpen] = useState(false)
   const [discoverOpen, setDiscoverOpen] = useState(false)
@@ -131,7 +139,14 @@ export function RecipesPage() {
         </div>
       ) : (
         <div role="list" className="mt-1">
-          {recipes.map((recipe) => (
+          <RecipeFilterBar filters={filters} onChange={setFilters} shown={shownRecipes.length} total={recipes.length} />
+          <Rule variant="soft" />
+          {shownRecipes.length === 0 && (
+            <p className="serif-italic py-8 text-center" style={{ fontSize: 15, color: 'var(--ink-dim)' }}>
+              No recipe matches. Try fewer words or clear a filter.
+            </p>
+          )}
+          {shownRecipes.map((recipe) => (
             <div key={recipe.id} role="listitem">
               <div
                 className="grid items-center gap-4 py-3 px-1 cursor-pointer hover:bg-paper-2 transition-colors"
@@ -144,7 +159,16 @@ export function RecipesPage() {
                     {recipe.freezer_friendly === true && <FreezerBadge variant="compact" />}
                   </div>
                   <p className="mono mt-0.5" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
-                    {recipe.servings} serving{recipe.servings !== 1 ? 's' : ''} · created {relativeTime(recipe.created_at)}
+                    {recipe.servings} serving{recipe.servings !== 1 ? 's' : ''}
+                    {(() => {
+                      const macros = facts.macros?.get(recipe.id)
+                      return macros && macros.calories > 0 ? ` · ${Math.round(macros.calories)} kcal · P ${Math.round(macros.protein)}g` : ''
+                    })()}
+                    {(() => {
+                      const rating = facts.ratings?.get(recipe.id)
+                      return rating ? ` · ★ ${rating.toFixed(1)}` : ''
+                    })()}
+                    {' '}· created {relativeTime(recipe.created_at)}
                   </p>
                   {recipe.notes && (
                     <p className="text-xs mt-1 truncate" style={{ color: 'var(--ink-soft)' }}>{recipe.notes}</p>
