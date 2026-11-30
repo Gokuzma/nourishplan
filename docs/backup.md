@@ -49,3 +49,4 @@ other than users and identities (sessions and tokens; people sign in again).
 | Date | Tag | Commit | Vercel deployment | Data dump |
 |---|---|---|---|---|
 | 2026-11-30 | `backup-2026-11-30` | `e4cebce` | `nourishplan-5l1bvl0mb-gokuzmas-projects.vercel.app` | `C:\Claude\nourishplan-backups\2026-11-30` (35 tables, 7,563 rows, verified against live) |
+| 2026-11-30, before `next` went live | `backup-2026-11-30-golive` | `6be270d` | `nourishplan-eyposte0l-gokuzmas-projects.vercel.app` | `C:\Claude\nourishplan-backups\2026-11-30-golive` (35 tables, 10,784 rows) |

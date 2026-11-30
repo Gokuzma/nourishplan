@@ -1,6 +1,20 @@
 # NourishPlan — session handoff (2026-11-29)
 
-## On the `next` branch, NOT live yet (2026-11-30): open slots, leftovers you choose, shopping list counts as stock
+## LIVE since 2026-11-30 19:23 UTC: everything that was on `next` (user said "yes let's do it")
+
+`main` and `next` are both at `20d43db`. Restore point taken first: tag `backup-2026-11-30-golive` (`6be270d`), previous deployment `nourishplan-eyposte0l-gokuzmas-projects.vercel.app`, dump `C:\Claude\nourishplan-backups\2026-11-30-golive` (35 tables, 10,784 rows; the `verify` step was refused with 429 by the Management API twice, retry it). Pushing `main` rebuilds the live site by itself; `vercel deploy --prod` was not needed. Live functions deployed from a `main` worktree: `generate-plan`, `compute-batch-prep`, `generate-cook-sequence`. No empty locked slots needed unlocking (0 rows). Live planner smoke test on the claude-test household: `done` in 14 s.
+
+- **The planner was down on the live site that day (L-079):** `claude-sonnet-4-5` was retired on 2026-11-30 and every Generate for three or more people, or with restrictions, ended "timeout" in about 20 s. Fixed with `claude-sonnet-5-5` (extended thinking off via `between_tools`), `_shared/claudeModels.ts`, replies read by block type, and `_debug_assignFailure` in the run snapshot. `claude-haiku-4-5` is still served and still used by 14 functions; nobody has checked its retirement date. The first run with the new model on the test household took 89 s with 5 passes, the second 14 s with 2: watch for "partial" runs on big households. Not yet run on Sim (its 10 runs for the day were used; free again after 03:14 UTC on 2026-12-01).
+- **Cheaper swaps are opt-in:** the user decided none of her saved recipes should be swapped for cheaper ones by itself (the planner only ever places saved recipes). The thrift pass runs only with "Look for cheaper swaps" ticked at Generate (`cheaperSwaps`), and never swaps out a favourite (cooked before, average rating 4+; `keepingRecipes`). The over-budget fit is unchanged and may still replace a favourite. Lock a slot to pin a meal: locked slots are never among the slots either pass can change.
+- **Also in that go-live:** "Check for update" in Settings plus a check whenever the app returns to the foreground (`src/lib/appUpdate.ts`; tested on a production build: a newer build was found and loaded), build time shown (`__APP_BUILT_AT__`); "E" under the day's energy ring.
+- **Asked for after go-live, not built yet:**
+  1. Unpriced items should also count in "Spent", cook cost and the recipe page, "as long as it's marked the same as an estimate". `computeRecipeCostPerServing` is shared with the planner, so add the estimate beside it; the cook-completion guard skips logging when nothing is priced; marking "Spent" needs the guessed amount stored.
+  2. Let an admin change another adult's diet and won't-eat list, with that adult notified. The database already lets any member change or delete those rows, so the notice belongs in a database trigger plus a small notices table; `tests/settings.test.tsx` asserts "schedule only" and has to change deliberately.
+  3. A "cheaper" filter on one meal's alternatives (she asked for "a filter you can apply to a meal or the plan"; the plan half is the Generate checkbox).
+  4. Look at one recipe and suggest changes from what is in the house or to save money ("we don't quite have everything"). Nothing like it exists: no ingredient substitution anywhere in the app.
+  5. Assumed weights behind four saved prices. Looked up: lemon about 120 g and a garlic bulb about 50 g agree with what was assumed; a large egg is 50 to 53 g without shell; an English cucumber is given as 300 to 450 g by weak sources (400 g assumed). Not changed.
+
+## What went live on 2026-11-30 (built on `next` that day): open slots, leftovers you choose, shopping list counts as stock
 
 Asked for by Stacy (a household member, working in this session). She has not tried it yet: **do not merge until she says so.** How the branch and its preview work, and the rules while on it: `docs/preview.md` (never `vercel deploy --prod` or deploy `generate-plan` from a `next` checkout).
 
@@ -66,7 +80,7 @@ ourishplan-backups\store-prices\saved-to-household-2026-11-30.json`. Undo: delet
   - The wide grid's cells now show the picked person's portion too (`getSlotPortion`, `PlanCell` `portion`); they used to show one serving's calories only, whoever was picked. Logging a meal from the phone card prefills the picked person's portion, which is also who the log is saved for. "Suggest alternative" is not offered on a leftover slot. `tests/DayCard.focusMember.test.tsx` covers the portion line, the day total, the ring letters and the menu item; the swap dialog's `slotId` target and the cleared reason were checked in the browser and the database only.
   - Changing a meal by hand clears `generation_rationale` (it used to keep the planner's reason for the meal it had replaced).
   - The four small rings on a slot card carry a letter (E, P, C, F). Their fill is the picked person's portion of that meal against that person's daily target, so the energy ring is about the same for everyone and the others differ with each person's targets.
-- **Waiting on her:** go live (merge `next`); whether the thrift pass should leave favourites alone; whether "Spent", cook cost and the recipe page should also use the typical price for unpriced items; the diet-for-other-adults question above. The preview address still needs the Vercel login, which is the account owner's call.
+- **Answered 2026-11-30:** go live (done); cheaper swaps opt-in and never a favourite (done); estimates everywhere if marked (to build); diet for other adults with a notice (to build). The preview address still needs the Vercel login, which is the account owner's call.
 
 ### Asked for, not built
 - **Several weeks at once / freezer stock-up** (for May and June, after the baby): asked as "eventually". The using-up side exists (freezer-friendly flag, ready meals in inventory fill Eat slots); missing is planning a cook-ahead batch and more than one week in a run.
