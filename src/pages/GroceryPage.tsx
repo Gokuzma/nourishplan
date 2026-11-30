@@ -11,8 +11,7 @@ import { useAddManualGroceryItem } from '../hooks/useAddManualGroceryItem'
 import { useUpdateGroceryItem, useDeleteGroceryItem } from '../hooks/useUpdateGroceryItem'
 import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
 import { useCreateSpendLog } from '../hooks/useSpendLog'
-import { useMealPlan } from '../hooks/useMealPlan'
-import { getWeekStart } from '../utils/mealPlan'
+import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost } from '../utils/cost'
 import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
@@ -31,8 +30,7 @@ export function GroceryPage() {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const weeklyBudget = membership?.households?.weekly_budget ?? null
-  const weekStartDay = membership?.households?.week_start_day ?? 0
-  const weekStart = getWeekStart(new Date(), weekStartDay)
+  const weekStart = usePlanWeekStart()
 
   const { data: list, isPending: listLoading } = useGroceryList(weekStart)
   const { data: items = [] } = useGroceryItems(list?.id)

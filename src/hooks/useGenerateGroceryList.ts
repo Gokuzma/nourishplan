@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
-import { getWeekStart } from '../utils/mealPlan'
+import { fetchPlanWeekStart } from './useMealPlan'
 import { applyExceptions } from '../utils/schedule'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import { weekPortions, type PortionSlot } from '../utils/planPortions'
@@ -31,8 +31,9 @@ export function useGenerateGroceryList() {
       const householdId = membership?.household_id
       if (!householdId) throw new Error('No household found')
 
+      // The week of the plan that covers today, whatever day it was started on
       const weekStartDay = membership?.households?.week_start_day ?? 0
-      const weekStart = getWeekStart(new Date(), weekStartDay)
+      const weekStart = await fetchPlanWeekStart(householdId, new Date().toISOString().slice(0, 10), weekStartDay)
 
       // 1. Fetch current meal plan
       const { data: mealPlan, error: planError } = await supabase

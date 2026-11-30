@@ -5,6 +5,8 @@ import { MemberProfileForm } from '../components/household/MemberProfileForm'
 import { HouseholdDetails } from '../components/household/HouseholdDetails'
 import { ProfilesSection } from '../components/settings/ProfilesSection'
 import { useAuth } from '../contexts/AuthContext'
+import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 
 export function HouseholdPage() {
@@ -12,6 +14,15 @@ export function HouseholdPage() {
   const { data: membership, isPending } = useHousehold()
   const { data: members = [] } = useHouseholdMembers()
   const { data: profiles = [] } = useMemberProfiles()
+  const queryClient = useQueryClient()
+
+  // The day new weeks begin on. Weeks already planned keep the day they started.
+  async function handleWeekStartDay(day: number) {
+    if (!membership) return
+    await supabase.from('households').update({ week_start_day: day }).eq('id', membership.household_id)
+    queryClient.invalidateQueries({ queryKey: ['household'] })
+    queryClient.invalidateQueries({ queryKey: ['meal-plan', membership.household_id] })
+  }
 
   if (isPending) {
     return (
@@ -141,7 +152,16 @@ export function HouseholdPage() {
               {household?.week_start_day != null && (
                 <LedgerRow
                   k="Week starts"
-                  v={['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][household.week_start_day]}
+                  v={isAdmin ? (
+                    <select
+                      aria-label="First day of the week"
+                      value={household.week_start_day}
+                      onChange={e => handleWeekStartDay(Number(e.target.value))}
+                      style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '2px 6px', font: 'inherit', color: 'inherit' }}
+                    >
+                      {WEEK_DAYS.map((name, day) => <option key={name} value={day}>{name}</option>)}
+                    </select>
+                  ) : WEEK_DAYS[household.week_start_day]}
                 />
               )}
             </div>
@@ -162,7 +182,9 @@ export function HouseholdPage() {
   )
 }
 
-function LedgerRow({ k, v }: { k: string; v: string }) {
+const WEEK_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+function LedgerRow({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div
       className="grid"

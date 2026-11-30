@@ -1,10 +1,9 @@
 import { useState, useMemo } from 'react'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../hooks/useHousehold'
 import { useAuth } from '../hooks/useAuth'
-import { useMealPlan, useCreateMealPlan, useMealPlanSlots } from '../hooks/useMealPlan'
+import { useMealPlan, useCreateMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useRepeatLastWeek, useLoadTemplate } from '../hooks/useMealPlanTemplates'
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
-import { getWeekStart } from '../utils/mealPlan'
 import { supabase } from '../lib/supabase'
 import { useQueryClient } from '@tanstack/react-query'
 import { PlanGrid } from '../components/plan/PlanGrid'
@@ -55,9 +54,11 @@ export function PlanPage() {
   const { data: membership } = useHousehold()
   const household = membership?.households
 
-  const weekStartDay = household?.week_start_day ?? 0
-  const initialWeekStart = getWeekStart(new Date(), weekStartDay)
-  const [weekStart, setWeekStart] = useState(initialWeekStart)
+  // The week of the plan that covers today (it may have been started on any
+  // day), until the user moves to another week.
+  const currentWeekStart = usePlanWeekStart()
+  const [chosenWeekStart, setChosenWeekStart] = useState<string | null>(null)
+  const weekStart = chosenWeekStart ?? currentWeekStart
 
   const [selectedMemberId, setSelectedMemberId] = useState(session?.user.id ?? '')
   const [selectedMemberType, setSelectedMemberType] = useState<'user' | 'profile'>('user')
@@ -115,11 +116,11 @@ export function PlanPage() {
   const { data: memberTarget } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
 
   function handlePrevWeek() {
-    setWeekStart(w => addDays(w, -7))
+    setChosenWeekStart(addDays(weekStart, -7))
   }
 
   function handleNextWeek() {
-    setWeekStart(w => addDays(w, 7))
+    setChosenWeekStart(addDays(weekStart, 7))
   }
 
   function handleMemberSelect(id: string, type: 'user' | 'profile') {
@@ -136,7 +137,7 @@ export function PlanPage() {
   async function handleNewWeekChoice(choice: 'fresh' | 'repeat' | 'template', templateId?: string, planStart?: string) {
     const targetWeekStart = planStart ?? weekStart
     if (planStart && planStart !== weekStart) {
-      setWeekStart(planStart)
+      setChosenWeekStart(planStart)
     }
     const newPlan = await createPlan.mutateAsync(targetWeekStart)
 
@@ -224,7 +225,7 @@ export function PlanPage() {
           <PlanGrid
             planId={plan.id}
             weekStart={weekStart}
-            weekStartDay={weekStartDay}
+            weekStartDay={household?.week_start_day ?? 0}
             memberTarget={memberTarget ?? null}
             householdId={householdId}
             currentUserId={session?.user.id}
