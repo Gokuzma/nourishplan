@@ -19,6 +19,7 @@ export interface SwapRecipe {
   id: string
   name: string
   meal_types: string[]
+  servings?: number
 }
 
 const SLOT_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
