@@ -997,6 +997,11 @@ export function PlanGrid({
               slotTooltipsByDay={slotTooltipsByDay}
               slotViolationsByDay={slotViolationsByDay}
               getSlotFreezerFriendly={getSlotFreezerFriendly}
+              getSlotPortion={slot => {
+                const mine = slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions
+                  .find(s => s.memberId === focusMemberId)
+                return mine ? { name: mine.memberName, servings: mine.servings } : undefined
+              }}
               pendingDropSlotKey={pendingDropSlotKey}
               onAssign={(di, sn) => openPicker(di, sn, false)}
               onSwap={(di, sn) => openPicker(di, sn, true)}

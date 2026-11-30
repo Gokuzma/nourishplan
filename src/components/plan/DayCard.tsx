@@ -191,7 +191,7 @@ export function DayCard({
                 onLog={s?.meals && onLogSlot
                   ? () => onLogSlot(s, getSuggestedServings(slotName))
                   : undefined}
-                onSuggestAlternative={s?.meals && onSuggestAlternative
+                onSuggestAlternative={s?.meals && s.leftover_of_day == null && onSuggestAlternative
                   ? () => onSuggestAlternative(slotName)
                   : undefined}
                 isLocked={s?.is_locked}
@@ -228,7 +228,7 @@ export function DayCard({
                 onLog={s.meals && onLogSlot
                   ? () => onLogSlot(s, getSuggestedServings(s.slot_name))
                   : undefined}
-                onSuggestAlternative={s.meals && onSuggestAlternative
+                onSuggestAlternative={s.meals && s.leftover_of_day == null && onSuggestAlternative
                   ? () => onSuggestAlternative(s.slot_name)
                   : undefined}
                 isLocked={s.is_locked}

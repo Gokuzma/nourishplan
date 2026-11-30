@@ -20,6 +20,8 @@ interface PlanCellProps {
   violationCount?: number
   hasAllergyViolation?: boolean
   isFreezerFriendly?: boolean
+  /** The picked person's share of this meal, in servings. */
+  portion?: { name: string; servings: number }
   pendingDrop: boolean
   onAssign: () => void
   onSwap: () => void
@@ -76,6 +78,7 @@ export function PlanCell({
   violationCount,
   hasAllergyViolation,
   isFreezerFriendly,
+  portion,
   pendingDrop,
   onAssign,
   onSwap,
@@ -174,6 +177,11 @@ export function PlanCell({
               </button>
             )}
           </div>
+          {portion && (
+            <div className="slot-meta tnum" data-testid="cell-portion">
+              {portion.name}: {portion.servings.toFixed(1)} serv = {Math.round(kcal * portion.servings)} kcal
+            </div>
+          )}
           {(fillLabels.length > 0 || (scheduleStatus && scheduleStatus !== 'prep')) && (
             <div className="slot-tags">
               {fillLabels.map(l => (

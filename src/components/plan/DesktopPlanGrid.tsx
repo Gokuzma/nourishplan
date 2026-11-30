@@ -17,6 +17,8 @@ interface DesktopPlanGridProps {
   slotTooltipsByDay?: Map<number, Map<string, string>>
   slotViolationsByDay?: Map<number, Map<string, { count: number; hasAllergy: boolean }>>
   getSlotFreezerFriendly: (slot: SlotWithMeal) => boolean
+  /** The picked person's share of a planned meal, when they are eating it. */
+  getSlotPortion?: (slot: SlotWithMeal) => { name: string; servings: number } | undefined
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
   onSwap: (dayIndex: number, slotName: string) => void
@@ -59,6 +61,7 @@ export function DesktopPlanGrid({
   slotTooltipsByDay,
   slotViolationsByDay,
   getSlotFreezerFriendly,
+  getSlotPortion,
   pendingDropSlotKey,
   onAssign,
   onSwap,
@@ -102,6 +105,7 @@ export function DesktopPlanGrid({
             slotTooltips={slotTooltipsByDay?.get(dayOfWeek)}
             slotViolations={slotViolationsByDay?.get(di)}
             getSlotFreezerFriendly={getSlotFreezerFriendly}
+            getSlotPortion={getSlotPortion}
             pendingDropSlotKey={pendingDropSlotKey}
             onAssign={onAssign}
             onSwap={onSwap}
@@ -129,6 +133,8 @@ interface DayRowProps {
   slotTooltips?: Map<string, string>
   slotViolations?: Map<string, { count: number; hasAllergy: boolean }>
   getSlotFreezerFriendly: (slot: SlotWithMeal) => boolean
+  /** The picked person's share of a planned meal, when they are eating it. */
+  getSlotPortion?: (slot: SlotWithMeal) => { name: string; servings: number } | undefined
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
   onSwap: (dayIndex: number, slotName: string) => void
@@ -152,6 +158,7 @@ function DayRow({
   slotTooltips,
   slotViolations,
   getSlotFreezerFriendly,
+  getSlotPortion,
   pendingDropSlotKey,
   onAssign,
   onSwap,
@@ -195,6 +202,7 @@ function DayRow({
             violationCount={slotViolations?.get(slotName)?.count}
             hasAllergyViolation={slotViolations?.get(slotName)?.hasAllergy}
             isFreezerFriendly={slot ? getSlotFreezerFriendly(slot) : false}
+            portion={slot && getSlotPortion ? getSlotPortion(slot) : undefined}
             pendingDrop={pendingDropSlotKey === `${dayIndex}:${slotName}`}
             onAssign={() => onAssign(dayIndex, slotName)}
             onSwap={() => onSwap(dayIndex, slotName)}
