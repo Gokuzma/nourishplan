@@ -186,13 +186,13 @@ describe('Settings Profiles section', () => {
     expect(screen.getByTestId('diet').textContent).toBe('p-kid')
   })
 
-  it('non-admin cannot open another adult; admin can set their schedule only', () => {
+  it('non-admin cannot open another adult; an admin can set their schedule and diet', () => {
     const { unmount } = render(<ProfilesSection householdId="h" currentUserId="u-self" isAdmin={false} />)
     expect(screen.queryByRole('button', { name: /Alex/ })).toBeNull()
     unmount()
     render(<ProfilesSection householdId="h" currentUserId="u-admin" isAdmin />)
     fireEvent.click(screen.getByRole('button', { name: /Sam/ }))
     expect(screen.getByTestId('schedule').textContent).toBe('u-self')
-    expect(screen.queryByTestId('diet')).toBeNull()
+    expect(screen.getByTestId('diet').textContent).toBe('u-self')
   })
 })

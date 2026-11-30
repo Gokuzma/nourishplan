@@ -121,6 +121,10 @@ export const queryKeys = {
     latestForMeal: (householdId: string | undefined, mealId: string | undefined) =>
       ['cook-session', householdId, 'meal', mealId, 'latest'] as const,
   },
+  memberNotices: {
+    unread: (userId: string | undefined) =>
+      ['member-notices', userId, 'unread'] as const,
+  },
   batchPrep: {
     summary: (householdId: string | undefined, planId: string | undefined) =>
       ['batch-prep', householdId, planId] as const,
