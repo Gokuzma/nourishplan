@@ -22,7 +22,7 @@ import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSch
 import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../../utils/schedule'
 import { groupRecipesForSlot, typedMealName } from '../../utils/recipePicker'
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
-import { planBudgetNote } from '../../utils/planBudgetNote'
+import { planBudgetNote, shoppingListNote } from '../../utils/planBudgetNote'
 import { LogMealModal } from '../log/LogMealModal'
 import { DayCard } from './DayCard'
 import { DayPills } from './DayPills'
@@ -436,6 +436,11 @@ export function PlanGrid({
   const budgetNote = useMemo(() => {
     const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined
     return planBudgetNote(snapshot?.budget)
+  }, [latestGeneration])
+
+  const listNote = useMemo(() => {
+    const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined
+    return shoppingListNote(snapshot?.shoppingListCounted, snapshot?.shoppingListUsed)
   }, [latestGeneration])
 
   // Suggestion data — fetched once for the whole grid
@@ -882,6 +887,10 @@ export function PlanGrid({
           <p className={`text-xs font-sans ${budgetNote.over ? 'text-amber-700 dark:text-amber-400' : 'text-text/60'}`}>
             {budgetNote.text}
           </p>
+        )}
+
+        {!isGenerating && listNote && (
+          <p className="text-xs font-sans text-text/60" data-testid="shopping-list-note">{listNote}</p>
         )}
 
         {pregnancyUnchecked && (

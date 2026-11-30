@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { planBudgetNote } from '../src/utils/planBudgetNote'
+import { planBudgetNote, shoppingListNote } from '../src/utils/planBudgetNote'
 
 describe('planBudgetNote', () => {
   it('reports the estimate against the budget', () => {
@@ -45,5 +45,22 @@ describe('planBudgetNote', () => {
     expect(planBudgetNote({ weekly: '100', estimatedToBuy: 10 })).toBeNull()
     expect(planBudgetNote({ weekly: 100 })).toBeNull()
     expect(planBudgetNote({ weekly: 100, estimatedToBuy: '10' })).toBeNull()
+  })
+})
+
+describe('shoppingListNote', () => {
+  it('names the listed items the week uses and how many meals use each', () => {
+    expect(shoppingListNote(['eggs', 'spinach', 'toilet paper'], [{ name: 'eggs', meals: 3 }, { name: 'spinach', meals: 1 }]))
+      .toBe('From your shopping list, this week uses: eggs (3 meals), spinach (1 meal).')
+  })
+
+  it('says so when the planner counted the list and no meal uses it', () => {
+    expect(shoppingListNote(['toilet paper'], [])).toBe("Nothing from your shopping list is used by this week's meals.")
+    expect(shoppingListNote(['eggs'], undefined)).toBe("Nothing from your shopping list is used by this week's meals.")
+  })
+
+  it('says nothing when the list was not counted', () => {
+    expect(shoppingListNote(undefined, undefined)).toBeNull()
+    expect(shoppingListNote([], [{ name: 'eggs', meals: 2 }])).toBeNull()
   })
 })
