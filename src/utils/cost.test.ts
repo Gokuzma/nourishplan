@@ -3,6 +3,7 @@ import {
   normaliseToCostPer100g,
   computeRecipeCostPerServing,
   computeRecipeCostWithEstimates,
+  formatFoodPriceDetail,
   formatCost,
   summariseWeeklySpend,
 } from './cost'
@@ -166,5 +167,18 @@ describe('computeRecipeCostWithEstimates', () => {
     const result = computeRecipeCostWithEstimates([ingredients[0], ingredients[2]], 2, 0.44)
     expect(result.estimatedPerServing).toBe(0)
     expect(result.costPerServing).toBeCloseTo(1.5)
+  })
+})
+
+describe('formatFoodPriceDetail', () => {
+  it('shows the pack, the price and weight of one item, and the price by weight for a counted food', () => {
+    expect(formatFoodPriceDetail({ cost_per_100g: 0.61, cost_per_unit: 0.3063, grams_per_unit: 50, pack_size: '30 ct', pack_price: 9.19 }))
+      .toBe('30 ct for $9.19 · $0.31 each · 50 g each · $0.61/100g')
+  })
+
+  it('shows a weighed pack, a per-kilo price and a price with no pack', () => {
+    expect(formatFoodPriceDetail({ cost_per_100g: 1.275, pack_size: '454 g', pack_price: 5.79 })).toBe('454 g for $5.79 · $1.27/100g')
+    expect(formatFoodPriceDetail({ cost_per_100g: 0.152, pack_size: 'per kg', pack_price: 1.52 })).toBe('$1.52/kg')
+    expect(formatFoodPriceDetail({ cost_per_100g: 0.5 })).toBe('$0.50/100g')
   })
 })
