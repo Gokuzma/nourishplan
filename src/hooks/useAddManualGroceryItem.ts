@@ -16,7 +16,13 @@ export function useAddManualGroceryItem() {
   const { data: membership } = useHousehold()
 
   return useMutation({
-    mutationFn: async ({ listId: existingListId, weekStart, name }: { listId?: string; weekStart: string; name: string }) => {
+    mutationFn: async ({ listId: existingListId, weekStart, name, pack }: {
+      listId?: string
+      weekStart: string
+      name: string
+      /** A saved product picked from the suggestions: its pack goes on the list with its price. */
+      pack?: { quantity: number | null; unit: string | null; cost: number; store: string | null }
+    }) => {
       const householdId = membership?.household_id
       if (!householdId) throw new Error('No household found')
       const userId = session?.user.id
@@ -43,8 +49,8 @@ export function useAddManualGroceryItem() {
           household_id: householdId,
           food_name: name,
           food_id: null,
-          quantity: null,
-          unit: null,
+          quantity: pack?.quantity ?? null,
+          unit: pack?.unit ?? null,
           category: categorizeFoodName(name),
           category_source: 'auto',
           is_checked: false,
@@ -52,8 +58,8 @@ export function useAddManualGroceryItem() {
           checked_at: null,
           is_manual: true,
           is_staple_restock: false,
-          estimated_cost: null,
-          notes: 'Added by you',
+          estimated_cost: pack?.cost ?? null,
+          notes: pack?.store ? `Added by you · ${pack.store}` : 'Added by you',
         })
         .select()
         .single()
