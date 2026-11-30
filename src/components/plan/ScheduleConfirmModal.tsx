@@ -11,6 +11,8 @@ export interface GenerateOptions {
   weeklyBudget: number | null
   /** Plan as if the things typed onto the grocery list and not yet bought are in the house. */
   includeShoppingList: boolean
+  /** Also replace some of the planner's picks with cheaper recipes when that saves real money. */
+  cheaperSwaps: boolean
 }
 
 interface ScheduleConfirmModalProps {
@@ -57,6 +59,7 @@ export function ScheduleConfirmModal({
   const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
   const [weekIdeas, setWeekIdeas] = useState('')
   const [includeShoppingList, setIncludeShoppingList] = useState(true)
+  const [cheaperSwaps, setCheaperSwaps] = useState(false)
   const [budgetText, setBudgetText] = useState(weeklyBudget != null ? String(weeklyBudget) : '')
   // Only a valid amount that differs from the saved one counts as a change;
   // confirming, clearing the field or typing 0 leaves the saved budget alone.
@@ -127,6 +130,24 @@ export function ScheduleConfirmModal({
           </span>
         </label>
 
+        <label className="flex items-start gap-2 mt-4 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={cheaperSwaps && inventoryFocus !== 0}
+            disabled={inventoryFocus === 0}
+            onChange={e => setCheaperSwaps(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="block text-sm font-semibold text-text">Look for cheaper swaps</span>
+            <span className="block text-xs text-text/60">
+              After planning, up to four of the costliest meals are swapped for cheaper recipes of yours when a swap
+              saves at least $1.50. Favourites (cooked before and rated 4 or more) and locked meals are never swapped.
+              {inventoryFocus === 0 ? ' Not used with "New recipes".' : ' Left unticked, meals are only swapped when the week is over your budget.'}
+            </span>
+          </span>
+        </label>
+
         <label htmlFor="week-ideas" className="block text-sm font-bold text-primary mt-5 mb-1">
           Anything you&apos;d like to eat this week?
         </label>
@@ -178,7 +199,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && inventoryFocus !== 0 })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && inventoryFocus !== 0, cheaperSwaps: cheaperSwaps && inventoryFocus !== 0 })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan
