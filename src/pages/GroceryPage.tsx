@@ -58,6 +58,7 @@ export function GroceryPage() {
     () => [
       ...foodPrices.map(price => ({
         name: price.food_name,
+        group: price.source_note ? `${price.store}|${price.source_note}` : undefined,
         detail: [
           price.store,
           // The product the price was read from, without the bracketed working
