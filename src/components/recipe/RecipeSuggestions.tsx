@@ -18,7 +18,7 @@ interface Suggestion {
   why: string
 }
 
-type Mode = 'have' | 'cheaper'
+type Mode = 'have' | 'cheaper' | 'protein'
 
 /**
  * "Suggest changes" on a recipe: ways to cook it with what is in the house, or
@@ -104,10 +104,11 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
         <span className="eyebrow">Suggest changes</span>
         <button onClick={() => ask('have')} disabled={loading} className="btn btn-sm">Use what we have</button>
         <button onClick={() => ask('cheaper')} disabled={loading} className="btn btn-sm">Make it cheaper</button>
+        <button onClick={() => ask('protein')} disabled={loading} className="btn btn-sm">Boost protein</button>
       </div>
       {loading && (
         <p className="serif-italic mt-2" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-          {mode === 'have' ? 'Looking through your inventory…' : 'Looking for cheaper ingredients…'}
+          {mode === 'have' ? 'Looking through your inventory…' : mode === 'protein' ? 'Looking for ways to add protein…' : 'Looking for cheaper ingredients…'}
         </p>
       )}
       {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
@@ -115,14 +116,14 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
         <div className="mt-2" style={{ borderLeft: '2px solid var(--rule-soft)', paddingLeft: 12 }}>
           {result.suggestions.length === 0 && !result.note && (
             <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-              {mode === 'have' ? 'Nothing to change: you have what this recipe needs, or nothing at home can stand in.' : 'No cheaper swap worth making.'}
+              {mode === 'have' ? 'Nothing to change: you have what this recipe needs, or nothing at home can stand in.' : mode === 'protein' ? 'Nothing sensible to add.' : 'No cheaper swap worth making.'}
             </p>
           )}
           <ul>
             {result.suggestions.map(suggestion => (
               <li key={`${suggestion.replace}-${suggestion.with}`} style={{ padding: '6px 0' }}>
                 <span className="serif" style={{ fontSize: 14 }}>
-                  {suggestion.replace} → {suggestion.with}
+                  {suggestion.replace.toLowerCase() === 'add' ? `Add ${suggestion.with}` : `${suggestion.replace} → ${suggestion.with}`}
                 </span>
                 <span className="block" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>{suggestion.why}</span>
               </li>
