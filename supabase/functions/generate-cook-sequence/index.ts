@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -225,7 +226,7 @@ serve(async (req) => {
     }
 
     // Multi-recipe or multi-member path: call Claude
-    const model = (recipeIds.length > 1 || memberIds.length > 1) ? "claude-sonnet-4-5" : "claude-haiku-4-5";
+    const model = (recipeIds.length > 1 || memberIds.length > 1) ? LARGE_MODEL : SMALL_MODEL;
 
     // Fetch member names for lane assignment
     let membersForClaude: { id: string; name: string }[] = [];
@@ -268,6 +269,7 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         model,
+        ...modelParams(model),
         max_tokens: 4096,
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: JSON.stringify(userInput) }],
@@ -285,7 +287,7 @@ serve(async (req) => {
     }
 
     const claudeJson = await claudeRes.json();
-    const responseText = claudeJson.content?.[0]?.text ?? "";
+    const responseText = replyText(claudeJson);
     const jsonMatch = responseText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       if (jobId) {
