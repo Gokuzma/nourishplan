@@ -130,10 +130,10 @@ insert into m_person values (${LOGIN}, null, ${S}, null);
 insert into m_person select hm.user_id, null, null, gen_random_uuid() from public.household_members hm where hm.household_id = ${SRC} and hm.user_id <> ${LOGIN};
 insert into m_person select null, mp.id, null, gen_random_uuid() from public.member_profiles mp where mp.household_id = ${SRC};
 insert into public.member_profiles (id, household_id, managed_by, name, is_child, birth_year)
-  select m.new_profile, (select new_id from m_h), ${S}, coalesce(p.display_name, 'Member'), false, null
+  select m.new_profile, (select new_id from m_h), ${S}, coalesce(p.display_name, 'Member') || ' (sandbox)', false, null
     from m_person m join public.profiles p on p.id = m.old_user where m.new_profile is not null and m.old_user is not null
   union all
-  select m.new_profile, (select new_id from m_h), ${S}, mp.name, mp.is_child, mp.birth_year
+  select m.new_profile, (select new_id from m_h), ${S}, mp.name || ' (sandbox)', mp.is_child, mp.birth_year
     from m_person m join public.member_profiles mp on mp.id = m.old_profile;
 
 insert into public.nutrition_targets (household_id, user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, micronutrients, custom_goals, macro_mode, birth_date, sex, height_cm, weight_kg, target_weight_kg, pre_pregnancy_weight_kg, activity_level, is_pregnant, due_date, notes)
