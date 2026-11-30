@@ -17,6 +17,10 @@ interface SwapSuggestionsProps {
   weekStart: string
   /** The repeated meal (meal id, as the repeat warning carries it). */
   mealId: string
+  /** Replace the meal in this slot, instead of the meal's last unpinned appearance. */
+  slotId?: string
+  /** Called once a replacement has been saved. */
+  onDone?: () => void
 }
 
 /**
@@ -30,7 +34,7 @@ interface SwapSuggestionsProps {
  * and none that is unsafe in pregnancy while someone is pregnant. Nothing is
  * offered until the ingredients needed for that check have loaded.
  */
-export function SwapSuggestions({ planId, weekStart, mealId }: SwapSuggestionsProps) {
+export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: SwapSuggestionsProps) {
   const { data: slots = [] } = useMealPlanSlots(planId)
   const { data: recipes = [] } = useRecipes()
   const { data: macrosById } = useRecipeMacros()
@@ -52,7 +56,10 @@ export function SwapSuggestions({ planId, weekStart, mealId }: SwapSuggestionsPr
     enabled: !!householdId,
   })
 
-  const target = useMemo(() => swapTargetFor(slots, mealId), [slots, mealId])
+  const target = useMemo(
+    () => (slotId ? slots.find(slot => slot.id === slotId) ?? null : swapTargetFor(slots, mealId)),
+    [slots, mealId, slotId],
+  )
   // A wider pool than is shown, so screening can drop some and still leave three
   const pool = useMemo(
     () => (target ? swapCandidates(recipes, macrosById, slots, target, query, 15) : []),
@@ -107,6 +114,7 @@ export function SwapSuggestions({ planId, weekStart, mealId }: SwapSuggestionsPr
         mealId: newMealId,
         isOverride: true,
       })
+      onDone?.()
     } catch {
       setFailed(true)
     }

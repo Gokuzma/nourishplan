@@ -58,7 +58,6 @@ vi.mock('../src/hooks/usePlanGeneration', () => ({
     isError: false,
   })),
   useLatestGeneration: vi.fn(() => ({ data: null, isPending: false, isError: false })),
-  useSuggestAlternative: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   useTypicalGenerationSeconds: vi.fn(() => 45),
 }))
 

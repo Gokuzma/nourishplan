@@ -16,7 +16,7 @@ import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { useHouseholdMembers, useMemberProfiles } from '../../hooks/useHousehold'
-import { useGeneratePlan, useGenerationJob, useLatestGeneration, useSuggestAlternative, useTypicalGenerationSeconds } from '../../hooks/usePlanGeneration'
+import { useGeneratePlan, useGenerationJob, useLatestGeneration, useTypicalGenerationSeconds } from '../../hooks/usePlanGeneration'
 import { useNutritionGaps } from '../../hooks/useNutritionGaps'
 import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSchedule'
 import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../../utils/schedule'
@@ -40,6 +40,7 @@ import { getPriorityOrder } from './PriorityOrderPanel'
 import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
+import { SwapSuggestions } from './SwapSuggestions'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
@@ -318,7 +319,6 @@ export function PlanGrid({
 
   // Generation hooks
   const generatePlan = useGeneratePlan()
-  const suggestAlternative = useSuggestAlternative()
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
@@ -508,6 +508,8 @@ export function PlanGrid({
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0)
   const [dayEditorIndex, setDayEditorIndex] = useState<number | null>(null)
+  // The one meal the household asked for alternatives to
+  const [alternativeFor, setAlternativeFor] = useState<{ slotId: string; mealId: string; mealName: string } | null>(null)
   // The planned meal whose recipe is shown in a card over the page
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
@@ -825,16 +827,10 @@ export function PlanGrid({
         onSwapSlot={slotName => openPicker(i, slotName, true)}
         onLogSlot={(slot, suggestedServings) => setLogModalState({ slot, suggestedServings })}
         onToggleLock={handleToggleLock}
-        onSuggestAlternative={slotName =>
-          suggestAlternative.mutate({
-            planId,
-            weekStart,
-            dayIndex: i,
-            slotName,
-            priorityOrder: householdId ? getPriorityOrder(householdId) : priorityOrder,
-            recipeMix: householdId ? getRecipeMix(householdId) : recipeMix,
-          })
-        }
+        onSuggestAlternative={slotName => {
+          const slot = slots.find(s => s.day_index === i && s.slot_name === slotName)
+          if (slot?.meal_id) setAlternativeFor({ slotId: slot.id, mealId: slot.meal_id, mealName: slot.meals?.name ?? slotName })
+        }}
         pendingDropSlotKey={pendingDropSlotKey}
         onDropSwap={executeSwap}
         onDropReplace={executeReplace}
@@ -1071,6 +1067,28 @@ export function PlanGrid({
           onLeftover={handleLeftover}
           onClose={() => setPickerState(null)}
         />
+      )}
+
+      {/* Alternatives for one meal: a few recipes to pick from. (This used to
+          regenerate the whole week, using up a planner run.) */}
+      {alternativeFor && createPortal(
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-label={`Alternatives to ${alternativeFor.mealName}`}>
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setAlternativeFor(null)} />
+          <div className="relative bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-sm max-h-[70vh] overflow-y-auto p-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-text font-sans">Instead of {alternativeFor.mealName}</h3>
+              <button onClick={() => setAlternativeFor(null)} aria-label="Close alternatives" className="text-text/40 hover:text-text transition-colors text-xl leading-none">&times;</button>
+            </div>
+            <SwapSuggestions
+              planId={planId}
+              weekStart={weekStart}
+              mealId={alternativeFor.mealId}
+              slotId={alternativeFor.slotId}
+              onDone={() => setAlternativeFor(null)}
+            />
+          </div>
+        </div>,
+        document.body,
       )}
 
       {/* A planned meal's recipe, shown without leaving the plan */}

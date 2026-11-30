@@ -137,37 +137,3 @@ export function useTypicalGenerationSeconds(): number {
 
   return data ?? DEFAULT_TYPICAL_SECONDS
 }
-
-export function useSuggestAlternative() {
-  const { data: membership } = useHousehold()
-  const householdId = membership?.household_id
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: async (params: {
-      planId: string
-      weekStart: string
-      dayIndex: number
-      slotName: string
-      priorityOrder: string[]
-      recipeMix?: RecipeMix
-    }) => {
-      const { data, error } = await supabase.functions.invoke(PLAN_FN, {
-        body: {
-          householdId,
-          planId: params.planId,
-          weekStart: params.weekStart,
-          priorityOrder: params.priorityOrder,
-          recipeMix: params.recipeMix,
-          singleSlot: { dayIndex: params.dayIndex, slotName: params.slotName },
-        },
-      })
-      if (error) throw error
-      if (!data?.success) throw new Error(data?.error || 'Suggestion failed')
-      return data
-    },
-    onSuccess: (_, params) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(params.planId) })
-    },
-  })
-}
