@@ -9,7 +9,10 @@ import { useAssignSlot, useMealPlanSlots } from '../../hooks/useMealPlan'
 import { useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useRecipeMacros, useRecipes } from '../../hooks/useRecipes'
 import { DEFAULT_SLOTS } from '../../utils/mealPlan'
-import { slotLabel } from '../../utils/slotStates'
+import { slotLabel, slotRecipeId } from '../../utils/slotStates'
+import { useFoodPrices, useReferencePrices, getPriceForIngredient } from '../../hooks/useFoodPrices'
+import { computeRecipeCostWithEstimates, formatCost } from '../../utils/cost'
+import { typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
 import { swapCandidates, swapTargetFor } from '../../utils/swapCandidates'
 
 interface SwapSuggestionsProps {
@@ -41,6 +44,9 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
   const assignSlot = useAssignSlot()
   const mealForRecipe = useGetOrCreateMealForRecipe()
   const [query, setQuery] = useState('')
+  const [cheaperOnly, setCheaperOnly] = useState(false)
+  const { data: foodPrices } = useFoodPrices()
+  const { data: referencePrices } = useReferencePrices()
   const [failed, setFailed] = useState(false)
 
   const { data: membership } = useHousehold()
@@ -62,34 +68,65 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
   )
   // A wider pool than is shown, so screening can drop some and still leave three
   const pool = useMemo(
-    () => (target ? swapCandidates(recipes, macrosById, slots, target, query, 15) : []),
-    [recipes, macrosById, slots, target, query],
+    // "Cheaper only" looks through every recipe that fits, not just the closest in nutrition
+    () => (target ? swapCandidates(recipes, macrosById, slots, target, query, cheaperOnly ? recipes.length : 15) : []),
+    [recipes, macrosById, slots, target, query, cheaperOnly],
   )
-  const poolIds = pool.map(recipe => recipe.id).sort()
-  const { data: ingredientNames } = useQuery({
+  const currentRecipeId = target ? slotRecipeId(target) : null
+  const poolIds = [...pool.map(recipe => recipe.id), ...(currentRecipeId ? [currentRecipeId] : [])].sort()
+  const { data: ingredientsByRecipe } = useQuery({
     queryKey: ['swap-ingredients', poolIds.join(',')],
     queryFn: async () => {
-      const { data, error } = await supabase.from('recipe_ingredients').select('recipe_id, ingredient_name').in('recipe_id', poolIds)
+      const { data, error } = await supabase
+        .from('recipe_ingredients')
+        .select('recipe_id, ingredient_id, ingredient_name, quantity_grams')
+        .in('recipe_id', poolIds)
       if (error) throw error
-      const byRecipe = new Map<string, string[]>()
-      for (const row of data ?? []) byRecipe.set(row.recipe_id, [...(byRecipe.get(row.recipe_id) ?? []), row.ingredient_name ?? ''])
+      const byRecipe = new Map<string, { ingredient_id: string; ingredient_name: string | null; quantity_grams: number }[]>()
+      for (const row of data ?? []) byRecipe.set(row.recipe_id, [...(byRecipe.get(row.recipe_id) ?? []), row])
       return byRecipe
     },
     enabled: poolIds.length > 0,
   })
-  const screening = !!target && pool.length > 0 && (!ingredientNames || !wontEat || !targets)
+  // What a serving costs to make, unpriced ingredients at the typical price
+  const costPerServing = useMemo(() => {
+    const costs = new Map<string, number>()
+    if (!ingredientsByRecipe || !foodPrices) return costs
+    const typical = typicalCostPer100g((referencePrices ?? []).map(r => r.cost_per_100g))
+    const servingsById = new Map(recipes.map(recipe => [recipe.id, recipe.servings ?? 1]))
+    for (const [recipeId, rows] of ingredientsByRecipe) {
+      const { costPerServing: cost } = computeRecipeCostWithEstimates(
+        rows.map(row => ({
+          quantity_grams: row.quantity_grams,
+          cost_per_100g: getPriceForIngredient(foodPrices, row.ingredient_id, undefined, row.ingredient_name, referencePrices),
+          name: row.ingredient_name,
+        })),
+        servingsById.get(recipeId) ?? 1,
+        typical,
+      )
+      costs.set(recipeId, cost)
+    }
+    return costs
+  }, [ingredientsByRecipe, foodPrices, referencePrices, recipes])
+  const currentCost = currentRecipeId ? costPerServing.get(currentRecipeId) : undefined
+
+  const screening = !!target && pool.length > 0 && (!ingredientsByRecipe || !wontEat || !targets)
   const candidates = useMemo(() => {
-    if (!ingredientNames || !wontEat || !targets) return []
+    if (!ingredientsByRecipe || !wontEat || !targets) return []
     const banned = wontEat.map(entry => entry.food_name)
     const anyonePregnant = targets.some(row => isCurrentlyPregnant(row, new Date()))
-    return pool
-      .filter(recipe => {
-        const names = ingredientNames.get(recipe.id) ?? []
-        if (containsBannedIngredient([recipe.name, ...names], banned)) return false
-        return !(anyonePregnant && isPregnancyUnsafe(recipe.name, names))
-      })
+    const safe = pool.filter(recipe => {
+      const names = (ingredientsByRecipe.get(recipe.id) ?? []).map(row => row.ingredient_name ?? '')
+      if (containsBannedIngredient([recipe.name, ...names], banned)) return false
+      return !(anyonePregnant && isPregnancyUnsafe(recipe.name, names))
+    })
+    if (!cheaperOnly || currentCost == null) return safe.slice(0, 3)
+    const costOf = (id: string) => costPerServing.get(id) ?? Number.POSITIVE_INFINITY
+    return safe
+      .filter(recipe => costOf(recipe.id) > 0 && costOf(recipe.id) < currentCost)
+      .sort((a, b) => costOf(a.id) - costOf(b.id))
       .slice(0, 3)
-  }, [pool, ingredientNames, wontEat, targets])
+  }, [pool, ingredientsByRecipe, wontEat, targets, cheaperOnly, currentCost, costPerServing])
   const busy = assignSlot.isPending || mealForRecipe.isPending
 
   if (!target) {
@@ -125,15 +162,23 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
       <p className="text-xs text-text/60 font-sans">
         Replace it on {slotLabel(weekStart, target.day_index, target.slot_name)} with:
       </p>
+      <label className="flex items-center gap-2 text-xs text-text/70 font-sans cursor-pointer">
+        <input type="checkbox" checked={cheaperOnly} onChange={e => setCheaperOnly(e.target.checked)} />
+        Cheaper only
+        {currentCost != null && currentCost > 0 && <span className="text-text/50">(this meal: about {formatCost(currentCost)} a serving)</span>}
+      </label>
       {screening ? (
         <p className="text-xs text-text/60 font-sans">Checking recipes against your household's restrictions…</p>
       ) : candidates.length === 0 ? (
         <p className="text-xs text-text/60 font-sans">
-          {query.trim() ? 'No recipe with those words fits this meal.' : 'No other recipe in your cookbook fits this meal.'}
+          {cheaperOnly
+            ? 'No recipe that fits this meal costs less.'
+            : query.trim() ? 'No recipe with those words fits this meal.' : 'No other recipe in your cookbook fits this meal.'}
         </p>
       ) : (
         candidates.map(recipe => {
           const macros = macrosById?.get(recipe.id)
+          const cost = costPerServing.get(recipe.id)
           return (
             <button
               key={recipe.id}
@@ -147,6 +192,8 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
                 {macros && macros.calories > 0
                   ? `${Math.round(macros.calories)} kcal · P ${Math.round(macros.protein)}g per serving`
                   : 'No nutrition data'}
+                {cost != null && cost > 0 && ` · about ${formatCost(cost)}`}
+                {cost != null && cost > 0 && currentCost != null && cost < currentCost && ` (saves ${formatCost(currentCost - cost)} a serving)`}
               </span>
             </button>
           )
