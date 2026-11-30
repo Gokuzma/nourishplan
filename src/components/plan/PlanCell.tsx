@@ -25,6 +25,8 @@ interface PlanCellProps {
   onSwap: () => void
   onClear: () => void
   onToggleLock: () => void
+  /** Opens the recipe this meal was planned from. */
+  onView?: () => void
   onDropSwap: () => void
   onDropReplace: () => void
   onDropCancel: () => void
@@ -79,6 +81,7 @@ export function PlanCell({
   onSwap,
   onClear,
   onToggleLock,
+  onView,
   onDropSwap,
   onDropReplace,
   onDropCancel,
@@ -160,6 +163,16 @@ export function PlanCell({
           <div className="slot-meta tnum">
             {Math.round(kcal)} kcal
             {isFreezerFriendly && <span style={{ marginLeft: 6, color: 'var(--sky)' }} title="Freezer-friendly">❄</span>}
+            {onView && (
+              <button
+                type="button"
+                onClick={onView}
+                style={{ marginLeft: 8, background: 'none', border: 0, padding: 0, color: 'var(--ink-dim)', font: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}
+                aria-label={`View recipe for ${slot.meals!.name}`}
+              >
+                view recipe
+              </button>
+            )}
           </div>
           {(fillLabels.length > 0 || (scheduleStatus && scheduleStatus !== 'prep')) && (
             <div className="slot-tags">

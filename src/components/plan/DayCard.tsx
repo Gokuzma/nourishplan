@@ -3,6 +3,7 @@ import { calcIngredientNutrition, calcMealNutrition, calcDayNutrition } from '..
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { ProgressRing } from './ProgressRing'
 import { SlotCard } from './SlotCard'
+import { slotRecipeId } from '../../utils/slotStates'
 import { DropActionMenu } from './DropActionMenu'
 import type { NutritionTarget, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -74,6 +75,8 @@ interface DayCardProps {
   slotTooltips?: Map<string, string>
   slotFreezerFriendly?: Map<string, boolean>
   onCookSlot?: (slotId: string, mealId: string) => void
+  /** Opens a planned meal's recipe. */
+  onViewRecipe?: (recipeId: string) => void
   onEditSchedule?: () => void
 }
 
@@ -102,6 +105,7 @@ export function DayCard({
   slotTooltips,
   slotFreezerFriendly,
   onCookSlot,
+  onViewRecipe,
   onEditSchedule,
 }: DayCardProps) {
   const weekStartDate = new Date(weekStart + 'T00:00:00Z')
@@ -185,6 +189,7 @@ export function DayCard({
                 scheduleTooltip={slotTooltips?.get(slotName) ?? undefined}
                 isFreezerFriendly={slotFreezerFriendly?.get(slotName) ?? false}
                 onCook={s?.meal_id && onCookSlot ? () => onCookSlot(s!.id, s!.meal_id!) : undefined}
+                onView={slotRecipeId(s) && onViewRecipe ? () => onViewRecipe(slotRecipeId(s)!) : undefined}
               />
               {pendingDropSlotKey === dropKey && onDropSwap && onDropReplace && onDropCancel && (
                 <DropActionMenu onSwap={onDropSwap} onReplace={onDropReplace} onCancel={onDropCancel} />
@@ -221,6 +226,7 @@ export function DayCard({
                 scheduleTooltip={slotTooltips?.get(s.slot_name) ?? undefined}
                 isFreezerFriendly={slotFreezerFriendly?.get(s.slot_name) ?? false}
                 onCook={s.meal_id && onCookSlot ? () => onCookSlot(s.id, s.meal_id!) : undefined}
+                onView={slotRecipeId(s) && onViewRecipe ? () => onViewRecipe(slotRecipeId(s)!) : undefined}
               />
               {pendingDropSlotKey === dropKey && onDropSwap && onDropReplace && onDropCancel && (
                 <DropActionMenu onSwap={onDropSwap} onReplace={onDropReplace} onCancel={onDropCancel} />

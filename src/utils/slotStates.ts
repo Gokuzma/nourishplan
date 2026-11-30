@@ -55,6 +55,11 @@ function timeIndex(dayIndex: number, slotName: string): number {
   return dayIndex * SLOT_ORDER.length + SLOT_ORDER.indexOf(slotName)
 }
 
+/** The recipe a slot's meal was planned from, or null (a ready meal or a hand-built meal has none). */
+export function slotRecipeId(slot: { meals: { meal_items: { item_type: string; item_id: string }[] } | null } | null | undefined): string | null {
+  return slot?.meals?.meal_items.find(item => item.item_type === 'recipe')?.item_id ?? null
+}
+
 export function isOpenSlot(slot: Pick<StateSlot, 'is_placeholder' | 'meal_id'> | null | undefined): boolean {
   return !!slot?.is_placeholder && !slot.meal_id
 }
