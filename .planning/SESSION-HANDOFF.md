@@ -51,7 +51,6 @@ ourishplan-backups\store-prices\saved-to-household-2026-11-30.json`. Undo: delet
 
 - **Sandbox:** `sandbox-family@nourishplan.test` is a copy of the real household (`docs/sandbox.md`, `scripts/copy-household.mjs`), signed in on the local test copy for Stacy. Sim Family is left alone as the fixture.
 - **Custom plan start dates were broken (L-076):** the household's week of 2026-11-30 was started on a Monday while `week_start_day` was Sunday, so after a reload the Plan page asked to start the week again and Grocery/Today saw no plan. On `next` the pages now look up the plan covering the date (`usePlanWeekStart`, `fetchPlanWeekStart`) and the Household page has a "Week starts" picker. **Not on `main` yet.** The real household and its sandbox were set to start on Monday at Stacy's request, which makes their current week visible on the live site.
-- **Found, not changed:** the real household has two child profiles that look like one child entered twice (same birth year, both with targets and a schedule), so plans and shopping are sized for an extra child. Stacy has been shown both and asked which to remove; remove only the one she names, in the real household and the sandbox.
 - **Also on `next`:** the repeat notice offers up to three screened replacements (`SwapSuggestions`, `swapCandidates`); Costco prices were completed using Instacart for pack sizes (104 saved prices, 52% of the week by weight).
 - **Built on `next` since (2026-11-30, evening):**
   1. **Budget.** Unpriced food is costed at the lower quartile of the Statistics Canada prices ($0.44/100 g; against 106 known-price lines the quartile was within 7%, the median 40% over), water and ice free, from one shared function (`typicalCostPer100g`, `fallbackCostPer100g`) used by the planner and the grocery list (`estimateItemCost`). The run records `guessedToBuy`. Thrift pass: up to 4 swaps saving at least $1.50 each, run last, refusing swaps that worsen a protein shortfall, skipped on "New recipes" (`thriftSwaps`, `thriftSaved`). Sim run: `done`, 54 s, 4 thrift swaps saving $18.21, estimate $11.24 of which $7.58 guessed, list total $11.24. Repeat notices went from 3 to 4 in that run; favourites are not exempt from thrift. Still $0 elsewhere: "Spent", cook cost and the recipe-page cost.
@@ -59,10 +58,16 @@ ourishplan-backups\store-prices\saved-to-household-2026-11-30.json`. Undo: delet
   3. **The cards follow the person picked under "Targets for":** their portion, what it gives them, and the day total (it used to be the signed-in user's portion and one serving's calories whoever was picked).
   4. Sandbox people are labelled "(sandbox)".
 - **Managed profiles now belong to the household (live, 2026-11-30, with the user's explicit OK: "Admins should have the same access to the household"):** migration 050 replaced the `managed_by = auth.uid()` rule on `member_profiles` (every household member can read its profiles; the creator or any admin can change or remove one; inserts must be in the creator's household), and `useMemberProfiles` lists by household. On `main` and `next`. Probed as four signed-in users: nobody sees another household's profiles; the admin who did not create a profile can now change it. The duplicate child profile in the real household was removed by the household itself; one child profile remains there and in the sandbox.
-- **Her stated principle** for later work: household admins should have equal access to everything in the household. Other creator-only rules have not been audited (nutrition targets already allow member-or-admin).
+- **Admins act for the household (live, migration 051, 2026-11-30):** she repeated "Admins should have the same access to the household", so every access rule was read. Only three were creator-only: adding dietary restrictions, won't-eat entries and recipe ratings worked only for yourself or a profile you created. An admin can now add them for anyone in their own household (schedules already allowed it). Probed: the other admin is allowed, an outsider is refused both ways, nothing was left behind. Everything else was already household-wide or creator-or-admin. Left personal on purpose: push subscriptions, own login profile, private food logs (admins already read them).
+  - **Not changed, needs her answer:** the Household page lets an admin open another adult's schedule but not their diet or won't-eat list. `tests/settings.test.tsx` asserts that ("admin can set their schedule only"), so it was a deliberate choice; the database no longer stands in the way. One line in `ProfilesSection.tsx` (`showPreferences`) plus that test.
+  - A non-admin member now sees every child profile and its diet editor, but can only add a first restriction or won't-eat entry for a profile they created. No such member exists in the households today.
+- **Also built on `next` at the end of 2026-11-30:**
+  - **"Suggest alternative"** on a planned meal (phone slot menu) now opens two or three screened replacements for that one slot (`SwapSuggestions` with `slotId`). It used to call the planner, which ignored `singleSlot` and regenerated the whole week, using up a run. `useSuggestAlternative` is deleted. Offered on any planned meal, not only planner-filled ones. The desktop grid has no such item (it has Change and View recipe).
+  - Changing a meal by hand clears `generation_rationale` (it used to keep the planner's reason for the meal it had replaced).
+  - The four small rings on a slot card carry a letter (E, P, C, F). Their fill is the picked person's portion of that meal against that person's daily target, so the energy ring is about the same for everyone and the others differ with each person's targets.
+- **Waiting on her:** go live (merge `next`); whether the thrift pass should leave favourites alone; whether "Spent", cook cost and the recipe page should also use the typical price for unpriced items; the diet-for-other-adults question above. The preview address still needs the Vercel login, which is the account owner's call.
 
 ### Asked for, not built
-- **"Consider a swap" notice** (the monotony line in the issues panel): Stacy wants to tap it and get suggested replacements, with a text box to steer. **Decided 2026-11-30: show two or three replacements to choose from**, fitting the slot and keeping nutrition close; nothing changes until she accepts. Not built yet. Note "Suggest alternative" still regenerates the whole week (`singleSlot` is ignored by the planner).
 - **Several weeks at once / freezer stock-up** (for May and June, after the baby): asked as "eventually". The using-up side exists (freezer-friendly flag, ready meals in inventory fill Eat slots); missing is planning a cook-ahead batch and more than one week in a run.
 - **Favour what they actually buy** (e.g. their sourdough multigrain bread in a typed "ham sandwich"): asked as "eventually". The order history read above is the raw material: a household list of usual products to hand to recipe creation and to map generic ingredients to.
 
@@ -379,7 +384,11 @@ lessons.md and this handoff remain in force — they're project knowledge.
      $3.51+/serving, 7/12 priced, pulling olive oil $1.07 + chicken breast $1.40
      from reference.
 
-## Fixture state (changed today)
+## Fixture state
+
+- **Sim Family, 2026-11-30:** the week of 2026-11-29 is not a clean planner output any more. Monday dinner is locked; Tuesday, Wednesday and Thursday lunch are leftovers of the dinner before; Wednesday snacks is an open slot. The last run was the preview planner with thrift (4 swaps). Eight planner runs were used in 24 hours (limit 10), so regenerate it another day if a clean week is needed. Test edits made while checking features were put back exactly (28 slots compared before and after).
+
+### Older (2026-07)
 
 - **Sim Family**: nutrition_targets now exist (sim-family 2000 kcal,
   Kid Ada 1400, Kid Ben 1600) — the sim docs claimed targets but none were
