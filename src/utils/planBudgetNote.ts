@@ -29,3 +29,18 @@ export function planBudgetNote(budget: unknown): { text: string; over: boolean }
   }
   return { text, over: false }
 }
+
+// One line about the household's own shopping list, from the generation
+// snapshot: `counted` is the hand-added items the planner was told about,
+// `used` is which of them the planned meals use. Null when none were counted.
+export function shoppingListNote(counted: unknown, used: unknown): string | null {
+  if (!Array.isArray(counted) || counted.length === 0) return null
+  const items = (Array.isArray(used) ? used : []).flatMap(item => {
+    const { name, meals } = (item ?? {}) as Record<string, unknown>
+    return typeof name === 'string' && isNumber(meals) && meals > 0
+      ? [`${name} (${meals} meal${meals === 1 ? '' : 's'})`]
+      : []
+  })
+  if (items.length === 0) return 'Nothing from your shopping list is used by this week\'s meals.'
+  return `From your shopping list, this week uses: ${items.join(', ')}.`
+}

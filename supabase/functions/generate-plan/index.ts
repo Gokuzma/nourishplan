@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
 import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
+import { listedItemsUsed, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, stockAfter, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
@@ -352,6 +353,7 @@ serve(async (req) => {
     let passCount = 0;
     let errorMessage: string | undefined;
     let bestResult: AssignResult = { slots: [], violations: [] };
+    let shoppingListUsed: { name: string; meals: number }[] = [];
     let pass2Completed = false;
     let correctionPassesSkippedForTime = false;
     let suggestedRecipes: SuggestedRecipe[] | undefined;
@@ -478,7 +480,8 @@ serve(async (req) => {
 
       // Things the household typed onto its grocery list and has not bought
       // yet. With includeShoppingList they are planned as food that will be in
-      // the house: the model sees them with the pantry. They are still paid
+      // the house: the model sees them with the pantry, and recipes that use
+      // them are always among its candidates (see below). They are still paid
       // for when bought, so the budget counts them as usual. Reads the planned
       // week's list; for a week that has not started yet, also the list of the
       // week before it, which is the one on the Grocery page while planning ahead.
@@ -1046,6 +1049,20 @@ serve(async (req) => {
             requestsBlocked: recipeEnriched.filter((r) => requestBlockedIds.has(r.id)).map((r) => r.name),
           };
         }
+      }
+      // Recipes that use something on the shopping list are always among the
+      // candidates, best-rated first, whatever the shortlist picked. Same
+      // safety screens as above. Not on "new recipes", where what is in the
+      // house does not steer the choice.
+      if (sendPantry && shoppingListNames.length > 0) {
+        const usable = recipeEnriched
+          .filter((r) =>
+            !pregnancyUnsafeIds.has(r.id) &&
+            !containsBannedIngredient(r.ingredient_names, [...allergenNames, ...wontEatNames]) &&
+            !r.ingredient_names.some((n) => shortlistBanned.some((b) => n.toLowerCase().includes(b)))
+          )
+          .sort((a, b) => (tierRank[a.tier_hint] ?? 3) - (tierRank[b.tier_hint] ?? 3));
+        for (const id of recipesUsingListed(shoppingListNames, usable)) toppedUpIds.add(id);
       }
       shortlistedIds = [...toppedUpIds];
 
@@ -2061,6 +2078,15 @@ serve(async (req) => {
       // Cost of the week as planned: what still has to be bought after
       // inventory, from the same function the budget fit worked from.
       const finalWeek = weekFor(finalRecipeIdByKey);
+      // Which shopping-list items the planned meals use, one count per meal.
+      const recipeById = new Map(recipeEnriched.map((r) => [r.id, r]));
+      shoppingListUsed = listedItemsUsed(
+        shoppingListNames,
+        [...finalRecipeIdByKey.values()].flatMap((id) => {
+          const recipe = id ? recipeById.get(id) : undefined;
+          return recipe ? [recipe] : [];
+        }),
+      );
       const weekMeals = finalWeek.meals;
       const estimatedToBuy = Math.round(buyCost(weekMeals, stock) * 100) / 100;
       const fullIngredientCost = Math.round(buyCost(weekMeals, buildStock([])) * 100) / 100;
@@ -2114,6 +2140,7 @@ serve(async (req) => {
         completed_at: new Date().toISOString(),
         constraint_snapshot: {
           ...constraintSnapshotSummary,
+          ...(shoppingListUsed.length > 0 ? { shoppingListUsed } : {}),
           ...(suggestedRecipes ? { suggestedRecipes } : {}),
         },
       }).eq("id", jobId);
