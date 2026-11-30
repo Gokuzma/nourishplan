@@ -199,6 +199,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'The budget counts only what you would still need to buy after what is in your inventory, and meals you have locked count first.',
       'Nothing is free: a food with no known price is costed at a typical grocery price, and the Plan page says how much of the estimate is such a guess. The grocery list shows where every price comes from.',
       'The budget is a ceiling: when the week would cost more than it, the planner swaps meals for cheaper ones until it fits. Under the budget it leaves its picks alone, unless you tick "Look for cheaper swaps" at Generate. Then up to four of the costliest meals are swapped when a swap saves at least $1.50. Favourites (cooked before and rated 4 or more) and locked meals are never swapped that way.',
+      'On a meal's "Suggest alternative" list each recipe shows what a serving costs; tick "Cheaper only" to see just the ones that cost less than the meal you have.',
+      'On a recipe page, "Suggest changes" offers ways to cook it with what is in the house, or to make it cheaper. They are suggestions; the recipe is not changed.',
       'Want a favourite on a certain night? Put it in the slot and lock it before you generate; the planner builds the rest of the week around it.',
       'If the week would cost more to buy than your budget, the planner swaps in cheaper meals until it fits (never meals you locked or dishes you asked for), and the Plan page shows the estimate against your budget.',
       'The AI then fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement. A requested dish never overrides an allergy or a won\'t-eat food.',
