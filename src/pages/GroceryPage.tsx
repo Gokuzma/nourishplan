@@ -14,9 +14,10 @@ import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, NON_FOOD_CATEGORY, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
-import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
+import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
+import { CarryOverItems } from '../components/grocery/CarryOverItems'
 import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
@@ -62,6 +63,7 @@ export function GroceryPage() {
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false)
   const [pantryStatus, setPantryStatus] = useState<'idle' | 'adding' | 'done'>('idle')
   const bulkAddInventoryItems = useBulkAddInventoryItems()
+  const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
   const { data: pantryItems = [] } = useInventoryItems()
@@ -73,12 +75,12 @@ export function GroceryPage() {
     () => [
       ...foodPrices.map(price => ({
         name: price.food_name,
-        group: price.source_note ? `${price.store}|${price.source_note}` : undefined,
+        group: price.source_note && !price.source_note.startsWith('Household item') ? `${price.store}|${price.source_note}` : undefined,
         pack: packOf(price),
         detail: [
           price.store,
           // The product the price was read from, without the bracketed working
-          price.source_note ? price.source_note.split(' (')[0].split(' $')[0] : null,
+          price.source_note && !price.source_note.startsWith('Household item') ? price.source_note.split(' (')[0].split(' $')[0] : null,
           formatFoodPriceDetail(price),
         ].filter(Boolean).join(' · '),
       })),
@@ -314,6 +316,7 @@ export function GroceryPage() {
           <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
             Already know something you will buy this week? Add it here. Generate Plan can count it as food you will have.
           </p>
+          <CarryOverItems weekStart={weekStart} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
         </div>
       )}
@@ -446,6 +449,11 @@ export function GroceryPage() {
                                 item={item}
                                 onSave={(patch) => {
                                   updateItem.mutate({ id: item.id, list_id: item.list_id, ...patch })
+                                  // A non-food item's price is remembered for next time
+                                  if (patch.category === NON_FOOD_CATEGORY && patch.estimated_cost != null && patch.estimated_cost > 0) {
+                                    const count = patch.unit === 'units' && patch.quantity && patch.quantity > 0 ? patch.quantity : 1
+                                    saveHouseholdItemPrice.mutate({ name: patch.food_name ?? item.food_name, costEach: patch.estimated_cost / count })
+                                  }
                                   setEditingId(null)
                                 }}
                                 onDelete={() => {
@@ -475,7 +483,8 @@ export function GroceryPage() {
 
               {/* Manual add */}
               <div className="mt-4">
-                <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
+                <CarryOverItems weekStart={weekStart} listId={list?.id} />
+          <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
               </div>
 
               {/* Taken off the list — kept so a mistake can be undone */}

@@ -83,6 +83,46 @@ export function useSaveFoodPrice() {
   })
 }
 
+/**
+ * Remembers what a non-food item costs (dish soap, paper towels), so it is
+ * offered with its price the next time it is typed onto the grocery list.
+ * Saved per item ("each"); a non-food has no price by weight.
+ */
+export function useSaveHouseholdItemPrice() {
+  const queryClient = useQueryClient()
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  return useMutation({
+    mutationFn: async (params: { name: string; costEach: number }) => {
+      const userId = session?.user.id
+      const householdId = membership?.household_id
+      if (!userId || !householdId) throw new Error('Not signed in to a household')
+      const name = params.name.trim()
+      const each = Math.round(params.costEach * 100) / 100
+      const { error } = await supabase
+        .from('food_prices')
+        .upsert({
+          household_id: householdId,
+          food_id: `name:${name.toLowerCase()}`,
+          food_name: name,
+          store: '',
+          cost_per_100g: 0,
+          cost_per_unit: each,
+          pack_size: 'each',
+          pack_price: each,
+          pack_count: 1,
+          source_note: 'Household item, price from your grocery list',
+          source_date: new Date().toISOString().slice(0, 10),
+          created_by: userId,
+        }, { onConflict: 'household_id,food_id,store' })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.foodPrices.list(membership?.household_id) })
+    },
+  })
+}
+
 export function useDeleteFoodPrice() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()

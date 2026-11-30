@@ -174,7 +174,8 @@ export function formatFoodPriceDetail(price: {
     parts.push(`${formatCost(Number(price.cost_per_unit))} each`)
   }
   if (price.grams_per_unit != null) parts.push(`${Math.round(Number(price.grams_per_unit))} g each`)
-  if (price.pack_size !== 'per kg') parts.push(`${formatCost(Number(price.cost_per_100g))}/100g`)
+  // A non-food item has no price by weight
+  if (price.pack_size !== 'per kg' && Number(price.cost_per_100g) > 0) parts.push(`${formatCost(Number(price.cost_per_100g))}/100g`)
   return parts.join(' · ')
 }
 
