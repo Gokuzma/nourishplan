@@ -178,7 +178,10 @@ export function useCreateInvite() {
 }
 
 /**
- * Returns member_profiles managed by the current user.
+ * Returns the household's managed profiles (children, usually), whoever
+ * created them. They used to be listed only for the adult who created them,
+ * so two adults could each add the same child without seeing the other's
+ * entry (migration 050 opened the access rule to the household).
  */
 export function useMemberProfiles() {
   const { session } = useAuth()
@@ -191,7 +194,7 @@ export function useMemberProfiles() {
       const { data, error } = await supabase
         .from('member_profiles')
         .select('*')
-        .eq('managed_by', session!.user.id)
+        .eq('household_id', householdId!)
         .order('created_at', { ascending: true })
 
       if (error) throw error
