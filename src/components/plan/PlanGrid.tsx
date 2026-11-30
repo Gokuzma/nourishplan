@@ -760,11 +760,15 @@ export function PlanGrid({
     toggleLock.mutate({ slotId, isLocked, planId })
   }
 
+  // The person the cards are about: whoever is picked in "Targets for", or the
+  // signed-in user. Their portion and their share of each meal are shown.
+  const focusMemberId = selectedMemberId || currentUserId
+
   // Per-slot portions keyed by "dayIndex:slotName": the servings of the meal
-  // each person eating it takes, the current user first.
+  // each person eating it takes, that person first.
   const slotSuggestionsMap = useMemo<Map<string, PortionResult | null>>(() => {
     const map = new Map<string, PortionResult | null>()
-    if (!currentUserId || !eatersBySlotId) return map
+    if (!focusMemberId || !eatersBySlotId) return map
 
     for (const slot of displaySlots) {
       const eaters = eatersBySlotId.get(slot.id)
@@ -772,18 +776,18 @@ export function PlanGrid({
       const suggestions = eaters
         .map(eater => ({
           memberId: eater.memberId,
-          memberName: eater.memberName,
+          memberName: eater.memberId === currentUserId ? 'You' : eater.memberName,
           memberType: eater.memberType,
           percentage: null,
           servings: eater.servings,
           hasMacroWarning: false,
         }))
-        .sort((a, b) => Number(b.memberId === currentUserId) - Number(a.memberId === currentUserId))
+        .sort((a, b) => Number(b.memberId === focusMemberId) - Number(a.memberId === focusMemberId))
       map.set(`${slot.day_index}:${slot.slot_name}`, { suggestions, leftoverPercentage: 0 })
     }
 
     return map
-  }, [displaySlots, eatersBySlotId, currentUserId])
+  }, [displaySlots, eatersBySlotId, currentUserId, focusMemberId])
 
   // Group slots by day_index
   const slotsByDay: Record<number, typeof displaySlots> = {}
@@ -814,7 +818,7 @@ export function PlanGrid({
         weekStart={weekStart}
         slots={slotsByDay[i]}
         memberTarget={memberTarget}
-        currentUserId={currentUserId}
+        currentUserId={focusMemberId}
         slotSuggestions={daySuggestions}
         onAssignSlot={slotName => openPicker(i, slotName, false)}
         onClearSlot={slotId => clearSlot.mutate({ slotId, planId })}
