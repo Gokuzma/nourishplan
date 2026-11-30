@@ -747,7 +747,10 @@ export function PlanGrid({
         slotSchedules={slotSchedulesByDay?.get(dayOfWeekFor(weekStart, i))}
         slotTooltips={slotTooltipsByDay?.get(dayOfWeekFor(weekStart, i))}
         slotFreezerFriendly={dayFreezerFriendly}
-        onCookSlot={(_slotId, mealId) => navigate(`/cook/${mealId}?slotId=${_slotId}`)}
+        onCookSlot={(_slotId, mealId) => {
+          const scale = cookScaleBySlotId?.get(_slotId)
+          navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}`)
+        }}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
       />
     )

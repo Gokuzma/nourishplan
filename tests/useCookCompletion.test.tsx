@@ -260,6 +260,28 @@ describe('useCookCompletion (Phase 26, INVT-05/INVT-06/BUDG-03)', () => {
     cleanup()
   })
 
+  it('a recipe made twice for the table costs and deducts twice as much', async () => {
+    const { useCookCompletion } = await import('../src/hooks/useCookCompletion')
+    const { result } = renderHook(() => useCookCompletion(), { wrapper: makeWrapper() })
+    await warmupPrices()
+
+    let outcome: Awaited<ReturnType<typeof result.current.runCookCompletion>> | undefined
+    await act(async () => {
+      outcome = await result.current.runCookCompletion({
+        recipeId: 'r-1',
+        recipeName: 'Test',
+        servings: 2,
+        ingredients: [makeIngredient({ quantity_grams: 200 })],
+        scale: 2,
+      })
+    })
+
+    // 400 g x $2.50/100 g = $10.00, and 400 g leaves the 500 g of flour at 100 g
+    expect(outcome?.totalCost).toBeCloseTo(10.0, 2)
+    expect(inventoryUpdateSpy).toHaveBeenCalledWith(expect.objectContaining({ quantity_remaining: 100 }))
+    cleanup()
+  })
+
   it('cost calc: cooking before prices have loaded still uses the real prices', async () => {
     foodPricesDelayMs = 50
     const { useCookCompletion } = await import('../src/hooks/useCookCompletion')

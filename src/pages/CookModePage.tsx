@@ -51,6 +51,9 @@ export function CookModePage() {
   const slotId = searchParams.get('slotId') ?? undefined
   const planId = searchParams.get('planId') ?? undefined
   const source = searchParams.get('source') ?? undefined
+  // Times the recipe is made for the table: the plan's "Make xN", passed by the Plan page
+  const scaleParam = Number(searchParams.get('scale'))
+  const cookScale = scaleParam > 0 && scaleParam <= 20 ? scaleParam : 1
 
   // For D-21 flow branching — look up schedule_status from the slot
   const { data: slots } = useMealPlanSlots(planId)
@@ -298,6 +301,7 @@ export function CookModePage() {
       recipeName: cookingRecipe.name,
       servings: cookingRecipe.servings,
       ingredients: cookingIngredients,
+      scale: cookScale,
     })
     if (outcome.deductionResult) {
       setLeftoverContext({ recipeName: cookingRecipe.name, recipeId })
@@ -483,9 +487,11 @@ export function CookModePage() {
   }
 
   // Full cook mode (flowMode === 'cook')
-  const subtitle = slotId
-    ? (source === 'recipe' ? 'Standalone' : `Slot ${slotId.slice(0, 8)}`)
-    : 'Standalone'
+  const subtitle = Math.abs(cookScale - 1) >= 0.1
+    ? `Make ×${Number(cookScale.toFixed(1))} the recipe for your table`
+    : slotId
+      ? (source === 'recipe' ? 'Standalone' : `Slot ${slotId.slice(0, 8)}`)
+      : 'Standalone'
 
   const hasProgress = completedSteps > 0
 

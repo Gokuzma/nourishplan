@@ -2,10 +2,12 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
-import { mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
+import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, stockAfter, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { fitToBudget } from "../_shared/budgetFit.ts";
+import { fitToProtein } from "../_shared/proteinFit.ts";
+import { planWeek, servingsToCook, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -729,13 +731,83 @@ serve(async (req) => {
           .eq("item_type", "recipe");
         for (const item of lockedItems ?? []) recipeIdByLockedMealId.set(item.meal_id, item.item_id);
       }
-      const lockedMeals: CostedMeal[] = [];
-      for (const s of lockedSlots) {
-        const ingredients = pricedIngredientsByRecipeId.get(recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "");
-        if (!ingredients || memberCount <= 0) continue;
-        const resolved = resolvedByKey[`${s.day_index}_${capitalize(s.slot_name)}`];
-        lockedMeals.push({ ingredients, scale: (resolved ? mealEaters(resolved) : memberCount) / memberCount });
+
+      // Portions: each person eats a number of servings sized to their calorie
+      // target (planPortions.ts), and a meal is bought as the servings its
+      // eaters need over the servings its recipe makes. The Plan page and the
+      // grocery list use the same functions.
+      const rosterIds = roster.map((member) => member.id);
+      const eaterIdsAt = (dayIndex: number, slotName: string): string[] => {
+        const resolved = resolvedByKey[`${dayIndex}_${slotName}`];
+        return resolved ? mealEaterIds(resolved) : rosterIds;
+      };
+      const portionMembers: PortionMember[] = roster.map((member) => {
+        const target = nutritionTargets.find((t) => t.user_id === member.id || t.member_profile_id === member.id);
+        return { id: member.id, calories: target?.calories ?? null, protein_g: target?.protein_g ?? null };
+      });
+      const NO_MACROS: Macros = { calories: 0, protein: 0, fat: 0, carbs: 0 };
+      const perServingByRecipeId = new Map<string, Macros>();
+      for (const r of recipes) {
+        const servings = r.servings || 1;
+        const total = { ...NO_MACROS };
+        for (const i of r.recipe_ingredients ?? []) {
+          const f = (i.quantity_grams ?? 0) / 100;
+          total.calories += (i.calories_per_100g ?? 0) * f;
+          total.protein += (i.protein_per_100g ?? 0) * f;
+          total.fat += (i.fat_per_100g ?? 0) * f;
+          total.carbs += (i.carbs_per_100g ?? 0) * f;
+        }
+        perServingByRecipeId.set(r.id, {
+          calories: total.calories / servings,
+          protein: total.protein / servings,
+          fat: total.fat / servings,
+          carbs: total.carbs / servings,
+        });
       }
+      // Servings a recipe makes as written (the grocery list falls back to the
+      // household size the same way when a recipe has none).
+      const servingsMadeByRecipeId = new Map(recipes.map((r) => [r.id, r.servings > 0 ? r.servings : Math.max(1, memberCount)]));
+      const recipeScale = (recipeId: string, servings: number): number =>
+        servings / (servingsMadeByRecipeId.get(recipeId) ?? Math.max(1, memberCount));
+
+      // Before the week is chosen the portions are an estimate, from a typical
+      // week of this cookbook: every meal at the average of the recipes tagged
+      // for it. Used for what locked meals and single candidates cost to buy.
+      const typicalPerServing = (slotName: string): Macros => {
+        const tagged = recipes.filter((r) => Array.isArray(r.meal_types) && r.meal_types.includes(slotName));
+        const pool = tagged.length > 0 ? tagged : recipes;
+        const total = { ...NO_MACROS };
+        for (const r of pool) {
+          const one = perServingByRecipeId.get(r.id) ?? NO_MACROS;
+          total.calories += one.calories;
+          total.protein += one.protein;
+        }
+        return pool.length > 0
+          ? { ...NO_MACROS, calories: total.calories / pool.length, protein: total.protein / pool.length }
+          : NO_MACROS;
+      };
+      const typicalMeals: PlannedMeal[] = [];
+      for (let day = 0; day < 7; day++) {
+        for (const slotName of DEFAULT_SLOT_NAMES) {
+          typicalMeals.push({ slot_name: slotName, perServing: typicalPerServing(slotName), eaterIds: eaterIdsAt(day, slotName) });
+        }
+      }
+      const provisionalWeek = planWeek(typicalMeals, portionMembers);
+
+      // A locked meal's ingredients and how many times its recipe is bought,
+      // for the given portions.
+      const lockedMealsFor = (week: Map<string, MemberWeek>): CostedMeal[] => {
+        const meals: CostedMeal[] = [];
+        for (const s of lockedSlots) {
+          const recipeId = recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "";
+          const ingredients = pricedIngredientsByRecipeId.get(recipeId);
+          if (!ingredients || memberCount <= 0) continue;
+          const servings = servingsToCook(eaterIdsAt(s.day_index, capitalize(s.slot_name)), 0, week);
+          meals.push({ ingredients, scale: recipeScale(recipeId, servings) });
+        }
+        return meals;
+      };
+      const lockedMeals = lockedMealsFor(provisionalWeek);
       const lockedBuyCost = buyCost(lockedMeals, stock);
       const stockForCandidates = stockAfter(lockedMeals, stock);
       // Dollars left for the slots being filled; sent whenever a budget is set.
@@ -770,9 +842,10 @@ serve(async (req) => {
           last_cooked_date: lastCookedByRecipe[r.id] ?? null,
           member_ratings: memberRatings,
           cost_per_serving: costPerServing,
-          // Judged alone against what the locked meals leave; the plan total
-          // below claims the stock once across every meal.
-          buy_cost: Math.round(buyCost([{ ingredients: ingsWithPrice, scale: 1 }], stockForCandidates) * 100) / 100,
+          // For a full table at the estimated portions, judged alone against
+          // what the locked meals leave; the plan total below claims the stock
+          // once across every meal and uses the week's real portions.
+          buy_cost: Math.round(buyCost([{ ingredients: ingsWithPrice, scale: recipeScale(r.id, servingsToCook(rosterIds, 0, provisionalWeek)) }], stockForCandidates) * 100) / 100,
           tier_hint: tierHint,
           servings: r.servings,
           meal_types: Array.isArray(r.meal_types) ? r.meal_types : [],
@@ -1545,7 +1618,13 @@ serve(async (req) => {
         const slotName = capSlot(s.slot_name);
         costedSlotKeys.set(fillSlotKey(s.day_index, slotName), { day_index: s.day_index, slotName });
       }
-      const weekMealsFor = (recipeIdByKey: Map<string, string | null>): CostedMeal[] => {
+      const readyMealPerServing = new Map<string, Macros>(readyMealRows.map((i) => [i.id, {
+        calories: i.serving_calories ?? 0,
+        protein: i.serving_protein_g ?? 0,
+        fat: i.serving_fat_g ?? 0,
+        carbs: i.serving_carbs_g ?? 0,
+      }]));
+      const weekFor = (recipeIdByKey: Map<string, string | null>): { meals: CostedMeal[]; week: Map<string, MemberWeek> } => {
         const fill = fillEatSlots(
           fillInput((key) => recipeIdByKey.get(key) ?? null),
           readyMealInputs,
@@ -1554,6 +1633,24 @@ serve(async (req) => {
           slotDates,
           todayStr,
         );
+        // Everything the week holds once the fill has run (leftovers and ready
+        // meals in place, locked meals included): the portions depend on it.
+        const eaten: PlannedMeal[] = [];
+        for (const s of slotsToFill) {
+          const key = fillSlotKey(s.day_index, s.slot_name);
+          const slotFill = fill.fills.get(key);
+          const perServing = slotFill?.fill_source === "ready_meal"
+            ? readyMealPerServing.get(slotFill.ready_meal_id ?? "")
+            : perServingByRecipeId.get(slotFill?.recipe_id ?? recipeIdByKey.get(key) ?? "");
+          eaten.push({ slot_name: s.slot_name, perServing: perServing ?? NO_MACROS, eaterIds: eaterIdsAt(s.day_index, s.slot_name) });
+        }
+        for (const s of lockedSlots) {
+          const slotName = capitalize(s.slot_name);
+          const perServing = perServingByRecipeId.get(recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "");
+          eaten.push({ slot_name: slotName, perServing: perServing ?? NO_MACROS, eaterIds: eaterIdsAt(s.day_index, slotName) });
+        }
+        const week = planWeek(eaten, portionMembers);
+
         const plannedMeals: CostedMeal[] = [];
         if (memberCount > 0) {
           for (const [key, { day_index, slotName }] of costedSlotKeys) {
@@ -1561,30 +1658,30 @@ serve(async (req) => {
             if (!recipeId) continue;
             const fillSource = fill.fills.get(key)?.fill_source;
             if (fillSource === "leftover" || fillSource === "ready_meal") continue;
-            const resolved = resolvedByKey[`${day_index}_${slotName}`];
-            const portions = (resolved ? mealEaters(resolved) : memberCount) + (fill.extraPortions.get(key) ?? 0);
-            plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: portions / memberCount });
+            const servings = servingsToCook(eaterIdsAt(day_index, slotName), fill.extraPortions.get(key) ?? 0, week);
+            plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: recipeScale(recipeId, servings) });
           }
         }
         // Locked meals first, as when their cost was taken off the model's budget.
-        return [...lockedMeals, ...plannedMeals];
+        return { meals: [...lockedMealsFor(week), ...plannedMeals], week };
       };
+      const weekMealsFor = (recipeIdByKey: Map<string, string | null>): CostedMeal[] => weekFor(recipeIdByKey).meals;
 
       // ── Budget fit (deterministic) ──────────────────────────────────────────
       // The model does not reliably keep the week inside the budget, so swap in
       // cheaper meals one at a time (biggest saving first) until the week fits.
       // Runs after every other bestResult.slots mutation and before the real fill.
       let budgetSwapCount = 0;
-      if (weeklyBudget > 0 && memberCount > 0 && pass2Completed) {
-        const requestedIds = weekIdeas
-          ? new Set(recipesMatchingIdeas(weekIdeas, recipeEnriched, recipeEnriched.length))
-          : new Set<string>();
-        const standaloneBuyCost = new Map(recipeEnriched.map((r) => [r.id, r.buy_cost]));
+      const requestedIds = weekIdeas
+        ? new Set(recipesMatchingIdeas(weekIdeas, recipeEnriched, recipeEnriched.length))
+        : new Set<string>();
+      // The slots a fit may change, as the week stands when it is called.
+      const fitSlotsNow = () => {
         const recipeIdAtKey = new Map<string, string>();
         for (const s of bestResult.slots) {
           if (s.recipe_id) recipeIdAtKey.set(fillSlotKey(s.day_index, capSlot(s.slot_name)), s.recipe_id);
         }
-        const fitSlots = [...costedSlotKeys].map(([key, { slotName }]) => {
+        return [...costedSlotKeys].map(([key, { slotName }]) => {
           const recipeId = recipeIdAtKey.get(key) ?? "";
           return {
             key,
@@ -1593,16 +1690,21 @@ serve(async (req) => {
             swappable: !isLeftoverPlacement(recipeId, slotName) && !requestedIds.has(recipeId),
           };
         });
-        // The pool for a slot type does not change during the pass: build each once.
-        const swapPoolBySlotName = new Map<string, string[]>();
-        const swapPoolFor = (slotName: string): string[] => {
-          let pool = swapPoolBySlotName.get(slotName);
-          if (!pool) {
-            pool = poolForSlot(slotName).filter((id) => !pregnancyUnsafeIds.has(id));
-            swapPoolBySlotName.set(slotName, pool);
-          }
-          return pool;
-        };
+      };
+      // The pool for a slot type does not change during the passes: build each once.
+      const swapPoolBySlotName = new Map<string, string[]>();
+      const swapPoolFor = (slotName: string): string[] => {
+        let pool = swapPoolBySlotName.get(slotName);
+        if (!pool) {
+          pool = poolForSlot(slotName).filter((id) => !pregnancyUnsafeIds.has(id));
+          swapPoolBySlotName.set(slotName, pool);
+        }
+        return pool;
+      };
+      const recipeNameById = new Map(recipeEnriched.map((r) => [r.id, r.name]));
+      if (weeklyBudget > 0 && memberCount > 0 && pass2Completed) {
+        const standaloneBuyCost = new Map(recipeEnriched.map((r) => [r.id, r.buy_cost]));
+        const fitSlots = fitSlotsNow();
         const fit = fitToBudget({
           slots: fitSlots,
           budget: weeklyBudget,
@@ -1611,7 +1713,6 @@ serve(async (req) => {
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
           standaloneCost: (id) => standaloneBuyCost.get(id) ?? 0,
         });
-        const recipeNameById = new Map(recipeEnriched.map((r) => [r.id, r.name]));
         for (const swap of fit.swaps) {
           for (const s of bestResult.slots) {
             if (fillSlotKey(s.day_index, capSlot(s.slot_name)) !== swap.key) continue;
@@ -1622,6 +1723,45 @@ serve(async (req) => {
         budgetSwapCount = fit.swaps.length;
         if (budgetSwapCount > 0) {
           console.log(`[generate-plan] budget fit made ${budgetSwapCount} swap(s), week now ~$${fit.cost.toFixed(2)} to buy (budget $${weeklyBudget})`);
+        }
+      }
+
+      // ── Protein fit (deterministic) ─────────────────────────────────────────
+      // Portions put everyone on their calories; protein depends on which meals
+      // were chosen. While someone is short at their portion, swap in the meal
+      // of the same slot type that closes the gap most. Runs after the budget
+      // fit and never takes the week over the budget (or, when the week is
+      // already over it, any higher).
+      let proteinSwapCount = 0;
+      if (memberCount > 0 && pass2Completed) {
+        const proteinDensity = (recipeId: string): number => {
+          const one = perServingByRecipeId.get(recipeId);
+          return one && one.calories > 0 ? one.protein / one.calories : 0;
+        };
+        const fitSlots = fitSlotsNow();
+        const startCost = weeklyBudget > 0
+          ? buyCost(weekMealsFor(new Map(fitSlots.map((slot) => [slot.key, slot.recipe_id]))), stock)
+          : 0;
+        const fit = fitToProtein({
+          slots: fitSlots,
+          shortfallOf: (recipeIdByKey) => worstProteinShortfall(weekFor(recipeIdByKey).week),
+          poolFor: swapPoolFor,
+          proteinDensity,
+          maxUsesPerRecipe: smallCatalog ? Infinity : 2,
+          ...(weeklyBudget > 0
+            ? { costOf: (recipeIdByKey: Map<string, string | null>) => buyCost(weekMealsFor(recipeIdByKey), stock), maxCost: Math.max(weeklyBudget, startCost) }
+            : {}),
+        });
+        for (const swap of fit.swaps) {
+          for (const s of bestResult.slots) {
+            if (fillSlotKey(s.day_index, capSlot(s.slot_name)) !== swap.key) continue;
+            s.recipe_id = swap.to;
+            s.rationale = `Swapped in for more protein — ${recipeNameById.get(swap.from) ?? "the first choice"} left someone short`;
+          }
+        }
+        proteinSwapCount = fit.swaps.length;
+        if (proteinSwapCount > 0) {
+          console.log(`[generate-plan] protein fit made ${proteinSwapCount} swap(s), worst shortfall now ${(fit.shortfall * 100).toFixed(0)}%`);
         }
       }
 
@@ -1842,7 +1982,8 @@ serve(async (req) => {
 
       // Cost of the week as planned: what still has to be bought after
       // inventory, from the same function the budget fit worked from.
-      const weekMeals = weekMealsFor(finalRecipeIdByKey);
+      const finalWeek = weekFor(finalRecipeIdByKey);
+      const weekMeals = finalWeek.meals;
       const estimatedToBuy = Math.round(buyCost(weekMeals, stock) * 100) / 100;
       const fullIngredientCost = Math.round(buyCost(weekMeals, buildStock([])) * 100) / 100;
 
@@ -1855,6 +1996,15 @@ serve(async (req) => {
           fullIngredientCost,
           overBudget: weeklyBudget > 0 && estimatedToBuy > weeklyBudget,
           swaps: budgetSwapCount,
+        },
+        nutrition: {
+          proteinSwaps: proteinSwapCount,
+          portions: [...finalWeek.week].map(([id, member]) => ({
+            id,
+            servings: Math.round(member.servings * 100) / 100,
+            protein: member.percent.protein === null ? null : Math.round(member.percent.protein * 100) / 100,
+            short: member.short,
+          })),
         },
         _debug_violations: (bestResult.violations ?? []).slice(0, 5).map((v) => sanitizeString(String(v)).slice(0, 200)),
         _debug_upsertCount: upsertRows.length,

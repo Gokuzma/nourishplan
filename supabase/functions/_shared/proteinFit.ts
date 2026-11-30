@@ -1,0 +1,78 @@
+// Fits a planned week to the household's protein targets: while someone is
+// short of protein at their portion, make the single recipe swap that lowers
+// the worst shortfall the most. Greedy and deterministic, like fitToBudget.
+// The caller supplies the shortfall and the cost of a whole assignment, so
+// portions, leftovers and stock are all accounted for.
+
+import type { FitSlot } from "./budgetFit.ts";
+
+export interface ProteinSwap {
+  key: string;
+  from: string;
+  to: string;
+}
+
+export interface ProteinFitOptions {
+  slots: FitSlot[];
+  // The largest protein shortfall of any member for an assignment; 0 = nobody short.
+  shortfallOf: (recipeIdByKey: Map<string, string | null>) => number;
+  poolFor: (slotName: string) => string[];
+  // Protein per calorie of a recipe: richer recipes are tried first.
+  proteinDensity: (recipeId: string) => number;
+  maxUsesPerRecipe: number;
+  // A swap is refused when it takes the week's cost above maxCost.
+  costOf?: (recipeIdByKey: Map<string, string | null>) => number;
+  maxCost?: number;
+  maxSwaps?: number;
+  candidatesPerSlot?: number;
+}
+
+export interface ProteinFitResult {
+  recipeIdByKey: Map<string, string | null>;
+  swaps: ProteinSwap[];
+  shortfall: number;
+}
+
+const MIN_GAIN = 0.001;
+
+export function fitToProtein(opts: ProteinFitOptions): ProteinFitResult {
+  const maxSwaps = opts.maxSwaps ?? 8;
+  const candidatesPerSlot = opts.candidatesPerSlot ?? 6;
+  const current = new Map<string, string | null>(opts.slots.map((s) => [s.key, s.recipe_id]));
+  const swaps: ProteinSwap[] = [];
+  let shortfall = opts.shortfallOf(current);
+
+  while (shortfall > 0 && swaps.length < maxSwaps) {
+    const uses = new Map<string, number>();
+    for (const id of current.values()) {
+      if (id) uses.set(id, (uses.get(id) ?? 0) + 1);
+    }
+
+    let best: { key: string; from: string; to: string; shortfall: number } | null = null;
+    for (const slot of opts.slots) {
+      const from = current.get(slot.key) ?? null;
+      if (!slot.swappable || !from) continue;
+      const fromDensity = opts.proteinDensity(from);
+      const candidates = opts.poolFor(slot.slot_name)
+        .filter((id) => id !== from && (uses.get(id) ?? 0) < opts.maxUsesPerRecipe && opts.proteinDensity(id) > fromDensity)
+        .map((id, index) => ({ id, index, density: opts.proteinDensity(id) }))
+        .sort((a, b) => b.density - a.density || a.index - b.index)
+        .slice(0, candidatesPerSlot);
+      for (const candidate of candidates) {
+        current.set(slot.key, candidate.id);
+        const trial = opts.shortfallOf(current);
+        const affordable = !opts.costOf || opts.maxCost === undefined || opts.costOf(current) <= opts.maxCost;
+        current.set(slot.key, from);
+        if (!affordable) continue;
+        if (best === null || trial < best.shortfall) best = { key: slot.key, from, to: candidate.id, shortfall: trial };
+      }
+    }
+
+    if (best === null || shortfall - best.shortfall <= MIN_GAIN) break;
+    current.set(best.key, best.to);
+    swaps.push({ key: best.key, from: best.from, to: best.to });
+    shortfall = best.shortfall;
+  }
+
+  return { recipeIdByKey: current, swaps, shortfall };
+}
