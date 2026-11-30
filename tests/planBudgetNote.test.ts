@@ -60,6 +60,18 @@ describe('planBudgetNote with items the household added itself', () => {
   })
 })
 
+describe('planBudgetNote: thrift and guessed prices', () => {
+  it('says what was saved by swapping under the budget and how much of the estimate is a guess', () => {
+    expect(planBudgetNote({ weekly: 150, estimatedToBuy: 96.4, overBudget: false, swaps: 0, thriftSwaps: 2, thriftSaved: 11.25, guessedToBuy: 18.9 })?.text)
+      .toBe('Estimated to buy this week: $96.40 of your $150 budget. 2 meals were swapped for cheaper ones, saving about $11.25. About $18.90 of it is a guess for items with no known price.')
+  })
+
+  it('leaves both out when there is nothing to say', () => {
+    expect(planBudgetNote({ weekly: 150, estimatedToBuy: 96.4, overBudget: false, swaps: 0, thriftSwaps: 0, thriftSaved: 0, guessedToBuy: 0.2 })?.text)
+      .toBe('Estimated to buy this week: $96.40 of your $150 budget.')
+  })
+})
+
 describe('shoppingListNote', () => {
   it('names the listed items the week uses and how many meals use each', () => {
     expect(shoppingListNote(['eggs', 'spinach', 'toilet paper'], [{ name: 'eggs', meals: 3 }, { name: 'spinach', meals: 1 }]))

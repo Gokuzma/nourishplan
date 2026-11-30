@@ -12,7 +12,7 @@ import {
   subtractInventory,
   assignCategories,
   addRestockStaples,
-  computeItemCost,
+  estimateItemCost,
   groceryQuantity,
   type RecipeIngredientNode,
   type ResolvedSlot,
@@ -230,7 +230,7 @@ export function useGenerateGroceryList() {
       const allNeedToBuy = [...categorizedNeedToBuy, ...categorizedRestock]
       const needToBuyInserts = allNeedToBuy.map(item => {
         const { quantity: display_quantity, unit: display_unit } = groceryQuantity(item)
-        const estimatedCost = computeItemCost(item.quantity_grams, item.food_id, foodPrices ?? [], item.food_name, referencePrices ?? [])
+        const estimatedCost = estimateItemCost(item.quantity_grams, item.food_id, foodPrices ?? [], item.food_name, referencePrices ?? [])
         return {
           list_id: listId,
           household_id: householdId,

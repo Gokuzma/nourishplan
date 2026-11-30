@@ -6,6 +6,7 @@ import {
   formatDisplayQuantity,
   addRestockStaples,
   computeItemCost,
+  estimateItemCost,
   estimateOwnItemCost,
   priceSource,
   slotBuyScales,
@@ -541,7 +542,34 @@ describe('priceSource', () => {
     })
   })
 
-  it('says so when nothing prices the food', () => {
-    expect(priceSource(null, 'dragon fruit', prices, reference).kind).toBe('none')
+  it('says what an unpriced food is estimated at, and that water is free', () => {
+    expect(priceSource(null, 'dragon fruit', prices, reference)).toEqual({
+      kind: 'none',
+      text: 'No price known. Estimated at $1.20 per 100 g, a typical grocery price.',
+    })
+    expect(priceSource(null, 'Water', prices, reference).text).toBe('From the tap. Not counted in the budget.')
+  })
+})
+
+// ─── estimateItemCost ────────────────────────────────────────────────────────
+
+describe('estimateItemCost', () => {
+  const reference = [0.4, 0.8, 1.2, 1.6, 2.0].map((cost, i) => ({
+    id: `r${i}`, region: 'ontario', ingredient_name: `food ${i}`, cost_per_100g: cost, quantity_label: null,
+    statcan_product_id: i, source: 'statcan', ref_period: '2026-09-01', updated_at: '',
+  }))
+
+  it('uses the known price when there is one', () => {
+    expect(estimateItemCost(500, null, [], 'food 4', reference)).toBe(10)
+  })
+
+  it('costs an unpriced food at the typical price: the lower quartile of the reference prices', () => {
+    expect(estimateItemCost(500, null, [], 'dragon fruit', reference)).toBeCloseTo(4)
+  })
+
+  it('keeps water and ice free', () => {
+    expect(estimateItemCost(500, null, [], 'water', reference)).toBe(0)
+    expect(estimateItemCost(200, null, [], 'Ice cubes', reference)).toBe(0)
+    expect(estimateItemCost(200, null, [], 'coconut water', reference)).toBeCloseTo(1.6)
   })
 })

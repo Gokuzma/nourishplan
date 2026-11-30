@@ -62,6 +62,25 @@ describe('fitToBudget', () => {
     expect(result.cost).toBe(2)
   })
 
+  it('makes only swaps that save at least minSaving, even with the target far below', () => {
+    const result = fitToBudget({
+      slots: [dinner('0|Dinner', 'steak'), dinner('1|Dinner', 'pasta')],
+      budget: 0, costOf: sumCost, poolFor: allRecipes, maxUsesPerRecipe: Infinity, minSaving: 2.5,
+    })
+    // steak -> beans saves 10; pasta -> beans would save only 2
+    expect(result.swaps.map(s => s.from)).toEqual(['steak'])
+  })
+
+  it('never takes a swap the cost function prices as out of reach', () => {
+    const result = fitToBudget({
+      slots: [dinner('0|Dinner', 'steak')],
+      budget: 0,
+      costOf: recipeIdByKey => ([...recipeIdByKey.values()].includes('beans') ? Number.POSITIVE_INFINITY : sumCost(recipeIdByKey)),
+      poolFor: () => ['beans'], maxUsesPerRecipe: Infinity,
+    })
+    expect(result.swaps).toEqual([])
+  })
+
   it('stops at maxSwaps', () => {
     const result = fitToBudget({
       slots: [dinner('0|Dinner', 'steak'), dinner('1|Dinner', 'steak'), dinner('2|Dinner', 'steak')],
