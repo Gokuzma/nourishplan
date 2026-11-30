@@ -1,4 +1,4 @@
-import { getLowStockStaples, convertToGrams } from './inventory'
+import { getLowStockStaples, convertToGrams, itemGrams, type GramsEach } from './inventory'
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
@@ -275,7 +275,9 @@ export function aggregateIngredients(
  */
 export function subtractInventory(
   ingredients: AggregatedIngredient[],
-  inventoryItems: InventoryItem[]
+  inventoryItems: InventoryItem[],
+  /** The weight of one item for foods kept by count, so 30 eggs count as stock. */
+  gramsEach?: GramsEach,
 ): { needToBuy: GroceryItemDraft[]; alreadyHave: GroceryItemDraft[] } {
   const needToBuy: GroceryItemDraft[] = []
   const alreadyHave: GroceryItemDraft[] = []
@@ -286,7 +288,7 @@ export function subtractInventory(
   const remaining = new Map<InventoryItem, number>()
   for (const item of inventoryItems) {
     if (item.removed_at !== null) continue
-    const grams = convertToGrams(item.quantity_remaining, item.unit)
+    const grams = itemGrams(item, gramsEach)
     if (grams !== null && grams > 0) remaining.set(item, grams)
   }
   const stockOf = (items: InventoryItem[]) =>

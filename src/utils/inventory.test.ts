@@ -3,6 +3,8 @@ import {
   getExpiryUrgency,
   convertToGrams,
   computeFifoDeductions,
+  gramsEachFromPrices,
+  itemGrams,
   getAvailableQuantity,
   getLowStockStaples,
   getExpiringSoonItems,
@@ -320,5 +322,32 @@ describe('defaultStorageForCategory', () => {
 
   it('defaults unknown categories to pantry, no expiry', () => {
     expect(defaultStorageForCategory('Mystery Aisle')).toEqual({ location: 'pantry', shelfDays: null })
+  })
+})
+
+describe('foods kept by count', () => {
+  const eggs = { id: 'e', food_id: null, food_name: 'Eggs', quantity_remaining: 30, unit: 'units', purchased_at: '2026-11-01', removed_at: null } as unknown as InventoryItem
+  const gramsEach = gramsEachFromPrices([{ food_name: 'egg', grams_per_unit: 50 }, { food_name: 'butter', grams_per_unit: null }])
+
+  it('knows the weight of one from a saved price, singular or plural', () => {
+    expect(gramsEach('Eggs')).toBe(50)
+    expect(gramsEach('egg')).toBe(50)
+    expect(gramsEach('butter')).toBeNull()
+  })
+
+  it('converts a count to grams only when the weight of one is known', () => {
+    expect(itemGrams(eggs, gramsEach)).toBe(1500)
+    expect(itemGrams(eggs)).toBeNull()
+  })
+
+  it('deducts a recipe\'s grams from a counted item, matching "egg" to "Eggs"', () => {
+    const { deductions, missing } = computeFifoDeductions([eggs], [{ food_id: null, food_name: 'egg', quantity_grams: 100 }], gramsEach)
+    expect(missing).toEqual([])
+    expect(deductions).toEqual([{ item: eggs, deductAmount: 100 }])
+  })
+
+  it('still skips a counted item whose weight per item is unknown', () => {
+    const { deductions } = computeFifoDeductions([eggs], [{ food_id: null, food_name: 'egg', quantity_grams: 100 }])
+    expect(deductions).toEqual([])
   })
 })
