@@ -69,6 +69,10 @@ export function GroceryPage() {
   const { data: pantryItems = [] } = useInventoryItems()
   const { data: foodPrices = [] } = useFoodPrices()
   // Foods the household already knows, offered while typing a new list item
+  const knownStores = useMemo(
+    () => [...new Set(foodPrices.map(price => price.store).filter(Boolean))].sort(),
+    [foodPrices],
+  )
   // Each saved price is its own entry (store, product and price), so the same
   // food bought at two stores shows twice; inventory entries say how much is in.
   const savedFoodNames = useMemo(
@@ -447,12 +451,16 @@ export function GroceryPage() {
                             {isEditing && (
                               <GroceryItemEdit
                                 item={item}
-                                onSave={(patch) => {
-                                  updateItem.mutate({ id: item.id, list_id: item.list_id, ...patch })
-                                  // A non-food item's price is remembered for next time
-                                  if (patch.category === NON_FOOD_CATEGORY && patch.estimated_cost != null && patch.estimated_cost > 0) {
+                                knownStores={knownStores}
+                                onSave={(patch, store) => {
+                                  updateItem.mutate({
+                                    id: item.id, list_id: item.list_id, ...patch,
+                                    ...(item.is_manual ? { notes: store ? `Added by you · ${store}` : 'Added by you' } : {}),
+                                  })
+                                  // A non-food item's price is remembered for next time, once it has both a cost and a store
+                                  if (patch.category === NON_FOOD_CATEGORY && store && patch.estimated_cost != null && patch.estimated_cost > 0) {
                                     const count = patch.unit === 'units' && patch.quantity && patch.quantity > 0 ? patch.quantity : 1
-                                    saveHouseholdItemPrice.mutate({ name: patch.food_name ?? item.food_name, costEach: patch.estimated_cost / count })
+                                    saveHouseholdItemPrice.mutate({ name: patch.food_name ?? item.food_name, store, costEach: patch.estimated_cost / count })
                                   }
                                   setEditingId(null)
                                 }}
@@ -694,14 +702,18 @@ function ReceiptRow({ label, value, accent }: { label: string; value: string; ac
 
 interface GroceryItemEditProps {
   item: GroceryItem
-  onSave: (patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null }) => void
+  onSave: (patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null }, store: string) => void
+  /** Stores the household already has prices from, offered while typing. */
+  knownStores: string[]
   onDelete: () => void
   onCancel: () => void
   /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
   estimateCost: (food_name: string, quantity: number | null, unit: string | null) => number | null
 }
 
-function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost }: GroceryItemEditProps) {
+function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores }: GroceryItemEditProps) {
+  // The store is kept on an item you added yourself as "Added by you · Store"
+  const [store, setStore] = useState<string>(item.is_manual ? (item.notes ?? '').split(' · ')[1] ?? '' : '')
   const [name, setName] = useState(item.food_name)
   const [quantity, setQuantity] = useState<string>(item.quantity != null ? String(item.quantity) : '')
   const [unit, setUnit] = useState<string>(item.unit ?? '')
@@ -718,7 +730,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost }: Gro
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit) : Number(cost),
-    })
+    }, store.trim())
   }
 
   return (
@@ -785,6 +797,31 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost }: Gro
             />
           </label>
         </div>
+        {item.is_manual && (
+          <label className="block">
+            <span className="eyebrow">Store</span>
+            <input
+              type="text"
+              value={store}
+              onChange={e => setStore(e.target.value)}
+              list="grocery-known-stores"
+              placeholder="e.g. Costco"
+              maxLength={40}
+              className="w-full mt-1"
+              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
+            />
+            <datalist id="grocery-known-stores">
+              {knownStores.map(name => <option key={name} value={name} />)}
+            </datalist>
+          </label>
+        )}
+        {category === NON_FOOD_CATEGORY && (
+          <p className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+            {cost.trim() !== '' && store.trim() !== ''
+              ? 'This price will be remembered for next time.'
+              : 'Give both a cost and a store to have this price remembered for next time.'}
+          </p>
+        )}
         <p className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
           The cost counts towards the week&apos;s budget. Leave it blank and give an amount in g, kg, ml or L to have it estimated.
         </p>
