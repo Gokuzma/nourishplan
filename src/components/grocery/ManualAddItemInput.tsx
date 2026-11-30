@@ -10,6 +10,8 @@ export interface SavedFood {
   name: string
   /** What tells this entry apart: the store, product and price, or how much is in the house. */
   detail?: string
+  /** Entries sharing a group are one product saved under several names: shown once. */
+  group?: string
 }
 
 const MAX_SUGGESTIONS = 8
@@ -33,10 +35,18 @@ export function matchSuggestions(typed: string, suggestions: SavedFood[], limit 
   })
   const startsWith = (food: SavedFood) => food.name.trim().toLowerCase().startsWith(query)
   const byName = (a: SavedFood, b: SavedFood) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.detail ?? '').localeCompare(b.detail ?? '')
-  return [
+  const ordered = [
     ...unique.filter(startsWith).sort(byName),
     ...unique.filter(food => !startsWith(food) && food.name.toLowerCase().includes(query)).sort(byName),
-  ].slice(0, limit)
+  ]
+  // One product saved under several names ("egg", "eggs", "large eggs") is offered once
+  const groups = new Set<string>()
+  return ordered.filter(food => {
+    if (!food.group) return true
+    if (groups.has(food.group)) return false
+    groups.add(food.group)
+    return true
+  }).slice(0, limit)
 }
 
 export function ManualAddItemInput({ onAdd, suggestions = [] }: ManualAddItemInputProps) {

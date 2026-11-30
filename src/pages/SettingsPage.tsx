@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../contexts/AuthContext'
 import { useHousehold, useHouseholdMembers } from '../hooks/useHousehold'
@@ -54,6 +54,18 @@ export function SettingsPage() {
   const { data: foodPrices } = useFoodPrices()
   const deleteFoodPrice = useDeleteFoodPrice()
   const [confirmDeletePriceId, setConfirmDeletePriceId] = useState<string | null>(null)
+  // One product is often saved under several ingredient names ("egg", "eggs",
+  // "large eggs") so that recipes using any of them are priced. Shown as one row.
+  const priceGroups = useMemo(() => {
+    const groups = new Map<string, { price: NonNullable<typeof foodPrices>[number]; names: string[]; ids: string[] }>()
+    for (const price of foodPrices ?? []) {
+      const key = price.source_note ? `${price.store}|${price.source_note}` : price.id
+      const group = groups.get(key)
+      if (group) { group.names.push(price.food_name); group.ids.push(price.id) }
+      else groups.set(key, { price, names: [price.food_name], ids: [price.id] })
+    }
+    return [...groups.values()].map(group => ({ ...group, names: [...group.names].sort((a, b) => a.length - b.length || a.localeCompare(b)) }))
+  }, [foodPrices])
   // The list runs to a hundred rows or more: closed until asked for
   const [showFoodPrices, setShowFoodPrices] = useState(false)
 
@@ -269,7 +281,7 @@ export function SettingsPage() {
           <SectionHead
             no="03"
             label="Food Prices"
-            aux={foodPrices && foodPrices.length > 0 ? `${foodPrices.length} on file` : undefined}
+            aux={foodPrices && foodPrices.length > 0 ? `${priceGroups.length} on file` : undefined}
           />
           <Rule />
           {!foodPrices || foodPrices.length === 0 ? (
@@ -279,7 +291,7 @@ export function SettingsPage() {
           ) : !showFoodPrices ? (
             <div style={{ padding: '14px 0' }}>
               <button onClick={() => setShowFoodPrices(true)} className="btn btn-sm" aria-expanded={false}>
-                Show {foodPrices.length} saved prices
+                Show {priceGroups.length} saved prices
               </button>
             </div>
           ) : (
@@ -289,14 +301,17 @@ export function SettingsPage() {
                   Hide saved prices
                 </button>
               </div>
-              {foodPrices.map(price => (
+              {priceGroups.map(({ price, names, ids }) => (
                 <div key={price.id}>
                   <div
                     className="flex items-baseline justify-between"
                     style={{ padding: '12px 0', borderBottom: '1px dashed var(--rule-soft)' }}
                   >
                     <div className="min-w-0">
-                      <span className="serif" style={{ fontSize: 15 }}>{price.food_name}</span>
+                      <span className="serif" style={{ fontSize: 15 }}>{names[0]}</span>
+                      {names.length > 1 && (
+                        <span className="ml-2" style={{ fontSize: 11, color: 'var(--ink-soft)' }}>also used for: {names.slice(1).join(', ')}</span>
+                      )}
                       {price.store && (
                         <span className="mono ml-2" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>{price.store}</span>
                       )}
@@ -318,7 +333,7 @@ export function SettingsPage() {
                       <span className="serif-italic flex-1" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>Remove this price entry?</span>
                       <button
                         onClick={() => {
-                          deleteFoodPrice.mutate(price.id)
+                          for (const id of ids) deleteFoodPrice.mutate(id)
                           setConfirmDeletePriceId(null)
                         }}
                         className="btn btn-sm"

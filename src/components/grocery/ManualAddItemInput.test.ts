@@ -24,6 +24,12 @@ describe('matchSuggestions', () => {
     expect(matchSuggestions('egg', saved).map(food => food.name)).toEqual(['Egg noodles', 'eggs', 'Eggs', 'eggs', 'Scrambled egg mix'])
   })
 
+  it('offers one product once, however many names it is saved under', () => {
+    const aliases = ['egg', 'eggs', 'large egg', 'large eggs'].map(name => ({ name, detail: 'Costco · 30 ct for $9.19', group: 'Costco|Kirkland eggs' }))
+    expect(matchSuggestions('egg', [...aliases, { name: 'eggs', detail: 'Superstore · 30 ct for $9.18', group: 'Superstore|No Name eggs' }]).map(food => `${food.name} ${food.detail}`))
+      .toEqual(['egg Costco · 30 ct for $9.19', 'eggs Superstore · 30 ct for $9.18'])
+  })
+
   it('offers nothing for an empty box, and leaves out a bare exact match', () => {
     expect(matchSuggestions('  ', saved)).toEqual([])
     expect(matchSuggestions('milk', saved)).toEqual([])
