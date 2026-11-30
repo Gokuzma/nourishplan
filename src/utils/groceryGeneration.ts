@@ -501,3 +501,35 @@ export function estimateOwnItemCost(
   const cost = computeItemCost(grams, null, foodPrices, food_name, referencePrices)
   return cost === null ? null : Math.round(cost * 100) / 100
 }
+
+/**
+ * Where an item's price comes from, in words, using the same order as
+ * computeItemCost: the household's own saved price (with the store and the
+ * product it was read from, when recorded), else the Statistics Canada
+ * average, else nothing.
+ */
+export function priceSource(
+  food_id: string | null,
+  food_name: string,
+  foodPrices: FoodPrice[],
+  referencePrices?: ReferenceFoodPrice[],
+): { kind: 'household' | 'reference' | 'none'; text: string } {
+  const nameLower = food_name.toLowerCase()
+  const own = (food_id !== null ? foodPrices.find(p => p.food_id === food_id) : undefined)
+    ?? foodPrices.find(p => p.food_name.toLowerCase() === nameLower)
+  if (own) {
+    const where = own.store ? own.store : 'Your saved price'
+    const read = own.source_date
+      ? `, read ${new Date(own.source_date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`
+      : ''
+    return { kind: 'household', text: own.source_note ? `${where}: ${own.source_note}${read}` : `${where}${own.store ? '' : ', entered by hand'}${read}` }
+  }
+  if (getReferencePriceForIngredient(referencePrices, food_name) != null) {
+    const period = (referencePrices ?? []).map(r => r.ref_period).filter((p): p is string => !!p).sort().pop()
+    const month = period
+      ? ` (${new Date(period + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })})`
+      : ''
+    return { kind: 'reference', text: `Statistics Canada average for Ontario${month}, not a store price` }
+  }
+  return { kind: 'none', text: 'No price known. Counted as $0 in the budget.' }
+}

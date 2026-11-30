@@ -7,6 +7,7 @@ import {
   addRestockStaples,
   computeItemCost,
   estimateOwnItemCost,
+  priceSource,
   slotBuyScales,
   type MealItemNode,
   type ResolvedSlot,
@@ -507,5 +508,40 @@ describe('estimateOwnItemCost', () => {
     expect(estimateOwnItemCost('eggs', null, 'g', prices)).toBeNull()
     expect(estimateOwnItemCost('eggs', 600, null, prices)).toBeNull()
     expect(estimateOwnItemCost('dragon fruit', 600, 'g', prices)).toBeNull()
+  })
+})
+
+// ─── priceSource ─────────────────────────────────────────────────────────────
+
+describe('priceSource', () => {
+  const base = { household_id: 'hh-1', cost_per_unit: null, grams_per_unit: null, created_by: 'u', created_at: '', updated_at: '' }
+  const prices: FoodPrice[] = [
+    { ...base, id: 'p1', food_id: 'name:parmesan cheese', food_name: 'parmesan cheese', store: 'Superstore', cost_per_100g: 3.2, source_note: 'Kraft Grated Parmesan 500 g ($15.99)', source_date: '2026-11-30' },
+    { ...base, id: 'p2', food_id: 'banana-id', food_name: 'Bananas', store: '', cost_per_100g: 0.15 },
+  ]
+  const reference = [
+    { id: 'r1', region: 'ontario', ingredient_name: 'ground beef', cost_per_100g: 1.2, quantity_label: null, statcan_product_id: 4, source: 'statcan', ref_period: '2026-09-01', updated_at: '' },
+  ]
+
+  it('names the store, the product and the day it was read for a saved store price', () => {
+    expect(priceSource(null, 'Parmesan Cheese', prices, reference)).toEqual({
+      kind: 'household',
+      text: 'Superstore: Kraft Grated Parmesan 500 g ($15.99), read Nov 30',
+    })
+  })
+
+  it('says a price with no store was entered by hand', () => {
+    expect(priceSource('banana-id', 'anything', prices, reference).text).toBe('Your saved price, entered by hand')
+  })
+
+  it('falls back to the Statistics Canada average, with its month', () => {
+    expect(priceSource(null, 'ground beef', prices, reference)).toEqual({
+      kind: 'reference',
+      text: 'Statistics Canada average for Ontario (Sep 2026), not a store price',
+    })
+  })
+
+  it('says so when nothing prices the food', () => {
+    expect(priceSource(null, 'dragon fruit', prices, reference).kind).toBe('none')
   })
 })

@@ -14,7 +14,7 @@ import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan } from '../hooks/useMealPlan'
 import { getWeekStart } from '../utils/mealPlan'
 import { formatCost } from '../utils/cost'
-import { STORE_CATEGORIES, estimateOwnItemCost } from '../utils/groceryGeneration'
+import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { ManualAddItemInput } from '../components/grocery/ManualAddItemInput'
@@ -369,6 +369,11 @@ export function GroceryPage() {
                                 <div className="serif" style={{ fontSize: 16 }}>{item.food_name}</div>
                                 {item.notes && item.notes !== 'inventory-covered' && item.notes !== 'pantry-added' && (
                                   <div className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>— {item.notes}</div>
+                                )}
+                                {!item.is_manual && (
+                                  <div className="mono" data-testid="price-source" style={{ fontSize: 10, color: 'var(--ink-soft)', marginTop: 2, letterSpacing: '0.02em' }}>
+                                    {priceSource(item.food_id, item.food_name, foodPrices, referencePrices).text}
+                                  </div>
                                 )}
                               </button>
                               <span className="mono tnum" style={{ fontSize: 11, color: 'var(--ink-dim)', letterSpacing: '0.06em' }}>
