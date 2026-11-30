@@ -365,7 +365,7 @@ export function subtractInventory(
  * Returns 'Other' on no match. Used by manual-add flows that
  * don't go through the full assignCategories batch.
  */
-const SNACKS_BEFORE_FOODS = ['cheese string', 'string cheese', 'granola bar', 'protein bar', 'fruit snack', 'fruit leather', 'rice cake', 'applesauce pouch']
+const SNACKS_BEFORE_FOODS = ['cheese string', 'string cheese', 'granola bar', 'protein bar', 'fruit snack', 'fruit leather', 'rice cake', 'rice cracker', 'saltine', 'pickle chip', 'applesauce pouch']
 
 export function categorizeFoodName(name: string): string {
   const nameLower = name.toLowerCase()
