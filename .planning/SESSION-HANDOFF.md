@@ -1,8 +1,23 @@
 # NourishPlan — session handoff (2026-11-29)
 
-## NOT YET ON THE LIVE SITE (as of 2026-11-30 21:35 UTC): the Vercel daily deployment limit was hit (L-080)
+## LIVE as of 2026-11-30 23:30 UTC (deployed with `npx vercel deploy --prod --yes` from `main`)
 
-`main` is at the snack commit (`4936874`) or later, but the live site is stuck on `4538e02` ("eggs are filed under Dairy") until Vercel allows deployments again (free plan, 100 a day, "try again in 1 day"). Waiting to go out: the "Snack, not for cooking" mark on inventory items (migration 060 and the planner are already live; only the site is behind). To release: `npx vercel deploy --prod --yes` from `main`, then confirm the live bundle contains "not for cooking". Push in batches from now on.
+The Vercel free plan allows 100 deployments a day and that day's pushes used them all (L-080); for about two hours the site sat one commit behind while the database and planner were ahead. It cleared the same evening. **Push in batches, and check the live bundle before saying "live".**
+
+Built that afternoon and evening, all live, all from the user's requests in the session:
+
+- **Grocery list ("The List") as a running list.** Typing an item offers the household's saved foods (store, product, pack, price; one product saved under several names shows once; inventory items are not offered). Picking one adds its pack, price and store, so the receipt total counts it. Own items have a Store field, a "This is a sale price" tick (counts on the list, leaves the saved price alone) and a line saying whether the item is complete or what is still needed (`src/utils/savedFood.ts`). A complete food or household item is remembered as a saved price (`useSavePurchasedFoodPrice`, `useSaveHouseholdItemPrice`); a food bought by count needs the weight of one. Last week's unticked own items can be brought over (`CarryOverItems`). Regenerating keeps own items.
+- **Household category** for non-food (dish soap): in the budget, never offered to the planner as food, not put in the inventory at checkout. Eggs are filed under Dairy; snack names under Snacks.
+- **Saved prices carry their pack** (`food_prices.pack_size`, `pack_price`, `pack_count`; migrations 058, 059), filled in for 103 of the real household's 104 prices from each price's recorded product. Costco eggs corrected to 30 ct at the user's word; Superstore medium eggs (30 ct, $9.18, catalogue price) added from her account. See the memory note on the receipts workflow.
+- **Snacks are not for cooking** (`inventory_items.eat_as_is`, migration 060): a button and badge on the inventory row; marked items are left out of the planner's inventory, expiring and use-up lists and out of a recipe's suggested changes; Snacks on the list get the mark at checkout. Six snacks were marked directly in the real household and sandbox at her request.
+- **Counted inventory items** (30 eggs) are deducted when cooking and count as stock on the grocery list when a saved price gives the weight of one (`itemGrams`, `gramsEachFromPrices`). Verified by tests only.
+- **"Add a side?" under a ready meal** (`slot_sides`, migration 061; `SideEditor`; `estimate-meal-nutrition` takes `kind: 'side'`): one serving counts for everyone eating that meal; not added to the grocery list. Checked on Sim.
+- **Recipes page: search, filters, sorting** (`recipeFilters.ts`, `RecipeFilterBar`, `useRecipeFacts`): search covers names, notes and ingredients; chips for meal, favourites, 25 g+ protein, freezer-friendly; sort by name, newest, protein, calories; rows show calories, protein and rating. Checked on Sim (34 recipes, "chicken" finds 7).
+- **Plan page:** a meal says when the chosen person is away for it; small initial circles show who is eating each meal; a child's day schedule offers only Home or Away; the meal-out entry appears only on days the person's schedule marks them away.
+
+Known limits she has been told about: a ready meal that is also an ingredient (canned soup) has to be one or the other, and she chose to leave soup as a pantry item; the planner does not read meals out or sides; "use this up" and the snack mark have not been through a real Generate on a big household; counted items with no saved weight per item are still skipped.
+
+**Not started:** the chat on the Plan page.
 
 ## LIVE since 2026-11-30 19:23 UTC: everything that was on `next` (user said "yes let's do it")
 
