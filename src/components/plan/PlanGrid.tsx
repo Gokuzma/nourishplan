@@ -14,15 +14,12 @@ import { supabase } from '../../lib/supabase'
 import { useMealPlanSlots, useAssignSlot, useClearSlot, useToggleLock } from '../../hooks/useMealPlan'
 import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
-import { useHouseholdDayLogs } from '../../hooks/useFoodLogs'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { useHouseholdMembers, useMemberProfiles } from '../../hooks/useHousehold'
 import { useGeneratePlan, useGenerationJob, useLatestGeneration, useSuggestAlternative, useTypicalGenerationSeconds } from '../../hooks/usePlanGeneration'
 import { useNutritionGaps } from '../../hooks/useNutritionGaps'
 import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSchedule'
 import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../../utils/schedule'
-import { calcPortionSuggestions } from '../../utils/portionSuggestions'
-import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import { groupRecipesForSlot, typedMealName } from '../../utils/recipePicker'
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
 import { planBudgetNote } from '../../utils/planBudgetNote'
@@ -48,7 +45,7 @@ import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { useQueryClient } from '@tanstack/react-query'
 import type { NutritionTarget, Meal, MealItem, MacroSummary, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
-import type { MemberInput, PortionResult } from '../../utils/portionSuggestions'
+import type { PortionResult } from '../../utils/portionSuggestions'
 import type { SwapSuggestion } from './NutritionGapCard'
 
 const DAY_COUNT = 7
@@ -229,29 +226,12 @@ interface PlanGridProps {
   onEditBudget?: (budget: number | null) => Promise<void>
 }
 
-function calcSlotMacros(meal: (Meal & { meal_items: MealItem[] }) | null) {
-  if (!meal || !meal.meal_items.length) return { calories: 0, protein: 0, fat: 0, carbs: 0 }
-  const items = meal.meal_items.map(item => ({
-    nutrition: calcIngredientNutrition(
-      {
-        calories: item.calories_per_100g,
-        protein: item.protein_per_100g,
-        fat: item.fat_per_100g,
-        carbs: item.carbs_per_100g,
-      },
-      item.quantity_grams,
-    ),
-  }))
-  return calcMealNutrition(items)
-}
-
 /**
  * Week grid orchestrating DayCards.
  * Mobile: horizontal DayCarousel with scroll-snap.
  * Desktop (md+): vertical scrollable stack of all 7 DayCards.
  *
- * Fetches household targets + today's logs once at grid level, then
- * computes per-slot portion suggestions synchronously in useMemo.
+ * Each slot shows the portions of the people eating it (useNutritionGaps).
  */
 export function PlanGrid({
   planId,
@@ -293,7 +273,7 @@ export function PlanGrid({
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
-  const { gaps } = useNutritionGaps(planId)
+  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId } = useNutritionGaps(planId, weekStart)
 
   const swapSuggestions = useMemo(() => {
     if (gaps.length === 0 || !slots.length || !meals.length) return []
@@ -414,7 +394,6 @@ export function PlanGrid({
   const { data: targets } = useNutritionTargets(householdId)
   const typicalSeconds = useTypicalGenerationSeconds()
   const anyonePregnant = (targets ?? []).some(row => isCurrentlyPregnant(row, new Date()))
-  const { data: allLogs } = useHouseholdDayLogs(householdId, today)
   const { data: householdMembers } = useHouseholdMembers()
   const { data: memberProfiles } = useMemberProfiles()
   const { data: scheduleSlots } = useHouseholdSchedules(householdId)
@@ -501,8 +480,12 @@ export function PlanGrid({
     useSensor(TouchSensor, { activationConstraint: { distance: 8 } }),
   )
 
-  // Use optimistic slots when available
-  const displaySlots = pendingSlots ?? slots
+  // Use optimistic slots when available. cook_scale is how many times the
+  // slot's recipe has to be made for the people eating it (see slotFillLabels).
+  const displaySlots = useMemo(
+    () => (pendingSlots ?? slots).map(slot => ({ ...slot, cook_scale: cookScaleBySlotId?.get(slot.id) })),
+    [pendingSlots, slots, cookScaleBySlotId],
+  )
 
   function openPicker(dayIndex: number, slotName: string, isSwap: boolean) {
     setPickerState({ dayIndex, slotName, isSwap })
@@ -685,55 +668,30 @@ export function PlanGrid({
     toggleLock.mutate({ slotId, isLocked, planId })
   }
 
-  // Build MemberInput array from fetched data (memoized — rebuilds when data changes)
-  const memberInputs = useMemo<MemberInput[]>(() => {
-    if (!targets || !allLogs || !householdMembers) return []
-
-    const inputs: MemberInput[] = []
-
-    for (const hm of householdMembers) {
-      const target = targets.find(t => t.user_id === hm.user_id) ?? null
-      const logsToday = allLogs.filter(l => l.member_user_id === hm.user_id)
-      const name = hm.profiles?.display_name ?? hm.user_id.slice(0, 8)
-      inputs.push({
-        memberId: hm.user_id,
-        memberName: name,
-        memberType: 'user',
-        target,
-        logsToday,
-      })
-    }
-
-    for (const profile of (memberProfiles ?? [])) {
-      const target = targets.find(t => t.member_profile_id === profile.id) ?? null
-      const logsToday = allLogs.filter(l => l.member_profile_id === profile.id)
-      inputs.push({
-        memberId: profile.id,
-        memberName: profile.name,
-        memberType: 'profile',
-        target,
-        logsToday,
-      })
-    }
-
-    return inputs
-  }, [targets, allLogs, householdMembers, memberProfiles])
-
-  // Compute per-slot suggestions keyed by "dayIndex:slotName"
+  // Per-slot portions keyed by "dayIndex:slotName": the servings of the meal
+  // each person eating it takes, the current user first.
   const slotSuggestionsMap = useMemo<Map<string, PortionResult | null>>(() => {
     const map = new Map<string, PortionResult | null>()
-    if (!currentUserId || memberInputs.length === 0) return map
+    if (!currentUserId || !eatersBySlotId) return map
 
     for (const slot of displaySlots) {
-      if (!slot.meals) continue
-      const macros = calcSlotMacros(slot.meals)
-      const key = `${slot.day_index}:${slot.slot_name}`
-      const result = calcPortionSuggestions(memberInputs, macros.calories, macros, currentUserId)
-      map.set(key, result)
+      const eaters = eatersBySlotId.get(slot.id)
+      if (!slot.meals || !eaters || eaters.length === 0) continue
+      const suggestions = eaters
+        .map(eater => ({
+          memberId: eater.memberId,
+          memberName: eater.memberName,
+          memberType: eater.memberType,
+          percentage: null,
+          servings: eater.servings,
+          hasMacroWarning: false,
+        }))
+        .sort((a, b) => Number(b.memberId === currentUserId) - Number(a.memberId === currentUserId))
+      map.set(`${slot.day_index}:${slot.slot_name}`, { suggestions, leftoverPercentage: 0 })
     }
 
     return map
-  }, [displaySlots, memberInputs, currentUserId])
+  }, [displaySlots, eatersBySlotId, currentUserId])
 
   // Group slots by day_index
   const slotsByDay: Record<number, typeof displaySlots> = {}
@@ -976,9 +934,9 @@ export function PlanGrid({
       </DndContext>
 
       {/* Nutrition gap card — after generation */}
-      {latestGeneration && gaps.length > 0 && (
+      {latestGeneration && (gaps.length > 0 || (memberPortions?.length ?? 0) > 0) && (
         <div className="mt-4">
-          <NutritionGapCard gaps={gaps} swapSuggestions={swapSuggestions} onApplySwap={handleApplySwap} />
+          <NutritionGapCard gaps={gaps} members={memberPortions} swapSuggestions={swapSuggestions} onApplySwap={handleApplySwap} />
         </div>
       )}
 

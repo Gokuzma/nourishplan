@@ -1,0 +1,118 @@
+import { describe, it, expect } from 'vitest'
+import {
+  planWeek,
+  servingsToCook,
+  worstProteinShortfall,
+  type PlannedMeal,
+  type PortionMember,
+} from '../supabase/functions/_shared/planPortions'
+
+const SLOT_KCAL: Record<string, number> = { Breakfast: 400, Lunch: 500, Dinner: 600, Snacks: 300 }
+
+function meal(slot_name: string, eaterIds: string[], protein = 20): PlannedMeal {
+  return { slot_name, eaterIds, perServing: { calories: SLOT_KCAL[slot_name], protein, fat: 15, carbs: 50 } }
+}
+
+// 7 days x 4 meals, 1800 kcal and 80 g protein a day at one serving each
+function fullWeek(eaterIds: string[]): PlannedMeal[] {
+  return Array.from({ length: 7 }, () => Object.keys(SLOT_KCAL).map(slot => meal(slot, eaterIds))).flat()
+}
+
+const adult: PortionMember = { id: 'adult', calories: 2700, protein_g: 110, carbs_g: 300, fat_g: 90 }
+const child: PortionMember = { id: 'child', calories: 1350, protein_g: 40, carbs_g: 180, fat_g: 45 }
+
+describe('planWeek', () => {
+  it('sizes each portion to the calorie target, so calories are on target for everyone', () => {
+    const week = planWeek(fullWeek(['adult', 'child']), [adult, child])
+
+    expect(week.get('adult')!.servings).toBeCloseTo(1.5)
+    expect(week.get('child')!.servings).toBeCloseTo(0.75)
+    expect(week.get('adult')!.percent.calories).toBeCloseTo(1)
+    expect(week.get('child')!.percent.calories).toBeCloseTo(1)
+    expect(week.get('adult')!.short).toEqual([])
+  })
+
+  it('reports protein against the target at that portion', () => {
+    const week = planWeek(fullWeek(['adult', 'child']), [adult, child])
+
+    // adult: 1.5 x 80 g = 120 g of 110 g; child: 0.75 x 80 g = 60 g of 40 g
+    expect(week.get('adult')!.percent.protein).toBeCloseTo(120 / 110)
+    expect(week.get('child')!.percent.protein).toBeCloseTo(1.5)
+  })
+
+  it('flags protein when the planned meals are too low in it', () => {
+    const lowProtein = fullWeek(['adult']).map(m => ({ ...m, perServing: { ...m.perServing, protein: 10 } }))
+    const week = planWeek(lowProtein, [adult])
+
+    // 1.5 x 40 g = 60 g of 110 g
+    expect(week.get('adult')!.percent.protein).toBeCloseTo(60 / 110)
+    expect(week.get('adult')!.short).toEqual(['protein'])
+    expect(worstProteinShortfall(week)).toBeCloseTo(0.9 - 60 / 110)
+  })
+
+  it('does not inflate portions when only the dinners are planned', () => {
+    const dinners = Array.from({ length: 7 }, () => meal('Dinner', ['adult'], 30))
+    const week = planWeek(dinners, [adult])
+
+    // dinner carries 35% of the day: 2700 x 0.35 = 945 kcal of a 600 kcal serving
+    expect(week.get('adult')!.servings).toBeCloseTo(1.575)
+    expect(week.get('adult')!.percent.calories).toBeCloseTo(1)
+    expect(week.get('adult')!.short).toEqual([])
+  })
+
+  it('leaves out the meals a member is away for, without making the others bigger', () => {
+    const withAdultAwayAtLunch = fullWeek(['adult', 'child']).map(m =>
+      m.slot_name === 'Lunch' ? { ...m, eaterIds: ['child'] } : m,
+    )
+    const week = planWeek(withAdultAwayAtLunch, [adult, child])
+
+    // adult eats 70% of each day at home: 2700 x 0.7 = 1890 kcal of 1300 kcal
+    expect(week.get('adult')!.servings).toBeCloseTo(1890 / 1300)
+    expect(week.get('child')!.servings).toBeCloseTo(0.75)
+  })
+
+  it('caps the portion at 2 servings and then reports calories short', () => {
+    const tinyMeals = fullWeek(['adult']).map(m => ({ ...m, perServing: { ...m.perServing, calories: m.perServing.calories / 3 } }))
+    const week = planWeek(tinyMeals, [adult])
+
+    expect(week.get('adult')!.servings).toBe(2)
+    // 2 x 600 kcal = 1200 of 2700
+    expect(week.get('adult')!.percent.calories).toBeCloseTo(1200 / 2700)
+    expect(week.get('adult')!.short).toContain('calories')
+  })
+
+  it('gives one serving and no percentages to a member with no calorie target', () => {
+    const week = planWeek(fullWeek(['guest']), [{ id: 'guest', calories: null }])
+
+    expect(week.get('guest')).toEqual({
+      servings: 1,
+      percent: { calories: null, protein: null, carbs: null, fat: null },
+      short: [],
+    })
+  })
+
+  it('ignores empty slots and meals with no calories', () => {
+    const meals = [...fullWeek(['adult']), { slot_name: 'Snacks', eaterIds: ['adult'], perServing: { calories: 0, protein: 0, fat: 0, carbs: 0 } }]
+    expect(planWeek(meals, [adult]).get('adult')!.servings).toBeCloseTo(1.5)
+  })
+})
+
+describe('servingsToCook', () => {
+  const week = planWeek(fullWeek(['adult', 'child']), [adult, child])
+
+  it('adds up the portions of the people eating the meal', () => {
+    expect(servingsToCook(['adult', 'child'], 0, week)).toBeCloseTo(2.25)
+    expect(servingsToCook(['child'], 0, week)).toBeCloseTo(0.75)
+    expect(servingsToCook([], 0, week)).toBe(0)
+  })
+
+  it('counts extra portions at the household average portion', () => {
+    // average of 1.5 and 0.75 is 1.125
+    expect(servingsToCook(['adult', 'child'], 2, week)).toBeCloseTo(2.25 + 2.25)
+  })
+
+  it('counts one serving for someone the week does not know', () => {
+    expect(servingsToCook(['adult', 'visitor'], 0, week)).toBeCloseTo(2.5)
+    expect(servingsToCook(['a', 'b'], 1, new Map())).toBe(3)
+  })
+})

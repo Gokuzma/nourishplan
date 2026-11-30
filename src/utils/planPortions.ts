@@ -1,0 +1,94 @@
+import {
+  planWeek,
+  servingsToCook,
+  type Macros,
+  type MemberWeek,
+  type PortionMember,
+} from '../../supabase/functions/_shared/planPortions'
+import { mealEaterIds, type ResolvedSlot } from '../../supabase/functions/_shared/slotSchedule'
+import { dayOfWeekFor } from './mealPlan'
+
+interface MacroItem {
+  quantity_grams: number
+  calories_per_100g: number
+  protein_per_100g: number
+  fat_per_100g: number
+  carbs_per_100g: number
+}
+
+export interface PortionSlot {
+  day_index: number
+  slot_name: string
+  extra_portions: number
+  meals: { meal_items: MacroItem[] } | null
+}
+
+export interface TargetRow {
+  user_id: string | null
+  member_profile_id: string | null
+  calories: number | null
+  protein_g: number | null
+  carbs_g: number | null
+  fat_g: number | null
+}
+
+export interface WeekPortions {
+  /** Each household member's portion and how the planned meals meet their targets. */
+  week: Map<string, MemberWeek>
+  /** The people eating each slot's meal, in the order of the slots given. */
+  eaterIdsBySlot: string[][]
+  /** Recipe servings to cook for each slot, extra portions included. */
+  servingsBySlot: number[]
+}
+
+/** One serving of a slot's meal: a recipe item is stored as 100 g at per-serving values. */
+export function mealPerServing(meal: { meal_items: MacroItem[] } | null): Macros {
+  const total = { calories: 0, protein: 0, fat: 0, carbs: 0 }
+  for (const item of meal?.meal_items ?? []) {
+    const factor = item.quantity_grams / 100
+    total.calories += item.calories_per_100g * factor
+    total.protein += item.protein_per_100g * factor
+    total.fat += item.fat_per_100g * factor
+    total.carbs += item.carbs_per_100g * factor
+  }
+  return total
+}
+
+/**
+ * Portions for a planned week, as the Plan page shows them and the grocery
+ * list buys them. `table` is the resolved schedule (resolveWeek), keyed
+ * `${day_of_week}:${slot_name}`; a meal it does not cover is a full table.
+ */
+export function weekPortions(
+  slots: PortionSlot[],
+  table: Map<string, ResolvedSlot>,
+  weekStart: string,
+  rosterIds: string[],
+  targets: TargetRow[],
+): WeekPortions {
+  const eaterIdsBySlot = slots.map(slot => {
+    // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
+    const resolved = table.get(`${dayOfWeekFor(weekStart, slot.day_index)}:${slot.slot_name === 'Snacks' ? 'Snack' : slot.slot_name}`)
+    return resolved ? mealEaterIds(resolved) : rosterIds
+  })
+  const members: PortionMember[] = rosterIds.map(id => {
+    const target = targets.find(t => t.user_id === id || t.member_profile_id === id)
+    return {
+      id,
+      calories: target?.calories ?? null,
+      protein_g: target?.protein_g ?? null,
+      carbs_g: target?.carbs_g ?? null,
+      fat_g: target?.fat_g ?? null,
+    }
+  })
+  const week = planWeek(
+    slots.map((slot, index) => ({
+      slot_name: slot.slot_name,
+      perServing: mealPerServing(slot.meals),
+      eaterIds: eaterIdsBySlot[index],
+    })),
+    members,
+  )
+  const servingsBySlot = slots.map((slot, index) => servingsToCook(eaterIdsBySlot[index], slot.extra_portions, week))
+  return { week, eaterIdsBySlot, servingsBySlot }
+}

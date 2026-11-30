@@ -130,16 +130,19 @@ export interface SlotTable {
   meal_id: string | null
   fill_source: string | null
   extra_portions: number
-  /** People eating this slot's own meal, from the schedule (see mealEaters). */
-  eaters: number
+  /** Recipe servings to cook: the eaters' portions plus the extra portions (see weekPortions). */
+  servings: number
+  /** Servings the slot's recipe makes as written; null when the meal is not a recipe. */
+  recipeServings: number | null
 }
 
 /**
- * Share of each slot's meal to buy, where 1 is the recipe as written for the
- * whole household. Fewer people at the table buys less; a meal cooked with
+ * How many times each slot's recipe to buy, where 1 is the recipe as written:
+ * the servings to cook over the servings the recipe makes. A meal cooked with
  * extra portions buys more, and the leftovers meal those portions feed buys
  * nothing of its own. Leftovers whose source no longer carries extra portions
- * (the source was changed by hand) are bought for their own eaters.
+ * (the source was changed by hand) are bought for their own eaters. A meal
+ * that is not a recipe is taken to feed the whole household as written.
  */
 export function slotBuyScales(slots: SlotTable[], householdSize: number): number[] {
   if (householdSize <= 0) return slots.map(() => 1)
@@ -148,7 +151,8 @@ export function slotBuyScales(slots: SlotTable[], householdSize: number): number
   )
   return slots.map(slot => {
     if (slot.fill_source === 'leftover' && cookedWithExtra.has(slot.meal_id)) return 0
-    return (slot.eaters + slot.extra_portions) / householdSize
+    const makes = slot.recipeServings && slot.recipeServings > 0 ? slot.recipeServings : householdSize
+    return slot.servings / makes
   })
 }
 

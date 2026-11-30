@@ -19,6 +19,14 @@ describe('slotFillLabels', () => {
     ])
     expect(slotFillLabels({ fill_source: null, fill_note: null, extra_portions: 0 })).toEqual([])
   })
+  it('says how many times to make the recipe when that is not once', () => {
+    const plain = { fill_source: null, fill_note: null, extra_portions: 0 }
+    expect(slotFillLabels({ ...plain, cook_scale: 2.04 })[0].text).toBe('Make ×2')
+    expect(slotFillLabels({ ...plain, cook_scale: 0.62 })[0].text).toBe('Make ×0.6')
+    expect(slotFillLabels({ ...plain, cook_scale: 1.04 })).toEqual([])
+    // Nobody eats it
+    expect(slotFillLabels({ ...plain, cook_scale: 0 })).toEqual([])
+  })
   it('labels what someone eating away takes with them, next to the home meal', () => {
     const base = { fill_source: null, fill_note: null, extra_portions: 0 }
     expect(slotFillLabels({ ...base, packed_source: 'leftover', packed_for: 'Greg', packed_note: 'Beef Chili · from Tue dinner' }))

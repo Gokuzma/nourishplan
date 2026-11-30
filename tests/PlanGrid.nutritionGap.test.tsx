@@ -149,6 +149,7 @@ vi.mock('../src/hooks/useNutritionTargets', () => ({
 
 // Track whether useNutritionGaps returns a non-empty or empty array per test
 let mockGaps: unknown[] = []
+let mockMembers: unknown[] = []
 let mockLatestGeneration: unknown = null
 
 vi.mock('../src/hooks/usePlanGeneration', () => ({
@@ -160,7 +161,7 @@ vi.mock('../src/hooks/usePlanGeneration', () => ({
 }))
 
 vi.mock('../src/hooks/useNutritionGaps', () => ({
-  useNutritionGaps: vi.fn(() => ({ gaps: mockGaps, hasGeneration: !!mockLatestGeneration, latestGeneration: mockLatestGeneration })),
+  useNutritionGaps: vi.fn(() => ({ gaps: mockGaps, members: mockMembers, hasGeneration: !!mockLatestGeneration, latestGeneration: mockLatestGeneration })),
 }))
 
 vi.mock('../src/lib/supabase', () => ({
@@ -224,7 +225,25 @@ describe('PlanGrid NutritionGapCard render and swap wiring (Gap C)', () => {
   beforeEach(() => {
     assignSlotMutateMock.mockClear()
     mockGaps = []
+    mockMembers = []
     mockLatestGeneration = null
+  })
+
+  it('with nobody short, shows the portion and balance of each member instead of a warning', async () => {
+    mockMembers = [
+      {
+        memberId: 'user-1', memberName: 'Alice', memberType: 'user', servings: 1.32,
+        percent: { calories: 1, protein: 1.42, carbs: 0.64, fat: 1.18 }, short: [],
+      },
+    ]
+    mockLatestGeneration = { id: 'gen-1', status: 'done', constraint_snapshot: {}, completed_at: '2026-04-06T00:00:10Z' }
+    await renderPlanGrid()
+
+    expect(screen.queryByText(/below nutrition target this week/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Portions for this week' }))
+
+    expect(screen.getByText('1.3 servings of each meal')).toBeInTheDocument()
+    expect(screen.getByText('protein 142% · carbs 64% · fat 118% of target')).toBeInTheDocument()
   })
 
   it('does NOT render NutritionGapCard when there are no gaps', async () => {

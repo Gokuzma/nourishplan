@@ -193,32 +193,38 @@ describe('buying for who is at the table', () => {
     expect(asWritten.find(r => r.food_id === 'beef-id')!.total_grams).toBe(500)
   })
 
-  it('slotBuyScales: full table as written, someone away buys less, extra portions buy more', () => {
+  it('slotBuyScales: buys the servings to cook over the servings the recipe makes', () => {
     expect(slotBuyScales([
-      { meal_id: 'm-full', fill_source: null, extra_portions: 0, eaters: 4 },
-      { meal_id: 'm-away', fill_source: null, extra_portions: 0, eaters: 3 },
-      { meal_id: 'm-packs', fill_source: null, extra_portions: 1, eaters: 4 },
-      { meal_id: 'm-nobody', fill_source: null, extra_portions: 0, eaters: 0 },
-    ], 4)).toEqual([1, 0.75, 1.25, 0])
+      { meal_id: 'm-serves-4', fill_source: null, extra_portions: 0, servings: 4, recipeServings: 4 },
+      { meal_id: 'm-serves-2', fill_source: null, extra_portions: 0, servings: 4, recipeServings: 2 },
+      { meal_id: 'm-serves-6', fill_source: null, extra_portions: 0, servings: 4.5, recipeServings: 6 },
+      { meal_id: 'm-nobody', fill_source: null, extra_portions: 0, servings: 0, recipeServings: 4 },
+    ], 4)).toEqual([1, 2, 0.75, 0])
+  })
+
+  it('slotBuyScales: a meal that is not a recipe feeds the whole household as written', () => {
+    expect(slotBuyScales([
+      { meal_id: 'm-foods', fill_source: null, extra_portions: 0, servings: 3, recipeServings: null },
+    ], 4)).toEqual([0.75])
   })
 
   it('slotBuyScales: leftovers are bought once, at the meal cooked with extra portions', () => {
-    // Tue dinner for 4 feeds Wed dinner for 4: same total as two full recipes, bought at the cook
+    // Tue dinner for 4 feeds Wed dinner for 4: the servings include the extra portions, bought at the cook
     expect(slotBuyScales([
-      { meal_id: 'm-chili', fill_source: null, extra_portions: 4, eaters: 4 },
-      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, eaters: 4 },
+      { meal_id: 'm-chili', fill_source: null, extra_portions: 4, servings: 8, recipeServings: 4 },
+      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, servings: 4, recipeServings: 4 },
     ], 4)).toEqual([2, 0])
   })
 
   it('slotBuyScales: leftovers whose source lost its extra portions are bought for their own eaters', () => {
     expect(slotBuyScales([
-      { meal_id: 'm-other', fill_source: null, extra_portions: 0, eaters: 4 },
-      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, eaters: 3 },
+      { meal_id: 'm-other', fill_source: null, extra_portions: 0, servings: 4, recipeServings: 4 },
+      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, servings: 3, recipeServings: 4 },
     ], 4)).toEqual([1, 0.75])
   })
 
   it('slotBuyScales: an unknown household size leaves every recipe as written', () => {
-    expect(slotBuyScales([{ meal_id: 'm', fill_source: 'leftover', extra_portions: 2, eaters: 0 }], 0)).toEqual([1])
+    expect(slotBuyScales([{ meal_id: 'm', fill_source: 'leftover', extra_portions: 2, servings: 0, recipeServings: 4 }], 0)).toEqual([1])
   })
 
 })

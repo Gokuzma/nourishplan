@@ -2,9 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
-import { getWeekStart, dayOfWeekFor } from '../utils/mealPlan'
+import { getWeekStart } from '../utils/mealPlan'
 import { applyExceptions } from '../utils/schedule'
-import { mealEaters, resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
+import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
+import { weekPortions, type PortionSlot } from '../utils/planPortions'
 import {
   aggregateIngredients,
   slotBuyScales,
@@ -48,7 +49,7 @@ export function useGenerateGroceryList() {
       if (mealPlan) {
         const { data: slotsData, error: slotsError } = await supabase
           .from('meal_plan_slots')
-          .select('meal_id, day_index, slot_name, fill_source, extra_portions, meals(id, meal_items(id, item_type, item_id, item_name, quantity_grams))')
+          .select('meal_id, day_index, slot_name, fill_source, extra_portions, meals(id, meal_items(id, item_type, item_id, item_name, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g))')
           .eq('plan_id', mealPlan.id)
         if (slotsError) throw slotsError
 
@@ -81,16 +82,20 @@ export function useGenerateGroceryList() {
           }
         }
 
-        // Who is at the table for each meal: quantities follow the schedule
-        // (with this week's changes) and the extra portions the plan asks for.
-        const [scheduleRes, exceptionsRes, membersRes, profilesRes] = await Promise.all([
+        // Who is at the table for each meal and how much each person eats:
+        // quantities follow the schedule (with this week's changes), each
+        // person's portion, and the extra portions the plan asks for.
+        const [scheduleRes, exceptionsRes, membersRes, profilesRes, targetsRes, servingsRes] = await Promise.all([
           supabase.from('member_schedule_slots').select('*').eq('household_id', householdId),
           supabase.from('member_schedule_exceptions').select('*').eq('household_id', householdId).eq('week_start', weekStart),
           supabase.from('household_members').select('user_id').eq('household_id', householdId),
           supabase.from('member_profiles').select('id, is_child').eq('household_id', householdId),
+          supabase.from('nutrition_targets').select('user_id, member_profile_id, calories, protein_g, carbs_g, fat_g').eq('household_id', householdId),
+          supabase.from('recipes').select('id, servings').in('id', Array.from(recipeIds)),
         ])
-        const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error
+        const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error ?? targetsRes.error ?? servingsRes.error
         if (tableError) throw tableError
+        const servingsByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.servings]))
         const roster = [
           ...(membersRes.data ?? []).map(member => ({ id: member.user_id, isChild: false })),
           ...(profilesRes.data ?? []).map(profile => ({ id: profile.id, isChild: profile.is_child })),
@@ -102,16 +107,23 @@ export function useGenerateGroceryList() {
           ),
           roster,
         )
+        const portions = weekPortions(
+          (slotsData ?? []) as unknown as PortionSlot[],
+          week,
+          weekStart,
+          roster.map(member => member.id),
+          targetsRes.data ?? [],
+        )
         const scales = slotBuyScales(
-          (slotsData ?? []).map(slot => {
-            // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
-            const table = week.get(`${dayOfWeekFor(weekStart, slot.day_index)}:${slot.slot_name === 'Snacks' ? 'Snack' : slot.slot_name}`)
+          (slotsData ?? []).map((slot, index) => {
+            const recipeItem = (slot.meals as { meal_items: { item_type: string; item_id: string }[] } | null)
+              ?.meal_items.find(item => item.item_type === 'recipe')
             return {
               meal_id: slot.meal_id,
               fill_source: slot.fill_source,
               extra_portions: slot.extra_portions,
-              // A slot the schedule does not cover is a full table
-              eaters: table ? mealEaters(table) : roster.length,
+              servings: portions.servingsBySlot[index],
+              recipeServings: recipeItem ? servingsByRecipeId.get(recipeItem.item_id) ?? null : null,
             }
           }),
           roster.length,
