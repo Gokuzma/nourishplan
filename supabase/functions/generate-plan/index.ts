@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, PREGNANCY_AVOID_RULE } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
+import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, stockAfter, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
@@ -1259,6 +1260,9 @@ serve(async (req) => {
           }
         }
       }
+
+      // Locked slots are never the planner's to write, whatever the model returned.
+      bestResult.slots = dropLockedAssignments(bestResult.slots, lockedSlots);
 
       // Determine final status.
       // 'done'    = Pass 2 completed AND correction passes 3-5 either ran to completion or were unnecessary
