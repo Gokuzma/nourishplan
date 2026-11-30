@@ -1,5 +1,12 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## Restore point 2026-11-30 (before the next round of big logic changes)
+
+- Git tag `backup-2026-11-30` = commit `e4cebce`, pushed to GitHub. It holds the app, all edge functions and migrations through 047.
+- Live Vercel deployment at that commit: `nourishplan-5l1bvl0mb-gokuzmas-projects.vercel.app` (`dpl_5dnNsn474uhQieHu7K28YRfvP6DW`).
+- To revert the site: `npx vercel rollback nourishplan-5l1bvl0mb-gokuzmas-projects.vercel.app`, then redeploy any edge function changed since from a checkout of the tag.
+- **The database has no backup.** Supabase reports no automatic backups and no point-in-time recovery for this project. Migrations only go forward: a revert needs a new migration that undoes the change, and dropped columns or rewritten rows cannot be recovered without a data dump taken first. No data dump has been taken (it would copy real household data to this machine; ask first, L-062).
+
 ## What shipped 2026-11-29, last (portions, typed meals, ideas and bugs log)
 
 From the user after generating their first real week. Three asks, all shipped.
