@@ -21,6 +21,15 @@ Asked for by Stacy (a household member, working in this session). She has not tr
 - **Live grocery list and "Make ×N" follow leftover links** (ported to `main` 2026-11-30, checked on the live site: Mon dinner Make ×1.8 with Tue lunch linked to it). The live site still shows no "Also Tue lunch" label and shows an open slot as an empty one.
 - **Known limits:** a hand-added item with no amount has no price, so it reaches the budget only through the recipes that use it (the generated row); the list then shows her own "eggs" beside the generated egg row; a linked slot that is unlocked by hand and then re-planned by the live planner keeps a stale link (the `next` planner clears it); a link is per week (no "every week" setting; the schedule's Eat status is the recurring way); list shows the user's own "eggs" beside any generated egg row; `leftover_for` is not shown on the Today page.
 
+### The budget: where its figures come from (Stacy asked 2026-11-30 and wants to revisit it)
+
+- **Amount:** `households.weekly_budget`, typed on the Plan page or in the Generate dialog.
+- **Quantities:** the planned recipes at each person's portion, less what Inventory holds.
+- **Prices, in this order:** the household's own saved price for that food (`food_prices`, written when a price is entered on a recipe ingredient or when purchased items are added to Inventory); else the Statistics Canada Ontario monthly average (`reference_food_prices`, 246 foods, refreshed by the `nourishplan-price-sync` cron every Monday, data month 2026-09 as of 2026-11-30); else **no price, counted as $0**.
+- **Measured on Sim's week** with `npx vite-node scripts/price-coverage.ts -- <email> <password> [--names]`: 28% of ingredient lines priced from the household's own prices, 45% from Statistics Canada, **27% unpriced** (25% by weight; turkey breast, broths, tortillas, yogurt, canned tuna among them). So the estimate understates. Her own household has not been measured (L-062); the script signs in as a member, so she can run it or give the go-ahead.
+- **"Spent"** on the Plan page is not receipts: it is the grocery trips recorded with "Add purchased to inventory" when there are any, else the cost of what was cooked and logged.
+- **Own list items (on `next`):** a hand-added item's cost counts towards the budget: the planner takes it out before planning meals and the estimate includes it (`budget.ownItems`). Leaving the cost blank with an amount in g, kg, ml or L estimates it. Checked on Sim: estimate $25.18 = list total $25.18 with $11.00 of own items. A count ("12 eggs") is not estimated, and an own item the plan also uses is counted twice (her row and the generated row).
+
 ### Asked for, not built
 
 - More control over individual slots: the picker now holds recipe, typed meal, open and leftovers. She was asked which other tweaks she cannot make today.
