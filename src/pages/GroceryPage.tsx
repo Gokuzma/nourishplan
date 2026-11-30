@@ -79,7 +79,8 @@ export function GroceryPage() {
     [foodPrices],
   )
   // Each saved price is its own entry (store, product and price), so the same
-  // food bought at two stores shows twice; inventory entries say how much is in.
+  // food bought at two stores shows twice. Inventory items are not offered: they
+  // have no price or store, so they are not saved foods.
   const savedFoodNames = useMemo(
     () => [
       ...foodPrices.map(price => ({
@@ -93,11 +94,8 @@ export function GroceryPage() {
           formatFoodPriceDetail(price),
         ].filter(Boolean).join(' · '),
       })),
-      ...pantryItems
-        .filter(item => item.removed_at === null && item.quantity_remaining > 0)
-        .map(item => ({ name: item.food_name, detail: `In the house: ${item.quantity_remaining} ${item.unit}` })),
     ],
-    [pantryItems, foodPrices],
+    [foodPrices],
   )
   const { data: referencePrices = [] } = useReferencePrices()
   const [collapseHave, setCollapseHave] = useState(true)
