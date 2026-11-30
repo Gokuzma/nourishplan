@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { IssueRow } from './IssueRow'
 import { SwapSuggestions } from './SwapSuggestions'
 import type { SlotViolation } from '../../hooks/usePlanViolations'
 import type { MonotonyWarning } from '../../utils/monotonyDetection'
+import type { MissingIngredient } from '../../utils/missingIngredients'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -13,11 +14,22 @@ interface IssuesPanelProps {
   /** The week's plan: with it, a repeated meal can be swapped from its notice. */
   planId?: string
   weekStart?: string
+  /** Foods taken off the grocery list that planned meals still need and the house does not have. */
+  missing?: MissingIngredient[]
+  onHaveIt?: (missing: MissingIngredient) => void
+  onPutBack?: (missing: MissingIngredient) => void
+  onDismissMissing?: (missing: MissingIngredient) => void
+  missingBusy?: boolean
 }
 
-export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart }: IssuesPanelProps) {
-  const totalCount = violations.length + monotonyWarnings.length
+export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart, missing = [], onHaveIt, onPutBack, onDismissMissing, missingBusy }: IssuesPanelProps) {
+  const totalCount = violations.length + monotonyWarnings.length + missing.length
   const [expanded, setExpanded] = useState(hasAllergyViolation)
+  // Something needed and not in the house is worth showing without a tap; it
+  // arrives after the first render, once the grocery list has loaded.
+  useEffect(() => {
+    if (missing.length > 0) setExpanded(true)
+  }, [missing.length])
   // The repeated meal whose replacements are showing
   const [swapMealId, setSwapMealId] = useState<string | null>(null)
 
@@ -61,6 +73,27 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
 
       {expanded && (
         <div role="list" className="mt-2 flex flex-col gap-1">
+          {missing.map(m => (
+            <div key={`missing-${m.item.id}`} data-testid="missing-ingredient">
+              <IssueRow
+                type="violation"
+                strength="refuses"
+                text={`${m.item.food_name} was taken off the grocery list and is not in your inventory.`}
+                detail={`Needed for ${m.neededFor.map(n => `${n.meal} (${n.label})`).join(', ')}`}
+              />
+              <div className="pl-8 pr-3 pb-2 flex flex-wrap gap-2">
+                <button type="button" className="btn btn-sm" disabled={missingBusy} onClick={() => onHaveIt?.(m)}>
+                  We have it — add to inventory
+                </button>
+                <button type="button" className="btn btn-sm" disabled={missingBusy} onClick={() => onPutBack?.(m)}>
+                  Put it back on the list
+                </button>
+                <button type="button" className="text-xs text-text/60 underline font-sans" disabled={missingBusy} onClick={() => onDismissMissing?.(m)}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          ))}
           {violations.map((v, i) => {
             const dayName = DAY_NAMES[v.dayIndex % 7] ?? `Day ${v.dayIndex}`
             return (

@@ -10,6 +10,8 @@ export interface UpdateGroceryItemInput {
   unit?: string | null
   category?: string
   estimated_cost?: number | null
+  /** 'removed' takes a generated row off the list without forgetting it (see missingIngredients.ts). */
+  notes?: string | null
 }
 
 export function useUpdateGroceryItem() {
@@ -27,6 +29,7 @@ export function useUpdateGroceryItem() {
         patch.category_source = 'user'
       }
       if (updates.estimated_cost !== undefined) patch.estimated_cost = updates.estimated_cost
+      if (updates.notes !== undefined) patch.notes = updates.notes
 
       const { data, error } = await supabase
         .from('grocery_items')
