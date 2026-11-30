@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { WeeklyGap } from '../../utils/nutritionGaps'
+import type { MemberPortion } from '../../hooks/useNutritionGaps'
 
 export interface SwapSuggestion {
   memberId: string
@@ -15,14 +16,24 @@ export interface SwapSuggestion {
 
 interface NutritionGapCardProps {
   gaps: WeeklyGap[]
+  /** Each member's portion for the week; listed under the gaps. */
+  members?: MemberPortion[]
   swapSuggestions?: SwapSuggestion[]
   onApplySwap?: (swap: SwapSuggestion) => void
 }
 
-export function NutritionGapCard({ gaps, swapSuggestions = [], onApplySwap }: NutritionGapCardProps) {
+function balanceText(member: MemberPortion): string {
+  const parts: string[] = []
+  if (member.percent.protein !== null) parts.push(`protein ${Math.round(member.percent.protein * 100)}%`)
+  if (member.percent.carbs !== null) parts.push(`carbs ${Math.round(member.percent.carbs * 100)}%`)
+  if (member.percent.fat !== null) parts.push(`fat ${Math.round(member.percent.fat * 100)}%`)
+  return parts.length > 0 ? `${parts.join(' · ')} of target` : ''
+}
+
+export function NutritionGapCard({ gaps, members = [], swapSuggestions = [], onApplySwap }: NutritionGapCardProps) {
   const [expanded, setExpanded] = useState(false)
 
-  if (gaps.length === 0) return null
+  if (gaps.length === 0 && members.length === 0) return null
 
   const memberCount = new Set(gaps.map(g => g.memberId)).size
   const memberLabel = `${memberCount} member${memberCount !== 1 ? 's' : ''}`
@@ -35,13 +46,15 @@ export function NutritionGapCard({ gaps, swapSuggestions = [], onApplySwap }: Nu
         aria-expanded={expanded}
       >
         <div className="flex items-center gap-2">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-amber-500 shrink-0">
-            <path d="M8 2L1 14h14L8 2z" />
-            <path d="M8 6v4" strokeLinecap="round" />
-            <circle cx="8" cy="12" r="0.5" fill="currentColor" stroke="none" />
-          </svg>
+          {gaps.length > 0 && (
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-amber-500 shrink-0">
+              <path d="M8 2L1 14h14L8 2z" />
+              <path d="M8 6v4" strokeLinecap="round" />
+              <circle cx="8" cy="12" r="0.5" fill="currentColor" stroke="none" />
+            </svg>
+          )}
           <span className="text-sm font-semibold text-text">
-            {memberLabel} below nutrition target this week
+            {gaps.length > 0 ? `${memberLabel} below nutrition target this week` : 'Portions for this week'}
           </span>
         </div>
         <svg
@@ -89,6 +102,25 @@ export function NutritionGapCard({ gaps, swapSuggestions = [], onApplySwap }: Nu
               </div>
             )
           })}
+
+          {members.length > 0 && (
+            <div className={`flex flex-col gap-1.5 ${gaps.length > 0 ? 'pt-2 border-t border-accent/20' : ''}`} data-testid="member-portions">
+              <p className="text-xs text-text/50 font-sans">
+                Each person's portion is sized to their calorie target. The grocery list buys for these portions.
+              </p>
+              {members.map(member => (
+                <div key={member.memberId} className="flex flex-col">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-text font-sans">{member.memberName}</span>
+                    <span className="text-xs text-text font-sans">
+                      {member.servings.toFixed(1)} serving{member.servings.toFixed(1) === '1.0' ? '' : 's'} of each meal
+                    </span>
+                  </div>
+                  <p className="text-xs text-text/50 font-sans">{balanceText(member)}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

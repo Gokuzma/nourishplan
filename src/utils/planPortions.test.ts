@@ -1,0 +1,70 @@
+import { describe, it, expect } from 'vitest'
+import { mealPerServing, weekPortions, type PortionSlot, type TargetRow } from './planPortions'
+import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
+
+// A recipe meal is one item of 100 g holding the per-serving values
+function recipeMeal(calories: number, protein = 20) {
+  return {
+    meal_items: [{ quantity_grams: 100, calories_per_100g: calories, protein_per_100g: protein, fat_per_100g: 10, carbs_per_100g: 40 }],
+  }
+}
+
+const SLOT_KCAL: Record<string, number> = { Breakfast: 400, Lunch: 500, Dinner: 600, Snacks: 300 }
+
+// Week starting Sunday 2026-11-29: day_index equals day_of_week
+function fullWeek(): PortionSlot[] {
+  return Array.from({ length: 7 }, (_, day) =>
+    Object.keys(SLOT_KCAL).map(slot_name => ({ day_index: day, slot_name, extra_portions: 0, meals: recipeMeal(SLOT_KCAL[slot_name]) })),
+  ).flat()
+}
+
+const roster = [{ id: 'mum', isChild: false }, { id: 'kid', isChild: true }]
+const rosterIds = roster.map(r => r.id)
+const targets: TargetRow[] = [
+  { user_id: 'mum', member_profile_id: null, calories: 2700, protein_g: 100, carbs_g: 300, fat_g: 90 },
+  { user_id: null, member_profile_id: 'kid', calories: 1350, protein_g: 40, carbs_g: 180, fat_g: 45 },
+]
+
+describe('mealPerServing', () => {
+  it('adds up the items of a meal; an empty slot is zero', () => {
+    expect(mealPerServing(recipeMeal(450, 30))).toEqual({ calories: 450, protein: 30, fat: 10, carbs: 40 })
+    expect(mealPerServing(null).calories).toBe(0)
+  })
+})
+
+describe('weekPortions', () => {
+  it('gives each member their portion and each meal the servings to cook', () => {
+    const { week, servingsBySlot } = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+
+    // 1800 kcal a day at one serving each
+    expect(week.get('mum')!.servings).toBeCloseTo(1.5)
+    expect(week.get('kid')!.servings).toBeCloseTo(0.75)
+    expect(servingsBySlot[0]).toBeCloseTo(2.25)
+  })
+
+  it('follows the schedule: someone away is not cooked for, and "Snacks" matches the "Snack" rows', () => {
+    const schedule = [
+      { member_user_id: 'mum', member_profile_id: null, day_of_week: 2, slot_name: 'Snack', status: 'away' },
+    ]
+    const slots = fullWeek()
+    const tuesdaySnacks = slots.findIndex(s => s.day_index === 2 && s.slot_name === 'Snacks')
+    const { eaterIdsBySlot, servingsBySlot } = weekPortions(slots, resolveWeek(schedule, roster), '2026-11-29', rosterIds, targets)
+
+    expect(eaterIdsBySlot[tuesdaySnacks]).toEqual(['kid'])
+    expect(servingsBySlot[tuesdaySnacks]).toBeCloseTo(0.75)
+  })
+
+  it('adds extra portions at the household average portion', () => {
+    const slots = fullWeek()
+    slots[2] = { ...slots[2], extra_portions: 2 }
+    const { servingsBySlot } = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+
+    // 2.25 for the table plus 2 x the average of 1.5 and 0.75
+    expect(servingsBySlot[2]).toBeCloseTo(4.5)
+  })
+
+  it('cooks one serving each when nobody has a calorie target', () => {
+    const { servingsBySlot } = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, [])
+    expect(servingsBySlot[0]).toBe(2)
+  })
+})

@@ -23,6 +23,8 @@ export interface ResolvedSlot {
   // meal with them, or 'away' when nobody needs food.
   status: string;
   homeEaters: number;
+  // The people at home for this meal (homeEaters is how many).
+  homeIds: string[];
   // Adults at home who are free to cook this meal (Cook or Batch).
   cooks: number;
   packedIds: string[];
@@ -37,7 +39,7 @@ export function resolveSlot(members: { id: string; status: string; isChild: bool
   const packedIds = members.filter((m) => m.status === "packed").map((m) => m.id);
   const home = members.filter((m) => m.status !== "away" && m.status !== "packed");
   if (home.length === 0) {
-    return { status: packedIds.length > 0 ? "packed" : "away", homeEaters: 0, cooks: 0, packedIds };
+    return { status: packedIds.length > 0 ? "packed" : "away", homeEaters: 0, homeIds: [], cooks: 0, packedIds };
   }
   // With no adult home to cook, the meal has to be ready-made.
   let status = "consume";
@@ -46,7 +48,7 @@ export function resolveSlot(members: { id: string; status: string; isChild: bool
     if (COOK_RANK.indexOf(member.status) > COOK_RANK.indexOf(status)) status = member.status;
   }
   const cooks = home.filter((m) => !m.isChild && (m.status === "prep" || m.status === "batch")).length;
-  return { status, homeEaters: home.length, cooks, packedIds };
+  return { status, homeEaters: home.length, homeIds: home.map((m) => m.id), cooks, packedIds };
 }
 
 // People eating the meal planned for this slot. Someone who is Packed eats it
@@ -55,6 +57,12 @@ export function resolveSlot(members: { id: string; status: string; isChild: bool
 export function mealEaters(slot: ResolvedSlot): number {
   const sharesReadyMade = slot.status === "consume" || slot.status === "packed";
   return slot.homeEaters + (sharesReadyMade ? slot.packedIds.length : 0);
+}
+
+// The same people, by id.
+export function mealEaterIds(slot: ResolvedSlot): string[] {
+  const sharesReadyMade = slot.status === "consume" || slot.status === "packed";
+  return sharesReadyMade ? [...slot.homeIds, ...slot.packedIds] : slot.homeIds;
 }
 
 // Resolves every meal of the week. Key: `${day_of_week}:${slot_name}`. A member
