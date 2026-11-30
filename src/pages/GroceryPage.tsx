@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -51,6 +51,11 @@ export function GroceryPage() {
   const updateInventoryItem = useUpdateInventoryItem()
   const { data: pantryItems = [] } = useInventoryItems()
   const { data: foodPrices = [] } = useFoodPrices()
+  // Foods the household already knows, offered while typing a new list item
+  const savedFoodNames = useMemo(
+    () => [...pantryItems.map(item => item.food_name), ...foodPrices.map(price => price.food_name)],
+    [pantryItems, foodPrices],
+  )
   const { data: referencePrices = [] } = useReferencePrices()
   const [collapseHave, setCollapseHave] = useState(true)
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
@@ -275,7 +280,7 @@ export function GroceryPage() {
           <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
             Already know something you will buy this week? Add it here. Generate Plan can count it as food you will have.
           </p>
-          <ManualAddItemInput onAdd={handleManualAdd} />
+          <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
         </div>
       )}
 
@@ -436,7 +441,7 @@ export function GroceryPage() {
 
               {/* Manual add */}
               <div className="mt-4">
-                <ManualAddItemInput onAdd={handleManualAdd} />
+                <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
               </div>
 
               {/* Taken off the list — kept so a mistake can be undone */}
