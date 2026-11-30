@@ -582,6 +582,12 @@ describe('household (non-food) items', () => {
     expect(categorizeFoodName('Toilet paper')).toBe('Household')
   })
 
+  it('shelves eggs with the dairy, and not egg noodles or eggplant', () => {
+    expect(['Eggs', 'egg', 'Large eggs', 'medium egg'].map(categorizeFoodName)).toEqual(['Dairy', 'Dairy', 'Dairy', 'Dairy'])
+    expect(categorizeFoodName('Egg noodles')).not.toBe('Dairy')
+    expect(categorizeFoodName('Eggplant')).toBe('Produce')
+  })
+
   it('leaves food where it was', () => {
     expect(categorizeFoodName('Eggs')).not.toBe('Household')
     expect(categorizeFoodName('Chicken breast')).toBe('Meat & Seafood')
