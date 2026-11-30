@@ -20,6 +20,7 @@ export function ProgressRing({
   strokeWidth = 4,
   color = '#A8C5A0',
   bgColor = 'currentColor',
+  label,
   showValue = false,
 }: ProgressRingProps) {
   const radius = (size - strokeWidth) / 2
@@ -66,6 +67,21 @@ export function ProgressRing({
           style={{ opacity: 0.7 }}
         >
           {Math.round(value)}
+        </text>
+      )}
+      {/* A letter in the middle says which nutrient the ring is for */}
+      {label && !showValue && (
+        <text
+          x={size / 2}
+          y={size / 2}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fontSize={Math.round(size * 0.45)}
+          fontWeight={700}
+          fill="currentColor"
+          style={{ opacity: 0.6 }}
+        >
+          {label}
         </text>
       )}
     </svg>

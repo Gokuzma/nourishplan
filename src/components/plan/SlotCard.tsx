@@ -162,10 +162,10 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
           </div>
           {memberTarget && (
             <div className="flex items-center gap-1.5 mt-1">
-              <ProgressRing value={nutrition.calories * portion} target={memberTarget.calories ?? 0} size={20} strokeWidth={2} color="#A8C5A0" />
-              <ProgressRing value={nutrition.protein * portion} target={memberTarget.protein_g ?? 0} size={20} strokeWidth={2} color="#93C5FD" />
-              <ProgressRing value={nutrition.carbs * portion} target={memberTarget.carbs_g ?? 0} size={20} strokeWidth={2} color="#FCD34D" />
-              <ProgressRing value={nutrition.fat * portion} target={memberTarget.fat_g ?? 0} size={20} strokeWidth={2} color="#F9A8D4" />
+              <ProgressRing value={nutrition.calories * portion} target={memberTarget.calories ?? 0} size={20} strokeWidth={2} color="#A8C5A0" label="E" />
+              <ProgressRing value={nutrition.protein * portion} target={memberTarget.protein_g ?? 0} size={20} strokeWidth={2} color="#93C5FD" label="P" />
+              <ProgressRing value={nutrition.carbs * portion} target={memberTarget.carbs_g ?? 0} size={20} strokeWidth={2} color="#FCD34D" label="C" />
+              <ProgressRing value={nutrition.fat * portion} target={memberTarget.fat_g ?? 0} size={20} strokeWidth={2} color="#F9A8D4" label="F" />
             </div>
           )}
         </div>
