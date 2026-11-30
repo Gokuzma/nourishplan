@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useAddAwayMeal, useRemoveAwayMeal, type AwayMeal } from '../../hooks/useAwayMeals'
-import { DEFAULT_SLOTS } from '../../utils/mealPlan'
 
 interface AwayMealEditorProps {
   planId: string
@@ -13,6 +12,8 @@ interface AwayMealEditorProps {
   memberLabel: string
   /** This person's away meals on this day. */
   meals: AwayMeal[]
+  /** The meals this person's schedule marks them away for on this day. */
+  slotNames: string[]
 }
 
 const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/30 bg-transparent text-text font-sans'
@@ -22,12 +23,12 @@ const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/3
  * information for their nutrition, like a food log made ahead of time; it is
  * not cooked and nothing is bought for it.
  */
-export function AwayMealEditor({ planId, dayIndex, memberId, memberType, memberLabel, meals }: AwayMealEditorProps) {
+export function AwayMealEditor({ planId, dayIndex, memberId, memberType, memberLabel, meals, slotNames }: AwayMealEditorProps) {
   const { data: membership } = useHousehold()
   const addMeal = useAddAwayMeal()
   const removeMeal = useRemoveAwayMeal()
   const [open, setOpen] = useState(false)
-  const [slotName, setSlotName] = useState<string>('Dinner')
+  const [slotName, setSlotName] = useState<string>(slotNames[0] ?? 'Dinner')
   const [description, setDescription] = useState('')
   const [numbers, setNumbers] = useState({ calories: '', protein_g: '', carbs_g: '', fat_g: '' })
   const [estimating, setEstimating] = useState(false)
@@ -94,15 +95,15 @@ export function AwayMealEditor({ planId, dayIndex, memberId, memberType, memberL
           </button>
         </div>
       ))}
-      {!open ? (
-        <button onClick={() => setOpen(true)} className="text-xs text-primary underline font-sans">
-          Eating out? Add what {memberLabel === 'You' ? 'you' : memberLabel} will have
+      {slotNames.length === 0 ? null : !open ? (
+        <button onClick={() => { setSlotName(slotNames[0]); setOpen(true) }} className="text-xs text-primary underline font-sans">
+          Away for {slotNames.map(name => name.toLowerCase()).join(' and ')}? Add what {memberLabel === 'You' ? 'you' : memberLabel} will have
         </button>
       ) : (
         <div className="mt-1 flex flex-col gap-2 rounded-lg border border-accent/30 p-2">
           <div className="flex gap-2">
             <select value={slotName} onChange={e => setSlotName(e.target.value)} aria-label="Which meal" className={inputClass} style={{ width: 'auto' }}>
-              {DEFAULT_SLOTS.map(name => <option key={name} value={name}>{name}</option>)}
+              {slotNames.map(name => <option key={name} value={name}>{name}</option>)}
             </select>
             <input
               type="text"
