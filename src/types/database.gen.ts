@@ -507,6 +507,9 @@ export type Database = {
           grams_per_unit: number | null
           household_id: string
           id: string
+          pack_count: number | null
+          pack_price: number | null
+          pack_size: string | null
           source_date: string | null
           source_note: string | null
           store: string
@@ -522,6 +525,9 @@ export type Database = {
           grams_per_unit?: number | null
           household_id: string
           id?: string
+          pack_count?: number | null
+          pack_price?: number | null
+          pack_size?: string | null
           source_date?: string | null
           source_note?: string | null
           store?: string
@@ -537,6 +543,9 @@ export type Database = {
           grams_per_unit?: number | null
           household_id?: string
           id?: string
+          pack_count?: number | null
+          pack_price?: number | null
+          pack_size?: string | null
           source_date?: string | null
           source_note?: string | null
           store?: string
@@ -1851,6 +1860,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      can_write_away_meal: {
+        Args: {
+          p_household_id: string
+          p_member_profile_id: string
+          p_member_user_id: string
+          p_plan_id: string
+        }
+        Returns: boolean
+      }
       change_member_role: {
         Args: {
           member_row_id: string

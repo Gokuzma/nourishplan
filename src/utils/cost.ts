@@ -152,6 +152,32 @@ export function purchasePriceEntry(purchase: {
 }
 
 /** "$0.42 each" for counted foods, "$1.12/100g" otherwise. */
+/**
+ * A saved price in full: the pack it came from, the price of one item for
+ * counted foods (with the weight of one), and the price by weight.
+ * "30 ct for $9.19 · $0.31 each (50 g) · $0.61/100g"
+ */
+export function formatFoodPriceDetail(price: {
+  cost_per_100g: number
+  cost_per_unit?: number | null
+  grams_per_unit?: number | null
+  pack_size?: string | null
+  pack_price?: number | null
+}): string {
+  const parts: string[] = []
+  if (price.pack_size && price.pack_price != null) {
+    parts.push(price.pack_size === 'per kg' ? `${formatCost(Number(price.pack_price))}/kg`
+      : price.pack_size === 'each' ? `${formatCost(Number(price.pack_price))} each`
+      : `${price.pack_size} for ${formatCost(Number(price.pack_price))}`)
+  }
+  if (price.cost_per_unit != null && price.pack_size !== 'each') {
+    parts.push(`${formatCost(Number(price.cost_per_unit))} each`)
+  }
+  if (price.grams_per_unit != null) parts.push(`${Math.round(Number(price.grams_per_unit))} g each`)
+  if (price.pack_size !== 'per kg') parts.push(`${formatCost(Number(price.cost_per_100g))}/100g`)
+  return parts.join(' · ')
+}
+
 export function formatFoodPrice(price: { cost_per_100g: number; cost_per_unit?: number | null }): string {
   return price.cost_per_unit != null ? `${formatCost(price.cost_per_unit)} each` : `${formatCost(price.cost_per_100g)}/100g`
 }

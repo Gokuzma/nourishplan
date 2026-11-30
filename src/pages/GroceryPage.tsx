@@ -12,7 +12,7 @@ import { useUpdateGroceryItem, useDeleteGroceryItem } from '../hooks/useUpdateGr
 import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
-import { formatCost, formatFoodPrice } from '../utils/cost'
+import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
@@ -60,9 +60,9 @@ export function GroceryPage() {
         name: price.food_name,
         detail: [
           price.store,
-          // The product and pack the price was read from, without the bracketed working
-          price.source_note ? price.source_note.split(' (')[0] : null,
-          formatFoodPrice(price),
+          // The product the price was read from, without the bracketed working
+          price.source_note ? price.source_note.split(' (')[0].split(' $')[0] : null,
+          formatFoodPriceDetail(price),
         ].filter(Boolean).join(' · '),
       })),
       ...pantryItems
