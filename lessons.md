@@ -521,3 +521,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The `VITE_*` variables were set for Production only. The project protects every deployment except the production domains; an alias or a domain assigned to a branch is still protected. Also, `vercel api /v9/...` fails in Git Bash ("Endpoint must start with /") because the shell rewrites the leading slash.
 **Rule:** Before relying on a preview: check `vercel env ls` covers Preview for that branch (the branch must be pushed first), and check the address with a logged-out `curl` (200, not 302 to `vercel.com/sso-api`). Opening previews to people without the Vercel login is a protection setting, which is the account owner's decision: ask, do not route around it. Prefix `vercel api` calls with `MSYS_NO_PATHCONV=1`.
 **Applies to:** `docs/preview.md`, any branch preview on Vercel, `vercel api` from Git Bash.
+
+### L-076: A plan started on a custom date was invisible after a reload
+**Bug:** A household whose weeks start on Sunday started a plan on Monday with the "Plan start date" field. The Plan page showed it until the next reload, then asked to start the week again; the Grocery and Today pages never saw it, so no grocery list could be made from that plan.
+**Root cause:** The chosen start date lived only in the Plan page's state. Every page worked the current week out from the calendar and `week_start_day`, and looked for a plan with exactly that `week_start`.
+**Rule:** Find the current plan by asking which plan covers the date (`fetchPlanWeekStart` / `usePlanWeekStart`), never by computing a week start from the calendar. When adding a page that needs "this week", use that hook. When copying or creating fixture data, check the plan shows on Plan, Grocery and Today after a reload.
+**Applies to:** `src/hooks/useMealPlan.ts`, `PlanPage`, `GroceryPage`, `HomePage`, `useGenerateGroceryList`, any new page keyed by week.
