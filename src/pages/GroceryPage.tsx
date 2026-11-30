@@ -17,7 +17,7 @@ import { STORE_CATEGORIES, estimateOwnItemCost, priceSource } from '../utils/gro
 import { useFoodPrices, useReferencePrices } from '../hooks/useFoodPrices'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
-import { ManualAddItemInput } from '../components/grocery/ManualAddItemInput'
+import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
 import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/database'
@@ -25,6 +25,21 @@ import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/databas
 interface UndoToast {
   itemId: string
   message: string
+}
+
+/**
+ * What goes on the list when a saved price is picked: one pack of it, at the
+ * pack's price. A per-kilo price has no pack, so only the name is added.
+ */
+function packOf(price: { store: string | null; pack_size?: string | null; pack_price?: number | null; pack_count?: number | null }): SavedPack | undefined {
+  if (price.pack_price == null || !price.pack_size || price.pack_size === 'per kg') return undefined
+  const cost = Number(price.pack_price)
+  if (price.pack_count != null) return { quantity: Number(price.pack_count), unit: 'units', cost, store: price.store }
+  if (price.pack_size === 'each') return { quantity: 1, unit: 'units', cost, store: price.store }
+  const simple = price.pack_size.match(/^(\d+(?:\.\d+)?) ?(g|kg|ml|L)$/)
+  return simple
+    ? { quantity: Number(simple[1]), unit: simple[2], cost, store: price.store }
+    : { quantity: null, unit: null, cost, store: price.store }
 }
 
 export function GroceryPage() {
@@ -59,6 +74,7 @@ export function GroceryPage() {
       ...foodPrices.map(price => ({
         name: price.food_name,
         group: price.source_note ? `${price.store}|${price.source_note}` : undefined,
+        pack: packOf(price),
         detail: [
           price.store,
           // The product the price was read from, without the bracketed working
@@ -212,8 +228,8 @@ export function GroceryPage() {
     if (editingId === item.id) setEditingId(null)
   }
 
-  function handleManualAdd(name: string) {
-    addManualItem.mutate({ listId: list?.id, weekStart, name })
+  function handleManualAdd(name: string, pack?: SavedPack) {
+    addManualItem.mutate({ listId: list?.id, weekStart, name, pack })
   }
 
   useEffect(() => {

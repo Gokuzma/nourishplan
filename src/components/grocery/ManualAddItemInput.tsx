@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 
 interface ManualAddItemInputProps {
-  onAdd: (name: string) => void
+  onAdd: (name: string, pack?: SavedPack) => void
   /** Foods the household already knows (inventory, saved prices): offered as you type. */
   suggestions?: SavedFood[]
 }
@@ -12,6 +12,15 @@ export interface SavedFood {
   detail?: string
   /** Entries sharing a group are one product saved under several names: shown once. */
   group?: string
+  /** The pack to put on the list when this entry is picked, with its price. */
+  pack?: SavedPack
+}
+
+export interface SavedPack {
+  quantity: number | null
+  unit: string | null
+  cost: number
+  store: string | null
 }
 
 const MAX_SUGGESTIONS = 8
@@ -53,10 +62,10 @@ export function ManualAddItemInput({ onAdd, suggestions = [] }: ManualAddItemInp
   const [value, setValue] = useState('')
   const matches = useMemo(() => matchSuggestions(value, suggestions), [value, suggestions])
 
-  function add(name: string) {
+  function add(name: string, pack?: SavedPack) {
     const trimmed = name.trim()
     if (!trimmed) return
-    onAdd(trimmed)
+    onAdd(trimmed, pack)
     setValue('')
   }
 
@@ -89,7 +98,7 @@ export function ManualAddItemInput({ onAdd, suggestions = [] }: ManualAddItemInp
             <li key={`${food.name}|${food.detail ?? ''}`}>
               <button
                 type="button"
-                onClick={() => add(food.name)}
+                onClick={() => add(food.name, food.pack)}
                 className="w-full text-left px-3 py-2 text-sm text-text hover:bg-primary/5 min-h-[40px]"
               >
                 <span className="block">{food.name}</span>
