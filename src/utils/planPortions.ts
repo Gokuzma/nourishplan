@@ -43,6 +43,13 @@ export interface AwayPortion {
   perServing: Macros
 }
 
+/** A side added to a slot's meal: one serving for everyone eating that meal. */
+export interface SidePortion {
+  day_index: number
+  slot_name: string
+  perServing: Macros
+}
+
 export interface WeekPortions {
   /** Each household member's portion and how the planned meals meet their targets. */
   week: Map<string, MemberWeek>
@@ -78,6 +85,7 @@ export function weekPortions(
   rosterIds: string[],
   targets: TargetRow[],
   awayMeals: AwayPortion[] = [],
+  sides: SidePortion[] = [],
 ): WeekPortions {
   const eaterIdsBySlot = slots.map(slot => {
     // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
@@ -105,6 +113,11 @@ export function weekPortions(
         eaterIds: eaterIdsBySlot[index],
       })),
       ...awayMeals.map(meal => ({ slot_name: meal.slot_name, perServing: meal.perServing, eaterIds: [meal.memberId], fixed: true })),
+      // A side goes to whoever eats the slot's meal
+      ...sides.flatMap(side => {
+        const index = slots.findIndex(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name && slot.meals)
+        return index < 0 ? [] : [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: eaterIdsBySlot[index], fixed: true, side: true }]
+      }),
     ],
     members,
   )

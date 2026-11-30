@@ -1,4 +1,5 @@
 import { awayMealMemberId, useAwayMeals } from './useAwayMeals'
+import { useSlotSides } from './useSlotSides'
 import { useMemo } from 'react'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from './useHousehold'
 import { useMealPlanSlots } from './useMealPlan'
@@ -38,6 +39,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
   const householdId = membership?.household_id
   const { data: slots } = useMealPlanSlots(planId)
   const { data: awayMeals } = useAwayMeals(planId)
+  const { data: slotSides } = useSlotSides(planId)
   const { data: targets } = useNutritionTargets(householdId)
   const { data: members } = useHouseholdMembers()
   const { data: profiles } = useMemberProfiles()
@@ -68,6 +70,11 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
         slot_name: meal.slot_name,
         memberId: awayMealMemberId(meal),
         perServing: { calories: Number(meal.calories), protein: Number(meal.protein_g), fat: Number(meal.fat_g), carbs: Number(meal.carbs_g) },
+      })),
+      (slotSides ?? []).map(side => ({
+        day_index: side.day_index,
+        slot_name: side.slot_name,
+        perServing: { calories: Number(side.calories), protein: Number(side.protein_g), fat: Number(side.fat_g), carbs: Number(side.carbs_g) },
       })),
     )
 
@@ -133,7 +140,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     }
 
     return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
-  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals])
+  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
 }

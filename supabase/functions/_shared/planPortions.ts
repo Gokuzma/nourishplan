@@ -29,6 +29,9 @@ export interface PlannedMeal {
   // A meal eaten away from home: one serving as described, whatever the
   // person's portion of the home-cooked meals is.
   fixed?: boolean;
+  // A side eaten with another meal in the same slot: it adds food but not a
+  // second share of the day (the slot is already counted by its main meal).
+  side?: boolean;
 }
 
 export interface MemberWeek {
@@ -73,7 +76,7 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
       sum.protein += meal.perServing.protein;
       sum.fat += meal.perServing.fat;
       sum.carbs += meal.perServing.carbs;
-      days += SLOT_SHARE[meal.slot_name] ?? DEFAULT_SLOT_SHARE;
+      if (!meal.side) days += SLOT_SHARE[meal.slot_name] ?? DEFAULT_SLOT_SHARE;
     }
 
     const kcalTarget = member.calories && member.calories > 0 ? member.calories : null;

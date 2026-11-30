@@ -1763,6 +1763,66 @@ export type Database = {
         }
         Relationships: []
       }
+      slot_sides: {
+        Row: {
+          calories: number
+          carbs_g: number
+          created_at: string
+          created_by: string | null
+          day_index: number
+          description: string
+          fat_g: number
+          household_id: string
+          id: string
+          plan_id: string
+          protein_g: number
+          slot_name: string
+        }
+        Insert: {
+          calories?: number
+          carbs_g?: number
+          created_at?: string
+          created_by?: string | null
+          day_index: number
+          description: string
+          fat_g?: number
+          household_id: string
+          id?: string
+          plan_id: string
+          protein_g?: number
+          slot_name: string
+        }
+        Update: {
+          calories?: number
+          carbs_g?: number
+          created_at?: string
+          created_by?: string | null
+          day_index?: number
+          description?: string
+          fat_g?: number
+          household_id?: string
+          id?: string
+          plan_id?: string
+          protein_g?: number
+          slot_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "slot_sides_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "slot_sides_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       spend_logs: {
         Row: {
           amount: number
