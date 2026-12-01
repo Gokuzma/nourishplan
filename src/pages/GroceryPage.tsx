@@ -204,6 +204,7 @@ export function GroceryPage() {
       if (isNonFoodCategory(item.category)) continue
       const unit = validUnits.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units'
       const quantity = item.quantity ?? 1
+      const sizeFromPrice = foodPrices.find(price => price.food_name.toLowerCase() === item.food_name.toLowerCase() && price.grams_per_unit != null)
       // Route by store category — milk to the fridge, frozen peas to the
       // freezer — with a category shelf life so expiry tracking works for
       // groceries too, not just hand-entered items.
@@ -238,6 +239,8 @@ export function GroceryPage() {
           purchase_price: item.estimated_cost ?? null,
           // Snacks are eaten as they are: the planner will not cook with them
           eat_as_is: item.category === 'Snacks',
+          // A counted food keeps the size of one from its saved price (2 units of 945 ml)
+          ...(unit === 'units' && sizeFromPrice ? { unit_size: Number(sizeFromPrice.grams_per_unit), unit_size_unit: sizeFromPrice.unit_size_unit === 'ml' ? 'ml' as const : 'g' as const } : {}),
         })
       }
     }

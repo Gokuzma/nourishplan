@@ -75,10 +75,11 @@ export function gramsEachFromPrices(prices: { food_name: string; grams_per_unit?
  * when the weight of one is known; otherwise null (it cannot be compared with
  * a recipe's grams).
  */
-export function itemGrams(item: Pick<InventoryItem, 'quantity_remaining' | 'unit' | 'food_name'>, gramsEach?: GramsEach): number | null {
+export function itemGrams(item: Pick<InventoryItem, 'quantity_remaining' | 'unit' | 'food_name' | 'unit_size'>, gramsEach?: GramsEach): number | null {
   const grams = convertToGrams(item.quantity_remaining, item.unit)
   if (grams !== null) return grams
-  const each = gramsEach?.(item.food_name) ?? null
+  // The size entered on the item itself comes first; else what a saved price says one weighs
+  const each = (item.unit_size != null && item.unit_size > 0 ? Number(item.unit_size) : null) ?? gramsEach?.(item.food_name) ?? null
   return each !== null ? item.quantity_remaining * each : null
 }
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
+import { SIZE_UNITS, sizeOfOne, type SizeUnit } from '../../utils/savedFood'
 import type { InventoryItem, StorageLocation, InventoryUnit } from '../../types/database'
 import type { BarcodeProduct } from '../../utils/barcodeLookup'
 import { barcodeServingNutrition } from '../../utils/barcodeLookup'
@@ -53,6 +54,9 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
   const [purchasePrice, setPurchasePrice] = useState<number | ''>('')
   const [isStaple, setIsStaple] = useState(false)
   const [isOpened, setIsOpened] = useState(false)
+  // For an item kept by count: the size of one (945 ml, 50 g)
+  const [unitSize, setUnitSize] = useState<number | ''>('')
+  const [unitSizeUnit, setUnitSizeUnit] = useState<SizeUnit>('g')
   const [isReadyMeal, setIsReadyMeal] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [addedCount, setAddedCount] = useState(0)
@@ -70,6 +74,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setPurchasePrice(editItem.purchase_price ?? '')
       setIsStaple(editItem.is_staple)
       setIsOpened(editItem.is_opened)
+      setUnitSize(editItem.unit_size != null ? Number(editItem.unit_size) : '')
+      setUnitSizeUnit(editItem.unit_size_unit === 'ml' ? 'ml' : 'g')
       setIsReadyMeal(editItem.is_ready_meal)
     } else if (leftoverDefaults) {
       const d = new Date()
@@ -84,6 +90,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setPurchasePrice('')
       setIsStaple(false)
       setIsOpened(false)
+      setUnitSize('')
+      setUnitSizeUnit('g')
     } else if (scanResult?.product) {
       setFoodName(scanResult.product.food_name)
       setBrand(scanResult.product.brand)
@@ -94,6 +102,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setPurchasePrice('')
       setIsStaple(false)
       setIsOpened(false)
+      setUnitSize('')
+      setUnitSizeUnit('g')
     } else {
       setFoodName('')
       setBrand('')
@@ -104,6 +114,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setPurchasePrice('')
       setIsStaple(false)
       setIsOpened(false)
+      setUnitSize('')
+      setUnitSizeUnit('g')
     }
     if (!editItem) setIsReadyMeal(false)
     setError(null)
@@ -134,6 +146,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       return
     }
 
+    const each = sizeOfOne(unitSize === '' ? null : unitSize, unitSizeUnit)
     try {
       if (editItem) {
         await updateItem.mutateAsync({
@@ -148,6 +161,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
             purchase_price: purchasePrice === '' ? null : purchasePrice as number,
             is_staple: isStaple,
             is_opened: isOpened,
+            unit_size: unit === 'units' ? each.gramsEach : null,
+            unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
             is_ready_meal: isReadyMeal,
           },
         })
@@ -163,6 +178,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           purchase_price: purchasePrice === '' ? null : purchasePrice as number,
           is_staple: isStaple,
           is_opened: isOpened,
+          unit_size: unit === 'units' ? each.gramsEach : null,
+          unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
           is_leftover: leftoverDefaults ? true : undefined,
           leftover_from_recipe_id: leftoverDefaults ? leftoverDefaults.recipeId : undefined,
           ...readyMealFields(),
@@ -178,6 +195,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
         setPurchasePrice('')
         setIsStaple(false)
         setIsOpened(false)
+        setUnitSize('')
+        setUnitSizeUnit('g')
         setIsReadyMeal(false)
         setAddedCount(c => c + 1)
         document.getElementById('inv-food-name')?.focus()
@@ -262,6 +281,34 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                 </select>
               </div>
             </div>
+
+            {unit === 'units' && (
+              <div>
+                <label className="block text-sm font-medium text-text/70 mb-1">Size of one (optional)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={unitSize}
+                    onChange={e => setUnitSize(e.target.value === '' ? '' : Number(e.target.value))}
+                    aria-label="Size of one"
+                    placeholder="e.g. 945"
+                    className="flex-1 rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary"
+                  />
+                  <select
+                    value={unitSizeUnit}
+                    onChange={e => setUnitSizeUnit(e.target.value as SizeUnit)}
+                    aria-label="Unit for the size of one"
+                    className="rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary"
+                  >
+                    {SIZE_UNITS.map(sizeUnit => <option key={sizeUnit} value={sizeUnit}>{sizeUnit}</option>)}
+                  </select>
+                </div>
+                <p className="text-xs text-text/50 mt-1">How much is in each one, so recipes can use it: 2 units of 945 ml.</p>
+              </div>
+            )}
 
             {/* Storage location */}
             <div>

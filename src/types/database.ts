@@ -609,6 +609,9 @@ export interface InventoryItem {
   unit: InventoryUnit
   storage_location: StorageLocation
   is_opened: boolean
+  /** For an item kept by count: the size of one, in grams or ml. */
+  unit_size?: number | null
+  unit_size_unit?: string | null
   is_staple: boolean
   purchased_at: string
   expires_at: string | null
