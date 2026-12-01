@@ -46,6 +46,8 @@ export function useGeneratePlan() {
           cheaperSwaps: params.cheaperSwaps,
           // The date here, so a week already under way keeps its past days as they are
           today: new Date().toLocaleDateString('en-CA'),
+          // ...and the hour, so today's meals already past are left alone too
+          localHour: new Date().getHours(),
         },
       })
       if (error) throw error
