@@ -19,6 +19,8 @@ import { isCountUnit, isOwnEntryNote, missingForSavedFood, savedFoodPrice } from
 
 /** Marks a list item whose cost is a sale price (kept in its note). */
 const SALE_NOTE = 'sale price'
+/** Marks a one-off list item that should not be remembered as a saved food (kept in its note). */
+const ONE_OFF_NOTE = 'one-off'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
@@ -464,7 +466,7 @@ export function GroceryPage() {
                                 onSave={(patch, store, typedCost, extra) => {
                                   updateItem.mutate({
                                     id: item.id, list_id: item.list_id, ...patch,
-                                    ...(item.is_manual ? { notes: ['Added by you', store, extra.isSale ? SALE_NOTE : ''].filter(Boolean).join(' · ') } : {}),
+                                    ...(item.is_manual ? { notes: ['Added by you', store, extra.isSale ? SALE_NOTE : '', extra.dontSave ? ONE_OFF_NOTE : ''].filter(Boolean).join(' · ') } : {}),
                                   })
                                   // Once nothing is missing, the price is remembered for next time
                                   const complete = {
@@ -477,7 +479,7 @@ export function GroceryPage() {
                                     gramsEach: extra.gramsEach,
                                   }
                                   // A sale price is for this shop only: the saved regular price stays
-                                  if (item.is_manual && !extra.isSale && missingForSavedFood(complete).length === 0 && typedCost != null) {
+                                  if (item.is_manual && !extra.isSale && !extra.dontSave && missingForSavedFood(complete).length === 0 && typedCost != null) {
                                     if (complete.category === NON_FOOD_CATEGORY) {
                                       const count = complete.unit === 'units' && complete.quantity && complete.quantity > 0 ? complete.quantity : 1
                                       saveHouseholdItemPrice.mutate({ name: complete.name, store, costEach: typedCost / count })
@@ -736,7 +738,7 @@ interface GroceryItemEditProps {
     patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null },
     store: string,
     typedCost: number | null,
-    extra: { gramsEach: number | null; isSale: boolean },
+    extra: { gramsEach: number | null; isSale: boolean; dontSave: boolean },
   ) => void
   /** Stores the household already has prices from, offered while typing. */
   knownStores: string[]
@@ -751,7 +753,9 @@ interface GroceryItemEditProps {
 function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, gramsEachFor }: GroceryItemEditProps) {
   // The store is kept on an item you added yourself as "Added by you · Store"
   const noteParts = item.is_manual ? (item.notes ?? '').split(' · ').slice(1) : []
-  const [store, setStore] = useState<string>(noteParts.find(part => part !== SALE_NOTE) ?? '')
+  const [store, setStore] = useState<string>(noteParts.find(part => part !== SALE_NOTE && part !== ONE_OFF_NOTE) ?? '')
+  // A one-off buy: on the list and in the budget, never remembered as a saved food
+  const [dontSave, setDontSave] = useState(noteParts.includes(ONE_OFF_NOTE))
   // A sale price counts on this list but leaves the saved regular price alone
   const [isSale, setIsSale] = useState(noteParts.includes(SALE_NOTE))
   const [gramsEach, setGramsEach] = useState<string>(() => {
@@ -785,7 +789,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit, store.trim()) : Number(cost),
-    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach), isSale })
+    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach), isSale, dontSave })
   }
 
   return (
@@ -892,8 +896,16 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
           </label>
         )}
         {item.is_manual && (
-          <p style={{ fontSize: 12, fontWeight: 600, color: isSale || stillMissing.length === 0 ? 'var(--ink)' : 'var(--tomato)' }} data-testid="saved-food-status" role="status">
-            {isSale
+          <label className="flex items-center gap-2 cursor-pointer" style={{ fontSize: 13 }}>
+            <input type="checkbox" checked={dontSave} onChange={e => setDontSave(e.target.checked)} />
+            Don&apos;t save this to my foods
+          </label>
+        )}
+        {item.is_manual && (
+          <p style={{ fontSize: 12, fontWeight: 600, color: dontSave || isSale || stillMissing.length === 0 ? 'var(--ink)' : 'var(--tomato)' }} data-testid="saved-food-status" role="status">
+            {dontSave
+              ? 'One-off: it counts on this list and is not saved to your foods.'
+              : isSale
               ? 'Sale price: it counts on this list, and your saved regular price is left as it is.'
               : stillMissing.length === 0
                 ? '✓ Complete. Saving will remember this with its price and store.'
