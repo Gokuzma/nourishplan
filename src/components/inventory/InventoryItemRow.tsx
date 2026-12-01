@@ -100,6 +100,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
           {/* Quantity */}
           <span className="text-sm text-text/70 shrink-0">
             {item.quantity_remaining} {item.unit}
+            {item.unit === 'units' && item.unit_size != null && ` × ${Number(item.unit_size)} ${item.unit_size_unit ?? 'g'}`}
           </span>
 
           {/* Expiry badge */}

@@ -60,6 +60,9 @@ interface AddInventoryItemParams {
   nutrition_source?: 'estimate' | 'barcode' | null
   // Weight of one unit (counted items only) — prices the food per unit; not stored on the item.
   unit_grams?: number | null
+  /** The size of one unit, kept on the item (grams or ml). */
+  unit_size?: number | null
+  unit_size_unit?: 'g' | 'ml' | null
 }
 
 function readyMealColumns(params: AddInventoryItemParams) {
@@ -101,6 +104,8 @@ export function useAddInventoryItem() {
           unit: params.unit,
           storage_location: params.storage_location,
           is_opened: params.is_opened ?? false,
+          unit_size: params.unit_size ?? null,
+          unit_size_unit: params.unit_size != null ? (params.unit_size_unit ?? 'g') : null,
           is_staple: params.is_staple ?? false,
           purchased_at: params.purchased_at ?? new Date().toISOString().slice(0, 10),
           expires_at: params.expires_at ?? null,
@@ -165,6 +170,8 @@ export function useBulkAddInventoryItems() {
           unit: params.unit,
           storage_location: params.storage_location,
           is_opened: params.is_opened ?? false,
+          unit_size: params.unit_size ?? null,
+          unit_size_unit: params.unit_size != null ? (params.unit_size_unit ?? 'g') : null,
           is_staple: params.is_staple ?? false,
           purchased_at: params.purchased_at ?? today,
           expires_at: params.expires_at ?? null,

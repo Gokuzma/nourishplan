@@ -824,6 +824,8 @@ export type Database = {
           servings_per_unit: number | null
           storage_location: string
           unit: string
+          unit_size: number | null
+          unit_size_unit: string | null
           updated_at: string
           use_up: boolean
         }
@@ -857,6 +859,8 @@ export type Database = {
           servings_per_unit?: number | null
           storage_location: string
           unit: string
+          unit_size?: number | null
+          unit_size_unit?: string | null
           updated_at?: string
           use_up?: boolean
         }
@@ -890,6 +894,8 @@ export type Database = {
           servings_per_unit?: number | null
           storage_location?: string
           unit?: string
+          unit_size?: number | null
+          unit_size_unit?: string | null
           updated_at?: string
           use_up?: boolean
         }
