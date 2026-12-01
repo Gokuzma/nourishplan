@@ -649,6 +649,9 @@ export interface GroceryList {
   /** A discount on the shop (loyalty credit, promo): taken off the total and the budget. */
   discount_amount?: number
   discount_label?: string | null
+  /** Tax on the shop: the stores show prices before it. */
+  tax_amount?: number
+  tax_label?: string | null
   /** Set at checkout, when the fees were recorded as money spent. */
   fees_logged_at?: string | null
 }

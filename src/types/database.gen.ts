@@ -654,6 +654,8 @@ export type Database = {
           fees_label: string | null
           fees_logged_at: string | null
           generated_by: string
+          tax_amount: number
+          tax_label: string | null
           household_id: string
           id: string
           week_start: string
@@ -666,6 +668,8 @@ export type Database = {
           fees_label?: string | null
           fees_logged_at?: string | null
           generated_by: string
+          tax_amount?: number
+          tax_label?: string | null
           household_id: string
           id?: string
           week_start: string
@@ -678,6 +682,8 @@ export type Database = {
           fees_label?: string | null
           fees_logged_at?: string | null
           generated_by?: string
+          tax_amount?: number
+          tax_label?: string | null
           household_id?: string
           id?: string
           week_start?: string
