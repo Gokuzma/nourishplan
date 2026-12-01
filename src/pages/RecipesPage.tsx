@@ -60,8 +60,12 @@ export function RecipesPage() {
   }
 
   async function handleDelete(id: string) {
-    await deleteRecipe.mutateAsync(id)
-    setDeleteConfirm(null)
+    try {
+      await deleteRecipe.mutateAsync(id)
+      setDeleteConfirm(null)
+    } catch {
+      // The confirmation stays open and says so (see below): a failed delete is never silent
+    }
   }
 
   function canDelete(createdBy: string) {
@@ -197,6 +201,9 @@ export function RecipesPage() {
                     {deleteRecipe.isPending ? 'Deleting…' : 'Yes, delete'}
                   </button>
                   <button onClick={e => { e.stopPropagation(); setDeleteConfirm(null) }} className="btn btn-sm">Keep it</button>
+                  {deleteRecipe.isError && (
+                    <span role="alert" className="text-red-600">Could not delete it. Check your connection and try again.</span>
+                  )}
                 </div>
               )}
               <Rule variant="soft" />
