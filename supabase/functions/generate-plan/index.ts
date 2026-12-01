@@ -34,6 +34,8 @@ interface GenerateRequest {
   includeShoppingList?: boolean;
   // Also swap some of the planner's picks for cheaper recipes (the thrift pass). Off unless asked for.
   cheaperSwaps?: boolean;
+  /** The household's own date (YYYY-MM-DD): days before it are not planned. */
+  today?: string;
   // Internal (scheduled) calls only: the household member the run is attributed to
   triggeredBy?: string;
 }
@@ -522,6 +524,7 @@ serve(async (req) => {
         const { data: feeLists, error: feeListsError } = await adminClient
           .from("grocery_lists")
           .select("fees_amount")
+          .is("fees_logged_at", null)
           .eq("household_id", householdId)
           .gte("week_start", earliest.toISOString().slice(0, 10))
           .lte("week_start", weekStart);
@@ -712,7 +715,16 @@ serve(async (req) => {
       // The model compares them with the whole household (rule 11).
       const householdCooks = roster.filter((member) => !member.isChild).length;
       const slotsToFill: { day_index: number; slot_name: string; scheduleStatus: string; eaters: number; cooks: number }[] = [];
-      for (let day = 0; day < 7; day++) {
+      // A week that has already started: days gone by are left as they are,
+      // whatever is or is not on them. The household's own date decides which
+      // day is today; without it, a late-evening UTC date would skip tonight.
+      const sentToday = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : null;
+      const utcNow = Date.now();
+      const householdToday = sentToday && Math.abs(Date.parse(sentToday) - utcNow) < 2 * 86400000
+        ? sentToday
+        : new Date(utcNow - 10 * 3600000).toISOString().slice(0, 10);
+      const firstDayToPlan = Math.max(0, Math.floor((Date.parse(householdToday) - Date.parse(weekStart)) / 86400000));
+      for (let day = firstDayToPlan; day < 7; day++) {
         for (const slotName of DEFAULT_SLOT_NAMES) {
           const key = `${day}_${slotName}`;
           if (lockedKey.has(key)) continue; // skip locked slots

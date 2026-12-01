@@ -34,9 +34,9 @@ export function isNonFoodCategory(category: string | null | undefined): boolean 
 export const CATEGORY_KEYWORDS: Record<string, string[]> = {
   // Checked before Household and the foods
   'Pharmacy': [
-    'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'floss', 'mouthwash', 'deodorant', 'lotion', 'sunscreen', 'razor',
-    'bandage', 'band-aid', 'vitamin', 'supplement', 'medicine', 'medicated', 'tylenol', 'advil', 'ibuprofen', 'acetaminophen',
-    'cough', 'allergy', 'antacid', 'ointment', 'wart', 'tampon', 'menstrual', 'contact lens', 'lip balm',
+    'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'dental floss', 'mouthwash', 'deodorant', 'lotion', 'sunscreen', 'razor',
+    'bandage', 'band-aid', 'vitamins', 'multivitamin', 'vitamin c', 'vitamin d', 'vitamin b', 'supplement', 'medicine', 'medicated', 'tylenol', 'advil', 'ibuprofen', 'acetaminophen',
+    'cough', 'allergy', 'antacid', 'ointment', 'wart remover', 'tampon', 'menstrual', 'contact lens', 'lip balm',
   ],
   // Checked first, so "dish soap" is not filed under a food
   'Household': [

@@ -25,6 +25,7 @@ import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
 import { ListFees } from '../components/grocery/ListFees'
+import { ScreenshotImport } from '../components/grocery/ScreenshotImport'
 import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
@@ -236,9 +237,15 @@ export function GroceryPage() {
     }
     // Record the trip as real grocery spend so the purse tracks receipts,
     // not just what got cooked.
-    const tripTotal = purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
+    // Fees and tip are spent with the first trip of the list, once
+    const feesToLog = list && listFees > 0 && !list.fees_logged_at ? listFees : 0
+    const tripTotal = purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + feesToLog
     if (tripTotal > 0) {
       await createSpendLog.mutateAsync({ amount: tripTotal, is_partial: false, source: 'grocery' })
+    }
+    if (list && feesToLog > 0) {
+      await supabase.from('grocery_lists').update({ fees_logged_at: new Date().toISOString() }).eq('id', list.id)
+      queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
     }
     // Durably mark these rows so a second batch (or a page reload) can't
     // re-add them to inventory.
@@ -350,6 +357,7 @@ export function GroceryPage() {
           </p>
           <CarryOverItems weekStart={weekStart} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
+          <ScreenshotImport weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} />
         </div>
       )}
 
@@ -553,6 +561,7 @@ export function GroceryPage() {
               <div className="mt-4">
                 <CarryOverItems weekStart={weekStart} listId={list?.id} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
+          <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} />
                 {list && <ListFees listId={list.id} weekStart={weekStart} amount={listFees} label={list.fees_label ?? null} />}
               </div>
 
