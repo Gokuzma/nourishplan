@@ -1912,6 +1912,7 @@ export type Database = {
           deleted_at: string | null
           freezer_friendly: boolean | null
           freezer_shelf_life_weeks: number | null
+          description: string | null
           household_id: string
           id: string
           instructions: Json | null
@@ -1928,6 +1929,7 @@ export type Database = {
           deleted_at?: string | null
           freezer_friendly?: boolean | null
           freezer_shelf_life_weeks?: number | null
+          description?: string | null
           household_id: string
           id?: string
           instructions?: Json | null
@@ -1944,6 +1946,7 @@ export type Database = {
           deleted_at?: string | null
           freezer_friendly?: boolean | null
           freezer_shelf_life_weeks?: number | null
+          description?: string | null
           household_id?: string
           id?: string
           instructions?: Json | null

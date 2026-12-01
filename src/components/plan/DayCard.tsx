@@ -179,6 +179,7 @@ export function DayCard({
               schedule
             </button>
           )}
+          {onEditSchedule && onAddAlsoMaking && <span className="ml-2 text-xs text-text/30" aria-hidden="true">·</span>}
           {onAddAlsoMaking && (
             <button
               type="button"
@@ -187,7 +188,7 @@ export function DayCard({
               title="Add something to make: sauce, bread, baking"
               className="ml-2 text-xs text-text/40 hover:text-primary transition-colors underline decoration-dotted underline-offset-2"
             >
-              make
+              + make
             </button>
           )}
         </div>

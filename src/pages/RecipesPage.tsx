@@ -171,6 +171,9 @@ export function RecipesPage() {
                     <span className="serif text-lg" style={{ letterSpacing: '-0.01em' }}>{recipe.name}</span>
                     {recipe.freezer_friendly === true && <FreezerBadge variant="compact" />}
                   </div>
+                  {recipe.description && (
+                    <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>{recipe.description}</p>
+                  )}
                   <p className="mono mt-0.5" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
                     {recipe.servings} serving{recipe.servings !== 1 ? 's' : ''}
                     {(() => {

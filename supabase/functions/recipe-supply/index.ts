@@ -324,6 +324,7 @@ serve(async (req) => {
             servings: clamp(item.servings, 24) || 4,
             notes: typeof item.instructions === "string" ? item.instructions : null,
             meal_types: mealTypes,
+            description: typeof item.description === "string" && item.description.trim() ? item.description.trim().slice(0, 300) : null,
           })
           .select("id")
           .single();
