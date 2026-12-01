@@ -11,7 +11,7 @@ import type { ThemePreference } from '../utils/theme'
 import { NotificationsSection } from '../components/settings/NotificationsSection'
 import { MarketPricesSection } from '../components/settings/MarketPricesSection'
 import { AppUpdateSection } from '../components/settings/AppUpdateSection'
-import { isOwnEntryNote } from '../utils/savedFood'
+import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
 
 const fieldStyle: React.CSSProperties = {
@@ -66,7 +66,12 @@ export function SettingsPage() {
       if (group) { group.names.push(price.food_name); group.ids.push(price.id) }
       else groups.set(key, { price, names: [price.food_name], ids: [price.id] })
     }
-    return [...groups.values()].map(group => ({ ...group, names: [...group.names].sort((a, b) => a.length - b.length || a.localeCompare(b)) }))
+    // The store's title leads, when the product is saved under it; the plain names follow
+    return [...groups.values()].map(group => {
+      const title = productTitle(group.price.source_note)?.toLowerCase()
+      const isTitle = (name: string) => name.toLowerCase() === title
+      return { ...group, names: [...group.names].sort((a, b) => Number(isTitle(b)) - Number(isTitle(a)) || a.length - b.length || a.localeCompare(b)) }
+    })
   }, [foodPrices])
   // The list runs to a hundred rows or more: closed until asked for
   const [showFoodPrices, setShowFoodPrices] = useState(false)

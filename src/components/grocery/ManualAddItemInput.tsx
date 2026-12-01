@@ -12,6 +12,8 @@ export interface SavedFood {
   detail?: string
   /** Entries sharing a group are one product saved under several names: shown once. */
   group?: string
+  /** The store's title for the product: shown and added in place of the plain name that matched. */
+  title?: string
   /** The pack to put on the list when this entry is picked, with its price. */
   pack?: SavedPack
 }
@@ -55,7 +57,7 @@ export function matchSuggestions(typed: string, suggestions: SavedFood[], limit 
     if (groups.has(food.group)) return false
     groups.add(food.group)
     return true
-  }).slice(0, limit)
+  }).map(food => (food.title ? { ...food, name: food.title } : food)).slice(0, limit)
 }
 
 export function ManualAddItemInput({ onAdd, suggestions = [] }: ManualAddItemInputProps) {

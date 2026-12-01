@@ -31,6 +31,15 @@ export function sizeOfOne(amount: number | null, unit: SizeUnit): { gramsEach: n
 const WEIGHT_UNITS = ['g', 'kg', 'ml', 'l']
 const COUNT_UNITS = ['units', 'unit', 'ea', 'each', 'ct', 'count', 'pack']
 
+/**
+ * The store's own title for the product a price belongs to: how its note
+ * begins, up to the bracketed working. Null for a price with no product.
+ */
+export function productTitle(note: string | null | undefined): string | null {
+  if (!note || isOwnEntryNote(note)) return null
+  return note.split(' (')[0].trim() || null
+}
+
 /** True when the amount is a count of things (30 units, 12 ct) and not a weight. */
 export function isCountUnit(unit: string | null | undefined): boolean {
   return COUNT_UNITS.includes((unit ?? '').trim().toLowerCase())

@@ -15,7 +15,7 @@ import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
-import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
+import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, productTitle, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
 
 /** Marks a list item whose cost is a sale price (kept in its note). */
 const SALE_NOTE = 'sale price'
@@ -101,10 +101,19 @@ export function GroceryPage() {
   // Each saved price is its own entry (store, product and price), so the same
   // food bought at two stores shows twice. Inventory items are not offered: they
   // have no price or store, so they are not saved foods.
+  // Products that have a saved price under their own store title
+  const titledNotes = useMemo(
+    () => new Set(foodPrices
+      .filter(price => productTitle(price.source_note)?.toLowerCase() === price.food_name.toLowerCase())
+      .map(price => `${price.store}|${price.source_note}`)),
+    [foodPrices],
+  )
   const savedFoodNames = useMemo(
     () => [
       ...foodPrices.map(price => ({
         name: price.food_name,
+        // A product saved under its store title is offered by that title, whichever of its names was typed
+        title: titledNotes.has(`${price.store}|${price.source_note}`) ? productTitle(price.source_note) ?? undefined : undefined,
         group: price.source_note && !isOwnEntryNote(price.source_note) ? `${price.store}|${price.source_note}` : undefined,
         pack: packOf(price),
         detail: [
