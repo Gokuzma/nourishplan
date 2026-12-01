@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
@@ -10,6 +11,8 @@ interface RecipeSuggestionsProps {
   recipeName: string
   servings: number
   ingredients: { ingredient_id: string; ingredient_name?: string | null; quantity_grams: number }[]
+  /** Meals the recipe fits; a recipe saved from the suggestions keeps them. */
+  mealTypes?: string[]
 }
 
 interface Suggestion {
@@ -20,11 +23,50 @@ interface Suggestion {
 
 type Mode = 'have' | 'cheaper' | 'protein'
 
+const MAX_RECIPE_NAME_LENGTH = 79
+
+function suggestionKey(suggestion: Suggestion): string {
+  return `${suggestion.replace}-${suggestion.with}`
+}
+
+function isAddition(suggestion: Suggestion): boolean {
+  return suggestion.replace.trim().toLowerCase() === 'add'
+}
+
+/** "Tacos (with black beans and flour tortillas)", kept under 80 characters. */
+function changedRecipeName(recipeName: string, chosen: Suggestion[]): string {
+  for (let count = chosen.length; count > 0; count--) {
+    const name = `${recipeName} (with ${chosen.slice(0, count).map(suggestion => suggestion.with).join(' and ')})`
+    if (name.length <= MAX_RECIPE_NAME_LENGTH) return name
+  }
+  const suffix = ' (changed)'
+  return `${recipeName.slice(0, MAX_RECIPE_NAME_LENGTH - suffix.length).trim()}${suffix}`
+}
+
+/** The original ingredients, then the chosen changes, for the recipe generator. */
+function changedRecipeDescription(
+  recipeName: string,
+  servings: number,
+  ingredients: RecipeSuggestionsProps['ingredients'],
+  chosen: Suggestion[],
+): string {
+  const original = ingredients
+    .filter(ing => (ing.ingredient_name ?? '').trim() !== '')
+    .map(ing => `${Math.round(ing.quantity_grams)} g ${ing.ingredient_name}`)
+    .join(', ')
+  const changes = chosen
+    .map(suggestion => (isAddition(suggestion) ? `Add ${suggestion.with}.` : `Replace ${suggestion.replace} with ${suggestion.with}.`))
+    .join(' ')
+  return `a changed version of the recipe "${recipeName}", which serves ${servings} and is made with: ${original}. Make these changes and keep everything else the same: ${changes}`
+}
+
 /**
  * "Suggest changes" on a recipe: ways to cook it with what is in the house, or
- * to make it cheaper. Advice only; the recipe itself is not changed.
+ * to make it cheaper. The recipe itself is not changed: ticked suggestions can
+ * be saved as a new recipe beside it.
  */
-export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeSuggestionsProps) {
+export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes }: RecipeSuggestionsProps) {
+  const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const { data: inventory = [] } = useInventoryItems()
@@ -52,6 +94,10 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<{ suggestions: Suggestion[]; note: string } | null>(null)
+  const [ticked, setTicked] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ id: string; name: string } | null>(null)
 
   const inStock = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0)
 
@@ -61,6 +107,9 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
     setLoading(true)
     setError(null)
     setResult(null)
+    setTicked([])
+    setSaveError(null)
+    setSaved(null)
     const typical = typicalCostPer100g((referencePrices ?? []).map(r => r.cost_per_100g))
     const lines = ingredients.map(ing => {
       const name = ing.ingredient_name ?? ''
@@ -97,6 +146,36 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
     }
   }
 
+  function toggle(key: string) {
+    setTicked(current => (current.includes(key) ? current.filter(k => k !== key) : [...current, key]))
+  }
+
+  async function saveAsNewRecipe() {
+    const chosen = (result?.suggestions ?? []).filter(suggestion => ticked.includes(suggestionKey(suggestion)))
+    if (chosen.length === 0) return
+    const name = changedRecipeName(recipeName, chosen)
+    setSaving(true)
+    setSaveError(null)
+    setSaved(null)
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('create-recipe-from-suggestion', {
+        body: { name, description: changedRecipeDescription(recipeName, servings, ingredients, chosen), mealTypes: mealTypes ?? [] },
+      })
+      if (invokeError || !data?.success || data.warning) {
+        // A recipe saved without its ingredients is no use: remove the new one
+        if (data?.recipeId) await supabase.from('recipes').delete().eq('id', data.recipeId)
+        throw new Error(data?.error ?? data?.warning ?? 'The new recipe could not be saved. Try again.')
+      }
+      queryClient.invalidateQueries({ queryKey: ['recipes'] })
+      setSaved({ id: data.recipeId, name })
+      setTicked([])
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'The new recipe could not be saved. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   if (ingredients.length === 0) return null
 
   return (
@@ -122,17 +201,41 @@ export function RecipeSuggestions({ recipeName, servings, ingredients }: RecipeS
           )}
           <ul>
             {result.suggestions.map(suggestion => (
-              <li key={`${suggestion.replace}-${suggestion.with}`} style={{ padding: '6px 0' }}>
-                <span className="serif" style={{ fontSize: 14 }}>
-                  {suggestion.replace.toLowerCase() === 'add' ? `Add ${suggestion.with}` : `${suggestion.replace} → ${suggestion.with}`}
-                </span>
-                <span className="block" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>{suggestion.why}</span>
+              <li key={suggestionKey(suggestion)} style={{ padding: '6px 0' }}>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={ticked.includes(suggestionKey(suggestion))}
+                    onChange={() => toggle(suggestionKey(suggestion))}
+                    disabled={saving}
+                  />
+                  <span>
+                    <span className="serif" style={{ fontSize: 14 }}>
+                      {isAddition(suggestion) ? `Add ${suggestion.with}` : `${suggestion.replace} → ${suggestion.with}`}
+                    </span>
+                    <span className="block" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>{suggestion.why}</span>
+                  </span>
+                </label>
               </li>
             ))}
           </ul>
           {result.note && <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>{result.note}</p>}
+          {ticked.length > 0 && (
+            <button onClick={saveAsNewRecipe} disabled={saving} className="btn btn-sm mt-2">Save as a new recipe</button>
+          )}
+          {saving && <p className="serif-italic mt-2" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>Saving the new recipe…</p>}
+          {saveError && <p role="alert" className="mt-2 text-xs text-red-600">{saveError}</p>}
+          {saved && (
+            <p className="mt-2" style={{ fontSize: 13 }}>
+              Saved as {saved.name}.{' '}
+              <Link to={`/recipes/${saved.id}`} className="underline">Open the new recipe</Link>
+            </p>
+          )}
           <p className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginTop: 6 }}>
-            Suggestions only. The recipe is not changed.
+            {result.suggestions.length > 0
+              ? 'This recipe is not changed. Tick suggestions to save them as a new recipe.'
+              : 'Suggestions only. The recipe is not changed.'}
           </p>
         </div>
       )}
