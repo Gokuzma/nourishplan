@@ -24,7 +24,7 @@ const ONE_OFF_NOTE = 'one-off'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
-import { ListFees } from '../components/grocery/ListFees'
+import { ListCharges, chargesTotal, useListCharges } from '../components/grocery/ListCharges'
 import { ScreenshotImport } from '../components/grocery/ScreenshotImport'
 import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
@@ -150,12 +150,14 @@ export function GroceryPage() {
   const categories = Array.from(categoriesMap.entries()).sort(([a], [b]) => a.localeCompare(b))
 
   // Delivery, service fees and tip for the shop, on top of the items
-  const listFees = Number(list?.fees_amount ?? 0)
+  const { data: charges = [] } = useListCharges(list?.id)
+  const sumOf = (kind: 'fees' | 'tax' | 'discount') => charges.filter(charge => charge.kind === kind).reduce((sum, charge) => sum + charge.amount, 0)
+  const listFees = sumOf('fees')
   // A loyalty credit or promo, taken off the total
-  const listDiscount = Number(list?.discount_amount ?? 0)
+  const listDiscount = sumOf('discount')
   // The stores show prices before tax
-  const listTax = Number(list?.tax_amount ?? 0)
-  const estimatedTotal = Math.max(0, needToBuy.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0) + listFees + listTax - listDiscount)
+  const listTax = sumOf('tax')
+  const estimatedTotal = Math.max(0, needToBuy.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0) + chargesTotal(charges))
   const checkedCount = needToBuy.filter(i => i.is_checked).length
   const pendingPantryCount = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added').length
   const checkedTotal = needToBuy.filter(i => i.is_checked).reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
@@ -446,12 +448,14 @@ export function GroceryPage() {
                     if (a.is_checked !== b.is_checked) return a.is_checked ? 1 : -1
                     return a.food_name.localeCompare(b.food_name)
                   })
-                  const aisleSubtotal = categoryItems.reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
+                  // By store, the section's subtotal is the whole order: its fees and tax, less its discounts
+                  const storeCharges = groupBy === 'store' ? chargesTotal(charges, category) : 0
+                  const aisleSubtotal = categoryItems.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + storeCharges
                   return (
                     <div key={category} id={`aisle-${category}`} className="pt-2">
                       <SectionHead
                         label={category}
-                        aux={`${categoryItems.length} item${categoryItems.length === 1 ? '' : 's'} · ${formatCost(aisleSubtotal)}`}
+                        aux={`${categoryItems.length} item${categoryItems.length === 1 ? '' : 's'} · ${formatCost(aisleSubtotal)}${storeCharges !== 0 ? ' with fees, tax and discounts' : ''}`}
                       />
                       <Rule />
                       {sorted.map(item => {
@@ -599,9 +603,7 @@ export function GroceryPage() {
                 <CarryOverItems weekStart={weekStart} listId={list?.id} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
           <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} />
-                {list && <ListFees listId={list.id} weekStart={weekStart} amount={listFees} label={list.fees_label ?? null} />}
-                {list && <ListFees kind="tax" listId={list.id} weekStart={weekStart} amount={listTax} label={list.tax_label ?? null} />}
-                {list && <ListFees kind="discount" listId={list.id} weekStart={weekStart} amount={listDiscount} label={list.discount_label ?? null} />}
+                {list && <ListCharges listId={list.id} charges={charges} knownStores={knownStores} />}
               </div>
 
               {/* Taken off the list — kept so a mistake can be undone */}

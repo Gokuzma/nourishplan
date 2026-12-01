@@ -645,6 +645,54 @@ export type Database = {
           },
         ]
       }
+      grocery_list_charges: {
+        Row: {
+          amount: number
+          created_at: string
+          household_id: string
+          id: string
+          kind: string
+          label: string | null
+          list_id: string
+          store: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          household_id: string
+          id?: string
+          kind: string
+          label?: string | null
+          list_id: string
+          store?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          household_id?: string
+          id?: string
+          kind?: string
+          label?: string | null
+          list_id?: string
+          store?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grocery_list_charges_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grocery_list_charges_list_id_fkey"
+            columns: ["list_id"]
+            isOneToOne: false
+            referencedRelation: "grocery_lists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       grocery_lists: {
         Row: {
           generated_at: string
