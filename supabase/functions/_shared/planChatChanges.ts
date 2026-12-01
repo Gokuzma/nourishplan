@@ -60,12 +60,13 @@ export function checkChanges(
   for (const change of (Array.isArray(proposed) ? proposed : []) as Record<string, unknown>[]) {
     if (changes.length >= maxChanges) break;
     if (!change) continue;
-    const namesRecipe = typeof change.recipe_id === "string" && change.recipe_id !== "";
-    const namesHouseFood = typeof change.inventory_item_id === "string" && change.inventory_item_id !== "";
-    if (namesRecipe === namesHouseFood) continue;
-    const recipe = namesRecipe ? catalogue.get(change.recipe_id as string) : undefined;
-    const houseFood = namesHouseFood ? house.get(change.inventory_item_id as string) : undefined;
-    if (!recipe && !houseFood) continue;
+    // The model sometimes writes a house food's id under "recipe_id" (or the
+    // other way round): what counts is which list the id is found in. A change
+    // that resolves to both a recipe and a house food, or to neither, is dropped.
+    const ids = [change.recipe_id, change.inventory_item_id].filter((id): id is string => typeof id === "string" && id !== "");
+    const recipe = ids.map((id) => catalogue.get(id)).find((found) => found !== undefined);
+    const houseFood = ids.map((id) => house.get(id)).find((found) => found !== undefined);
+    if ((recipe === undefined) === (houseFood === undefined)) continue;
     const slotName = change.slot_name as string;
     const dayIndex = change.day_index as number;
     if (!SLOT_NAMES.includes(slotName)) continue;
