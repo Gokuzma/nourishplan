@@ -619,6 +619,18 @@ export function HomePage() {
         />
       </div>
 
+      {/* What the old welcome page was for: a way into the guide */}
+      <div className="mt-8">
+        <Rule variant="dashed" />
+        <Link
+          to="/guide"
+          className="mono inline-flex items-center gap-2 mt-4 no-underline"
+          style={{ fontSize: 11, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--tomato)' }}
+        >
+          New here? Read the full guide →
+        </Link>
+      </div>
+
       {/* Modals — unchanged behaviour */}
       {logMealSlot?.meals && (
         <LogMealModal

@@ -9,7 +9,6 @@ interface DrawerItem {
 }
 
 const drawerItems: DrawerItem[] = [
-  { label: 'Welcome', to: '/welcome', icon: 'home' },
   { label: 'Inventory', to: '/inventory', icon: 'box' },
   { label: 'Insights', to: '/insights', icon: 'chart' },
   { label: 'Household', to: '/household', icon: 'users' },
