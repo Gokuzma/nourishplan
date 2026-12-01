@@ -158,7 +158,8 @@ export interface SlotTable {
   meal_id: string | null
   fill_source: string | null
   extra_portions: number
-  /** Recipe servings to cook: the eaters' portions plus the extra portions (see weekPortions). */
+  /** Recipe servings to cook: the eaters' portions plus the extra portions and the
+   *  servings for the freezer (see weekPortions). */
   servings: number
   /** Servings the slot's recipe makes as written; null when the meal is not a recipe. */
   recipeServings: number | null

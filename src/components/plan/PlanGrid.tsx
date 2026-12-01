@@ -43,13 +43,15 @@ import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
 import { SideEditor } from './SideEditor'
 import { useSlotSides } from '../../hooks/useSlotSides'
+import { FreezerPortions } from './FreezerPortions'
+import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
 import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
 import { PlanChatPanel } from './PlanChatPanel'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
-import { isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, type LeftoverSource } from '../../utils/slotStates'
+import { isCookedSlot, isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, type LeftoverSource } from '../../utils/slotStates'
 import { useQueryClient } from '@tanstack/react-query'
 import type { NutritionTarget, Meal, MealItem, MacroSummary, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -812,6 +814,7 @@ export function PlanGrid({
 
   const { data: awayMeals } = useAwayMeals(planId)
   const { data: slotSides } = useSlotSides(planId)
+  const setFreezerPortions = useSetSlotFreezerPortions()
   const focusMemberName = (memberProfiles ?? []).find(p => p.id === focusMemberId)?.name
     ?? (householdMembers ?? []).find(hm => hm.user_id === focusMemberId)?.profiles?.display_name
     ?? 'They'
@@ -833,6 +836,8 @@ export function PlanGrid({
     // Ready meals this day (each can take a side), and the sides the chosen person gets
     const dayReadyMeals = (slotsByDay[i] ?? []).filter(slot => slot.meals && slot.fill_source === 'ready_meal')
     const daySides = (slotSides ?? []).filter(side => side.day_index === i)
+    // Cooked meals this day: each can make extra servings for the freezer
+    const dayCookedMeals = (slotsByDay[i] ?? []).filter(slot => isCookedSlot(slot))
     const mySides = daySides.filter(side => daySuggestions.get(side.slot_name)?.suggestions.some(s => s.memberId === focusMemberId))
 
     return (
@@ -863,7 +868,9 @@ export function PlanGrid({
         slotFreezerFriendly={dayFreezerFriendly}
         onCookSlot={(_slotId, mealId) => {
           const scale = cookScaleBySlotId?.get(_slotId)
-          navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}`)
+          const cooked = slots.find(slot => slot.id === _slotId)
+          const freezer = isCookedSlot(cooked) ? cooked?.freezer_portions ?? 0 : 0
+          navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`)
         }}
         onViewRecipe={setPeekRecipeId}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
@@ -876,6 +883,15 @@ export function PlanGrid({
         } : undefined}
         footer={
           <>
+            {dayCookedMeals.map(slot => (
+              <div key={slot.id} className="mt-3">
+                <FreezerPortions
+                  slotName={slot.slot_name}
+                  portions={slot.freezer_portions ?? 0}
+                  onChange={portions => setFreezerPortions.mutate({ slotId: slot.id, portions, planId })}
+                />
+              </div>
+            ))}
             {dayReadyMeals.map(slot => (
               <SideEditor
                 key={slot.id}
@@ -1073,6 +1089,7 @@ export function PlanGrid({
               onAssign={(di, sn) => openPicker(di, sn, false)}
               onSwap={(di, sn) => openPicker(di, sn, true)}
               onClear={(slotId) => clearSlot.mutate({ slotId, planId })}
+              onSetFreezerPortions={(slotId, portions) => setFreezerPortions.mutate({ slotId, portions, planId })}
               onToggleLock={handleToggleLock}
               onDropSwap={executeSwap}
               onDropReplace={executeReplace}

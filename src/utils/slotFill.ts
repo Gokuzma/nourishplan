@@ -6,14 +6,14 @@ export interface FillLabel {
 }
 
 type FillFields = Pick<MealPlanSlot, 'fill_source' | 'fill_note' | 'extra_portions'>
-  & Partial<Pick<MealPlanSlot, 'packed_source' | 'packed_for' | 'packed_note'>>
+  & Partial<Pick<MealPlanSlot, 'packed_source' | 'packed_for' | 'packed_note' | 'freezer_portions'>>
   // Worked out by PlanGrid: how many times the recipe has to be made, and the
   // later meals that eat this one's leftovers
   & { cook_scale?: number; leftover_for?: string[] }
 
 // Labels for how the planner filled an "Eat" slot, for a cooked meal that
-// must be made with extra portions to provide those leftovers, and for what
-// someone eating away from home takes with them.
+// must be made with extra portions to provide those leftovers or to put in
+// the freezer, and for what someone eating away from home takes with them.
 export function slotFillLabels(slot: FillFields | null): FillLabel[] {
   if (!slot) return []
   const labels: FillLabel[] = []
@@ -41,6 +41,10 @@ export function slotFillLabels(slot: FillFields | null): FillLabel[] {
   if (slot.extra_portions > 0) {
     const n = slot.extra_portions
     labels.push({ text: `+${n} portion${n === 1 ? '' : 's'}`, tooltip: `Cook ${n} extra portion${n === 1 ? '' : 's'} for leftovers later this week` })
+  }
+  if (slot.freezer_portions !== undefined && slot.freezer_portions > 0) {
+    const n = slot.freezer_portions
+    labels.push({ text: `+${n} serving${n === 1 ? '' : 's'} for the freezer`, tooltip: `Cook ${n} extra serving${n === 1 ? '' : 's'} to put in the freezer. The grocery list buys for ${n === 1 ? 'it' : 'them'}.` })
   }
   const packed = packedLabel(slot)
   if (packed) labels.push(packed)

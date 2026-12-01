@@ -52,7 +52,7 @@ export function useGenerateGroceryList() {
       if (mealPlan) {
         const { data: slotsData, error: slotsError } = await supabase
           .from('meal_plan_slots')
-          .select('meal_id, day_index, slot_name, fill_source, extra_portions, leftover_of_day, leftover_of_slot, meals(id, meal_items(id, item_type, item_id, item_name, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g))')
+          .select('meal_id, day_index, slot_name, fill_source, extra_portions, freezer_portions, leftover_of_day, leftover_of_slot, meals(id, meal_items(id, item_type, item_id, item_name, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g))')
           .eq('plan_id', mealPlan.id)
         if (slotsError) throw slotsError
 

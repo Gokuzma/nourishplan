@@ -6,16 +6,21 @@ interface CookDeductionReceiptProps {
   result: DeductionResult
   onClose: () => void
   onSaveLeftover?: () => void
+  /** Extra servings this cook made for the freezer, with the action that puts them in inventory. */
+  freezerPortions?: number
+  onPutInFreezer?: () => void
+  inFreezer?: boolean
   onRate?: (rating: number) => void
   rated?: boolean
 }
 
-export function CookDeductionReceipt({ mealName, result, onClose, onSaveLeftover, onRate, rated }: CookDeductionReceiptProps) {
-  // Auto-dismiss — longer when a rating is being offered so there's time to tap
+export function CookDeductionReceipt({ mealName, result, onClose, onSaveLeftover, freezerPortions, onPutInFreezer, inFreezer, onRate, rated }: CookDeductionReceiptProps) {
+  const offersFreezer = !!onPutInFreezer && !!freezerPortions && freezerPortions > 0
+  // Auto-dismiss — longer when a rating or the freezer is being offered so there's time to tap
   useEffect(() => {
-    const timer = setTimeout(onClose, onRate && !rated ? 20000 : 8000)
+    const timer = setTimeout(onClose, (onRate && !rated) || (offersFreezer && !inFreezer) ? 20000 : 8000)
     return () => clearTimeout(timer)
-  }, [onClose, onRate, rated])
+  }, [onClose, onRate, rated, offersFreezer, inFreezer])
 
   return (
     <div className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] inset-x-0 mx-4 bg-surface border border-secondary rounded-[--radius-card] p-4 shadow-xl z-50">
@@ -73,6 +78,23 @@ export function CookDeductionReceipt({ mealName, result, onClose, onSaveLeftover
                 ))}
               </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {offersFreezer && (
+        <div className="mb-2 pt-2 border-t border-secondary">
+          {inFreezer ? (
+            <p className="text-sm text-text/60">
+              {freezerPortions} serving{freezerPortions === 1 ? ' is' : 's are'} in the freezer, in your inventory as a ready meal.
+            </p>
+          ) : (
+            <button
+              onClick={onPutInFreezer}
+              className="w-full bg-primary text-white px-4 py-2 rounded-[--radius-btn] text-sm"
+            >
+              Put {freezerPortions} serving{freezerPortions === 1 ? '' : 's'} in the freezer
+            </button>
           )}
         </div>
       )}

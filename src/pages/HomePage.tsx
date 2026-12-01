@@ -6,7 +6,7 @@ import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog 
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
-import { isOpenSlot } from '../utils/slotStates'
+import { isCookedSlot, isOpenSlot } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
@@ -228,8 +228,9 @@ export function HomePage() {
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
   const tonightScale = tonightSlot ? cookScaleBySlotId.get(tonightSlot.id) : undefined
+  const tonightFreezer = isCookedSlot(tonightSlot) ? tonightSlot?.freezer_portions ?? 0 : 0
   const tonightCookLink = tonightSlot
-    ? `/cook/${tonightSlot.meal_id}?slotId=${tonightSlot.id}${tonightScale ? `&scale=${tonightScale.toFixed(2)}` : ''}`
+    ? `/cook/${tonightSlot.meal_id}?slotId=${tonightSlot.id}${tonightScale ? `&scale=${tonightScale.toFixed(2)}` : ''}${tonightFreezer > 0 ? `&freezer=${tonightFreezer}` : ''}`
     : ''
 
   function handleMemberSelect(id: string, type: 'user' | 'profile') {

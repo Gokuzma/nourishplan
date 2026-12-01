@@ -19,6 +19,17 @@ describe('slotFillLabels', () => {
     ])
     expect(slotFillLabels({ fill_source: null, fill_note: null, extra_portions: 0 })).toEqual([])
   })
+  it('says how many servings a meal makes for the freezer', () => {
+    const plain = { fill_source: null, fill_note: null, extra_portions: 0 }
+    expect(slotFillLabels({ ...plain, freezer_portions: 4 })).toEqual([
+      { text: '+4 servings for the freezer', tooltip: 'Cook 4 extra servings to put in the freezer. The grocery list buys for them.' },
+    ])
+    expect(slotFillLabels({ ...plain, freezer_portions: 1 })[0].text).toBe('+1 serving for the freezer')
+    expect(slotFillLabels({ ...plain, freezer_portions: 0 })).toEqual([])
+    // Next to the leftovers note, not in place of it
+    expect(slotFillLabels({ ...plain, extra_portions: 2, freezer_portions: 4 }).map(l => l.text))
+      .toEqual(['+2 portions', '+4 servings for the freezer'])
+  })
   it('names the later meals that eat a meal as leftovers', () => {
     const plain = { fill_source: null, fill_note: null, extra_portions: 0 }
     expect(slotFillLabels({ ...plain, leftover_for: ['Tue lunch', 'Wed lunch'] })[0].text).toBe('Also Tue lunch, Wed lunch')

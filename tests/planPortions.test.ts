@@ -112,6 +112,11 @@ describe('servingsToCook', () => {
     expect(servingsToCook(['adult', 'child'], 2, week)).toBeCloseTo(2.25 + 2.25)
   })
 
+  it('counts leftover and freezer portions together, each at the average portion', () => {
+    // 2 for leftovers and 4 for the freezer: 6 x 1.125
+    expect(servingsToCook(['adult', 'child'], 2 + 4, week)).toBeCloseTo(2.25 + 6.75)
+  })
+
   it('gives a meal left open its slot share of each daily target', () => {
     const member = { id: 'adult', calories: 2000, protein_g: 100, carbs_g: 250, fat_g: null }
     expect(mealTargets(member, 'Dinner')).toEqual({ calories: 700, protein: 35, carbs: 87.5, fat: null })

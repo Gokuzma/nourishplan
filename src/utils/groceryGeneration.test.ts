@@ -231,6 +231,14 @@ describe('buying for who is at the table', () => {
     expect(slotBuyScales([{ meal_id: 'm', fill_source: 'leftover', extra_portions: 2, servings: 0, recipeServings: 4 }], 0)).toEqual([1])
   })
 
+  it('buys the servings for the freezer, and still buys leftovers of the same meal for their eaters', () => {
+    // 4 at the table plus 4 for the freezer; the freezer servings are not this week's leftovers
+    expect(slotBuyScales([
+      { meal_id: 'm-chili', fill_source: null, extra_portions: 0, servings: 8, recipeServings: 4 },
+      { meal_id: 'm-chili', fill_source: 'leftover', extra_portions: 0, servings: 3, recipeServings: 4 },
+    ], 4)).toEqual([2, 0.75])
+  })
+
 })
 
 // ─── subtractInventory ───────────────────────────────────────────────────────
