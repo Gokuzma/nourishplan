@@ -11,6 +11,25 @@ import { QuickScanMode } from '../components/inventory/QuickScanMode'
 import { ReadyMealReviewModal } from '../components/inventory/ReadyMealReviewModal'
 import { Nameplate, StoryHead, Folio } from '../components/editorial'
 import { Icon } from '../components/Icon'
+import { categorizeFoodName } from '../utils/groceryGeneration'
+
+// The marks an item carries, then kinds of food worked out from its name the
+// way the grocery list files it
+const foodKind = (category: string) => (item: InventoryItem) => !item.eat_as_is && categorizeFoodName(item.food_name) === category
+const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => boolean }[] = [
+  { label: 'Snacks', matches: item => item.eat_as_is === true },
+  { label: 'Ready meals', matches: item => item.is_ready_meal === true },
+  { label: 'Use up', matches: item => item.use_up === true },
+  { label: 'Opened', matches: item => item.is_opened === true },
+  // "Chicken broth" is filed with meat by its name; it is not meat to someone looking for meat
+  { label: 'Meat & seafood', matches: item => foodKind('Meat & Seafood')(item) && !/broth|stock|bouillon|soup|gravy/i.test(item.food_name) },
+  { label: 'Produce', matches: foodKind('Produce') },
+  { label: 'Dairy', matches: foodKind('Dairy') },
+  { label: 'Bakery', matches: foodKind('Bakery') },
+  { label: 'Dry goods', matches: foodKind('Pantry/Dry Goods') },
+  { label: 'Sauces & spices', matches: foodKind('Condiments & Spices') },
+  { label: 'Drinks', matches: foodKind('Beverages') },
+]
 
 const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' | 'freezer' }[] = [
   { label: 'Pantry', value: 'pantry', icon: 'pantry' },
@@ -37,9 +56,13 @@ export function InventoryPage() {
   // Search looks in the pantry, fridge and freezer at once, by name or brand
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
-  const shownItems = query
+  // One filter at a time: a kind of item (snacks, ready meals...) or a kind of food (meat, produce...)
+  const [filter, setFilter] = useState<string | null>(null)
+  const activeFilter = INVENTORY_FILTERS.find(option => option.label === filter)
+  const shownItems = query || activeFilter
     ? [...pantryItems, ...fridgeItems, ...freezerItems]
-        .filter(item => item.food_name.toLowerCase().includes(query) || (item.brand ?? '').toLowerCase().includes(query))
+        .filter(item => !query || item.food_name.toLowerCase().includes(query) || (item.brand ?? '').toLowerCase().includes(query))
+        .filter(item => !activeFilter || activeFilter.matches(item))
         .sort((a, b) => a.food_name.localeCompare(b.food_name))
     : items
   const removeItem = useRemoveInventoryItem()
@@ -294,7 +317,26 @@ export function InventoryPage() {
         className="w-full mt-3"
         style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '8px 10px', fontSize: 15, color: 'var(--ink)' }}
       />
-      {query && (
+      <div className="flex items-center gap-2 flex-wrap mt-2" data-testid="inventory-filters">
+        {INVENTORY_FILTERS.map(option => (
+          <button
+            key={option.label}
+            type="button"
+            onClick={() => setFilter(filter === option.label ? null : option.label)}
+            aria-pressed={filter === option.label}
+            className="mono"
+            style={{
+              fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '6px 10px', cursor: 'pointer',
+              border: '1px solid var(--rule-c)',
+              background: filter === option.label ? 'var(--ink)' : 'transparent',
+              color: filter === option.label ? 'var(--paper)' : 'var(--ink-dim)',
+            }}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {(query || activeFilter) && (
         <p className="mono mt-2" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }} role="status">
           {shownItems?.length ?? 0} found in pantry, fridge and freezer
         </p>
@@ -318,7 +360,7 @@ export function InventoryPage() {
                   padding: '8px 0',
                 }}
               >
-                {query && (
+                {(query || activeFilter) && (
                   <span className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
                     {TABS.find(t => t.value === item.storage_location)?.label}
                   </span>
@@ -334,9 +376,9 @@ export function InventoryPage() {
               </div>
             ))}
           </div>
-        ) : query ? (
+        ) : query || activeFilter ? (
           <p className="serif-italic py-10 text-center" style={{ fontSize: 16, color: 'var(--ink-soft)' }}>
-            Nothing in the house matches "{search.trim()}".
+            {query ? `Nothing in the house matches "${search.trim()}"${activeFilter ? ` under ${activeFilter.label}` : ''}.` : `Nothing in the house under ${activeFilter!.label}.`}
           </p>
         ) : (
           <div className="py-16 text-center">
