@@ -186,11 +186,20 @@ export function PlanCell({
               <button
                 type="button"
                 onClick={onToggleLock}
-                style={{ background: 'none', border: 0, padding: 2, color: isLocked ? 'var(--tomato)' : 'var(--ink-soft)', cursor: 'pointer', lineHeight: 0 }}
+                style={{
+                  background: isLocked ? 'var(--tomato)' : 'none',
+                  border: 0,
+                  borderRadius: 3,
+                  padding: 3,
+                  color: isLocked ? 'var(--on-accent)' : 'var(--ink-soft)',
+                  cursor: 'pointer',
+                  lineHeight: 0,
+                }}
                 aria-label={isLocked ? 'Unlock slot' : 'Lock slot'}
-                title={isLocked ? 'Unlock' : 'Lock'}
+                aria-pressed={isLocked}
+                title={isLocked ? 'Locked: Generate keeps this meal. Click to unlock.' : 'Lock this meal so Generate keeps it'}
               >
-                <Icon name={isLocked ? 'lock' : 'unlock'} size={11} />
+                <Icon name={isLocked ? 'lock' : 'unlock'} size={13} />
               </button>
             )}
           </div>
