@@ -8,6 +8,7 @@ import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_sh
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, stockAfter, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
+import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
 import { fitToProtein } from "../_shared/proteinFit.ts";
 import { planWeek, servingsToCook, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
@@ -455,7 +456,7 @@ serve(async (req) => {
         // Phase 24: food prices — drives cost_per_serving
         adminClient
           .from("food_prices")
-          .select("food_id, food_name, cost_per_100g")
+          .select("food_id, food_name, cost_per_100g, store")
           .eq("household_id", householdId),
         // Statistics Canada reference prices — fallback so cost_per_serving is
         // meaningful even for ingredients the household hasn't priced by hand.
@@ -538,7 +539,7 @@ serve(async (req) => {
       const slots: SlotRow[] = (slotsResult.data ?? []) as SlotRow[];
       const spendLogs: { recipe_id: string | null; log_date: string }[] =
         (spendLogsResult.data ?? []) as { recipe_id: string | null; log_date: string }[];
-      const foodPrices: { food_id: string; food_name: string; cost_per_100g: number }[] =
+      const foodPrices: { food_id: string; food_name: string; cost_per_100g: number; store?: string | null }[] =
         (foodPricesResult.data ?? []) as { food_id: string; food_name: string; cost_per_100g: number }[];
       const referencePrices: { ingredient_name: string; cost_per_100g: number }[] =
         (referencePricesResult.data ?? []) as { ingredient_name: string; cost_per_100g: number }[];
@@ -603,13 +604,16 @@ serve(async (req) => {
       }
 
       // Phase 24 enrichment: cook history + per-member ratings + price lookup
-      const priceByFoodId = new Map<string, number>(
-        foodPrices.map((p) => [p.food_id, p.cost_per_100g]),
-      );
+      // A food saved at more than one store: the in-person price is used ahead
+      // of a delivery app's (inStoreFirst), so the first one seen wins.
+      const priceByFoodId = new Map<string, number>();
       // Receipt/bulk-add prices have no food id; match those by name.
-      const priceByName = new Map<string, number>(
-        foodPrices.map((p) => [p.food_name.toLowerCase(), p.cost_per_100g]),
-      );
+      const priceByName = new Map<string, number>();
+      for (const p of inStoreFirst(foodPrices)) {
+        if (!priceByFoodId.has(p.food_id)) priceByFoodId.set(p.food_id, p.cost_per_100g);
+        const name = p.food_name.toLowerCase();
+        if (!priceByName.has(name)) priceByName.set(name, p.cost_per_100g);
+      }
 
       const cookCountByRecipe: Record<string, number> = {};
       const lastCookedByRecipe: Record<string, string | null> = {};

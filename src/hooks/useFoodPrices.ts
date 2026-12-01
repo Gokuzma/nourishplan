@@ -1,3 +1,4 @@
+import { inStoreFirst } from '../../supabase/functions/_shared/pricePreference'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
@@ -43,7 +44,9 @@ export function useFoodPrices() {
         .eq('household_id', householdId!)
         .order('food_name')
       if (error) throw error
-      return data ?? []
+      // A food saved at two stores: the in-person price comes ahead of a
+      // delivery app's, so every lookup that takes the first match uses it.
+      return inStoreFirst(data ?? [])
     },
     enabled: !!householdId,
   })

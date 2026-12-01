@@ -493,7 +493,12 @@ export function GroceryPage() {
                                   setEditingId(null)
                                 }}
                                 onCancel={() => setEditingId(null)}
-                                estimateCost={(food_name, quantity, unit) => estimateOwnItemCost(food_name, quantity, unit, foodPrices, referencePrices)}
+                                estimateCost={(food_name, quantity, unit, store) => estimateOwnItemCost(
+                                  food_name, quantity, unit,
+                                  // A store named on the item overrides the usual in-person-first order
+                                  store ? [...foodPrices.filter(price => price.store === store), ...foodPrices.filter(price => price.store !== store)] : foodPrices,
+                                  referencePrices,
+                                )}
                               />
                             )}
                           </div>
@@ -740,7 +745,7 @@ interface GroceryItemEditProps {
   onDelete: () => void
   onCancel: () => void
   /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
-  estimateCost: (food_name: string, quantity: number | null, unit: string | null) => number | null
+  estimateCost: (food_name: string, quantity: number | null, unit: string | null, store: string) => number | null
 }
 
 function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, gramsEachFor }: GroceryItemEditProps) {
@@ -779,7 +784,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       quantity: amount,
       unit: amountUnit,
       category,
-      estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit) : Number(cost),
+      estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit, store.trim()) : Number(cost),
     }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach), isSale })
   }
 

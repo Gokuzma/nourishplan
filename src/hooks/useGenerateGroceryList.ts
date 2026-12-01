@@ -1,4 +1,5 @@
 import { gramsEachFromPrices } from '../utils/inventory'
+import { inStoreFirst } from '../../supabase/functions/_shared/pricePreference'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
@@ -182,11 +183,13 @@ export function useGenerateGroceryList() {
       if (invError) throw invError
 
       // 5. Fetch food prices (household + official reference fallback)
-      const { data: foodPrices, error: priceError } = await supabase
+      const { data: savedPrices, error: priceError } = await supabase
         .from('food_prices')
         .select('*')
         .eq('household_id', householdId)
       if (priceError) throw priceError
+      // In-person prices ahead of a delivery app's for the same food
+      const foodPrices = inStoreFirst(savedPrices ?? [])
 
       const { data: referencePrices } = await supabase
         .from('reference_food_prices')
