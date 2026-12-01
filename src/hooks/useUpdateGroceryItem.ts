@@ -41,7 +41,22 @@ export function useUpdateGroceryItem() {
       void list_id
       return data
     },
-    onSuccess: (_data, { list_id }) => {
+    // The list shows the change straight away; the save catches up behind it
+    // and the row goes back to how it was if the save fails.
+    onMutate: async ({ id, list_id, ...updates }) => {
+      const key = queryKeys.grocery.items(list_id)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<{ id: string }[]>(key)
+      if (previous) {
+        const patch = Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined))
+        queryClient.setQueryData(key, previous.map(row => (row.id === id ? { ...row, ...patch } : row)))
+      }
+      return { key, previous }
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) queryClient.setQueryData(context.key, context.previous)
+    },
+    onSettled: (_data, _error, { list_id }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.grocery.items(list_id) })
     },
   })
@@ -56,7 +71,18 @@ export function useDeleteGroceryItem() {
       if (error) throw error
       void list_id
     },
-    onSuccess: (_data, { list_id }) => {
+    // The row disappears at once and comes back if the delete fails
+    onMutate: async ({ id, list_id }) => {
+      const key = queryKeys.grocery.items(list_id)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<{ id: string }[]>(key)
+      if (previous) queryClient.setQueryData(key, previous.filter(row => row.id !== id))
+      return { key, previous }
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) queryClient.setQueryData(context.key, context.previous)
+    },
+    onSettled: (_data, _error, { list_id }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.grocery.items(list_id) })
     },
   })
