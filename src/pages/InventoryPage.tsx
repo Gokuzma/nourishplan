@@ -19,7 +19,7 @@ const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' |
 ]
 
 export function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<StorageLocation>('fridge')
+  const [activeTab, setActiveTab] = useState<StorageLocation>('pantry')
   const updateItem = useUpdateInventoryItem()
   const [showAddModal, setShowAddModal] = useState(false)
   const [showBulkAdd, setShowBulkAdd] = useState(false)
