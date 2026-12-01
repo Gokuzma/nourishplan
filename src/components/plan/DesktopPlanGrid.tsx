@@ -34,6 +34,8 @@ interface DesktopPlanGridProps {
   onEditDay?: (dayIndex: number) => void
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
+  /** The day's "Also making" list, shown in a row under its meals. */
+  renderAlsoMaking?: (dayIndex: number) => React.ReactNode
 }
 
 function dayDateLabel(weekStart: string, dayIndex: number): string {
@@ -53,7 +55,8 @@ function dayDateStr(weekStart: string, dayIndex: number): string {
  * day, one column for each meal, so a meal's name and its labels have room
  * and the week never runs wider than the page.
  * Header row: corner block + the 4 meals. Each day row: the day (today
- * highlighted) + 4 PlanCell cells.
+ * highlighted) + 4 PlanCell cells, then a full-width row for what else is
+ * being made that day.
  */
 export function DesktopPlanGrid({
   weekStart,
@@ -78,6 +81,7 @@ export function DesktopPlanGrid({
   onDropCancel,
   onEditDay,
   onViewRecipe,
+  renderAlsoMaking,
 }: DesktopPlanGridProps) {
   return (
     <div className="plan-grid">
@@ -124,6 +128,7 @@ export function DesktopPlanGrid({
             onDropCancel={onDropCancel}
             onEditDay={onEditDay}
             onViewRecipe={onViewRecipe}
+            alsoMaking={renderAlsoMaking?.(di)}
           />
         )
       })}
@@ -158,6 +163,8 @@ interface DayRowProps {
   onEditDay?: (dayIndex: number) => void
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
+  /** The day's "Also making" list. */
+  alsoMaking?: React.ReactNode
 }
 
 function DayRow({
@@ -183,6 +190,7 @@ function DayRow({
   onDropCancel,
   onEditDay,
   onViewRecipe,
+  alsoMaking,
 }: DayRowProps) {
   return (
     <>
@@ -233,6 +241,7 @@ function DayRow({
           />
         )
       })}
+      {alsoMaking && <div className="gextras">{alsoMaking}</div>}
     </>
   )
 }

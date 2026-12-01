@@ -197,6 +197,21 @@ export interface MealPlanSlot {
   created_at: string
 }
 
+/** "Also making": a recipe cooked on a day of the plan that is not a meal. */
+export interface PlanExtra {
+  id: string
+  plan_id: string
+  household_id: string
+  day_index: number
+  recipe_id: string
+  /** Times the recipe is made; 1 is the recipe as written. */
+  batches: number
+  note: string | null
+  made_at: string | null
+  created_by: string | null
+  created_at: string
+}
+
 export interface PlanGeneration {
   id: string
   household_id: string

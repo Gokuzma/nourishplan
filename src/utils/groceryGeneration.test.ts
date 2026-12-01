@@ -11,7 +11,9 @@ import {
   estimateOwnItemCost,
   priceSource,
   slotBuyScales,
+  extraBuySlots,
   type MealItemNode,
+  type RecipeIngredientNode,
   type ResolvedSlot,
 } from './groceryGeneration'
 import type { InventoryItem, FoodPrice } from '../types/database'
@@ -239,6 +241,48 @@ describe('buying for who is at the table', () => {
     ], 4)).toEqual([2, 0.75])
   })
 
+})
+
+describe('"Also making" entries on the grocery list', () => {
+  const ingredientsByRecipeId = new Map<string, RecipeIngredientNode[]>([
+    ['recipe-sauce', [
+      { id: 'ri-tomato', ingredient_type: 'food', ingredient_id: 'tomato-id', quantity_grams: 796, ingredient_name: 'Canned tomatoes', display_amount: 1, display_unit: 'can (796 ml)' },
+      { id: 'ri-onion', ingredient_type: 'food', ingredient_id: 'onion-id', quantity_grams: 150, ingredient_name: 'Onion' },
+    ]],
+    ['recipe-chili', [
+      { id: 'ri-chili-onion', ingredient_type: 'food', ingredient_id: 'onion-id', quantity_grams: 100, ingredient_name: 'Onion' },
+    ]],
+  ])
+
+  it('extraBuySlots: the recipe as written times the batches, fractions included', () => {
+    const slots = extraBuySlots([{ id: 'extra-1', recipe_id: 'recipe-sauce', batches: 1.5 }], ingredientsByRecipeId)
+    const result = aggregateIngredients(slots, new Set())
+    expect(result.find(r => r.food_id === 'tomato-id')!.total_grams).toBe(1194)
+    expect(result.find(r => r.food_id === 'tomato-id')!.shop_amount).toBe(1.5)
+    expect(result.find(r => r.food_id === 'onion-id')!.total_grams).toBe(225)
+  })
+
+  it('extraBuySlots: adds to what the meals need and takes the same inventory check', () => {
+    const chiliMeal = makeResolvedSlot({
+      meal_items: [{ id: 'mi-chili', item_type: 'recipe', item_id: 'recipe-chili', quantity_grams: 100, recipe_ingredients: ingredientsByRecipeId.get('recipe-chili') }],
+    })
+    const slots = [chiliMeal, ...extraBuySlots([{ id: 'extra-1', recipe_id: 'recipe-sauce', batches: 0.5 }], ingredientsByRecipeId)]
+    const aggregated = aggregateIngredients(slots, new Set())
+    expect(aggregated.find(r => r.food_id === 'onion-id')!.total_grams).toBe(175)
+    const { needToBuy } = subtractInventory(aggregated, [makeInventoryItem({ food_id: 'onion-id', food_name: 'Onion', quantity_remaining: 100 })])
+    expect(needToBuy.find(r => r.food_id === 'onion-id')!.quantity_grams).toBe(75)
+  })
+
+  it('extraBuySlots: a recipe with no ingredients loaded buys nothing', () => {
+    const slots = extraBuySlots([{ id: 'extra-1', recipe_id: 'recipe-unknown', batches: 2 }], ingredientsByRecipeId)
+    expect(aggregateIngredients(slots, new Set())).toEqual([])
+  })
+
+  it('extraBuySlots: an entry not yet made is still bought when its recipe was cooked as a meal that week', () => {
+    const slots = extraBuySlots([{ id: 'extra-1', recipe_id: 'recipe-sauce', batches: 1 }], ingredientsByRecipeId)
+    const result = aggregateIngredients(slots, new Set(['recipe-sauce']))
+    expect(result.find(r => r.food_id === 'tomato-id')!.total_grams).toBe(796)
+  })
 })
 
 // ─── subtractInventory ───────────────────────────────────────────────────────

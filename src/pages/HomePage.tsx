@@ -6,6 +6,7 @@ import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog 
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
+import { usePlanExtras, useUpdatePlanExtra } from '../hooks/usePlanExtras'
 import { isCookedSlot, isOpenSlot } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
@@ -232,6 +233,37 @@ export function HomePage() {
   const tonightCookLink = tonightSlot
     ? `/cook/${tonightSlot.meal_id}?slotId=${tonightSlot.id}${tonightScale ? `&scale=${tonightScale.toFixed(2)}` : ''}${tonightFreezer > 0 ? `&freezer=${tonightFreezer}` : ''}`
     : ''
+
+  // Cooking planned for the day that is not a meal ("Also making" on the Plan page)
+  const { data: planExtras = [] } = usePlanExtras(mealPlan?.id)
+  const updatePlanExtra = useUpdatePlanExtra()
+  const dayExtras = planExtras.filter(extra => extra.day_index === dayIndex)
+  const alsoMakingSection = dayExtras.length > 0 && (
+    <>
+      <SectionHead label={selectedDate === todayString() ? 'Also making today' : 'Also making'} />
+      <Rule />
+      <div className="py-2">
+        {dayExtras.map(extra => (
+          <div key={extra.id} className="flex items-center gap-2 py-1" style={{ fontSize: 14 }}>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={!!extra.made_at}
+                onChange={e => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: e.target.checked ? new Date().toISOString() : null } })}
+                aria-label={`${extra.recipes?.name ?? 'Recipe'} made`}
+              />
+              Made
+            </label>
+            <span className={extra.made_at ? 'line-through' : undefined}>
+              <Link to={`/recipes/${extra.recipe_id}`} style={{ color: 'var(--ink)' }}>{extra.recipes?.name ?? 'Recipe'}</Link>{' '}
+              <span className="tnum">×{Number(extra.batches.toFixed(2))}</span>
+              {extra.note ? ` · ${extra.note}` : ''}
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  )
 
   function handleMemberSelect(id: string, type: 'user' | 'profile') {
     setSelectedMemberId(id)
@@ -483,6 +515,8 @@ export function HomePage() {
               </>
             )}
 
+            {alsoMakingSection}
+
             <LeftoverNudge />
 
             <SectionHead label="Inventory pulse" />
@@ -566,6 +600,8 @@ export function HomePage() {
               </div>
             </>
           )}
+
+          {alsoMakingSection}
 
           <LeftoverNudge />
 

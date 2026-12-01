@@ -1,0 +1,239 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useRecipes } from '../../hooks/useRecipes'
+import {
+  useAddPlanExtra,
+  useRemovePlanExtra,
+  useUpdatePlanExtra,
+  type PlanExtraWithRecipe,
+} from '../../hooks/usePlanExtras'
+
+interface AlsoMakingProps {
+  planId: string
+  dayIndex: number
+  /** This day's entries. */
+  entries: PlanExtraWithRecipe[]
+}
+
+const MIN_BATCHES = 0.25
+const MAX_BATCHES = 20
+const MAX_RECIPES_SHOWN = 6
+const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/30 bg-transparent text-text font-sans'
+
+/** "×1.5" for an entry's batches. */
+function batchesLabel(batches: number): string {
+  return `×${Number(batches.toFixed(2))}`
+}
+
+/**
+ * "Also making" for one day of the plan: cooking that is not a meal (a loaf
+ * of bread, cookies for an event). Each entry is a number of batches of a
+ * recipe. It is no one's nutrition, the planner leaves it where it is, and
+ * the grocery list buys for it until it is ticked as made.
+ */
+export function AlsoMaking({ planId, dayIndex, entries }: AlsoMakingProps) {
+  const updateExtra = useUpdatePlanExtra()
+  const removeExtra = useRemovePlanExtra()
+  const [adding, setAdding] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+
+  return (
+    <div className="mt-3 font-sans" data-testid="also-making">
+      {entries.length > 0 && (
+        <div className="text-xs font-semibold text-text">Also making</div>
+      )}
+      {entries.map(entry => {
+        const name = entry.recipes?.name ?? 'Recipe'
+        if (editingId === entry.id) {
+          return (
+            <EntryForm
+              key={entry.id}
+              recipeName={name}
+              initialBatches={entry.batches}
+              initialNote={entry.note ?? ''}
+              onCancel={() => setEditingId(null)}
+              onSave={async ({ batches, note }) => {
+                await updateExtra.mutateAsync({ id: entry.id, updates: { batches, note } })
+                setEditingId(null)
+              }}
+            />
+          )
+        }
+        return (
+          <div key={entry.id} className="flex items-center gap-2 flex-wrap text-xs text-text/70 py-1">
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={!!entry.made_at}
+                onChange={e => updateExtra.mutate({ id: entry.id, updates: { made_at: e.target.checked ? new Date().toISOString() : null } })}
+                aria-label={`${name} made`}
+              />
+              Made
+            </label>
+            <span className={entry.made_at ? 'line-through' : undefined}>
+              <Link to={`/recipes/${entry.recipe_id}`} className="font-semibold text-text underline">{name}</Link>{' '}
+              <span className="tnum">{batchesLabel(entry.batches)}</span>
+              {entry.note ? ` · ${entry.note}` : ''}
+            </span>
+            {!entry.made_at && (
+              <Link to={`/cook/${entry.recipe_id}?source=recipe&scale=${entry.batches}`} className="text-primary underline">
+                Cook
+              </Link>
+            )}
+            <button type="button" onClick={() => setEditingId(entry.id)} className="text-primary underline">
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => removeExtra.mutate(entry.id)}
+              aria-label={`Remove ${name}`}
+              className="text-text/40 hover:text-text text-base leading-none"
+            >
+              &times;
+            </button>
+          </div>
+        )
+      })}
+      {!adding ? (
+        <button type="button" onClick={() => setAdding(true)} className="text-xs text-primary underline text-left">
+          Add something to make
+        </button>
+      ) : (
+        <AddForm planId={planId} dayIndex={dayIndex} onDone={() => setAdding(false)} />
+      )}
+    </div>
+  )
+}
+
+interface AddFormProps {
+  planId: string
+  dayIndex: number
+  onDone: () => void
+}
+
+/** Picks a recipe by name from all the household's recipes, then its batches and note. */
+function AddForm({ planId, dayIndex, onDone }: AddFormProps) {
+  const { data: recipes } = useRecipes()
+  const addExtra = useAddPlanExtra()
+  const [search, setSearch] = useState('')
+  const [picked, setPicked] = useState<{ id: string; name: string } | null>(null)
+
+  if (picked) {
+    return (
+      <EntryForm
+        recipeName={picked.name}
+        initialBatches={1}
+        initialNote=""
+        onCancel={onDone}
+        onSave={async ({ batches, note }) => {
+          await addExtra.mutateAsync({ planId, dayIndex, recipeId: picked.id, batches, note })
+          onDone()
+        }}
+      />
+    )
+  }
+
+  const term = search.trim().toLowerCase()
+  const matches = (recipes ?? []).filter(recipe => recipe.name.toLowerCase().includes(term))
+  return (
+    <div className="mt-1 flex flex-col gap-2 rounded-lg border border-accent/30 p-2">
+      <input
+        type="text"
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        placeholder="Search your recipes"
+        aria-label="Recipe to make"
+        className={inputClass}
+      />
+      <div className="flex flex-col">
+        {matches.slice(0, MAX_RECIPES_SHOWN).map(recipe => (
+          <button
+            key={recipe.id}
+            type="button"
+            onClick={() => setPicked({ id: recipe.id, name: recipe.name })}
+            className="text-sm text-text text-left py-1 hover:text-primary"
+          >
+            {recipe.name}
+          </button>
+        ))}
+        {matches.length === 0 && <p className="text-xs text-text/50">No recipe with that name.</p>}
+        {matches.length > MAX_RECIPES_SHOWN && (
+          <p className="text-[11px] text-text/50">{matches.length - MAX_RECIPES_SHOWN} more. Type to narrow them down.</p>
+        )}
+      </div>
+      <div>
+        <button type="button" onClick={onDone} className="text-xs text-text/60">Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+interface EntryFormProps {
+  recipeName: string
+  initialBatches: number
+  initialNote: string
+  onSave: (values: { batches: number; note: string | null }) => Promise<void>
+  onCancel: () => void
+}
+
+/** The batches and the note of one entry. */
+function EntryForm({ recipeName, initialBatches, initialNote, onSave, onCancel }: EntryFormProps) {
+  const [batches, setBatches] = useState(String(initialBatches))
+  const [note, setNote] = useState(initialNote)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function save() {
+    const amount = Number(batches)
+    if (!(amount >= MIN_BATCHES && amount <= MAX_BATCHES)) {
+      setError(`Batches must be between ${MIN_BATCHES} and ${MAX_BATCHES}.`)
+      return
+    }
+    setError(null)
+    setSaving(true)
+    try {
+      await onSave({ batches: amount, note: note.trim() || null })
+    } catch {
+      setError('Could not save. Try again.')
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mt-1 flex flex-col gap-2 rounded-lg border border-accent/30 p-2">
+      <div className="text-sm font-semibold text-text">{recipeName}</div>
+      <label className="text-xs text-text/60 flex items-center gap-2">
+        Batches
+        <input
+          type="number"
+          step="0.25"
+          min={MIN_BATCHES}
+          max={MAX_BATCHES}
+          inputMode="decimal"
+          value={batches}
+          onChange={e => setBatches(e.target.value)}
+          className="w-20 px-2 py-1 text-sm rounded border border-accent/30 bg-transparent text-text"
+        />
+      </label>
+      <input
+        type="text"
+        value={note}
+        onChange={e => setNote(e.target.value)}
+        placeholder="Note (optional), e.g. for the bake sale"
+        aria-label="Note"
+        maxLength={120}
+        className={inputClass}
+      />
+      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+      <div className="flex gap-3">
+        <button type="button" onClick={save} disabled={saving} className="text-xs font-semibold text-white bg-primary rounded px-3 py-1.5 disabled:opacity-60">
+          Save
+        </button>
+        <button type="button" onClick={onCancel} className="text-xs text-text/60">Cancel</button>
+      </div>
+      <p className="text-[11px] text-text/50">
+        One batch is the recipe as written. It is added to the grocery list the next time the list is made, until it is ticked as made.
+      </p>
+    </div>
+  )
+}

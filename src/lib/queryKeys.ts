@@ -125,6 +125,10 @@ export const queryKeys = {
     list: (householdId: string | undefined, planId: string | undefined) =>
       ['slot-sides', householdId, planId] as const,
   },
+  planExtras: {
+    list: (householdId: string | undefined, planId: string | undefined) =>
+      ['plan-extras', householdId, planId] as const,
+  },
   awayMeals: {
     list: (householdId: string | undefined, planId: string | undefined) =>
       ['away-meals', householdId, planId] as const,

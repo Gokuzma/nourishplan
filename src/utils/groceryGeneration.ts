@@ -185,6 +185,39 @@ export function slotBuyScales(slots: SlotTable[], householdSize: number): number
   })
 }
 
+/** An "Also making" entry of the plan that is still to be made. */
+export interface ExtraToBuy {
+  id: string
+  recipe_id: string
+  /** Times the recipe is made; 1 is the recipe as written. */
+  batches: number
+}
+
+/**
+ * "Also making" entries as slots to buy for, so they are aggregated, checked
+ * against the inventory and costed with the meals. One batch is the whole
+ * recipe as written, so the scale on its ingredients is the batches. An entry
+ * is bought for until it is ticked as made, whatever else was cooked that
+ * week: its item carries the entry's own id, not the recipe's, so the
+ * "already cooked this week" check on meals does not drop it.
+ */
+export function extraBuySlots(
+  extras: ExtraToBuy[],
+  ingredientsByRecipeId: Map<string, RecipeIngredientNode[]>
+): ResolvedSlot[] {
+  return extras.map(extra => ({
+    meal_id: extra.id,
+    scale: extra.batches,
+    meal_items: [{
+      id: extra.id,
+      item_type: 'recipe' as const,
+      item_id: extra.id,
+      quantity_grams: 0,
+      recipe_ingredients: ingredientsByRecipeId.get(extra.recipe_id) ?? [],
+    }],
+  }))
+}
+
 // ─── aggregateIngredients ────────────────────────────────────────────────────
 
 /** The buy-by-count unit of one recipe ingredient, or null if it's bought by weight. */

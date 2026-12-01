@@ -602,7 +602,13 @@
   min-height: 82px;
   position: relative;
 }
-.plan-grid .gcell:nth-child(5n) { border-right: 0; }
+.plan-grid .gcell:nth-child(4n of .gcell) { border-right: 0; }
+/* What else is being made that day: one row across, under the day's meals */
+.plan-grid .gextras {
+  grid-column: 1 / -1;
+  padding: 0 10px 8px 98px;
+  border-bottom: 1px solid var(--rule-soft);
+}
 .plan-grid .gcell.today-col { background: rgba(168, 158, 192, 0.08); }
 
 /* Slot card (inside plan grid cell) */
