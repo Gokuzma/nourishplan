@@ -284,10 +284,21 @@ serve(async (req) => {
     const answer = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 4000) : "";
     if (!answer) return respond({ success: false, error: UNAVAILABLE });
 
-    // The same checks recipe-supply makes on its suggestions; a draft named
-    // like a saved recipe is dropped
+    // A changed draft that kept the name of a recipe already saved would be
+    // dropped by the check below: it is given a name of its own, so it shows
+    // and can be saved beside the first.
     const savedLower = new Set(savedNames.map((name) => name.toLowerCase()));
-    const checked = sanitizeSuggestedRecipes(Array.isArray(parsed.recipes) ? parsed.recipes : [], savedLower, null)
+    const drafted = (Array.isArray(parsed.recipes) ? parsed.recipes : []).map((draft: unknown) => {
+      const name = draft && typeof draft === "object" && typeof (draft as { name?: unknown }).name === "string"
+        ? ((draft as { name: string }).name).trim()
+        : "";
+      if (!name || !savedLower.has(name.toLowerCase())) return draft;
+      let renamed = `${name} (new version)`;
+      for (let n = 2; savedLower.has(renamed.toLowerCase()); n++) renamed = `${name} (new version ${n})`;
+      return { ...(draft as Record<string, unknown>), name: renamed };
+    });
+    // The same checks recipe-supply makes on its suggestions
+    const checked = sanitizeSuggestedRecipes(drafted, savedLower, null)
       .slice(0, MAX_DRAFTS);
     // A draft containing a food someone is allergic to or will not eat is never
     // shown, whatever the model was told

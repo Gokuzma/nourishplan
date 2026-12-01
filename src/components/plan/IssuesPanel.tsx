@@ -20,9 +20,11 @@ interface IssuesPanelProps {
   onPutBack?: (missing: MissingIngredient) => void
   onDismissMissing?: (missing: MissingIngredient) => void
   missingBusy?: boolean
+  /** False while the week has no meals on it: there is nothing to judge yet. */
+  hasMeals?: boolean
 }
 
-export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart, missing = [], onHaveIt, onPutBack, onDismissMissing, missingBusy }: IssuesPanelProps) {
+export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart, missing = [], onHaveIt, onPutBack, onDismissMissing, missingBusy, hasMeals = true }: IssuesPanelProps) {
   const totalCount = violations.length + monotonyWarnings.length + missing.length
   const [expanded, setExpanded] = useState(hasAllergyViolation)
   // Something needed and not in the house is worth showing without a tap; it
@@ -34,6 +36,8 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
   const [swapMealId, setSwapMealId] = useState<string | null>(null)
 
   if (totalCount === 0) {
+    // An empty week has no issues and no plan to praise either
+    if (!hasMeals) return null
     return (
       <p className="serif-italic text-base py-3 px-4" style={{ color: 'var(--ink-dim)' }}>
         No issues this week. Your plan looks great.

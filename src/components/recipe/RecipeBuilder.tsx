@@ -457,6 +457,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   const [cycleError, setCycleError] = useState<string | null>(null)
   const [cycleCheckInProgress, setCycleCheckInProgress] = useState(false)
 
+  const [localDescription, setLocalDescription] = useState<string | null>(null)
   const displayName = localName ?? recipe?.name ?? ''
   const displayServings = localServings ?? String(recipe?.servings ?? 1)
 
@@ -467,6 +468,15 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
       updateRecipe.mutate({ id: recipe.id, updates: { name: trimmed } })
     }
     setLocalName(null)
+  }
+
+  function handleDescriptionBlur() {
+    if (!recipe || localDescription === null) return
+    const trimmed = localDescription.trim()
+    if (trimmed !== (recipe.description ?? '')) {
+      updateRecipe.mutate({ id: recipe.id, updates: { description: trimmed || null } })
+    }
+    setLocalDescription(null)
   }
 
   function handleServingsBlur() {
@@ -925,8 +935,18 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             />
           )}
 
-          {recipe?.description && (
-            <p className="serif-italic" style={{ fontSize: 15, color: 'var(--ink-dim)' }}>{recipe.description}</p>
+          {recipe && (
+            <input
+              type="text"
+              value={localDescription ?? recipe.description ?? ''}
+              onChange={e => setLocalDescription(e.target.value)}
+              onBlur={handleDescriptionBlur}
+              maxLength={300}
+              placeholder="Add a one-line description"
+              aria-label="Description"
+              className="w-full serif-italic"
+              style={{ fontSize: 15, color: 'var(--ink-dim)', background: 'transparent', border: 0, borderBottom: '1px dashed var(--rule-soft)', padding: '2px 0' }}
+            />
           )}
 
           {/* Ways to cook it with what is in the house, or for less */}
