@@ -282,7 +282,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
               </div>
             </div>
 
-            {unit === 'units' && (
+            {(
               <div>
                 <label className="block text-sm font-medium text-text/70 mb-1">Size of one (optional)</label>
                 <div className="flex gap-2">
@@ -294,6 +294,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                     value={unitSize}
                     onChange={e => setUnitSize(e.target.value === '' ? '' : Number(e.target.value))}
                     aria-label="Size of one"
+                    disabled={unit !== 'units'}
                     placeholder="e.g. 945"
                     className="flex-1 rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary"
                   />
@@ -301,12 +302,17 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                     value={unitSizeUnit}
                     onChange={e => setUnitSizeUnit(e.target.value as SizeUnit)}
                     aria-label="Unit for the size of one"
+                    disabled={unit !== 'units'}
                     className="rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary"
                   >
                     {SIZE_UNITS.map(sizeUnit => <option key={sizeUnit} value={sizeUnit}>{sizeUnit}</option>)}
                   </select>
                 </div>
-                <p className="text-xs text-text/50 mt-1">How much is in each one, so recipes can use it: 2 units of 945 ml.</p>
+                <p className="text-xs text-text/50 mt-1">
+                  {unit === 'units'
+                    ? 'How much is in each one, so recipes can use it: 2 units of 945 ml.'
+                    : `For things you count (2 cans of 540 ml). Change the amount's unit from "${unit}" to "units" to use it.`}
+                </p>
               </div>
             )}
 
