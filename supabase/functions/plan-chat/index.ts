@@ -247,7 +247,7 @@ serve(async (req) => {
 
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(120000),
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
@@ -255,7 +255,8 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         model: LARGE_MODEL,
-        max_tokens: 2000,
+        // A whole week of changes is 28 entries with a reason each
+        max_tokens: 8000,
         ...modelParams(LARGE_MODEL),
         system: SYSTEM_PROMPT,
         messages: turns,
@@ -271,9 +272,21 @@ serve(async (req) => {
       console.error("[plan-chat] the model declined to answer");
       return respond({ success: false, error: UNAVAILABLE });
     }
-    const match = replyText(modelReply).match(/\{[\s\S]*\}/);
-    if (!match) return respond({ success: false, error: UNAVAILABLE });
-    const parsed = JSON.parse(match[0]) as { reply?: unknown; changes?: unknown };
+    const text = replyText(modelReply);
+    const match = text.match(/\{[\s\S]*\}/);
+    let parsed: { reply?: unknown; changes?: unknown };
+    try {
+      // An answer in plain words, with no changes, is still an answer
+      parsed = match ? JSON.parse(match[0]) : { reply: text };
+    } catch {
+      console.error(`[plan-chat] reply was not readable (stop_reason ${modelReply?.stop_reason}, ${text.length} characters)`);
+      return respond({
+        success: false,
+        error: modelReply?.stop_reason === "max_tokens"
+          ? "That was too much to change in one go. Ask for a few days at a time."
+          : UNAVAILABLE,
+      });
+    }
     const answer = typeof parsed.reply === "string" ? parsed.reply.trim().slice(0, 4000) : "";
     if (!answer) return respond({ success: false, error: UNAVAILABLE });
 
