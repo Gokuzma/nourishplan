@@ -47,7 +47,7 @@ export function missingForSavedFood(item: SavedFoodInput): string[] {
     const hasAmount = item.quantity != null && item.quantity > 0
     if (hasAmount && isCountUnit(unit)) {
       // Bought by count: the price per 100 g needs the weight of one
-      if (!(item.gramsEach != null && item.gramsEach > 0)) missing.push('what one weighs, in grams')
+      if (!(item.gramsEach != null && item.gramsEach > 0)) missing.push('the size of one, in g or ml')
     } else if (!hasAmount || !WEIGHT_UNITS.includes(unit)) {
       missing.push('the amount (g, kg, ml, L, or a count such as 30 units)')
     }

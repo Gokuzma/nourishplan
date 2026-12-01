@@ -916,7 +916,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
         )}
         {item.is_manual && !isNonFoodCategory(category) && isCountUnit(unit) && (
           <label className="block">
-            <span className="eyebrow">Weight of one (g)</span>
+            <span className="eyebrow">Size of one (g or ml)</span>
             <input
               type="number"
               inputMode="decimal"
