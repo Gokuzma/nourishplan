@@ -52,6 +52,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
   const [location, setLocation] = useState<StorageLocation>('fridge')
   const [expiryDate, setExpiryDate] = useState('')
   const [purchasePrice, setPurchasePrice] = useState<number | ''>('')
+  // Where it was bought, saved with the price
+  const [store, setStore] = useState('')
   const [isStaple, setIsStaple] = useState(false)
   const [isOpened, setIsOpened] = useState(false)
   // For an item kept by count: the size of one (945 ml, 50 g)
@@ -88,6 +90,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setLocation('fridge')
       setExpiryDate(defaultExpiry)
       setPurchasePrice('')
+      setStore('')
       setIsStaple(false)
       setIsOpened(false)
       setUnitSize('')
@@ -100,6 +103,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setLocation(defaultLocation ?? 'fridge')
       setExpiryDate('')
       setPurchasePrice('')
+      setStore('')
       setIsStaple(false)
       setIsOpened(false)
       setUnitSize('')
@@ -112,6 +116,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setLocation(defaultLocation ?? 'fridge')
       setExpiryDate(defaultExpiryDate(null))
       setPurchasePrice('')
+      setStore('')
       setIsStaple(false)
       setIsOpened(false)
       setUnitSize('')
@@ -175,7 +180,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           unit,
           storage_location: location,
           expires_at: expiryDate || null,
-          purchase_price: purchasePrice === '' ? null : purchasePrice as number,
+          purchase_price: purchasePrice === '' ? null : purchasePrice as number,
+          store: purchasePrice === '' ? undefined : store,
           is_staple: isStaple,
           is_opened: isOpened,
           unit_size: unit === 'units' ? each.gramsEach : null,
@@ -193,6 +199,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
         setQuantity(1)
         setExpiryDate('')
         setPurchasePrice('')
+        setStore('')
         setIsStaple(false)
         setIsOpened(false)
         setUnitSize('')
@@ -436,6 +443,24 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                     placeholder="$0.00"
                   />
                 </div>
+
+                {!editItem && purchasePrice !== '' && (
+                  <div>
+                    <label className="block text-sm font-medium text-text/70 mb-1" htmlFor="inv-store">
+                      Store (optional)
+                    </label>
+                    <input
+                      id="inv-store"
+                      type="text"
+                      value={store}
+                      onChange={e => setStore(e.target.value)}
+                      maxLength={60}
+                      className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary"
+                      placeholder="e.g. Costco"
+                    />
+                    <p className="text-xs text-text/50 mt-1">Saved with the price, so it is kept apart from other stores' prices.</p>
+                  </div>
+                )}
 
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input
