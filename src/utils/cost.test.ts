@@ -173,7 +173,7 @@ describe('computeRecipeCostWithEstimates', () => {
 describe('formatFoodPriceDetail', () => {
   it('shows the pack, the price and weight of one item, and the price by weight for a counted food', () => {
     expect(formatFoodPriceDetail({ cost_per_100g: 0.61, cost_per_unit: 0.3063, grams_per_unit: 50, pack_size: '30 ct', pack_price: 9.19 }))
-      .toBe('30 ct for $9.19 · $0.31 each · 50 g each · $0.61/100g')
+      .toBe('30 ct for $9.19 · $0.31 each · 50 g/ml each · $0.61/100g')
   })
 
   it('shows a weighed pack, a per-kilo price and a price with no pack', () => {

@@ -182,7 +182,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
                       {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                     </select>
                     {countUnit && (
-                      <input type="number" inputMode="decimal" min={0} step="any" value={row.gramsEach} onChange={e => updateRow(index, { gramsEach: e.target.value })} placeholder="g each" aria-label="Weight of one in grams" className="w-full mono tnum" style={fieldStyle} />
+                      <input type="number" inputMode="decimal" min={0} step="any" value={row.gramsEach} onChange={e => updateRow(index, { gramsEach: e.target.value })} placeholder="g or ml each" aria-label="Size of one, in g or ml" className="w-full mono tnum" style={fieldStyle} />
                     )}
                     <input type="number" inputMode="decimal" min={0} step="0.01" value={row.price} onChange={e => updateRow(index, { price: e.target.value })} placeholder="Price" aria-label="Price" className="w-full mono tnum" style={fieldStyle} />
                   </div>

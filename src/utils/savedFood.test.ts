@@ -11,7 +11,7 @@ describe('missingForSavedFood', () => {
   it('names each thing a food still needs', () => {
     expect(missingForSavedFood({ ...butter, quantity: null, unit: null, cost: null, store: '' }))
       .toEqual(['the amount (g, kg, ml, L, or a count such as 30 units)', 'the cost', 'the store'])
-    expect(missingForSavedFood({ ...butter, quantity: 30, unit: 'units' })).toEqual(['what one weighs, in grams'])
+    expect(missingForSavedFood({ ...butter, quantity: 30, unit: 'units' })).toEqual(['the size of one, in g or ml'])
     expect(missingForSavedFood({ ...butter, quantity: 30, unit: 'units', gramsEach: 50 })).toEqual([])
   })
 
