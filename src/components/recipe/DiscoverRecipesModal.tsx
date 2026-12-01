@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { Link } from 'react-router-dom'
-import { MEAL_SLOTS, type MealSlot } from '../../utils/recipeSupply'
+import { RECIPE_TYPES, type RecipeType } from '../../utils/recipeSupply'
 import { calcPerServingMacros } from '../../utils/recipeMacros'
 import {
   useDiscoverRecipes,
@@ -89,7 +89,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
   const commit = useCommitGapRecipes()
 
   const [craving, setCraving] = useState('')
-  const [slot, setSlot] = useState<MealSlot | undefined>(undefined)
+  const [slot, setSlot] = useState<RecipeType | undefined>(undefined)
   const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
   const [proposals, setProposals] = useState<ProposedRecipe[]>([])
   const [addedNames, setAddedNames] = useState<Set<string>>(new Set())
@@ -153,7 +153,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
         />
 
         <div className="flex gap-1.5 mt-3 flex-wrap">
-          {[undefined, ...MEAL_SLOTS].map((s) => (
+          {[undefined, ...RECIPE_TYPES].map((s) => (
             <button
               key={s ?? 'Any'}
               onClick={() => setSlot(s)}

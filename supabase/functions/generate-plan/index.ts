@@ -488,7 +488,14 @@ serve(async (req) => {
         ? Math.round(Number(body.weeklyBudget))
         : Math.round(Number(householdResult.data?.weekly_budget) || 0);
 
-      const recipes: RecipeRow[] = (recipesResult.data ?? []) as RecipeRow[];
+      // Desserts are not planned on their own: a dessert joins the week only when
+      // the household's ideas for the week ask for dessert or name it.
+      const ideasLower = weekIdeas.toLowerCase();
+      const recipes: RecipeRow[] = ((recipesResult.data ?? []) as RecipeRow[]).filter((recipe) =>
+        !(recipe.meal_types ?? []).includes("Dessert") ||
+        ideasLower.includes("dessert") ||
+        (recipe.name.trim().length > 3 && ideasLower.includes(recipe.name.trim().toLowerCase()))
+      );
       const restrictions = restrictionsResult.data ?? [];
       const wontEat = wontEatResult.data ?? [];
       const scheduleSlots: ScheduleSlotRow[] = (scheduleResult.data ?? []) as ScheduleSlotRow[];

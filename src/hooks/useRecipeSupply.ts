@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
-import type { MealSlot } from '../utils/recipeSupply'
+import type { MealSlot, RecipeType } from '../utils/recipeSupply'
 
 export interface ProposedIngredient {
   name: string
@@ -69,7 +69,7 @@ export function usePreviewGapRecipes() {
 export function useDiscoverRecipes() {
   const { session, householdId } = useReady()
   return useMutation({
-    mutationFn: async ({ slot, count, craving, inventoryFocus }: { slot?: MealSlot; count: number; craving?: string; inventoryFocus?: number }): Promise<ProposedRecipe[]> => {
+    mutationFn: async ({ slot, count, craving, inventoryFocus }: { slot?: RecipeType; count: number; craving?: string; inventoryFocus?: number }): Promise<ProposedRecipe[]> => {
       if (!session) throw new Error('Not authenticated')
       if (!householdId) throw new Error('No household found')
       const { data, error } = await supabase.functions.invoke('recipe-supply', {
