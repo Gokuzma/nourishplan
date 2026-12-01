@@ -2016,6 +2016,7 @@ export type Database = {
           id: string
           plan_id: string
           protein_g: number
+          recipe_id: string | null
           slot_name: string
         }
         Insert: {
@@ -2030,6 +2031,7 @@ export type Database = {
           id?: string
           plan_id: string
           protein_g?: number
+          recipe_id?: string | null
           slot_name: string
         }
         Update: {
@@ -2044,6 +2046,7 @@ export type Database = {
           id?: string
           plan_id?: string
           protein_g?: number
+          recipe_id?: string | null
           slot_name?: string
         }
         Relationships: [
@@ -2059,6 +2062,13 @@ export type Database = {
             columns: ["plan_id"]
             isOneToOne: false
             referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "slot_sides_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
             referencedColumns: ["id"]
           },
         ]

@@ -1,5 +1,6 @@
 import { EaterDots } from './EaterDots'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { Icon } from '../Icon'
 import { Chip } from '../editorial'
@@ -9,6 +10,7 @@ import { FreezerPortions } from './FreezerPortions'
 import { slotFillLabels } from '../../utils/slotFill'
 import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import type { SlotSide } from '../../hooks/useSlotSides'
 import type { ScheduleStatus } from '../../types/database'
 
 interface PlanCellProps {
@@ -35,6 +37,11 @@ interface PlanCellProps {
   onSetFreezerPortions?: (portions: number) => void
   /** Opens the recipe this meal was planned from. */
   onView?: () => void
+  /** What was added to go with this meal (a side dish, a dessert). */
+  sides?: SlotSide[]
+  /** Opens the form that adds something to go with this meal. */
+  onAddSide?: () => void
+  onRemoveSide?: (sideId: string) => void
   onDropSwap: () => void
   onDropReplace: () => void
   onDropCancel: () => void
@@ -93,6 +100,9 @@ export function PlanCell({
   onToggleLock,
   onSetFreezerPortions,
   onView,
+  sides,
+  onAddSide,
+  onRemoveSide,
   onDropSwap,
   onDropReplace,
   onDropCancel,
@@ -159,6 +169,19 @@ export function PlanCell({
                 {slot.meals!.name}
               </span>
             </button>
+            {/* A quick second tap on + must not open the meal picker */}
+            {onAddSide && (
+              <button
+                type="button"
+                onClick={onAddSide}
+                onDoubleClick={e => e.stopPropagation()}
+                style={{ background: 'none', border: 0, padding: '0 2px', color: 'var(--ink-soft)', font: 'inherit', fontSize: 13, lineHeight: 1, cursor: 'pointer', opacity: 0.7 }}
+                aria-label="Add something to go with this meal"
+                title="Add something to go with this meal"
+              >
+                +
+              </button>
+            )}
             {(hovered || isLocked) && (
               <button
                 type="button"
@@ -171,6 +194,34 @@ export function PlanCell({
               </button>
             )}
           </div>
+          {sides && sides.length > 0 && (
+            <div data-testid="cell-sides" onDoubleClick={e => e.stopPropagation()}>
+              {sides.map(side => (
+                <div key={side.id} className="slot-meta" style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+                  <span
+                    style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    title={`${side.description}: ${Math.round(side.calories)} kcal a serving`}
+                  >
+                    +{' '}
+                    {side.recipe_id
+                      ? <Link to={`/recipes/${side.recipe_id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>{side.description}</Link>
+                      : side.description}
+                  </span>
+                  {onRemoveSide && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveSide(side.id)}
+                      style={{ background: 'none', border: 0, padding: 0, color: 'var(--ink-soft)', font: 'inherit', lineHeight: 1, cursor: 'pointer' }}
+                      aria-label={`Remove ${side.description}`}
+                      title="Remove"
+                    >
+                      &times;
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="slot-meta tnum">
             {Math.round(kcal)} kcal
             {isFreezerFriendly && <span style={{ marginLeft: 6, color: 'var(--sky)' }} title="Freezer-friendly">❄</span>}

@@ -894,6 +894,25 @@ serve(async (req) => {
         if (!recipe || !(batches > 0)) continue;
         extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: batches });
       }
+      // Recipes the household has added to go with a meal (a side dish, a
+      // dessert) stay with their slot whatever meal the planner puts there,
+      // and are bought for too: one serving for each person eating that meal,
+      // over the servings the recipe makes. Typed ones have no recipe and
+      // buy nothing.
+      const { data: sideRecipes, error: sideRecipesError } = await adminClient
+        .from("slot_sides")
+        .select("recipe_id, day_index, slot_name")
+        .eq("plan_id", planId)
+        .eq("household_id", householdId)
+        .not("recipe_id", "is", null);
+      if (sideRecipesError) console.error("[generate-plan] meal additions read failed:", sideRecipesError);
+      for (const side of sideRecipes ?? []) {
+        const recipe = ((recipesResult.data ?? []) as RecipeRow[]).find((r) => r.id === side.recipe_id);
+        const resolved = resolvedByKey[`${side.day_index}_${capitalize(side.slot_name)}`];
+        const eaters = resolved ? mealEaters(resolved) : memberCount;
+        if (!recipe || !(eaters > 0)) continue;
+        extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: eaters / (recipe.servings > 0 ? recipe.servings : eaters) });
+      }
       ownItemsCost += buyCost(extraMeals, houseStock);
       const stock = stockAfter(extraMeals, houseStock);
 

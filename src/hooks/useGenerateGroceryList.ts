@@ -12,6 +12,7 @@ import {
   aggregateIngredients,
   slotBuyScales,
   extraBuySlots,
+  sideBuySlots,
   subtractInventory,
   assignCategories,
   addRestockStaples,
@@ -77,6 +78,15 @@ export function useGenerateGroceryList() {
           .is('made_at', null)
         if (extrasError) throw extrasError
         for (const extra of extrasData ?? []) recipeIds.add(extra.recipe_id)
+
+        // Recipes added to go with a meal are bought for too; typed ones are not
+        const { data: sidesData, error: sidesError } = await supabase
+          .from('slot_sides')
+          .select('id, recipe_id, day_index, slot_name')
+          .eq('plan_id', mealPlan.id)
+          .not('recipe_id', 'is', null)
+        if (sidesError) throw sidesError
+        for (const side of sidesData ?? []) recipeIds.add(side.recipe_id!)
 
         // Fetch recipe_ingredients for all recipes (single query)
         const recipeIngredientsMap = new Map<string, RecipeIngredientNode[]>()
@@ -171,6 +181,19 @@ export function useGenerateGroceryList() {
         })
         slots.push(...extraBuySlots(
           (extrasData ?? []).map(extra => ({ ...extra, batches: Number(extra.batches) })),
+          recipeIngredientsMap,
+        ))
+        slots.push(...sideBuySlots(
+          (sidesData ?? []).map(side => {
+            // The people eating the meal the recipe goes with
+            const index = (slotsData ?? []).findIndex(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name && slot.meals)
+            return {
+              id: side.id,
+              recipe_id: side.recipe_id!,
+              eaters: index < 0 ? 0 : portions.eaterIdsBySlot[index].length,
+              recipeServings: servingsByRecipeId.get(side.recipe_id!) ?? null,
+            }
+          }),
           recipeIngredientsMap,
         ))
       }

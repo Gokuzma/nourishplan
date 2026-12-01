@@ -12,6 +12,7 @@ import {
   priceSource,
   slotBuyScales,
   extraBuySlots,
+  sideBuySlots,
   type MealItemNode,
   type RecipeIngredientNode,
   type ResolvedSlot,
@@ -282,6 +283,56 @@ describe('"Also making" entries on the grocery list', () => {
     const slots = extraBuySlots([{ id: 'extra-1', recipe_id: 'recipe-sauce', batches: 1 }], ingredientsByRecipeId)
     const result = aggregateIngredients(slots, new Set(['recipe-sauce']))
     expect(result.find(r => r.food_id === 'tomato-id')!.total_grams).toBe(796)
+  })
+})
+
+describe('recipes added to go with a meal on the grocery list', () => {
+  const ingredientsByRecipeId = new Map<string, RecipeIngredientNode[]>([
+    ['recipe-rice', [
+      { id: 'ri-rice', ingredient_type: 'food', ingredient_id: 'rice-id', quantity_grams: 400, ingredient_name: 'Rice' },
+      { id: 'ri-beans', ingredient_type: 'food', ingredient_id: 'beans-id', quantity_grams: 540, ingredient_name: 'Black beans', display_amount: 1, display_unit: 'can (540 ml)' },
+    ]],
+  ])
+
+  it('sideBuySlots: one serving for each person eating the meal, over the servings the recipe makes', () => {
+    const slots = sideBuySlots([{ id: 'side-1', recipe_id: 'recipe-rice', eaters: 3, recipeServings: 4 }], ingredientsByRecipeId)
+    expect(slots[0].scale).toBe(0.75)
+    const result = aggregateIngredients(slots, new Set())
+    expect(result.find(r => r.food_id === 'rice-id')!.total_grams).toBe(300)
+    expect(result.find(r => r.food_id === 'beans-id')!.shop_amount).toBe(0.75)
+  })
+
+  it('sideBuySlots: more people than the recipe serves buys more than the recipe', () => {
+    const slots = sideBuySlots([{ id: 'side-1', recipe_id: 'recipe-rice', eaters: 6, recipeServings: 4 }], ingredientsByRecipeId)
+    expect(aggregateIngredients(slots, new Set()).find(r => r.food_id === 'rice-id')!.total_grams).toBe(600)
+  })
+
+  it('sideBuySlots: nobody eating the meal, or no meal in the slot, buys nothing', () => {
+    const slots = sideBuySlots([{ id: 'side-1', recipe_id: 'recipe-rice', eaters: 0, recipeServings: 4 }], ingredientsByRecipeId)
+    expect(aggregateIngredients(slots, new Set())).toEqual([])
+  })
+
+  it('sideBuySlots: a recipe with no servings set is bought once, as written', () => {
+    const slots = sideBuySlots([
+      { id: 'side-1', recipe_id: 'recipe-rice', eaters: 3, recipeServings: null },
+      { id: 'side-2', recipe_id: 'recipe-rice', eaters: 0, recipeServings: 0 },
+    ], ingredientsByRecipeId)
+    expect(slots.map(slot => slot.scale)).toEqual([1, 0])
+    expect(aggregateIngredients(slots, new Set()).find(r => r.food_id === 'rice-id')!.total_grams).toBe(400)
+  })
+
+  it('sideBuySlots: adds to what the meals need, takes the same inventory check, and is not dropped when the recipe was cooked as a meal', () => {
+    const riceMeal: ResolvedSlot = {
+      meal_id: 'meal-1',
+      meal_items: [{ id: 'mi-rice', item_type: 'recipe', item_id: 'recipe-other', quantity_grams: 100, recipe_ingredients: [
+        { id: 'ri-other-rice', ingredient_type: 'food', ingredient_id: 'rice-id', quantity_grams: 200, ingredient_name: 'Rice' },
+      ] }],
+    }
+    const slots = [riceMeal, ...sideBuySlots([{ id: 'side-1', recipe_id: 'recipe-rice', eaters: 2, recipeServings: 4 }], ingredientsByRecipeId)]
+    const aggregated = aggregateIngredients(slots, new Set(['recipe-rice']))
+    expect(aggregated.find(r => r.food_id === 'rice-id')!.total_grams).toBe(400)
+    const { needToBuy } = subtractInventory(aggregated, [makeInventoryItem({ food_id: 'rice-id', food_name: 'Rice', quantity_remaining: 150 })])
+    expect(needToBuy.find(r => r.food_id === 'rice-id')!.quantity_grams).toBe(250)
   })
 })
 

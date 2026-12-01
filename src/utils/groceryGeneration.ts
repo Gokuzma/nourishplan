@@ -218,6 +218,43 @@ export function extraBuySlots(
   }))
 }
 
+/** A recipe added to go with a planned meal (a side dish, a dessert). */
+export interface SideToBuy {
+  id: string
+  recipe_id: string
+  /** People eating the meal it goes with; 0 when its slot holds no meal. */
+  eaters: number
+  /** Servings the recipe makes as written. */
+  recipeServings: number | null
+}
+
+/**
+ * Recipes added to go with planned meals as slots to buy for, like the "Also
+ * making" entries above. Everyone eating the meal gets one serving, so the
+ * scale on the recipe's ingredients is the eaters over the servings the
+ * recipe makes; a recipe with no servings set is bought once, as written.
+ * Nobody eating the meal buys nothing. The item carries the row's own id, so
+ * the "already cooked this week" check on meals does not drop it.
+ */
+export function sideBuySlots(
+  sides: SideToBuy[],
+  ingredientsByRecipeId: Map<string, RecipeIngredientNode[]>
+): ResolvedSlot[] {
+  return sides.map(side => ({
+    meal_id: side.id,
+    scale: side.recipeServings && side.recipeServings > 0
+      ? side.eaters / side.recipeServings
+      : side.eaters > 0 ? 1 : 0,
+    meal_items: [{
+      id: side.id,
+      item_type: 'recipe' as const,
+      item_id: side.id,
+      quantity_grams: 0,
+      recipe_ingredients: ingredientsByRecipeId.get(side.recipe_id) ?? [],
+    }],
+  }))
+}
+
 // ─── aggregateIngredients ────────────────────────────────────────────────────
 
 /** The buy-by-count unit of one recipe ingredient, or null if it's bought by weight. */
