@@ -123,6 +123,13 @@ export function useGenerateGroceryList() {
           .select('day_index, slot_name, member_user_id, member_profile_id, calories, protein_g, carbs_g, fat_g')
           .eq('plan_id', mealPlan.id)
         if (awayRes.error) throw awayRes.error
+        // Whatever goes with a meal counts towards its eaters' day, so the
+        // main dish is portioned here as it is on the Plan page
+        const withMealRes = await supabase
+          .from('slot_sides')
+          .select('day_index, slot_name, calories, protein_g, carbs_g, fat_g')
+          .eq('plan_id', mealPlan.id)
+        if (withMealRes.error) throw withMealRes.error
         const servingsByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.servings]))
         const roster = [
           ...(membersRes.data ?? []).map(member => ({ id: member.user_id, isChild: false })),
@@ -147,6 +154,11 @@ export function useGenerateGroceryList() {
             slot_name: meal.slot_name,
             memberId: meal.member_user_id ?? meal.member_profile_id ?? '',
             perServing: { calories: Number(meal.calories), protein: Number(meal.protein_g), fat: Number(meal.fat_g), carbs: Number(meal.carbs_g) },
+          })),
+          (withMealRes.data ?? []).map(side => ({
+            day_index: side.day_index,
+            slot_name: side.slot_name,
+            perServing: { calories: Number(side.calories), protein: Number(side.protein_g), fat: Number(side.fat_g), carbs: Number(side.carbs_g) },
           })),
         )
         const scales = slotBuyScales(
