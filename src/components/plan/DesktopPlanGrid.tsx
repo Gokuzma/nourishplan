@@ -220,9 +220,9 @@ function DayRow({
             onClick={() => onAddAlsoMaking(dayIndex)}
             aria-label={`Add something to make on ${dayName} ${dateLabel}`}
             title="Add something to make: sauce, bread, baking"
-            className="gday-schedule text-[10px] transition-colors underline decoration-dotted underline-offset-2"
+            className="gday-schedule block mt-1 text-[10px] transition-colors underline decoration-dotted underline-offset-2"
           >
-            make
+            + make
           </button>
         )}
       </div>

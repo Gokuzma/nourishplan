@@ -82,6 +82,8 @@ export interface Recipe {
   name: string
   servings: number
   notes: string | null
+  /** One line on what the recipe is; set when it was saved from a draft. */
+  description?: string | null
   source_url: string | null
   meal_types: string[]                            // Phase 32 — slots this recipe fits; [] = unrestricted
   instructions: RecipeStep[] | null              // Phase 23 D-01 — null until AI generates

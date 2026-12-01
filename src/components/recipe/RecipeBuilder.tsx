@@ -925,6 +925,10 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             />
           )}
 
+          {recipe?.description && (
+            <p className="serif-italic" style={{ fontSize: 15, color: 'var(--ink-dim)' }}>{recipe.description}</p>
+          )}
+
           {/* Ways to cook it with what is in the house, or for less */}
           {recipe && (ingredients ?? []).length > 0 && (
             <RecipeSuggestions recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} mealTypes={recipe.meal_types} />
