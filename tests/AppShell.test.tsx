@@ -39,8 +39,8 @@ describe('AppShell', () => {
     expect(screen.getAllByText('Grocery').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Recipes').length).toBeGreaterThan(0)
     expect(screen.getAllByText('More').length).toBeGreaterThan(0)
-    // Today is the home page; the welcome overview sits in the drawer
-    expect(screen.getAllByText('Welcome').length).toBeGreaterThan(0)
+    // Today is the home page: no separate Home or Welcome entry
+    expect(screen.queryByText('Welcome')).toBeNull()
     expect(screen.queryByText('Home')).toBeNull()
     expect(screen.queryByText('Foods')).toBeNull()
   })
