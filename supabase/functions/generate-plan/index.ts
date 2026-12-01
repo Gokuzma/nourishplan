@@ -906,6 +906,11 @@ serve(async (req) => {
         .eq("household_id", householdId)
         .not("recipe_id", "is", null);
       if (sideRecipesError) console.error("[generate-plan] meal additions read failed:", sideRecipesError);
+      // Someone with a meal out recorded at that meal is not served the addition
+      const { data: mealsOut, error: mealsOutError } = (sideRecipes ?? []).length > 0
+        ? await adminClient.from("away_meals").select("day_index, slot_name, member_user_id, member_profile_id").eq("plan_id", planId)
+        : { data: [], error: null };
+      if (mealsOutError) console.error("[generate-plan] meals out read failed:", mealsOutError);
       for (const side of sideRecipes ?? []) {
         const recipe = ((recipesResult.data ?? []) as RecipeRow[]).find((r) => r.id === side.recipe_id);
         const sideSlot = capitalize(side.slot_name);
@@ -916,7 +921,11 @@ serve(async (req) => {
           slotsToFill.some((s) => s.day_index === side.day_index && s.slot_name === sideSlot && s.scheduleStatus !== "away");
         if (!mealExpected) continue;
         const resolved = resolvedByKey[`${side.day_index}_${sideSlot}`];
-        const eaters = resolved ? mealEaters(resolved) : memberCount;
+        const eatingOut = (mealsOut ?? []).filter((meal) =>
+          meal.day_index === side.day_index && capitalize(meal.slot_name) === sideSlot &&
+          (!resolved || mealEaterIds(resolved).includes(meal.member_user_id ?? meal.member_profile_id ?? ""))
+        ).length;
+        const eaters = (resolved ? mealEaters(resolved) : memberCount) - eatingOut;
         if (!recipe || !(eaters > 0)) continue;
         extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: eaters / (recipe.servings > 0 ? recipe.servings : eaters) });
       }
