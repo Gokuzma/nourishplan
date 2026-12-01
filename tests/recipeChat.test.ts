@@ -18,16 +18,25 @@ describe('recipeChatHistory', () => {
     expect(recipeChatHistory([])).toEqual({ turns: [], latestDrafts: [] })
   })
 
-  it('sends a past assistant turn as its words and the names of its drafts only', () => {
+  it('sends a past assistant turn in the answer shape, with each draft cut down to its name', () => {
     const { turns } = recipeChatHistory([
       { role: 'user', content: 'Two dinners please', recipes: [] },
       { role: 'assistant', content: 'Here are two.', recipes: [draft('Fried Rice'), draft('Bean Chili')] },
     ])
-    expect(turns).toEqual([
-      { role: 'user', content: 'Two dinners please' },
-      { role: 'assistant', content: 'Here are two.\n(Drafts shown with this reply: Fried Rice; Bean Chili)' },
-    ])
+    expect(turns[0]).toEqual({ role: 'user', content: 'Two dinners please' })
+    expect(JSON.parse(turns[1].content)).toEqual({
+      reply: 'Here are two.',
+      recipes: [{ name: 'Fried Rice', omitted: true }, { name: 'Bean Chili', omitted: true }],
+    })
     expect(JSON.stringify(turns)).not.toContain('quantity_grams')
+  })
+
+  it('takes the old drafts note off a stored reply, so the model does not copy it', () => {
+    const { turns } = recipeChatHistory([
+      { role: 'user', content: 'More', recipes: [] },
+      { role: 'assistant', content: 'Here are two more.\n\n(Drafts shown with this reply: A; B)', recipes: [] },
+    ])
+    expect(JSON.parse(turns[1].content)).toEqual({ reply: 'Here are two more.', recipes: [] })
   })
 
   it('returns the most recent drafts in full, written with meal_types as the model writes them', () => {
