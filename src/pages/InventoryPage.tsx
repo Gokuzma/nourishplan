@@ -34,6 +34,14 @@ export function InventoryPage() {
   const { data: pantryItems = [] } = useInventoryItems('pantry')
   const { data: fridgeItems = [] } = useInventoryItems('fridge')
   const { data: freezerItems = [] } = useInventoryItems('freezer')
+  // Search looks in the pantry, fridge and freezer at once, by name or brand
+  const [search, setSearch] = useState('')
+  const query = search.trim().toLowerCase()
+  const shownItems = query
+    ? [...pantryItems, ...fridgeItems, ...freezerItems]
+        .filter(item => item.food_name.toLowerCase().includes(query) || (item.brand ?? '').toLowerCase().includes(query))
+        .sort((a, b) => a.food_name.localeCompare(b.food_name))
+    : items
   const removeItem = useRemoveInventoryItem()
   const consolidate = useConsolidateInventory()
   const discardItems = useDiscardInventoryItems()
@@ -277,6 +285,21 @@ export function InventoryPage() {
         <span className="eyebrow" style={{ textAlign: 'right' }}>Expires</span>
       </div>
 
+      <input
+        type="search"
+        value={search}
+        onChange={e => setSearch(e.target.value)}
+        placeholder="Search everything you have, e.g. cheese"
+        aria-label="Search inventory"
+        className="w-full mt-3"
+        style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '8px 10px', fontSize: 15, color: 'var(--ink)' }}
+      />
+      {query && (
+        <p className="mono mt-2" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }} role="status">
+          {shownItems?.length ?? 0} found in pantry, fridge and freezer
+        </p>
+      )}
+
       {/* TAB PANEL — list of items */}
       <div id={panelId} role="tabpanel" aria-labelledby={activeTabId} className="mt-2">
         {isPending ? (
@@ -285,9 +308,9 @@ export function InventoryPage() {
               <div key={i} className="h-16 bg-paper-2 animate-pulse" style={{ border: '1px solid var(--rule-soft)' }} />
             ))}
           </div>
-        ) : items && items.length > 0 ? (
+        ) : shownItems && shownItems.length > 0 ? (
           <div className="flex flex-col">
-            {items.map((item) => (
+            {shownItems.map((item) => (
               <div
                 key={item.id}
                 style={{
@@ -295,6 +318,11 @@ export function InventoryPage() {
                   padding: '8px 0',
                 }}
               >
+                {query && (
+                  <span className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
+                    {TABS.find(t => t.value === item.storage_location)?.label}
+                  </span>
+                )}
                 <InventoryItemRow
                   item={item}
                   onEdit={handleEdit}
@@ -306,6 +334,10 @@ export function InventoryPage() {
               </div>
             ))}
           </div>
+        ) : query ? (
+          <p className="serif-italic py-10 text-center" style={{ fontSize: 16, color: 'var(--ink-soft)' }}>
+            Nothing in the house matches "{search.trim()}".
+          </p>
         ) : (
           <div className="py-16 text-center">
             <p className="serif-italic" style={{ fontSize: 18, color: 'var(--ink-soft)' }}>
