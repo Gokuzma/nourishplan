@@ -817,6 +817,8 @@ export function PlanGrid({
   const { data: awayMeals } = useAwayMeals(planId)
   const { data: slotSides } = useSlotSides(planId)
   const { data: planExtras } = usePlanExtras(planId)
+  // The day whose "add something to make" form is open
+  const [addingExtraDay, setAddingExtraDay] = useState<number | null>(null)
   const setFreezerPortions = useSetSlotFreezerPortions()
   const focusMemberName = (memberProfiles ?? []).find(p => p.id === focusMemberId)?.name
     ?? (householdMembers ?? []).find(hm => hm.user_id === focusMemberId)?.profiles?.display_name
@@ -877,6 +879,7 @@ export function PlanGrid({
         }}
         onViewRecipe={setPeekRecipeId}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
+        onAddAlsoMaking={() => setAddingExtraDay(i)}
         absentLabel={focusMemberId === currentUserId ? "You're away for this meal" : `${focusMemberName} is away for this meal`}
         awayTotal={dayAway.length + mySides.length > 0 ? {
           calories: [...dayAway, ...mySides].reduce((sum, meal) => sum + Number(meal.calories), 0),
@@ -916,7 +919,13 @@ export function PlanGrid({
                 meals={dayAway}
               />
             )}
-            <AlsoMaking planId={planId} dayIndex={i} entries={(planExtras ?? []).filter(extra => extra.day_index === i)} />
+            <AlsoMaking
+              planId={planId}
+              dayIndex={i}
+              entries={(planExtras ?? []).filter(extra => extra.day_index === i)}
+              adding={addingExtraDay === i}
+              onAddingChange={adding => setAddingExtraDay(adding ? i : null)}
+            />
           </>
         }
       />
@@ -1100,9 +1109,21 @@ export function PlanGrid({
               onDropCancel={handleDropCancel}
               onEditDay={householdId ? setDayEditorIndex : undefined}
               onViewRecipe={setPeekRecipeId}
-              renderAlsoMaking={dayIndex => (
-                <AlsoMaking planId={planId} dayIndex={dayIndex} entries={(planExtras ?? []).filter(extra => extra.day_index === dayIndex)} />
-              )}
+              onAddAlsoMaking={setAddingExtraDay}
+              renderAlsoMaking={dayIndex => {
+                const entries = (planExtras ?? []).filter(extra => extra.day_index === dayIndex)
+                // No row at all for a day with nothing to make, so the days sit together
+                if (entries.length === 0 && addingExtraDay !== dayIndex) return null
+                return (
+                  <AlsoMaking
+                    planId={planId}
+                    dayIndex={dayIndex}
+                    entries={entries}
+                    adding={addingExtraDay === dayIndex}
+                    onAddingChange={adding => setAddingExtraDay(adding ? dayIndex : null)}
+                  />
+                )
+              }}
             />
           )}
         </div>

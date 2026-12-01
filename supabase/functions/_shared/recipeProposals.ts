@@ -22,6 +22,8 @@ export interface GeneratedIngredient {
 export interface ProposedRecipe {
   name: string;
   slot: MealSlot;
+  // Every meal the recipe suits (at most two); `slot` is the first of them.
+  slots?: MealSlot[];
   servings: number;
   instructions: string;
   ingredients: GeneratedIngredient[];
@@ -84,6 +86,7 @@ export function sanitizeSuggestedRecipes(
     proposals.push({
       name,
       slot: slots[0],
+      slots,
       servings: clamp(r.servings, 24) || 4,
       instructions: typeof r.instructions === "string" ? r.instructions : "",
       ingredients,
