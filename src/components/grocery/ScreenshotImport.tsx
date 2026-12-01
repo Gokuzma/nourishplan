@@ -18,6 +18,7 @@ interface Row {
   name: string
   /** The food in plain words, so recipes find its price ("lemon juice"). */
   plainName: string
+  brand: string
   quantity: string
   unit: string
   gramsEach: string
@@ -63,10 +64,11 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       const { data, error: fnError } = await supabase.functions.invoke('read-cart-screenshot', { body: { images } })
       if (fnError) throw fnError
       if (!data?.success) throw new Error(data?.error || 'Could not read that screenshot.')
-      const items = data.items as { name: string; plain_name?: string | null; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }[]
+      const items = data.items as { name: string; plain_name?: string | null; brand?: string | null; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }[]
       setRows(items.map(item => ({
         name: item.name,
         plainName: item.plain_name ?? '',
+        brand: item.brand ?? '',
         quantity: item.quantity != null ? String(item.quantity) : '',
         unit: item.unit ?? '',
         gramsEach: item.grams_each != null ? String(item.grams_each) : '',
@@ -125,7 +127,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
             const plainName = row.plainName.trim()
             const names = plainName && plainName.toLowerCase() !== item.name.toLowerCase() ? [item.name, plainName] : [item.name]
             for (const name of names) {
-              await savePurchasedFoodPrice.mutateAsync({ name, store: item.store, packPrice: item.cost, sourceNote: `${item.name} (${price.packSize})`, ...price })
+              await savePurchasedFoodPrice.mutateAsync({ name, store: item.store, packPrice: item.cost, sourceNote: `${item.name} (${price.packSize})`, brand: row.brand, ...price })
             }
           }
         }
@@ -187,6 +189,10 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
                     <input type="text" value={row.name} onChange={e => updateRow(index, { name: e.target.value })} maxLength={80} aria-label="Item name" className="flex-1 min-w-0" style={fieldStyle} />
                     <button type="button" onClick={() => setRows(current => (current ?? []).filter((_, i) => i !== index))} aria-label={`Leave out ${row.name}`} className="btn btn-sm">×</button>
                   </div>
+                  <label className="flex items-center gap-2 mt-1">
+                    <span style={{ fontSize: 12, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>Brand</span>
+                    <input type="text" value={row.brand} onChange={e => updateRow(index, { brand: e.target.value })} maxLength={60} aria-label="Brand" className="flex-1 min-w-0" style={fieldStyle} />
+                  </label>
                   <label className="flex items-center gap-2 mt-1">
                     <span style={{ fontSize: 12, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>In recipes as</span>
                     <input type="text" value={row.plainName} onChange={e => updateRow(index, { plainName: e.target.value })} maxLength={60} placeholder="e.g. lemon juice" aria-label="Plain name for recipes" className="flex-1 min-w-0" style={fieldStyle} />
