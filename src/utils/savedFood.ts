@@ -1,7 +1,7 @@
 // Whether a grocery item the household typed in has everything needed to be
 // remembered as a saved food, with its price and store, for next time.
 
-import { NON_FOOD_CATEGORY } from './groceryGeneration'
+import { isNonFoodCategory } from './groceryGeneration'
 import { normaliseToCostPer100g } from './cost'
 
 export interface SavedFoodInput {
@@ -42,7 +42,7 @@ export function isOwnEntryNote(note: string | null | undefined): boolean {
 export function missingForSavedFood(item: SavedFoodInput): string[] {
   const missing: string[] = []
   if (!item.name.trim()) missing.push('a name')
-  if (item.category !== NON_FOOD_CATEGORY) {
+  if (!isNonFoodCategory(item.category)) {
     const unit = (item.unit ?? '').trim().toLowerCase()
     const hasAmount = item.quantity != null && item.quantity > 0
     if (hasAmount && isCountUnit(unit)) {
@@ -69,7 +69,7 @@ export function savedFoodPrice(item: SavedFoodInput): {
   costEach?: number
   gramsEach?: number
 } | null {
-  if (item.category === NON_FOOD_CATEGORY || missingForSavedFood(item).length > 0) return null
+  if (isNonFoodCategory(item.category) || missingForSavedFood(item).length > 0) return null
   const unit = item.unit!.trim()
   if (isCountUnit(unit)) {
     const costEach = item.cost! / item.quantity!
