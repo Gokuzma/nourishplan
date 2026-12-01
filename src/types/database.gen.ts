@@ -832,6 +832,7 @@ export type Database = {
           batch_freezer_portions: number | null
           created_at: string
           id: string
+          meal_cutoff_hours: Json | null
           name: string
           week_start_day: number
           weekly_budget: number | null
@@ -841,6 +842,7 @@ export type Database = {
           batch_freezer_portions?: number | null
           created_at?: string
           id?: string
+          meal_cutoff_hours?: Json | null
           name: string
           week_start_day?: number
           weekly_budget?: number | null
@@ -850,6 +852,7 @@ export type Database = {
           batch_freezer_portions?: number | null
           created_at?: string
           id?: string
+          meal_cutoff_hours?: Json | null
           name?: string
           week_start_day?: number
           weekly_budget?: number | null

@@ -480,7 +480,7 @@ serve(async (req) => {
         // one, and the extra servings to cook for the freezer on Batch meals
         adminClient
           .from("households")
-          .select("weekly_budget, batch_freezer_portions")
+          .select("weekly_budget, batch_freezer_portions, meal_cutoff_hours")
           .eq("id", householdId)
           .maybeSingle(),
       ]);
@@ -756,6 +756,12 @@ serve(async (req) => {
         ? body.localHour
         : null;
       const LAST_HOUR: Record<string, number> = { Breakfast: 10, Lunch: 14, Dinner: 20, Snacks: 20 };
+      // The household's own hours, where it has set them
+      const savedHours = (householdResult.data?.meal_cutoff_hours ?? {}) as Record<string, unknown>;
+      for (const slotName of DEFAULT_SLOT_NAMES) {
+        const hour = savedHours[slotName];
+        if (typeof hour === "number" && Number.isInteger(hour) && hour >= 1 && hour <= 24) LAST_HOUR[slotName] = hour;
+      }
       for (let day = firstDayToPlan; day < 7; day++) {
         for (const slotName of DEFAULT_SLOT_NAMES) {
           const key = `${day}_${slotName}`;
