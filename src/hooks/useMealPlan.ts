@@ -189,6 +189,7 @@ export function useAssignSlot() {
     },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }
@@ -203,10 +204,16 @@ export function useClearSlot() {
   return useMutation({
     mutationFn: async ({
       slotId,
+      planId,
     }: {
       slotId: string
       planId: string
     }): Promise<void> => {
+      // What was added to go with the meal goes with it
+      const { data: cleared } = await supabase.from('meal_plan_slots').select('day_index, slot_name').eq('id', slotId).maybeSingle()
+      if (cleared) {
+        await supabase.from('slot_sides').delete().eq('plan_id', planId).eq('day_index', cleared.day_index).eq('slot_name', cleared.slot_name)
+      }
       const { error } = await supabase
         .from('meal_plan_slots')
         .update({ meal_id: null, is_override: false, is_locked: false, fill_source: null, fill_note: null, extra_portions: 0, freezer_portions: 0, packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null })
@@ -216,6 +223,7 @@ export function useClearSlot() {
     },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }
@@ -276,6 +284,7 @@ export function useHoldSlot() {
     },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }
@@ -289,6 +298,11 @@ export function useClearUnlockedSlots() {
 
   return useMutation({
     mutationFn: async ({ planId }: { planId: string }): Promise<void> => {
+      // What was added to go with an unlocked meal goes with it; a locked meal keeps its own
+      const { data: unlocked } = await supabase.from('meal_plan_slots').select('day_index, slot_name').eq('plan_id', planId).eq('is_locked', false)
+      for (const slot of unlocked ?? []) {
+        await supabase.from('slot_sides').delete().eq('plan_id', planId).eq('day_index', slot.day_index).eq('slot_name', slot.slot_name)
+      }
       const { error } = await supabase
         .from('meal_plan_slots')
         .update({ meal_id: null, is_override: false, fill_source: null, fill_note: null, extra_portions: 0, freezer_portions: 0, packed_source: null, packed_for: null, packed_note: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null })
@@ -299,6 +313,7 @@ export function useClearUnlockedSlots() {
     },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }
@@ -344,6 +359,7 @@ export function useToggleLock() {
     },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }

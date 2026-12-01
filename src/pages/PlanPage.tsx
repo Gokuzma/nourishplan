@@ -250,6 +250,7 @@ export function PlanPage() {
               violations={violations}
               monotonyWarnings={monotonyWarnings}
               hasAllergyViolation={hasAllergyViolation}
+              hasMeals={filledCount > 0}
               planId={plan?.id}
               weekStart={weekStart}
               missing={missingIngredients.missing}

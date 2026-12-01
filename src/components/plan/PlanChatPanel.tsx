@@ -88,9 +88,8 @@ export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50" role="dialog" aria-label="Talk the week through">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-x-auto md:right-0 md:top-0 md:bottom-0 md:w-[380px] md:max-h-none md:rounded-none bg-surface shadow-xl flex flex-col font-sans">
+    <div className="fixed inset-0 z-50 pointer-events-none" role="dialog" aria-label="Talk the week through">
+      <div className="fixed inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-x-auto md:right-0 md:top-0 md:bottom-0 md:w-[380px] md:max-h-none md:rounded-none bg-surface shadow-2xl border border-accent/20 flex flex-col pointer-events-auto font-sans">
         <div className="flex items-center justify-between px-4 py-3 border-b border-accent/20">
           <h3 className="font-semibold text-text">Talk it through</h3>
           <button onClick={onClose} aria-label="Close chat" className="text-text/40 hover:text-text transition-colors text-xl leading-none">&times;</button>

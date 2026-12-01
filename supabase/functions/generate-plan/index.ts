@@ -490,14 +490,10 @@ serve(async (req) => {
         ? Math.round(Number(body.weeklyBudget))
         : Math.round(Number(householdResult.data?.weekly_budget) || 0);
 
-      // Desserts and sides are not planned as meals: one joins the week only when
-      // the household's ideas for the week ask for a dessert or a side, or name it.
-      const ideasLower = weekIdeas.toLowerCase();
+      // Desserts and sides are not planned as meals. The household adds them
+      // itself: to a meal with "+", or to a day as something else to make.
       const recipes: RecipeRow[] = ((recipesResult.data ?? []) as RecipeRow[]).filter((recipe) =>
-        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side") ||
-        ((recipe.meal_types ?? []).includes("Dessert") && ideasLower.includes("dessert")) ||
-        ((recipe.meal_types ?? []).includes("Side") && /\bsides?\b/.test(ideasLower)) ||
-        (recipe.name.trim().length > 3 && ideasLower.includes(recipe.name.trim().toLowerCase()))
+        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side")
       );
       const restrictions = restrictionsResult.data ?? [];
       const wontEat = wontEatResult.data ?? [];
@@ -930,12 +926,13 @@ serve(async (req) => {
       for (const side of sideRecipes ?? []) {
         const recipe = ((recipesResult.data ?? []) as RecipeRow[]).find((r) => r.id === side.recipe_id);
         const sideSlot = capitalize(side.slot_name);
-        // Nothing is bought for a meal that will not be there: one already on
-        // the plan, or one this run is going to fill
-        const mealExpected =
-          slots.some((s) => s.day_index === side.day_index && capitalize(s.slot_name) === sideSlot && !!s.meal_id) ||
-          slotsToFill.some((s) => s.day_index === side.day_index && s.slot_name === sideSlot && s.scheduleStatus !== "away");
-        if (!mealExpected) continue;
+        // What goes with a meal stays only while that meal stays: a locked
+        // meal, or one this run does not plan (a day gone by). Where the run
+        // plans the slot afresh, the addition is removed below and costs nothing.
+        const mealStays =
+          slots.some((s) => s.day_index === side.day_index && capitalize(s.slot_name) === sideSlot && !!s.meal_id) &&
+          !slotsToFill.some((s) => s.day_index === side.day_index && s.slot_name === sideSlot);
+        if (!mealStays) continue;
         const resolved = resolvedByKey[`${side.day_index}_${sideSlot}`];
         const eatingOut = (mealsOut ?? []).filter((meal) =>
           meal.day_index === side.day_index && capitalize(meal.slot_name) === sideSlot &&
@@ -2332,6 +2329,22 @@ serve(async (req) => {
       const upsertedKeys = new Set(
         upsertError ? [] : upsertRows.map((r) => `${r.day_index}|${r.slot_name}`),
       );
+      // What was added to go with a meal belongs to that meal. A slot planned
+      // afresh loses it; a locked meal is never rewritten, so it keeps its own.
+      const rewrittenByDay = new Map<number, string[]>();
+      for (const key of upsertedKeys) {
+        const [day, slotName] = key.split("|");
+        rewrittenByDay.set(Number(day), [...(rewrittenByDay.get(Number(day)) ?? []), slotName]);
+      }
+      for (const [day, slotNames] of rewrittenByDay) {
+        const { error: additionsError } = await adminClient
+          .from("slot_sides")
+          .delete()
+          .eq("plan_id", planId)
+          .eq("day_index", day)
+          .in("slot_name", slotNames);
+        if (additionsError) console.error("[generate-plan] removing replaced meals' additions failed:", additionsError);
+      }
       const staleSlotIds = slots
         .filter((s) =>
           !s.is_locked && s.meal_id && (

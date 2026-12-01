@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useInventoryItems } from '../../hooks/useInventory'
+import { useRecipes } from '../../hooks/useRecipes'
 import {
   useRecipeChatMessages,
   useResetRecipeChat,
@@ -112,6 +113,10 @@ export function RecipeHelperPanel({ onClose }: RecipeHelperPanelProps) {
   const [remaining, setRemaining] = useState<number | null>(null)
   const [saved, setSaved] = useState<Map<string, string>>(() => new Map(savedDrafts))
   const [savingKey, setSavingKey] = useState<string | null>(null)
+  // A draft whose name is already among the saved recipes shows as saved, so a
+  // reload does not offer to save it a second time
+  const { data: savedRecipes } = useRecipes()
+  const savedByName = new Map((savedRecipes ?? []).map(recipe => [recipe.name.trim().toLowerCase(), recipe.id]))
   const [failed, setFailed] = useState<Set<string>>(new Set())
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -165,9 +170,8 @@ export function RecipeHelperPanel({ onClose }: RecipeHelperPanelProps) {
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50" role="dialog" aria-label="Recipe helper">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-x-auto md:right-0 md:top-0 md:bottom-0 md:w-[380px] md:max-h-none md:rounded-none bg-surface shadow-xl flex flex-col font-sans">
+    <div className="fixed inset-0 z-50 pointer-events-none" role="dialog" aria-label="Recipe helper">
+      <div className="fixed inset-x-0 bottom-0 max-h-[80vh] rounded-t-2xl md:inset-x-auto md:right-0 md:top-0 md:bottom-0 md:w-[380px] md:max-h-none md:rounded-none bg-surface shadow-2xl border border-accent/20 flex flex-col pointer-events-auto font-sans">
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-accent/20">
           <h3 className="font-semibold text-text">Recipe helper</h3>
           <div className="flex items-center gap-3">
@@ -222,7 +226,7 @@ export function RecipeHelperPanel({ onClose }: RecipeHelperPanelProps) {
                       key={key}
                       draft={recipeDraft}
                       haveNames={haveNames}
-                      savedRecipeId={saved.get(key)}
+                      savedRecipeId={saved.get(key) ?? savedByName.get(recipeDraft.name.trim().toLowerCase())}
                       saving={savingKey === key}
                       busy={savingKey !== null}
                       failed={failed.has(key)}

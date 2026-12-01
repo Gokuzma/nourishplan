@@ -137,7 +137,7 @@ export function useUpdateRecipe() {
       updates,
     }: {
       id: string
-      updates: { name?: string; servings?: number; notes?: string | null }
+      updates: { name?: string; servings?: number; notes?: string | null; description?: string | null }
     }): Promise<Recipe> => {
       const { data, error } = await supabase
         .from('recipes')

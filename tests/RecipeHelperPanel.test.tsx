@@ -28,6 +28,10 @@ vi.mock('../src/hooks/useRecipeChat', () => ({
   useSaveRecipeDraft: vi.fn(() => ({ mutateAsync: saveMock, isPending: false })),
 }))
 
+vi.mock('../src/hooks/useRecipes', () => ({
+  useRecipes: vi.fn(() => ({ data: [] })),
+}))
+
 vi.mock('../src/hooks/useInventory', () => ({
   useInventoryItems: vi.fn(() => ({
     data: [
