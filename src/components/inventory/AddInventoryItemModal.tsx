@@ -52,6 +52,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
   const [expiryDate, setExpiryDate] = useState('')
   const [purchasePrice, setPurchasePrice] = useState<number | ''>('')
   const [isStaple, setIsStaple] = useState(false)
+  const [isOpened, setIsOpened] = useState(false)
   const [isReadyMeal, setIsReadyMeal] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [addedCount, setAddedCount] = useState(0)
@@ -68,6 +69,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setExpiryDate(editItem.expires_at ?? defaultExpiryDate(editItem))
       setPurchasePrice(editItem.purchase_price ?? '')
       setIsStaple(editItem.is_staple)
+      setIsOpened(editItem.is_opened)
       setIsReadyMeal(editItem.is_ready_meal)
     } else if (leftoverDefaults) {
       const d = new Date()
@@ -81,6 +83,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setExpiryDate(defaultExpiry)
       setPurchasePrice('')
       setIsStaple(false)
+      setIsOpened(false)
     } else if (scanResult?.product) {
       setFoodName(scanResult.product.food_name)
       setBrand(scanResult.product.brand)
@@ -90,6 +93,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setExpiryDate('')
       setPurchasePrice('')
       setIsStaple(false)
+      setIsOpened(false)
     } else {
       setFoodName('')
       setBrand('')
@@ -99,6 +103,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setExpiryDate(defaultExpiryDate(null))
       setPurchasePrice('')
       setIsStaple(false)
+      setIsOpened(false)
     }
     if (!editItem) setIsReadyMeal(false)
     setError(null)
@@ -142,6 +147,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
             expires_at: expiryDate || null,
             purchase_price: purchasePrice === '' ? null : purchasePrice as number,
             is_staple: isStaple,
+            is_opened: isOpened,
             is_ready_meal: isReadyMeal,
           },
         })
@@ -156,6 +162,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           expires_at: expiryDate || null,
           purchase_price: purchasePrice === '' ? null : purchasePrice as number,
           is_staple: isStaple,
+          is_opened: isOpened,
           is_leftover: leftoverDefaults ? true : undefined,
           leftover_from_recipe_id: leftoverDefaults ? leftoverDefaults.recipeId : undefined,
           ...readyMealFields(),
@@ -170,6 +177,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
         setExpiryDate('')
         setPurchasePrice('')
         setIsStaple(false)
+        setIsOpened(false)
         setIsReadyMeal(false)
         setAddedCount(c => c + 1)
         document.getElementById('inv-food-name')?.focus()
@@ -307,6 +315,16 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                 className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-accent"
               />
             </div>
+
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isOpened}
+                onChange={e => setIsOpened(e.target.checked)}
+                className="w-4 h-4 mt-0.5 accent-primary"
+              />
+              <span className="text-sm text-text/70">Opened — the package has been started</span>
+            </label>
 
             <label className="flex items-start gap-3 cursor-pointer">
               <input
