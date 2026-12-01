@@ -27,7 +27,7 @@ export function useHousehold() {
 
       const { data, error } = await supabase
         .from('household_members')
-        .select('id, household_id, role, households(id, name, week_start_day, weekly_budget, batch_freezer_portions, auto_draft_enabled, created_at)')
+        .select('id, household_id, role, households(id, name, week_start_day, weekly_budget, batch_freezer_portions, meal_cutoff_hours, auto_draft_enabled, created_at)')
         .eq('user_id', session.user.id)
         .maybeSingle()
 

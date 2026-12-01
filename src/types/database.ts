@@ -12,6 +12,8 @@ export interface Household {
   weekly_budget: number | null
   /** Extra servings cooked for the freezer on every Batch meal; null is one for each person, 0 is off. */
   batch_freezer_portions: number | null
+  /** The hour (0-23) after which Generate leaves each of today's meals alone; null for the defaults. */
+  meal_cutoff_hours?: Record<string, number> | null
   auto_draft_enabled: boolean
   created_at: string
 }

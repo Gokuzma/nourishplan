@@ -19,6 +19,17 @@ interface HouseholdDetailsProps {
   householdSize: number
 }
 
+const CUTOFF_MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] as const
+const DEFAULT_CUTOFF_HOURS: Record<string, number> = { Breakfast: 10, Lunch: 14, Dinner: 20, Snacks: 20 }
+// 5 in the morning to midnight; midnight means the meal is never too late that day
+const CUTOFF_HOUR_CHOICES = Array.from({ length: 20 }, (_, i) => i + 5)
+
+function hourLabel(hour: number): string {
+  if (hour >= 24) return 'midnight'
+  if (hour === 12) return '12 pm'
+  return hour < 12 ? `${hour} am` : `${hour - 12} pm`
+}
+
 export function HouseholdDetails({ householdId, household, isAdmin, householdSize }: HouseholdDetailsProps) {
   const queryClient = useQueryClient()
 
@@ -36,6 +47,16 @@ export function HouseholdDetails({ householdId, household, isAdmin, householdSiz
   const [freezerSaving, setFreezerSaving] = useState(false)
   const [freezerSaved, setFreezerSaved] = useState(false)
   const [freezerError, setFreezerError] = useState<string | null>(null)
+
+  // The hour after which Generate leaves each of today's meals alone
+  const [cutoffs, setCutoffs] = useState<Record<string, number>>(DEFAULT_CUTOFF_HOURS)
+  const [cutoffsSaving, setCutoffsSaving] = useState(false)
+  const [cutoffsSaved, setCutoffsSaved] = useState(false)
+  const [cutoffsError, setCutoffsError] = useState<string | null>(null)
+  const savedCutoffs = household?.meal_cutoff_hours
+  useEffect(() => {
+    setCutoffs({ ...DEFAULT_CUTOFF_HOURS, ...(savedCutoffs ?? {}) })
+  }, [savedCutoffs])
   // Nothing saved yet: the planner uses the number of people in the household
   const shownFreezerPortions = household?.batch_freezer_portions ?? Math.min(20, householdSize)
 
@@ -94,6 +115,26 @@ export function HouseholdDetails({ householdId, household, isAdmin, householdSiz
       setBudgetError(err instanceof Error ? err.message : 'Failed to save budget.')
     } finally {
       setBudgetSaving(false)
+    }
+  }
+
+  async function handleSaveCutoffs() {
+    setCutoffsSaving(true)
+    setCutoffsError(null)
+    setCutoffsSaved(false)
+    try {
+      const { error } = await supabase
+        .from('households')
+        .update({ meal_cutoff_hours: cutoffs })
+        .eq('id', householdId)
+      if (error) throw error
+      await queryClient.invalidateQueries({ queryKey: ['household'] })
+      setCutoffsSaved(true)
+      setTimeout(() => setCutoffsSaved(false), 2000)
+    } catch (err) {
+      setCutoffsError(err instanceof Error ? err.message : 'Failed to save.')
+    } finally {
+      setCutoffsSaving(false)
     }
   }
 
@@ -216,6 +257,39 @@ export function HouseholdDetails({ householdId, household, isAdmin, householdSiz
         )}
         <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
           Cooked on top of what the meal needs, for the freezer. Starts at the number of people in your household. 0 turns it off.
+        </p>
+      </div>
+
+      <div style={{ padding: '14px 0', borderBottom: '1px dashed var(--rule-soft)' }}>
+        <span className="eyebrow block mb-1">Today's meals: too late to plan after</span>
+        <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+          {CUTOFF_MEALS.map(meal => (
+            <label key={meal} className="block">
+              <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>{meal}</span>
+              {isAdmin ? (
+                <select
+                  value={cutoffs[meal]}
+                  onChange={(e) => setCutoffs(current => ({ ...current, [meal]: Number(e.target.value) }))}
+                  aria-label={`${meal}: too late to plan after`}
+                  className="w-full mono tnum"
+                  style={fieldStyle}
+                >
+                  {CUTOFF_HOUR_CHOICES.map(hour => <option key={hour} value={hour}>{hourLabel(hour)}</option>)}
+                </select>
+              ) : (
+                <p className="serif" style={{ fontSize: 15 }}>{hourLabel(cutoffs[meal])}</p>
+              )}
+            </label>
+          ))}
+        </div>
+        {isAdmin && (
+          <button onClick={handleSaveCutoffs} disabled={cutoffsSaving} className="btn btn-primary btn-sm mt-2">
+            {cutoffsSaving ? 'Saving...' : cutoffsSaved ? 'Saved!' : 'Save'}
+          </button>
+        )}
+        {cutoffsError && <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--tomato)' }}>{cutoffsError}</p>}
+        <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
+          When you Generate during the day, a meal of today's is left as it is once its time has passed. Earlier days are always left alone.
         </p>
       </div>
     </div>
