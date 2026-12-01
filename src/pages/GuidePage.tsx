@@ -203,6 +203,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'On a recipe page, "Suggest changes" offers ways to cook it with what is in the house, or to make it cheaper. They are suggestions; the recipe is not changed.',
       'Eating out? On a day your schedule marks you away for a meal, the Plan page offers "Away for dinner? Add what you will have". It counts towards your day, you are left out of the meal cooked at home, and nothing is bought for it.',
       'Something about to go off? Open it in Inventory and tap "Use this up". The next plan favours recipes that use it.',
+      'Want to talk a change through? "Talk it through" on the Plan page lets you ask for changes in your own words. It suggests specific swaps, and nothing changes until you accept one.',
       'Want a favourite on a certain night? Put it in the slot and lock it before you generate; the planner builds the rest of the week around it.',
       'If the week would cost more to buy than your budget, the planner swaps in cheaper meals until it fits (never meals you locked or dishes you asked for), and the Plan page shows the estimate against your budget.',
       'The AI then fills every remaining slot using your cookbook, each member\'s targets and restrictions, the schedule, and the budget, with a rationale for every placement. A requested dish never overrides an allergy or a won\'t-eat food.',

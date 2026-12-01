@@ -1434,6 +1434,54 @@ export type Database = {
           },
         ]
       }
+      plan_chat_messages: {
+        Row: {
+          changes: Json
+          content: string
+          created_at: string
+          household_id: string
+          id: string
+          plan_id: string
+          role: string
+          user_id: string | null
+        }
+        Insert: {
+          changes?: Json
+          content: string
+          created_at?: string
+          household_id: string
+          id?: string
+          plan_id: string
+          role: string
+          user_id?: string | null
+        }
+        Update: {
+          changes?: Json
+          content?: string
+          created_at?: string
+          household_id?: string
+          id?: string
+          plan_id?: string
+          role?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_chat_messages_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_chat_messages_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plan_generations: {
         Row: {
           completed_at: string | null
