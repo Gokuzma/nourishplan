@@ -2,8 +2,8 @@ import type { Recipe } from '../types/database'
 
 export const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] as const
 export type MealSlot = (typeof MEAL_SLOTS)[number]
-/** What a recipe can be for: a meal slot, or dessert, which the planner does not plan on its own. */
-export const RECIPE_TYPES = [...MEAL_SLOTS, 'Dessert'] as const
+/** What a recipe can be for: a meal slot, or a dessert or a side, which the planner does not plan as a meal. */
+export const RECIPE_TYPES = [...MEAL_SLOTS, 'Dessert', 'Side'] as const
 export type RecipeType = (typeof RECIPE_TYPES)[number]
 
 // Minimum recipes we want available per slot so a 7-day week needn't repeat.

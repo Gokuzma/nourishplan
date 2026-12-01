@@ -4,8 +4,8 @@
 
 import { sanitizeDisplayUnit } from "./displayUnits.ts";
 
-// The four meal slots, and Dessert: a kind of recipe the planner does not plan on its own.
-export const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert"] as const;
+// The four meal slots, and Dessert and Side: kinds of recipe the planner does not plan as a meal.
+export const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert", "Side"] as const;
 export type MealSlot = (typeof VALID_MEAL_TYPES)[number];
 
 export interface GeneratedIngredient {
