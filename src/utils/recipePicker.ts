@@ -42,3 +42,30 @@ export function groupRecipesForSlot<T extends PickerRecipe>(
 export function typedMealName(text: string): string {
   return text.trim().replace(/\s+/g, ' ').slice(0, 80).replace(/(^|\s)\S/g, first => first.toUpperCase())
 }
+
+export interface PickerHouseFood {
+  id: string
+  name: string
+  kind: 'snack' | 'ready meal'
+  /** The meals it suits: Snacks for a snack, a ready meal's own list. */
+  slots: string[]
+}
+
+/**
+ * Order food from the house for the plan-slot picker: what suits the slot
+ * first (for a Snacks slot the snacks, then ready meals listed for Snacks;
+ * for another slot the ready meals listed for it),
+ * and then the rest, so anything can still be chosen. The incoming order is kept
+ * within each part. The query filters by case-insensitive substring on name.
+ */
+export function orderHouseFoodsForSlot<T extends PickerHouseFood>(
+  foods: T[],
+  slotName: string,
+  query: string,
+): T[] {
+  const slot = slotName === 'Snack' ? 'Snacks' : slotName
+  const q = query.trim().toLowerCase()
+  const matching = foods.filter(food => !q || food.name.toLowerCase().includes(q))
+  const rank = (food: T) => !food.slots.includes(slot) ? 2 : slot === 'Snacks' && food.kind !== 'snack' ? 1 : 0
+  return [0, 1, 2].flatMap(tier => matching.filter(food => rank(food) === tier))
+}

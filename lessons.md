@@ -569,3 +569,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `handleDelete` awaited `mutateAsync` and then closed the confirmation, with no error shown anywhere. A rejected request left an unhandled rejection and a UI that looked finished.
 **Rule:** Every destructive action shows its failure where the person is looking: keep the confirmation open and render the mutation's error state. Never close a confirm step in code that runs only on success without also rendering `isError`.
 **Applies to:** `src/pages/RecipesPage.tsx` and every delete or remove confirmation in the app.
+
+### L-084: A test that reads the planner's source broke when a line moved into a shared file
+**Bug:** On 2026-12-01, moving how a ready-meal meal is built out of `generate-plan/index.ts` into `_shared/houseFood.ts` failed `tests/pregnancySafety.test.ts`: it asserts that the planner's source contains the exact line that builds the item key (`const itemKey = ...` with the "ready:" prefix written out). The planner itself behaved the same.
+**Root cause:** Several tests check `generate-plan/index.ts` by reading the file as text (the function cannot be run under vitest), so a behaviour-preserving edit can still fail them. Nothing at the edit site says a test depends on that wording.
+**Rule:** Before changing or moving any line of `generate-plan/index.ts`, grep `tests/` for a distinctive piece of it (`grep -nE "toContain|toMatch" tests/pregnancySafety.test.ts` lists the asserted text). Keep an asserted line as it is, or change the assertion in the same change and say so.
+**Applies to:** `supabase/functions/generate-plan/index.ts` and any test that reads a source file with `readFileSync`.

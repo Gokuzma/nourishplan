@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, pregnancyAllowedFor, pregnancyAvoidRule } from "../_shared/pregnancySafety.ts";
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
+import { isSnackItem, readyMealItemRow, readyMealSlotsFor } from "../_shared/houseFood.ts";
 import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
@@ -1891,14 +1892,12 @@ serve(async (req) => {
       // Snacks in the house that are eaten as they are (granola bars, cheese
       // strings) are offered to the Snacks slot the way ready meals are offered
       // to lunch and dinner.
-      const isSnackItem = (i: { eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null }) =>
-        i.eat_as_is === true && !i.is_ready_meal && !i.is_leftover;
       const readyMealRows = inventory.filter((i) => (i.is_ready_meal || isSnackItem(i)) && (!i.expires_at || i.expires_at >= todayStr));
       const readyMealInputs = readyMealRows.map((i) => ({
         id: i.id,
         name: i.food_name,
         storage_location: i.storage_location,
-        slots: isSnackItem(i) ? ["Snacks"] : i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"],
+        slots: readyMealSlotsFor(i),
         servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
         expires_at: i.expires_at,
       }));
@@ -2178,18 +2177,7 @@ serve(async (req) => {
         if (mealId) {
           // Per-serving values stored at quantity 100 g so kcal shows per serving.
           await adminClient.from("meal_items").delete().eq("meal_id", mealId);
-          await adminClient.from("meal_items").insert({
-            meal_id: mealId,
-            item_type: "food",
-            item_id: itemKey,
-            item_name: mealName,
-            quantity_grams: 100,
-            calories_per_100g: item.serving_calories ?? 0,
-            protein_per_100g: item.serving_protein_g ?? 0,
-            carbs_per_100g: item.serving_carbs_g ?? 0,
-            fat_per_100g: item.serving_fat_g ?? 0,
-            sort_order: 0,
-          });
+          await adminClient.from("meal_items").insert({ meal_id: mealId, ...readyMealItemRow(item, mealName) });
         }
         readyMealIdByItem.set(item.id, mealId);
         return mealId;

@@ -3,15 +3,22 @@ import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
 import { useHousehold } from './useHousehold'
 
-/** One change to the plan the planner suggested. Nothing is applied until it is accepted. */
+/**
+ * One change to the plan the planner suggested. Nothing is applied until it is accepted.
+ * It puts a recipe (recipe_id, recipe_name) or a food from the house
+ * (inventory_item_id, item_name) in the slot, never both.
+ */
 export interface PlanChatChange {
   day_index: number
   slot_name: string
-  recipe_id: string
-  recipe_name: string
+  recipe_id?: string
+  recipe_name?: string
+  inventory_item_id?: string
+  item_name?: string
   current_meal: string | null
-  calories: number
-  protein: number
+  /** Per serving; null for a food from the house with no nutrition recorded. */
+  calories: number | null
+  protein: number | null
   reason: string
 }
 

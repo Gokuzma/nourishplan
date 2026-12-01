@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { typedMealName, groupRecipesForSlot, type PickerRecipe } from './recipePicker'
+import { typedMealName, groupRecipesForSlot, orderHouseFoodsForSlot, type PickerHouseFood, type PickerRecipe } from './recipePicker'
 
 function recipe(id: string, name: string, meal_types: string[]): PickerRecipe {
   return { id, name, servings: 4, meal_types }
@@ -64,5 +64,34 @@ describe('typedMealName', () => {
   it('keeps capitals the user typed and cuts at 80 characters', () => {
     expect(typedMealName('PB&J on rye')).toBe('PB&J On Rye')
     expect(typedMealName('a'.repeat(120))).toHaveLength(80)
+  })
+})
+
+describe('orderHouseFoodsForSlot', () => {
+  const FOODS: PickerHouseFood[] = [
+    { id: 'burrito', name: 'Breakfast Burritos', kind: 'ready meal', slots: ['Breakfast'] },
+    { id: 'crackers', name: 'Rice Crackers', kind: 'snack', slots: ['Snacks'] },
+    { id: 'pizza', name: 'Frozen Pizza', kind: 'ready meal', slots: ['Lunch', 'Dinner'] },
+    { id: 'bar', name: 'Protein Bar', kind: 'snack', slots: ['Snacks'] },
+  ]
+
+  it('lists snacks first for a Snacks slot, then the rest', () => {
+    expect(orderHouseFoodsForSlot(FOODS, 'Snacks', '').map((f) => f.id)).toEqual(['crackers', 'bar', 'burrito', 'pizza'])
+    expect(orderHouseFoodsForSlot(FOODS, 'Snack', '').map((f) => f.id)).toEqual(['crackers', 'bar', 'burrito', 'pizza'])
+  })
+
+  it('lists a ready meal kept for snacks after the snacks and before the rest', () => {
+    const hummus: PickerHouseFood = { id: 'hummus', name: 'Mini Hummus', kind: 'ready meal', slots: ['Snacks'] }
+    expect(orderHouseFoodsForSlot([hummus, ...FOODS], 'Snacks', '').map((f) => f.id)).toEqual(['crackers', 'bar', 'hummus', 'burrito', 'pizza'])
+  })
+
+  it('lists ready meals for the slot first for any other slot, then the rest', () => {
+    expect(orderHouseFoodsForSlot(FOODS, 'Dinner', '').map((f) => f.id)).toEqual(['pizza', 'burrito', 'crackers', 'bar'])
+    expect(orderHouseFoodsForSlot(FOODS, 'Breakfast', '').map((f) => f.id)).toEqual(['burrito', 'crackers', 'pizza', 'bar'])
+  })
+
+  it('filters by case-insensitive substring', () => {
+    expect(orderHouseFoodsForSlot(FOODS, 'Dinner', '  PRO ').map((f) => f.id)).toEqual(['bar'])
+    expect(orderHouseFoodsForSlot(FOODS, 'Dinner', 'zzz')).toEqual([])
   })
 })

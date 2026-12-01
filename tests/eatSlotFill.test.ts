@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fillEatSlots, readyMealServings, type PlanSlotInput, type ReadyMealInput } from '../supabase/functions/_shared/eatSlotFill'
+import { fillEatSlots, readyMealNote, readyMealServings, type PlanSlotInput, type ReadyMealInput } from '../supabase/functions/_shared/eatSlotFill'
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const safe = () => false
@@ -171,5 +171,12 @@ describe('readyMealServings per unit', () => {
     expect(readyMealServings(2, 'units', null, 3)).toBe(6)
     expect(readyMealServings(10, 'units', null, 0.2)).toBe(2)
     expect(readyMealServings(6, 'units', null, null)).toBe(6)
+  })
+})
+
+describe('readyMealNote', () => {
+  it('says where the food is kept and how many of its servings the meal uses', () => {
+    expect(readyMealNote('freezer', 2, 4)).toBe('Freezer · uses 2 of 4')
+    expect(readyMealNote('pantry', 3, 12)).toBe('Pantry · uses 3 of 12')
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAssignSlot } from '../../hooks/useMealPlan'
+import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
 import { useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { usePlanChatMessages, useSendPlanChat, type PlanChatChange } from '../../hooks/usePlanChat'
 import { DEFAULT_SLOTS } from '../../utils/mealPlan'
@@ -31,6 +32,7 @@ export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps
   const { data: messages = [] } = usePlanChatMessages(planId)
   const sendChat = useSendPlanChat()
   const assignSlot = useAssignSlot()
+  const assignInventoryItem = useAssignInventoryItem(weekStart)
   const mealForRecipe = useGetOrCreateMealForRecipe()
   const [draft, setDraft] = useState('')
   const [sendError, setSendError] = useState<string | null>(null)
@@ -60,16 +62,21 @@ export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps
     const key = changeKey(messageId, change)
     setFailed(prev => { const next = new Set(prev); next.delete(key); return next })
     try {
-      const newMealId = await mealForRecipe.mutateAsync(change.recipe_id)
       const slotOrder = DEFAULT_SLOTS.indexOf(change.slot_name as typeof DEFAULT_SLOTS[number])
-      await assignSlot.mutateAsync({
+      const slot = {
         planId,
         dayIndex: change.day_index,
         slotName: change.slot_name,
         slotOrder: slotOrder >= 0 ? slotOrder : DEFAULT_SLOTS.length,
-        mealId: newMealId,
         isOverride: true,
-      })
+      }
+      if (change.inventory_item_id) {
+        await assignInventoryItem.mutateAsync({ ...slot, inventoryItemId: change.inventory_item_id })
+      } else {
+        if (!change.recipe_id) throw new Error('The change names nothing to put in the slot')
+        const newMealId = await mealForRecipe.mutateAsync(change.recipe_id)
+        await assignSlot.mutateAsync({ ...slot, mealId: newMealId })
+      }
       setAccepted(prev => new Set(prev).add(key))
     } catch {
       setFailed(prev => new Set(prev).add(key))
@@ -136,11 +143,13 @@ export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps
                   return (
                     <div key={key} className="px-3 py-2 rounded-lg border border-accent/30 bg-surface text-sm text-text" data-testid="plan-chat-change">
                       <span className="block">
-                        {slotLabel(weekStart, change.day_index, change.slot_name)}: {change.current_meal ?? 'empty'} → {change.recipe_name}
+                        {slotLabel(weekStart, change.day_index, change.slot_name)}: {change.current_meal ?? 'empty'} → {change.inventory_item_id ? change.item_name : change.recipe_name}
                       </span>
-                      <span className="block text-xs text-text/50">
-                        {change.calories} kcal · P {change.protein}g
-                      </span>
+                      {change.calories != null && (
+                        <span className="block text-xs text-text/50">
+                          {change.calories} kcal · P {change.protein ?? 0}g
+                        </span>
+                      )}
                       {change.reason && <span className="block text-xs text-text/60 mt-1">{change.reason}</span>}
                       {accepted.has(key) ? (
                         <p className="text-xs text-text/60 mt-2">Added to the plan</p>

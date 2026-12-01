@@ -13,6 +13,8 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useMealPlanSlots, useAssignSlot, useClearSlot, useHoldSlot, useToggleLock, type SlotHold } from '../../hooks/useMealPlan'
 import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
+import { useInventoryItems } from '../../hooks/useInventory'
+import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { useHouseholdMembers, useMemberProfiles } from '../../hooks/useHousehold'
@@ -20,7 +22,7 @@ import { useGeneratePlan, useGenerationJob, useLatestGeneration, useTypicalGener
 import { useNutritionGaps } from '../../hooks/useNutritionGaps'
 import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSchedule'
 import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../../utils/schedule'
-import { groupRecipesForSlot, typedMealName } from '../../utils/recipePicker'
+import { groupRecipesForSlot, orderHouseFoodsForSlot, typedMealName } from '../../utils/recipePicker'
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
 import { planBudgetNote, shoppingListNote } from '../../utils/planBudgetNote'
 import { LogMealModal } from '../log/LogMealModal'
@@ -32,6 +34,7 @@ import { SlotShimmer } from './SlotShimmer'
 import { GeneratePlanButton } from './GeneratePlanButton'
 import { GenerationProgressBar } from './GenerationProgressBar'
 import { isCurrentlyPregnant } from '../../../supabase/functions/_shared/pregnancySafety'
+import { houseFoods, type HouseFood } from '../../../supabase/functions/_shared/houseFood'
 import { BatchPrepButton } from './BatchPrepButton'
 import { BatchPrepModal } from './BatchPrepModal'
 import { DayScheduleModal } from './DayScheduleModal'
@@ -91,6 +94,9 @@ interface RecipePickerProps {
   slotName: string
   macrosById?: Map<string, MacroSummary>
   onSelect: (recipeId: string) => void
+  /** Ready meals and snacks in the house that can go in the slot as they are. */
+  houseFoods: HouseFood[]
+  onSelectHouseFood: (inventoryItemId: string) => void
   /** Makes a recipe from a typed meal name and puts it in the slot. Rejects when it could not be made. */
   onCreate: (name: string) => Promise<void>
   /** Leaves the slot open to decide on the day. */
@@ -125,7 +131,7 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onHoldOpen, leftoverOptions, onLeftover, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [showLeftovers, setShowLeftovers] = useState(false)
@@ -134,6 +140,7 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onHol
   const groups = useMemo(() => groupRecipesForSlot(recipes, slotName, query), [recipes, slotName, query])
   const primary = [...groups.slotMatch, ...groups.untagged]
   const total = primary.length + groups.rest.length
+  const fromTheHouse = useMemo(() => orderHouseFoodsForSlot(houseFoods, slotName, query), [houseFoods, slotName, query])
 
   const typedName = typedMealName(query)
   const alreadyARecipe = recipes.some(r => r.name.toLowerCase() === typedName.toLowerCase())
@@ -235,6 +242,22 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onHol
           {createError && (
             <p role="alert" className="text-xs text-red-600 font-sans px-3 py-1">{createError}</p>
           )}
+          {fromTheHouse.length > 0 && (
+            <div className="pb-2 mb-1 border-b border-accent/20 space-y-1" data-testid="house-foods">
+              <p className="px-3 pt-1 text-xs text-text/50 font-sans select-none">From the house</p>
+              {fromTheHouse.map(food => (
+                <button
+                  key={food.id}
+                  type="button"
+                  onClick={() => onSelectHouseFood(food.id)}
+                  className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
+                >
+                  <span className="block">{food.name}</span>
+                  <span className="block text-xs text-text/50 mt-0.5">{food.left}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {recipes.length === 0 ? (
             <div className="text-center py-8">
               <p className="text-sm text-text/50 font-sans">No recipes yet.</p>
@@ -309,8 +332,11 @@ export function PlanGrid({
   const { data: meals = [] } = useMeals()
   const { data: allRecipes = [] } = useRecipes()
   const { data: recipeMacros } = useRecipeMacros()
+  const { data: inventoryItems = [] } = useInventoryItems()
+  const pickerHouseFoods = useMemo(() => houseFoods(inventoryItems, todayString()), [inventoryItems])
   const navigate = useNavigate()
   const assignSlot = useAssignSlot()
+  const assignInventoryItem = useAssignInventoryItem(weekStart)
   const clearSlot = useClearSlot()
   const holdSlot = useHoldSlot()
   const toggleLock = useToggleLock()
@@ -585,6 +611,21 @@ export function PlanGrid({
       slotName,
       slotOrder: order,
       mealId,
+      isOverride: isSwap,
+    })
+    setPickerState(null)
+  }
+
+  async function handleHouseFoodSelect(inventoryItemId: string) {
+    if (!pickerState) return
+    const { dayIndex, slotName, isSwap } = pickerState
+    const slotOrder = DEFAULT_SLOTS.indexOf(slotName as typeof DEFAULT_SLOTS[number])
+    await assignInventoryItem.mutateAsync({
+      planId,
+      dayIndex,
+      slotName,
+      slotOrder: slotOrder >= 0 ? slotOrder : DEFAULT_SLOTS.length,
+      inventoryItemId,
       isOverride: isSwap,
     })
     setPickerState(null)
@@ -1200,6 +1241,8 @@ export function PlanGrid({
           slotName={pickerState.slotName}
           macrosById={recipeMacros}
           onSelect={handleRecipeSelect}
+          houseFoods={pickerHouseFoods}
+          onSelectHouseFood={handleHouseFoodSelect}
           onCreate={handleCreateTypedMeal}
           onHoldOpen={() => handleHold({ kind: 'open' })}
           leftoverOptions={leftoverSources(slots, pickerState.dayIndex, pickerState.slotName).map(source => ({

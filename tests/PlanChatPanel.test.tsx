@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
+import { usePlanChatMessages } from '../src/hooks/usePlanChat'
 
 const sendMock = vi.fn().mockResolvedValue({ success: true, reply: 'Done', changes: [] })
 const mealForRecipeMock = vi.fn().mockResolvedValue('meal-soup')
 const assignSlotMock = vi.fn().mockResolvedValue(undefined)
+const assignInventoryItemMock = vi.fn().mockResolvedValue(undefined)
 
 // Week of Monday 2026-04-06
 const MESSAGES = [
@@ -32,6 +34,10 @@ vi.mock('../src/hooks/useMealPlan', () => ({
   useAssignSlot: vi.fn(() => ({ mutateAsync: assignSlotMock, isPending: false })),
 }))
 
+vi.mock('../src/hooks/useAssignInventoryItem', () => ({
+  useAssignInventoryItem: vi.fn(() => ({ mutateAsync: assignInventoryItemMock, isPending: false })),
+}))
+
 vi.mock('../src/hooks/useMeals', () => ({
   useGetOrCreateMealForRecipe: vi.fn(() => ({ mutateAsync: mealForRecipeMock, isPending: false })),
 }))
@@ -46,6 +52,8 @@ describe('PlanChatPanel', () => {
     sendMock.mockClear()
     mealForRecipeMock.mockClear()
     assignSlotMock.mockClear()
+    assignInventoryItemMock.mockClear()
+    vi.mocked(usePlanChatMessages).mockImplementation(() => ({ data: MESSAGES, isPending: false, isError: false }) as unknown as ReturnType<typeof usePlanChatMessages>)
   })
 
   it('shows the stored conversation', async () => {
@@ -72,6 +80,39 @@ describe('PlanChatPanel', () => {
     })
     expect(await screen.findByText('Added to the plan')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
+  })
+
+  it('puts a food from the house on the plan when that suggestion is accepted', async () => {
+    // Week of Monday 2026-04-06: Monday snacks hold a ready-made snack
+    vi.mocked(usePlanChatMessages).mockImplementation(() => ({
+      data: [{
+        id: 'm-3',
+        role: 'assistant',
+        content: 'I would put the rice crackers there instead.',
+        changes: [
+          {
+            day_index: 0, slot_name: 'Snacks', inventory_item_id: 'inv-crackers', item_name: 'Rice Crackers',
+            current_meal: 'Mini Hummus', calories: null, protein: null, reason: 'They are in the pantry.',
+          },
+        ],
+        created_at: '2026-04-06T10:05:01Z',
+      }],
+      isPending: false,
+      isError: false,
+    }) as unknown as ReturnType<typeof usePlanChatMessages>)
+    await renderPanel()
+
+    expect(screen.getByTestId('plan-chat-change')).toHaveTextContent('Mon snacks: Mini Hummus → Rice Crackers')
+    expect(screen.getByTestId('plan-chat-change')).not.toHaveTextContent('kcal')
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }))
+
+    await waitFor(() => expect(assignInventoryItemMock).toHaveBeenCalledTimes(1))
+    expect(assignInventoryItemMock).toHaveBeenCalledWith({
+      planId: 'plan-1', dayIndex: 0, slotName: 'Snacks', slotOrder: 3, inventoryItemId: 'inv-crackers', isOverride: true,
+    })
+    expect(mealForRecipeMock).not.toHaveBeenCalled()
+    expect(assignSlotMock).not.toHaveBeenCalled()
+    expect(await screen.findByText('Added to the plan')).toBeInTheDocument()
   })
 
   it('sends the typed message', async () => {
