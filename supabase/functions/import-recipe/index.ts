@@ -42,7 +42,7 @@ interface ImportedRecipe {
   error?: string;
 }
 
-const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert"] as const;
+const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert", "Side"] as const;
 
 interface RecipeStep {
   id: string;
@@ -59,7 +59,7 @@ Return ONLY valid JSON matching this exact schema:
 {
   "name": "Recipe Name",
   "servings": <number>,
-  "meal_types": ["Breakfast" | "Lunch" | "Dinner" | "Snacks" | "Dessert"],
+  "meal_types": ["Breakfast" | "Lunch" | "Dinner" | "Snacks" | "Dessert" | "Side"],
   "ingredients": [
     {
       "name": "ingredient name",
@@ -88,7 +88,7 @@ Rules:
 1. Convert ALL ingredient quantities to grams.
 2. Use realistic per-100g nutritional values.
 3. For the category field, choose from: meat, poultry, fish, vegetables, legumes, grains, dairy, other.
-4. meal_types: pick the slot(s) this recipe naturally fits. A sweet dish eaten after a meal (cake, cookies, pudding, crisp, ice cream) gets ONLY ["Dessert"]. Most recipes get EXACTLY ONE slot; allow two ONLY when genuinely flexible: a salad → ["Lunch", "Dinner"], a frittata → ["Breakfast", "Lunch"], hummus → ["Snacks", "Lunch"]. NEVER three. Breakfast is STRICT: tag Breakfast ONLY for genuine breakfast foods — eggs, oatmeal/porridge, yogurt or smoothie bowls, smoothies, pancakes/waffles/French toast, breakfast pastries, breakfast wraps/burritos, cereal/granola. Breads and flatbreads (roti, naan, biscuits, rolls), plain sides, mains, soups, stews, curries, and chili are NEVER Breakfast. Return [] only if truly slot-agnostic.
+4. meal_types: pick the slot(s) this recipe naturally fits. A sweet dish eaten after a meal (cake, cookies, pudding, crisp, ice cream) gets ONLY ["Dessert"]. A dish served beside a main and not a meal on its own (roasted potatoes, plain rice, a simple salad, garlic bread, biscuits) gets ONLY ["Side"]. Most recipes get EXACTLY ONE slot; allow two ONLY when genuinely flexible: a salad → ["Lunch", "Dinner"], a frittata → ["Breakfast", "Lunch"], hummus → ["Snacks", "Lunch"]. NEVER three. Breakfast is STRICT: tag Breakfast ONLY for genuine breakfast foods — eggs, oatmeal/porridge, yogurt or smoothie bowls, smoothies, pancakes/waffles/French toast, breakfast pastries, breakfast wraps/burritos, cereal/granola. Breads and flatbreads (roti, naan, biscuits, rolls), plain sides, mains, soups, stews, curries, and chili are NEVER Breakfast. Return [] only if truly slot-agnostic.
 5. If content is too vague to extract a recipe, return { "error": "Could not extract recipe" }.
 6. Return ONLY the JSON object — no prose, no markdown fences.
 

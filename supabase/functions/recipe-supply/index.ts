@@ -123,6 +123,7 @@ serve(async (req) => {
         Dinner: "hearty mains, stir-fries, pasta, sheet-pan dinners, curries, roasts",
         Snacks: "hummus and veg, trail mix, fruit and yogurt, energy bites, cheese and crackers — light and simple",
         Dessert: "fruit crisps and crumbles, cookies, brownies, simple cakes, puddings, baked fruit: sweet dishes for after a meal",
+        Side: "roasted or mashed potatoes, rice dishes, simple salads, roasted or steamed vegetables, garlic bread, biscuits: dishes to serve beside a main",
       };
 
       const systemFor = (n: number) =>
@@ -245,7 +246,7 @@ serve(async (req) => {
           ? `Every recipe must genuinely suit the ${targetSlot} slot. `
           : `Spread suggestions across Breakfast, Lunch, Dinner, and Snacks. `) +
         `Return ONLY a JSON array of objects matching: { "name": string, "description": "one enticing sentence — why the family will love it", "meal_types": string[], "servings": number, "instructions": "numbered steps as a single string", "ingredients": [{ "name": string, "quantity_grams": number, ${DISPLAY_UNIT_SCHEMA}, "calories_per_100g": number, "protein_per_100g": number, "fat_per_100g": number, "carbs_per_100g": number }] }. ` +
-        `meal_types rules: pick from Breakfast, Lunch, Dinner, Snacks, Dessert. Dessert is for sweet dishes eaten after a meal (cakes, cookies, puddings, crisps, ice cream); a dessert gets ONLY Dessert, never a meal slot. Most recipes get EXACTLY ONE slot; two ONLY when genuinely flexible. NEVER three. Breakfast is STRICT — only genuine breakfast foods (eggs, oatmeal, yogurt/smoothie bowls, pancakes, breakfast wraps, granola); never soups, stews, curries, chili, mains, or plain breads. ` +
+        `meal_types rules: pick from Breakfast, Lunch, Dinner, Snacks, Dessert, Side. Dessert is for sweet dishes eaten after a meal (cakes, cookies, puddings, crisps, ice cream); a dessert gets ONLY Dessert, never a meal slot. Side is for dishes served beside a main and not a meal on their own (roasted potatoes, plain rice, a simple salad, steamed vegetables, garlic bread, biscuits, cornbread); a side gets ONLY Side, never a meal slot. Most recipes get EXACTLY ONE slot; two ONLY when genuinely flexible. NEVER three. Breakfast is STRICT — only genuine breakfast foods (eggs, oatmeal, yogurt/smoothie bowls, pancakes, breakfast wraps, granola); never soups, stews, curries, chili, mains, or plain breads. ` +
         `Use realistic per-100g nutrition. Keep instructions concise. ${DISPLAY_UNIT_RULES} No prose, no markdown fences.`;
 
       const contextLines = [
@@ -382,7 +383,7 @@ serve(async (req) => {
       }));
 
       const system =
-        `You classify recipes into meal slots. For each recipe, pick the slot(s) it naturally fits from: Breakfast, Lunch, Dinner, Snacks, Dessert. Dessert is for sweet dishes eaten after a meal (cakes, cookies, puddings, crisps, ice cream); a dessert gets ONLY Dessert, never a meal slot. Assign EXACTLY ONE slot for most recipes; assign two ONLY when genuinely flexible (a salad -> ["Lunch","Dinner"], a frittata -> ["Breakfast","Lunch"], hummus -> ["Snacks","Lunch"]). NEVER assign three slots. Breakfast is STRICT: tag a recipe Breakfast ONLY if it is a genuine breakfast food — eggs, oatmeal/porridge, yogurt or smoothie bowls, smoothies, pancakes/waffles/French toast, breakfast pastries, breakfast wraps/burritos, cereal/granola. Breads and flatbreads (roti, naan, biscuits, dinner rolls), plain sides, mains, soups, stews, curries, and chili are NEVER Breakfast. Every recipe must get at least one slot. Return ONLY a JSON object mapping recipe id -> array of slot strings, e.g. {"<id>":["Dinner"]}. No prose.`;
+        `You classify recipes into meal slots. For each recipe, pick the slot(s) it naturally fits from: Breakfast, Lunch, Dinner, Snacks, Dessert, Side. Dessert is for sweet dishes eaten after a meal (cakes, cookies, puddings, crisps, ice cream); a dessert gets ONLY Dessert, never a meal slot. Side is for dishes served beside a main and not a meal on their own (roasted potatoes, plain rice, a simple salad, steamed vegetables, garlic bread, biscuits, cornbread); a side gets ONLY Side, never a meal slot. Assign EXACTLY ONE slot for most recipes; assign two ONLY when genuinely flexible (a salad -> ["Lunch","Dinner"], a frittata -> ["Breakfast","Lunch"], hummus -> ["Snacks","Lunch"]). NEVER assign three slots. Breakfast is STRICT: tag a recipe Breakfast ONLY if it is a genuine breakfast food — eggs, oatmeal/porridge, yogurt or smoothie bowls, smoothies, pancakes/waffles/French toast, breakfast pastries, breakfast wraps/burritos, cereal/granola. Breads and flatbreads (roti, naan, biscuits, dinner rolls), plain sides, mains, soups, stews, curries, and chili are NEVER Breakfast. Every recipe must get at least one slot. Return ONLY a JSON object mapping recipe id -> array of slot strings, e.g. {"<id>":["Dinner"]}. No prose.`;
 
       const text = await callAnthropic(apiKey, 8192, system, JSON.stringify({ recipes: catalog }));
       if (!text) return json({ success: false, error: "AI classification failed" });
