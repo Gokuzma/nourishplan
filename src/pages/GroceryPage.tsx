@@ -151,7 +151,9 @@ export function GroceryPage() {
 
   // Delivery, service fees and tip for the shop, on top of the items
   const listFees = Number(list?.fees_amount ?? 0)
-  const estimatedTotal = needToBuy.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0) + listFees
+  // A loyalty credit or promo, taken off the total
+  const listDiscount = Number(list?.discount_amount ?? 0)
+  const estimatedTotal = Math.max(0, needToBuy.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0) + listFees - listDiscount)
   const checkedCount = needToBuy.filter(i => i.is_checked).length
   const pendingPantryCount = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added').length
   const checkedTotal = needToBuy.filter(i => i.is_checked).reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
@@ -251,12 +253,14 @@ export function GroceryPage() {
     // Record the trip as real grocery spend so the purse tracks receipts,
     // not just what got cooked.
     // Fees and tip are spent with the first trip of the list, once
-    const feesToLog = list && listFees > 0 && !list.fees_logged_at ? listFees : 0
-    const tripTotal = purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + feesToLog
+    const firstTrip = !!list && !list.fees_logged_at && (listFees > 0 || listDiscount > 0)
+    // ...and so is a discount, taken off once
+    const feesToLog = firstTrip ? listFees - listDiscount : 0
+    const tripTotal = Math.max(0, purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + feesToLog)
     if (tripTotal > 0) {
       await createSpendLog.mutateAsync({ amount: tripTotal, is_partial: false, source: 'grocery' })
     }
-    if (list && feesToLog > 0) {
+    if (list && firstTrip) {
       await supabase.from('grocery_lists').update({ fees_logged_at: new Date().toISOString() }).eq('id', list.id)
       queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
     }
@@ -594,6 +598,7 @@ export function GroceryPage() {
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
           <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} />
                 {list && <ListFees listId={list.id} weekStart={weekStart} amount={listFees} label={list.fees_label ?? null} />}
+                {list && <ListFees kind="discount" listId={list.id} weekStart={weekStart} amount={listDiscount} label={list.discount_label ?? null} />}
               </div>
 
               {/* Taken off the list — kept so a mistake can be undone */}
@@ -690,6 +695,7 @@ export function GroceryPage() {
                 <ReceiptRow label="Items" value={String(needToBuy.length)} />
                 <ReceiptRow label="Checked off" value={String(checkedCount)} />
                 {listFees > 0 && <ReceiptRow label="Fees and tip" value={formatCost(listFees)} />}
+                {listDiscount > 0 && <ReceiptRow label="Discount" value={`−${formatCost(listDiscount)}`} accent="chart" />}
                 {alreadyHave.length > 0 && (
                   <ReceiptRow label="Saved by 'have'" value={`−${formatCost(haveTotal)}`} accent="chart" />
                 )}

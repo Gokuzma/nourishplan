@@ -523,7 +523,7 @@ serve(async (req) => {
         // Delivery, service fees and tip entered on those lists are spoken for too.
         const { data: feeLists, error: feeListsError } = await adminClient
           .from("grocery_lists")
-          .select("fees_amount")
+          .select("fees_amount, discount_amount")
           .is("fees_logged_at", null)
           .eq("household_id", householdId)
           .gte("week_start", earliest.toISOString().slice(0, 10))
@@ -532,6 +532,9 @@ serve(async (req) => {
         for (const feeList of feeLists ?? []) {
           const fees = Number(feeList.fees_amount);
           if (Number.isFinite(fees) && fees > 0) ownItemsCost += fees;
+          // A loyalty credit or promo on the shop comes back off
+          const discount = Number(feeList.discount_amount);
+          if (Number.isFinite(discount) && discount > 0) ownItemsCost = Math.max(0, ownItemsCost - discount);
         }
         // Typed by household members: passed on only as short food names
         // (plannableListName), never as directions to the model.

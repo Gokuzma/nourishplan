@@ -648,6 +648,8 @@ export type Database = {
       grocery_lists: {
         Row: {
           generated_at: string
+          discount_amount: number
+          discount_label: string | null
           fees_amount: number
           fees_label: string | null
           fees_logged_at: string | null
@@ -658,6 +660,8 @@ export type Database = {
         }
         Insert: {
           generated_at?: string
+          discount_amount?: number
+          discount_label?: string | null
           fees_amount?: number
           fees_label?: string | null
           fees_logged_at?: string | null
@@ -668,6 +672,8 @@ export type Database = {
         }
         Update: {
           generated_at?: string
+          discount_amount?: number
+          discount_label?: string | null
           fees_amount?: number
           fees_label?: string | null
           fees_logged_at?: string | null

@@ -9,6 +9,8 @@ interface ListFeesProps {
   weekStart: string
   amount: number
   label: string | null
+  /** Fees and tip are added to the list's total; a discount is taken off it. */
+  kind?: 'fees' | 'discount'
 }
 
 /**
@@ -16,7 +18,9 @@ interface ListFeesProps {
  * One amount on the list, counted in its total and in the budget like the
  * household's own items. The last amount entered is offered as a start.
  */
-export function ListFees({ listId, weekStart, amount, label }: ListFeesProps) {
+export function ListFees({ listId, weekStart, amount, label, kind = 'fees' }: ListFeesProps) {
+  const isDiscount = kind === 'discount'
+  const title = isDiscount ? 'Discount' : 'Fees and tip'
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -25,19 +29,22 @@ export function ListFees({ listId, weekStart, amount, label }: ListFeesProps) {
   const [labelText, setLabelText] = useState('')
 
   const { data: lastTime } = useQuery({
-    queryKey: ['grocery', householdId, 'last-fees', weekStart],
+    queryKey: ['grocery', householdId, isDiscount ? 'last-discount' : 'last-fees', weekStart],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('grocery_lists')
-        .select('fees_amount, fees_label, week_start')
+        .select('fees_amount, fees_label, discount_amount, discount_label, week_start')
         .eq('household_id', householdId!)
         .lt('week_start', weekStart)
-        .gt('fees_amount', 0)
+        .gt(isDiscount ? 'discount_amount' : 'fees_amount', 0)
         .order('week_start', { ascending: false })
         .limit(1)
         .maybeSingle()
       if (error) throw error
-      return data
+      if (!data) return null
+      return isDiscount
+        ? { fees_amount: data.discount_amount, fees_label: data.discount_label }
+        : { fees_amount: data.fees_amount, fees_label: data.fees_label }
     },
     enabled: !!householdId,
   })
@@ -46,7 +53,7 @@ export function ListFees({ listId, weekStart, amount, label }: ListFeesProps) {
     mutationFn: async (next: { amount: number; label: string | null }) => {
       const { error } = await supabase
         .from('grocery_lists')
-        .update({ fees_amount: next.amount, fees_label: next.label })
+        .update(isDiscount ? { discount_amount: next.amount, discount_label: next.label } : { fees_amount: next.amount, fees_label: next.label })
         .eq('id', listId)
       if (error) throw error
     },
@@ -71,13 +78,13 @@ export function ListFees({ listId, weekStart, amount, label }: ListFeesProps) {
 
   if (!editing) {
     return (
-      <div className="flex items-baseline justify-between gap-3" style={{ padding: '12px 0', borderTop: '1px dashed var(--rule-soft)' }} data-testid="list-fees">
+      <div className="flex items-baseline justify-between gap-3" style={{ padding: '12px 0', borderTop: '1px dashed var(--rule-soft)' }} data-testid={isDiscount ? 'list-discount' : 'list-fees'}>
         <span>
-          <span className="serif" style={{ fontSize: 15 }}>Fees and tip</span>
+          <span className="serif" style={{ fontSize: 15 }}>{title}</span>
           {label && <span className="ml-2" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{label}</span>}
         </span>
         <span className="flex items-baseline gap-3">
-          <span className="mono tnum" style={{ fontSize: 13 }}>{amount > 0 ? formatCost(amount) : 'none'}</span>
+          <span className="mono tnum" style={{ fontSize: 13 }}>{amount > 0 ? `${isDiscount ? '−' : ''}${formatCost(amount)}` : 'none'}</span>
           <button onClick={startEditing} className="mono underline" style={{ background: 'none', border: 0, cursor: 'pointer', fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>
             {amount > 0 ? 'Change' : 'Add'}
           </button>
@@ -87,16 +94,16 @@ export function ListFees({ listId, weekStart, amount, label }: ListFeesProps) {
   }
 
   return (
-    <div style={{ padding: 12, border: '1px dashed var(--rule-c)', background: 'var(--paper-2)' }} data-testid="list-fees">
-      <p className="eyebrow">Fees and tip</p>
+    <div style={{ padding: 12, border: '1px dashed var(--rule-c)', background: 'var(--paper-2)' }} data-testid={isDiscount ? 'list-discount' : 'list-fees'}>
+      <p className="eyebrow">{title}</p>
       <div className="grid gap-2 mt-2" style={{ gridTemplateColumns: '1fr 2fr' }}>
         <label className="block">
           <span className="eyebrow">Amount</span>
-          <input type="number" inputMode="decimal" step="0.01" min={0} value={amountText} onChange={e => setAmountText(e.target.value)} aria-label="Fees and tip amount" className="w-full mt-1 mono tnum" style={fieldStyle} />
+          <input type="number" inputMode="decimal" step="0.01" min={0} value={amountText} onChange={e => setAmountText(e.target.value)} aria-label={`${title} amount`} className="w-full mt-1 mono tnum" style={fieldStyle} />
         </label>
         <label className="block">
-          <span className="eyebrow">What it covers</span>
-          <input type="text" value={labelText} onChange={e => setLabelText(e.target.value)} maxLength={80} placeholder="e.g. Instacart delivery, service fee and tip" aria-label="What the fees cover" className="w-full mt-1" style={fieldStyle} />
+          <span className="eyebrow">{isDiscount ? 'What it is' : 'What it covers'}</span>
+          <input type="text" value={labelText} onChange={e => setLabelText(e.target.value)} maxLength={80} placeholder={isDiscount ? 'e.g. Instacart loyalty discount' : 'e.g. Instacart delivery, service fee and tip'} aria-label={isDiscount ? 'What the discount is' : 'What the fees cover'} className="w-full mt-1" style={fieldStyle} />
         </label>
       </div>
       {lastTime && Number(lastTime.fees_amount) > 0 && (
@@ -109,7 +116,9 @@ export function ListFees({ listId, weekStart, amount, label }: ListFeesProps) {
         </button>
       )}
       <p className="serif-italic mt-2" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-        Counts in the list total and comes out of the week's budget. Leave the amount empty for none.
+        {isDiscount
+          ? 'Taken off the list total and off what the week costs. Leave the amount empty for none.'
+          : "Counts in the list total and comes out of the week's budget. Leave the amount empty for none."}
       </p>
       <div className="flex gap-2 mt-3">
         <button onClick={handleSave} disabled={save.isPending} className="btn btn-primary btn-sm">Save</button>
