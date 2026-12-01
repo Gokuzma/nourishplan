@@ -45,6 +45,7 @@ import { SideEditor } from './SideEditor'
 import { useSlotSides } from '../../hooks/useSlotSides'
 import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
+import { PlanChatPanel } from './PlanChatPanel'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
@@ -353,6 +354,7 @@ export function PlanGrid({
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const [generationError, setGenerationError] = useState<string | null>(null)
   const [batchPrepOpen, setBatchPrepOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
   const [reassignmentToast, setReassignmentToast] = useState<string | null>(null)
   const [priorityOrder] = useState<string[]>(() =>
     householdId ? getPriorityOrder(householdId) : []
@@ -911,6 +913,14 @@ export function PlanGrid({
             isGenerating={isGenerating}
             isComplete={isGenerationComplete}
           />
+          <button
+            type="button"
+            onClick={() => setChatOpen(true)}
+            aria-label="Talk the week through"
+            className="btn"
+          >
+            Talk it through
+          </button>
           <BatchPrepButton
             onClick={() => setBatchPrepOpen(true)}
             disabled={slots.filter(s => s.meal_id).length === 0}
@@ -1151,6 +1161,10 @@ export function PlanGrid({
           </div>
         </div>,
         document.body,
+      )}
+
+      {chatOpen && (
+        <PlanChatPanel planId={planId} weekStart={weekStart} onClose={() => setChatOpen(false)} />
       )}
 
       {/* A planned meal's recipe, shown without leaving the plan */}
