@@ -73,6 +73,12 @@ function locationLabel(location: string): string {
   return location.charAt(0).toUpperCase() + location.slice(1);
 }
 
+// The note on a slot filled with a ready meal: where it is kept and how many
+// of its servings the meal uses ("Freezer · uses 2 of 4").
+export function readyMealNote(storageLocation: string, needed: number, servings: number): string {
+  return `${locationLabel(storageLocation)} · uses ${needed} of ${servings}`;
+}
+
 // slotDates[i] is the ISO date of day i; ready meals are not placed on days
 // before `today` (already eaten) or after they expire.
 export function fillEatSlots(
@@ -123,7 +129,7 @@ export function fillEatSlots(
   // Records the servings taken and returns the note describing them.
   function takeReadyMeal(meal: ReadyMealInput, needed: number): string {
     readyMealServingsUsed.set(meal.id, (readyMealServingsUsed.get(meal.id) ?? 0) + needed);
-    return `${locationLabel(meal.storage_location)} · uses ${needed} of ${meal.servings}`;
+    return readyMealNote(meal.storage_location, needed, meal.servings);
   }
 
   // The latest meal cooked before this one that can still spare leftovers.
