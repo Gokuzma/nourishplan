@@ -137,6 +137,10 @@ export const queryKeys = {
     list: (householdId: string | undefined, planId: string | undefined) =>
       ['plan-chat', householdId, planId] as const,
   },
+  recipeChat: {
+    list: (householdId: string | undefined, userId: string | undefined) =>
+      ['recipe-chat', householdId, userId] as const,
+  },
   memberNotices: {
     unread: (userId: string | undefined) =>
       ['member-notices', userId, 'unread'] as const,
