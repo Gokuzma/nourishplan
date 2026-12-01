@@ -1,4 +1,4 @@
-import { DEFAULT_SLOTS } from '../../utils/mealPlan'
+import { RECIPE_TYPES } from '../../utils/recipeSupply'
 import { HIGH_PROTEIN_GRAMS, NO_FILTERS, activeFilterCount, type RecipeFilters, type RecipeSort } from '../../utils/recipeFilters'
 
 interface RecipeFilterBarProps {
@@ -51,7 +51,7 @@ export function RecipeFilterBar({ filters, onChange, shown, total }: RecipeFilte
         style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '8px 10px', fontSize: 15, color: 'var(--ink)' }}
       />
       <div className="flex items-center gap-2 flex-wrap mt-2">
-        {DEFAULT_SLOTS.map(slot => (
+        {RECIPE_TYPES.map(slot => (
           <Chip key={slot} active={filters.mealType === slot} onClick={() => set({ mealType: filters.mealType === slot ? null : slot })}>
             {slot}
           </Chip>
