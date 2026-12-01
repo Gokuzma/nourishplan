@@ -36,6 +36,8 @@ interface DesktopPlanGridProps {
   onViewRecipe?: (recipeId: string) => void
   /** The day's "Also making" list, shown in a row under its meals. */
   renderAlsoMaking?: (dayIndex: number) => React.ReactNode
+  /** Opens the form that adds cooking that is not a meal to a day. */
+  onAddAlsoMaking?: (dayIndex: number) => void
 }
 
 function dayDateLabel(weekStart: string, dayIndex: number): string {
@@ -82,6 +84,7 @@ export function DesktopPlanGrid({
   onEditDay,
   onViewRecipe,
   renderAlsoMaking,
+  onAddAlsoMaking,
 }: DesktopPlanGridProps) {
   return (
     <div className="plan-grid">
@@ -129,6 +132,7 @@ export function DesktopPlanGrid({
             onEditDay={onEditDay}
             onViewRecipe={onViewRecipe}
             alsoMaking={renderAlsoMaking?.(di)}
+            onAddAlsoMaking={onAddAlsoMaking}
           />
         )
       })}
@@ -165,6 +169,7 @@ interface DayRowProps {
   onViewRecipe?: (recipeId: string) => void
   /** The day's "Also making" list. */
   alsoMaking?: React.ReactNode
+  onAddAlsoMaking?: (dayIndex: number) => void
 }
 
 function DayRow({
@@ -191,6 +196,7 @@ function DayRow({
   onEditDay,
   onViewRecipe,
   alsoMaking,
+  onAddAlsoMaking,
 }: DayRowProps) {
   return (
     <>
@@ -206,6 +212,17 @@ function DayRow({
             className="gday-schedule text-[10px] transition-colors underline decoration-dotted underline-offset-2"
           >
             schedule
+          </button>
+        )}
+        {onAddAlsoMaking && (
+          <button
+            type="button"
+            onClick={() => onAddAlsoMaking(dayIndex)}
+            aria-label={`Add something to make on ${dayName} ${dateLabel}`}
+            title="Add something to make: sauce, bread, baking"
+            className="gday-schedule text-[10px] transition-colors underline decoration-dotted underline-offset-2"
+          >
+            make
           </button>
         )}
       </div>

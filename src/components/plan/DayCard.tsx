@@ -78,6 +78,8 @@ interface DayCardProps {
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
   onEditSchedule?: () => void
+  /** Opens the form that adds cooking that is not a meal to this day. */
+  onAddAlsoMaking?: () => void
   /** What the chosen person eats away from home this day, added to the day's totals. */
   awayTotal?: { calories: number; protein: number; fat: number; carbs: number }
   /** Shown under the meals: the "eating out" entries and their form. */
@@ -113,6 +115,7 @@ export function DayCard({
   onCookSlot,
   onViewRecipe,
   onEditSchedule,
+  onAddAlsoMaking,
   awayTotal,
   footer,
   absentLabel,
@@ -174,6 +177,17 @@ export function DayCard({
               className="ml-2 text-xs text-text/40 hover:text-primary transition-colors underline decoration-dotted underline-offset-2"
             >
               schedule
+            </button>
+          )}
+          {onAddAlsoMaking && (
+            <button
+              type="button"
+              onClick={onAddAlsoMaking}
+              aria-label={`Add something to make on ${dayName} ${dateLabel}`}
+              title="Add something to make: sauce, bread, baking"
+              className="ml-2 text-xs text-text/40 hover:text-primary transition-colors underline decoration-dotted underline-offset-2"
+            >
+              make
             </button>
           )}
         </div>

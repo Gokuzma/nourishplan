@@ -13,6 +13,9 @@ interface AlsoMakingProps {
   dayIndex: number
   /** This day's entries. */
   entries: PlanExtraWithRecipe[]
+  /** Whether the add form is open; it is opened from the day's "make" link beside "schedule". */
+  adding: boolean
+  onAddingChange: (adding: boolean) => void
 }
 
 const MIN_BATCHES = 0.25
@@ -31,11 +34,13 @@ function batchesLabel(batches: number): string {
  * recipe. It is no one's nutrition, the planner leaves it where it is, and
  * the grocery list buys for it until it is ticked as made.
  */
-export function AlsoMaking({ planId, dayIndex, entries }: AlsoMakingProps) {
+export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange }: AlsoMakingProps) {
   const updateExtra = useUpdatePlanExtra()
   const removeExtra = useRemovePlanExtra()
-  const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+
+  // A day with nothing to make takes no room
+  if (entries.length === 0 && !adding) return null
 
   return (
     <div className="mt-3 font-sans" data-testid="also-making">
@@ -94,13 +99,7 @@ export function AlsoMaking({ planId, dayIndex, entries }: AlsoMakingProps) {
           </div>
         )
       })}
-      {!adding ? (
-        <button type="button" onClick={() => setAdding(true)} className="text-xs text-primary underline text-left">
-          Add something to make
-        </button>
-      ) : (
-        <AddForm planId={planId} dayIndex={dayIndex} onDone={() => setAdding(false)} />
-      )}
+      {adding && <AddForm planId={planId} dayIndex={dayIndex} onDone={() => onAddingChange(false)} />}
     </div>
   )
 }

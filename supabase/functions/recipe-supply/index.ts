@@ -311,6 +311,9 @@ serve(async (req) => {
           .map(sanitizeIngredient)
           .filter((x): x is GeneratedIngredient => x !== null);
         if (ingredients.length === 0) continue;
+        // Every meal the draft suits, when it names more than one
+        const extraSlots = (Array.isArray(item.slots) ? item.slots : []).filter((s) => VALID_MEAL_TYPES.includes(s) && s !== slot);
+        const mealTypes = [slot, ...extraSlots].slice(0, 2);
 
         const { data: recipe, error: recipeError } = await adminClient
           .from("recipes")
@@ -320,7 +323,7 @@ serve(async (req) => {
             created_by: user.id,
             servings: clamp(item.servings, 24) || 4,
             notes: typeof item.instructions === "string" ? item.instructions : null,
-            meal_types: [slot],
+            meal_types: mealTypes,
           })
           .select("id")
           .single();
@@ -340,10 +343,19 @@ serve(async (req) => {
           carbs_per_100g: ing.carbs_per_100g,
           sort_order: i,
         }));
-        await adminClient.from("recipe_ingredients").insert(rows);
+        // A recipe without its ingredients is no use: take it back out and do not report it as saved
+        const { error: ingredientsError } = await adminClient.from("recipe_ingredients").insert(rows);
+        if (ingredientsError) {
+          console.error("[recipe-supply] ingredients insert failed:", ingredientsError);
+          await adminClient.from("recipes").delete().eq("id", recipe.id);
+          continue;
+        }
         created.push({ id: recipe.id, name });
       }
 
+      if (incoming.length > 0 && created.length === 0) {
+        return json({ success: false, error: "That could not be saved. Try again." });
+      }
       return json({ success: true, created });
     }
 
