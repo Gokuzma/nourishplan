@@ -63,6 +63,8 @@ interface AddInventoryItemParams {
   /** The size of one unit, kept on the item (grams or ml). */
   unit_size?: number | null
   unit_size_unit?: 'g' | 'ml' | null
+  /** Where it was bought: saved with the price. */
+  store?: string
 }
 
 function readyMealColumns(params: AddInventoryItemParams) {
@@ -138,7 +140,7 @@ export function useAddInventoryItem() {
         await saveFoodPrice.mutateAsync({
           food_id: params.food_id,
           food_name: params.food_name,
-          store: '',
+          store: params.store?.trim() ?? '',
           cost_per_100g,
         })
       }
