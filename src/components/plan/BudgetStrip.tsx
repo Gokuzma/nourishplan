@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
 import { useWeeklySpend } from '../../hooks/useWeeklySpend'
 import { formatCost } from '../../utils/cost'
 
@@ -11,6 +13,38 @@ interface BudgetStripProps {
 
 const SLOTS_PER_WEEK = 28
 
+/**
+ * What the household's own shopping list for the week still commits: the items
+ * it added itself and has not ticked off, plus the list's fees and tax, less
+ * its discounts. Money not spent yet, but spoken for.
+ */
+function useListCommitted(householdId: string | undefined, weekStart: string) {
+  return useQuery({
+    queryKey: ['grocery', householdId, 'committed', weekStart],
+    queryFn: async (): Promise<number> => {
+      const { data: list, error: listError } = await supabase
+        .from('grocery_lists')
+        .select('id, fees_logged_at')
+        .eq('household_id', householdId!)
+        .eq('week_start', weekStart)
+        .maybeSingle()
+      if (listError) throw listError
+      if (!list) return 0
+      const [items, charges] = await Promise.all([
+        supabase.from('grocery_items').select('estimated_cost').eq('list_id', list.id).eq('is_manual', true).eq('is_checked', false),
+        supabase.from('grocery_list_charges').select('kind, amount').eq('list_id', list.id),
+      ])
+      if (items.error) throw items.error
+      if (charges.error) throw charges.error
+      const itemsCost = (items.data ?? []).reduce((sum, item) => sum + (Number(item.estimated_cost) || 0), 0)
+      // Fees, tax and discounts are recorded as spend at the first checkout
+      const chargesCost = list.fees_logged_at ? 0 : (charges.data ?? []).reduce((sum, charge) => sum + (charge.kind === 'discount' ? -Number(charge.amount) : Number(charge.amount)), 0)
+      return Math.max(0, itemsCost + chargesCost)
+    },
+    enabled: !!householdId,
+  })
+}
+
 export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget }: BudgetStripProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [editValue, setEditValue] = useState('')
@@ -19,6 +53,7 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
   const totalSpend = spendData?.totalSpend ?? 0
   const grocerySpend = spendData?.grocerySpend ?? 0
   const cookSpend = spendData?.cookSpend ?? 0
+  const { data: onList = 0 } = useListCommitted(householdId, weekStart)
 
   function handleEditStart() {
     setEditValue(weeklyBudget != null ? String(weeklyBudget) : '')
@@ -41,9 +76,10 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
     if (e.key === 'Escape') setIsEditing(false)
   }
 
-  const remaining = weeklyBudget != null ? weeklyBudget - totalSpend : null
+  // What is left after money spent and money the shopping list has spoken for
+  const remaining = weeklyBudget != null ? weeklyBudget - totalSpend - onList : null
   const perMeal = weeklyBudget != null ? weeklyBudget / SLOTS_PER_WEEK : null
-  const isOver = weeklyBudget != null && totalSpend > weeklyBudget
+  const isOver = weeklyBudget != null && totalSpend + onList > weeklyBudget
 
   return (
     <div className="budget-strip">
@@ -123,6 +159,11 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
         <div className={`bnum tnum ${isOver ? 'accent' : 'chart'}`}>
           {remaining == null ? <em>—</em> : (isOver ? `−${formatCost(Math.abs(remaining))}` : formatCost(remaining))}
         </div>
+        {onList > 0 && (
+          <div className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4 }}>
+            after {formatCost(onList)} on your list
+          </div>
+        )}
       </div>
 
       {/* Per meal */}
