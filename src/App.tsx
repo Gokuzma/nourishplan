@@ -151,7 +151,9 @@ function AppRoutes() {
           </AuthGuard>
         }
       >
-        <Route path="/" element={<WelcomePage />} />
+        {/* The Today dashboard is the home page; the welcome overview stays reachable */}
+        <Route path="/" element={<Navigate to="/today" replace />} />
+        <Route path="/welcome" element={<WelcomePage />} />
         <Route path="/today" element={<HomePage />} />
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/recipes/:id" element={<RecipePage />} />
