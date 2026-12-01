@@ -104,6 +104,12 @@ export function fillEatSlots(
       !isUnsafe(m.name)
     );
     candidates.sort((a, b) => {
+      // Snacks rotate: one not yet used this week comes before one that has been
+      if (slot.slot_name === "Snacks") {
+        const usedA = readyMealServingsUsed.get(a.id) ?? 0;
+        const usedB = readyMealServingsUsed.get(b.id) ?? 0;
+        if (usedA !== usedB) return usedA - usedB;
+      }
       if (a.expires_at && b.expires_at && a.expires_at !== b.expires_at) return a.expires_at < b.expires_at ? -1 : 1;
       if (a.expires_at && !b.expires_at) return -1;
       if (!a.expires_at && b.expires_at) return 1;

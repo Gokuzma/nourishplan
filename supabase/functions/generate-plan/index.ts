@@ -36,6 +36,8 @@ interface GenerateRequest {
   cheaperSwaps?: boolean;
   /** The household's own date (YYYY-MM-DD): days before it are not planned. */
   today?: string;
+  /** The hour there now (0-23): today's meals already past are not planned. */
+  localHour?: number;
   // Internal (scheduled) calls only: the household member the run is attributed to
   triggeredBy?: string;
 }
@@ -746,11 +748,19 @@ serve(async (req) => {
       const householdToday = sentToday && Math.abs(Date.parse(sentToday) - utcNow) < 2 * 86400000
         ? sentToday
         : new Date(utcNow - 10 * 3600000).toISOString().slice(0, 10);
-      const firstDayToPlan = Math.max(0, Math.floor((Date.parse(householdToday) - Date.parse(weekStart)) / 86400000));
+      const todayIndex = Math.floor((Date.parse(householdToday) - Date.parse(weekStart)) / 86400000);
+      const firstDayToPlan = Math.max(0, todayIndex);
+      // Today's meals whose time has gone by are left as they are too: breakfast
+      // after 10, lunch after 2, dinner and snacks after 8 in the evening.
+      const localHour = typeof body.localHour === "number" && Number.isInteger(body.localHour) && body.localHour >= 0 && body.localHour <= 23
+        ? body.localHour
+        : null;
+      const LAST_HOUR: Record<string, number> = { Breakfast: 10, Lunch: 14, Dinner: 20, Snacks: 20 };
       for (let day = firstDayToPlan; day < 7; day++) {
         for (const slotName of DEFAULT_SLOT_NAMES) {
           const key = `${day}_${slotName}`;
           if (lockedKey.has(key)) continue; // skip locked slots
+          if (day === todayIndex && localHour !== null && localHour >= LAST_HOUR[slotName]) continue;
           slotsToFill.push({
             day_index: day,
             slot_name: slotName,
@@ -1534,6 +1544,19 @@ serve(async (req) => {
       // Locked slots are never the planner's to write, whatever the model returned.
       bestResult.slots = dropLockedAssignments(bestResult.slots, lockedSlots);
 
+      // A snack is a snack: a recipe filed under other meals is never put in
+      // the Snacks slot, whatever the model returned. The slot is then free
+      // for a snack from the inventory, or stays empty.
+      const typesOfRecipe = new Map(recipeEnriched.map((r) => [r.id, r.meal_types]));
+      const snackClearedKeys = new Set<string>();
+      bestResult.slots = bestResult.slots.filter((s) => {
+        if (capitalize(s.slot_name) !== "Snacks" || !s.recipe_id) return true;
+        const types = typesOfRecipe.get(s.recipe_id) ?? [];
+        if (types.length === 0 || types.includes("Snacks")) return true;
+        snackClearedKeys.add(`${s.day_index}|Snacks`);
+        return false;
+      });
+
       // Determine final status.
       // 'done'    = Pass 2 completed AND correction passes 3-5 either ran to completion or were unnecessary
       // 'partial' = Pass 2 completed but correction passes 3-5 were skipped for time (assignment is written, but not verified)
@@ -1862,12 +1885,17 @@ serve(async (req) => {
       // meal cooked earlier this week, or a ready meal from inventory; otherwise
       // the recipe stays, labelled make-ahead. Runs after the pregnancy filter so
       // leftovers copy only safe recipes; ready meals are screened by name.
-      const readyMealRows = inventory.filter((i) => i.is_ready_meal && (!i.expires_at || i.expires_at >= todayStr));
+      // Snacks in the house that are eaten as they are (granola bars, cheese
+      // strings) are offered to the Snacks slot the way ready meals are offered
+      // to lunch and dinner.
+      const isSnackItem = (i: { eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null }) =>
+        i.eat_as_is === true && !i.is_ready_meal && !i.is_leftover;
+      const readyMealRows = inventory.filter((i) => (i.is_ready_meal || isSnackItem(i)) && (!i.expires_at || i.expires_at >= todayStr));
       const readyMealInputs = readyMealRows.map((i) => ({
         id: i.id,
         name: i.food_name,
         storage_location: i.storage_location,
-        slots: i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"],
+        slots: isSnackItem(i) ? ["Snacks"] : i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"],
         servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
         expires_at: i.expires_at,
       }));
@@ -2305,6 +2333,8 @@ serve(async (req) => {
               !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
             (unsafeMealIds.has(s.meal_id) && !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
             (pregnancyModelClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
+              !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
+            (snackClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
               !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`))
           )
         )

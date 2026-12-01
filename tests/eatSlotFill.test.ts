@@ -47,6 +47,21 @@ describe('fillEatSlots', () => {
     expect(batch.extraPortions.get('0|Dinner')).toBe(3)
   })
 
+  it('an empty Snacks slot takes a snack from the house, and the snacks rotate', () => {
+    const bars: ReadyMealInput = { id: 'inv-bars', name: 'Granola Bars', storage_location: 'pantry', slots: ['Snacks'], servings: 40, expires_at: null }
+    const strings: ReadyMealInput = { id: 'inv-strings', name: 'Cheese Strings', storage_location: 'fridge', slots: ['Snacks'], servings: 12, expires_at: null }
+    const r = fillEatSlots([
+      slot(0, 'Snacks', 'quick', null, 3), slot(1, 'Snacks', 'quick', null, 3), slot(2, 'Snacks', 'quick', 'r-snack', 3),
+      slot(0, 'Lunch', 'quick', null, 3),
+    ], [bars, strings], DAYS, safe)
+    // the fuller box first, then the one not used yet
+    expect(r.fills.get('0|Snacks')?.ready_meal_id).toBe('inv-bars')
+    expect(r.fills.get('1|Snacks')?.ready_meal_id).toBe('inv-strings')
+    // a slot that already has a snack recipe keeps it, and a snack is never put on a meal
+    expect(r.fills.get('2|Snacks')).toBeUndefined()
+    expect(r.fills.get('0|Lunch')).toBeUndefined()
+  })
+
   it('leftovers older than three days are not used', () => {
     const r = fillEatSlots([slot(0, 'Dinner', 'prep', 'r-a'), slot(4, 'Lunch', 'consume', 'r-x')], [], DAYS, safe)
     expect(r.fills.get('4|Lunch')?.fill_source).toBe('make_ahead')
