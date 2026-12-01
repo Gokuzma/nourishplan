@@ -551,3 +551,21 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The project is on Vercel's free plan, which allows 100 deployments a day. Every push to `main` builds the live site and every push to `next` builds a preview, and that day had well over a hundred pushes, most of them one small commit or a docs-only commit each.
 **Rule:** Commit as often as you like, but push in batches: one push per finished piece of work, and fold docs-only commits into the next real push. After pushing, confirm the live bundle changed (fetch the site, find the new `assets/index-*.js`, grep it for a string from the change) before saying anything is live. If the bundle has not changed within a few minutes, check `npx vercel ls` and say plainly that it is not live yet. Deploying an edge function or a migration ahead of the site is fine only when the old site keeps working with it.
 **Applies to:** every `git push` to `main` or `next`, and every report that says "live".
+
+### L-081: Chat history sent as plain words taught the model to stop writing its JSON
+**Bug:** On 2026-12-01 the recipe helper described new recipes in its reply but returned no drafts, twice in a row. The household saw "here are two more" with no cards.
+**Root cause:** Past assistant turns were sent back as plain text with a note of their drafts' names ("(Drafts shown with this reply: …)"). After two such turns the model copied that form: words plus the note, no JSON. A plain-words reply was accepted as a valid answer with no drafts, so nothing flagged it.
+**Rule:** When a function requires structured output, replay past assistant turns in that same structure (cut large parts down inside it, marked as omitted), never as prose. Do not add bracketed notes to stored assistant text that the model can echo. When a reply has no structure at all, ask once more for the structured form before accepting it as words.
+**Applies to:** `supabase/functions/_shared/recipeChat.ts`, `recipe-chat`, `plan-chat`, and any future chat function that stores and replays its own turns.
+
+### L-082: Stated which day the week starts on without reading the household's setting
+**Bug:** On 2026-12-01 a household was told its plan week runs Sunday to Saturday, and schedule advice was given on that basis (which dinner feeds which lunch, which lunches have no leftovers). Its week starts on Monday. The advice about Sunday, Saturday and Monday was the wrong way round and had to be corrected.
+**Root cause:** `member_schedule_slots.day_of_week` runs 0 = Sunday, and that was taken to be the plan's order too. The plan's first day is `households.week_start_day`; `meal_plans.week_start` shows it.
+**Rule:** Before saying anything about the order of days in a household's week, read `households.week_start_day` (or the weekday of the current `meal_plans.week_start`). Lay out tables in that order. Schedule rows are by weekday; plan slots are by `day_index` from the week's first day.
+**Applies to:** any advice or code that reasons about leftovers, "the night before", the first or last day of a week, or converts between `day_of_week` and `day_index`.
+
+### L-083: A mutation awaited without a catch closed its confirmation whether or not it worked
+**Bug:** A household member deleted a recipe twice and it came back both times. Nothing in the database blocked the delete and the same delete worked for a test household; the request most likely never arrived. The UI gave no sign: the confirmation row closed either way.
+**Root cause:** `handleDelete` awaited `mutateAsync` and then closed the confirmation, with no error shown anywhere. A rejected request left an unhandled rejection and a UI that looked finished.
+**Rule:** Every destructive action shows its failure where the person is looking: keep the confirmation open and render the mutation's error state. Never close a confirm step in code that runs only on success without also rendering `isError`.
+**Applies to:** `src/pages/RecipesPage.tsx` and every delete or remove confirmation in the app.
