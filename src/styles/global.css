@@ -603,11 +603,13 @@
   position: relative;
 }
 .plan-grid .gcell:nth-child(4n of .gcell) { border-right: 0; }
-/* What else is being made that day: one row across, under the day's meals */
+/* What else is being made that day: a row under the day's meals. The day's
+   own cell runs down beside it, so the row reads as part of that day. */
+.plan-grid .gday.with-extras { grid-row: span 2; }
 .plan-grid .gextras {
-  grid-column: 1 / -1;
-  padding: 0 10px 8px 98px;
-  border-bottom: 1px solid var(--rule-soft);
+  grid-column: 2 / -1;
+  padding: 0 10px 8px 10px;
+  border-bottom: 1px dashed var(--rule-soft);
 }
 .plan-grid .gcell.today-col { background: rgba(168, 158, 192, 0.08); }
 
