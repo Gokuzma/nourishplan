@@ -636,6 +636,9 @@ export interface GroceryList {
   week_start: string
   generated_at: string
   generated_by: string
+  /** Delivery, service fees and tip for the week's shop; counted in the total and the budget. */
+  fees_amount?: number
+  fees_label?: string | null
 }
 
 export interface GroceryItem {

@@ -24,6 +24,7 @@ const ONE_OFF_NOTE = 'one-off'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
+import { ListFees } from '../components/grocery/ListFees'
 import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
@@ -49,6 +50,21 @@ function packOf(price: { store: string | null; pack_size?: string | null; pack_p
     : { quantity: null, unit: null, cost, store: price.store }
 }
 
+/**
+ * The store an item on the list comes from: the one named on an item you added
+ * yourself, else the store of the saved price it is costed from.
+ */
+function storeOfItem(item: GroceryItem, foodPrices: { food_id: string; food_name: string; store: string | null }[]): string {
+  if (item.is_manual) {
+    const named = (item.notes ?? '').split(' · ').slice(1).find(part => part !== SALE_NOTE && part !== ONE_OFF_NOTE)
+    if (named) return named
+  }
+  const nameLower = item.food_name.toLowerCase()
+  const price = (item.food_id !== null ? foodPrices.find(p => p.food_id === item.food_id) : undefined)
+    ?? foodPrices.find(p => p.food_name.toLowerCase() === nameLower)
+  return price?.store || 'No store yet'
+}
+
 export function GroceryPage() {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -70,6 +86,7 @@ export function GroceryPage() {
   const [pantryStatus, setPantryStatus] = useState<'idle' | 'adding' | 'done'>('idle')
   const bulkAddInventoryItems = useBulkAddInventoryItems()
   const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
+  const [groupBy, setGroupBy] = useState<'aisle' | 'store'>('aisle')
   const savePurchasedFoodPrice = useSavePurchasedFoodPrice()
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
@@ -110,16 +127,20 @@ export function GroceryPage() {
   const offTheList = items.filter((i: GroceryItem) => isOffTheList(i.notes))
   const alreadyHave = items.filter((i: GroceryItem) => i.notes === 'inventory-covered')
 
+  // The list is grouped by aisle, or by the store each thing comes from (with a
+  // subtotal per store, so each order's cost is visible).
   const categoriesMap = new Map<string, GroceryItem[]>()
   for (const item of needToBuy) {
-    const cat = item.category
+    const cat = groupBy === 'store' ? storeOfItem(item, foodPrices) : item.category
     const existing = categoriesMap.get(cat) ?? []
     existing.push(item)
     categoriesMap.set(cat, existing)
   }
   const categories = Array.from(categoriesMap.entries()).sort(([a], [b]) => a.localeCompare(b))
 
-  const estimatedTotal = needToBuy.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0)
+  // Delivery, service fees and tip for the shop, on top of the items
+  const listFees = Number(list?.fees_amount ?? 0)
+  const estimatedTotal = needToBuy.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0) + listFees
   const checkedCount = needToBuy.filter(i => i.is_checked).length
   const pendingPantryCount = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added').length
   const checkedTotal = needToBuy.filter(i => i.is_checked).reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
@@ -374,6 +395,14 @@ export function GroceryPage() {
                   )}
                   <button
                     type="button"
+                    onClick={() => setGroupBy(groupBy === 'store' ? 'aisle' : 'store')}
+                    aria-pressed={groupBy === 'store'}
+                    className="btn btn-sm"
+                  >
+                    {groupBy === 'store' ? 'Group by aisle' : 'Group by store'}
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setShowRegenerateConfirm(true)}
                     disabled={generateMutation.isPending}
                     className="btn btn-sm"
@@ -524,6 +553,7 @@ export function GroceryPage() {
               <div className="mt-4">
                 <CarryOverItems weekStart={weekStart} listId={list?.id} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
+                {list && <ListFees listId={list.id} weekStart={weekStart} amount={listFees} label={list.fees_label ?? null} />}
               </div>
 
               {/* Taken off the list — kept so a mistake can be undone */}
@@ -619,6 +649,7 @@ export function GroceryPage() {
               <div style={{ padding: '16px 0', borderBottom: '1px dashed var(--rule-soft)' }}>
                 <ReceiptRow label="Items" value={String(needToBuy.length)} />
                 <ReceiptRow label="Checked off" value={String(checkedCount)} />
+                {listFees > 0 && <ReceiptRow label="Fees and tip" value={formatCost(listFees)} />}
                 {alreadyHave.length > 0 && (
                   <ReceiptRow label="Saved by 'have'" value={`−${formatCost(haveTotal)}`} accent="chart" />
                 )}
