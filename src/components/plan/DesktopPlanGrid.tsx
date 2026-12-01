@@ -200,7 +200,7 @@ function DayRow({
 }: DayRowProps) {
   return (
     <>
-      <div className={`gday ${isToday ? 'today' : ''}`}>
+      <div className={`gday ${isToday ? 'today' : ''} ${alsoMaking ? 'with-extras' : ''}`}>
         <div className="dn">{dayName.toUpperCase()}</div>
         <div className="dd">{dateLabel}</div>
         {onEditDay && (
