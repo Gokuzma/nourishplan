@@ -7,8 +7,10 @@
 
 export const SLOT_ORDER = ["Breakfast", "Lunch", "Dinner", "Snacks"];
 
-// A Cook slot can stretch to one Eat slot; a Batch slot is cooked to cover more.
-const SOURCE_CAPACITY: Record<string, number> = { prep: 1, batch: 3 };
+// A Cook slot can stretch to two later meals, as long as the extra portions are
+// no more than the people it is cooked for (a double batch at most); a Batch
+// slot is cooked to cover more.
+const SOURCE_CAPACITY: Record<string, number> = { prep: 2, batch: 3 };
 const MAX_LEFTOVER_DAYS = 3;
 
 export interface PlanSlotInput {
@@ -119,7 +121,7 @@ export function fillEatSlots(
   }
 
   // The latest meal cooked before this one that can still spare leftovers.
-  function findSource(slot: PlanSlotInput): PlanSlotInput | undefined {
+  function findSource(slot: PlanSlotInput, portions: number): PlanSlotInput | undefined {
     const here = timeIndex(slot.day_index, slot.slot_name);
     return ordered
       .filter((s) =>
@@ -129,7 +131,9 @@ export function fillEatSlots(
         mealKind(s.slot_name) === mealKind(slot.slot_name) &&
         timeIndex(s.day_index, s.slot_name) < here &&
         slot.day_index - s.day_index <= MAX_LEFTOVER_DAYS &&
-        (sourceUses.get(slotKey(s.day_index, s.slot_name)) ?? 0) < SOURCE_CAPACITY[s.status]
+        (sourceUses.get(slotKey(s.day_index, s.slot_name)) ?? 0) < SOURCE_CAPACITY[s.status] &&
+        (s.status === "batch" ||
+          (extraPortions.get(slotKey(s.day_index, s.slot_name)) ?? 0) + portions <= Math.max(1, s.eaters + (s.packed ?? 0)))
       )
       .sort((a, b) => timeIndex(b.day_index, b.slot_name) - timeIndex(a.day_index, a.slot_name))[0];
   }
@@ -146,7 +150,7 @@ export function fillEatSlots(
   }
 
   function fillPacked(slot: PlanSlotInput, portions: number): PackedFill {
-    const source = findSource(slot);
+    const source = findSource(slot, portions);
     if (source) {
       takeFromSource(source, portions, true);
       return { packed_source: "leftover", packed_note: leftoverNote(source), recipe_id: source.recipe_id, ready_meal_id: null };
@@ -182,7 +186,7 @@ export function fillEatSlots(
     if (!readyMade) continue;
 
     const people = Math.max(1, slot.eaters + packed);
-    const source = findSource(slot);
+    const source = findSource(slot, people);
     if (source) {
       takeFromSource(source, people, packed > 0);
       fills.set(key, { fill_source: "leftover", fill_note: leftoverNote(source), recipe_id: source.recipe_id, ready_meal_id: null });

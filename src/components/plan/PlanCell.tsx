@@ -5,6 +5,7 @@ import { Icon } from '../Icon'
 import { Chip } from '../editorial'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import { DropActionMenu } from './DropActionMenu'
+import { FreezerPortions } from './FreezerPortions'
 import { slotFillLabels } from '../../utils/slotFill'
 import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -30,6 +31,8 @@ interface PlanCellProps {
   onSwap: () => void
   onClear: () => void
   onToggleLock: () => void
+  /** Sets the extra servings this meal makes for the freezer; given for a cooked meal. */
+  onSetFreezerPortions?: (portions: number) => void
   /** Opens the recipe this meal was planned from. */
   onView?: () => void
   onDropSwap: () => void
@@ -88,6 +91,7 @@ export function PlanCell({
   onSwap,
   onClear,
   onToggleLock,
+  onSetFreezerPortions,
   onView,
   onDropSwap,
   onDropReplace,
@@ -199,6 +203,13 @@ export function PlanCell({
               {scheduleStatus && scheduleStatus !== 'prep' && !(scheduleStatus === 'consume' && fillLabels.length > 0) && (
                 <ScheduleChip status={scheduleStatus} tooltip={scheduleTooltip} />
               )}
+            </div>
+          )}
+          {/* The link to start making extra shows on hover; once set, the number stays in view.
+              A quick second tap on − or + must not open the meal picker. */}
+          {onSetFreezerPortions && ((slot.freezer_portions ?? 0) > 0 || hovered) && (
+            <div style={{ marginTop: 5 }} onDoubleClick={e => e.stopPropagation()}>
+              <FreezerPortions portions={slot.freezer_portions ?? 0} onChange={onSetFreezerPortions} />
             </div>
           )}
           {violationCount != null && violationCount > 0 && (

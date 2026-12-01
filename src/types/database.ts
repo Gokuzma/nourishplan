@@ -10,6 +10,8 @@ export interface Household {
   name: string
   week_start_day: number
   weekly_budget: number | null
+  /** Extra servings cooked for the freezer on every Batch meal; null is one for each person, 0 is off. */
+  batch_freezer_portions: number | null
   auto_draft_enabled: boolean
   created_at: string
 }
@@ -182,6 +184,8 @@ export interface MealPlanSlot {
   fill_source: string | null
   fill_note: string | null
   extra_portions: number
+  /** Extra servings this meal makes for the freezer, on top of extra_portions. */
+  freezer_portions: number
   packed_source: string | null
   packed_for: string | null
   packed_note: string | null
@@ -429,7 +433,7 @@ export type Database = {
       }
       households: {
         Row: Household
-        Insert: Omit<Household, 'id' | 'created_at' | 'week_start_day' | 'weekly_budget' | 'auto_draft_enabled'> & { id?: string; created_at?: string; week_start_day?: number; weekly_budget?: number | null; auto_draft_enabled?: boolean }
+        Insert: Omit<Household, 'id' | 'created_at' | 'week_start_day' | 'weekly_budget' | 'batch_freezer_portions' | 'auto_draft_enabled'> & { id?: string; created_at?: string; week_start_day?: number; weekly_budget?: number | null; batch_freezer_portions?: number | null; auto_draft_enabled?: boolean }
         Update: Partial<Omit<Household, 'id'>>
       }
       household_members: {

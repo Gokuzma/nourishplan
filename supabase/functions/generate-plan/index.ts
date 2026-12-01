@@ -64,6 +64,8 @@ interface SlotRow {
   meal_id: string | null;
   is_locked: boolean;
   is_override: boolean;
+  // Extra servings the meal makes for the freezer (migration 071)
+  freezer_portions: number;
   // Set when the slot eats the leftovers of another slot (migration 048)
   leftover_of_day: number | null;
   leftover_of_slot: string | null;
@@ -446,7 +448,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("meal_plan_slots")
-          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, leftover_of_day, leftover_of_slot")
+          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, freezer_portions, leftover_of_day, leftover_of_slot")
           .eq("plan_id", planId),
         // Phase 24: cook history — drives cook_count, last_cooked_date
         adminClient
@@ -472,10 +474,11 @@ serve(async (req) => {
           .select("day_of_week, slot_name, status, member_user_id, member_profile_id")
           .eq("household_id", householdId)
           .eq("week_start", weekStart),
-        // The saved weekly grocery budget, used when the request does not carry one
+        // The saved weekly grocery budget, used when the request does not carry
+        // one, and the extra servings to cook for the freezer on Batch meals
         adminClient
           .from("households")
-          .select("weekly_budget")
+          .select("weekly_budget, batch_freezer_portions")
           .eq("id", householdId)
           .maybeSingle(),
       ]);
@@ -567,6 +570,9 @@ serve(async (req) => {
         (scheduleExceptionsResult.data ?? []) as ScheduleSlotRow[];
 
       const memberCount = members.length + profiles.length;
+      // Extra servings cooked for the freezer on every Batch meal: one for each
+      // person until the household saves its own number; 0 = off.
+      const batchFreezerPortions = Math.min(20, Math.max(0, Math.round(Number(householdResult.data?.batch_freezer_portions ?? memberCount) || 0)));
       const hasActiveRestrictions = restrictions.length > 0 || wontEat.some((w) => w.strength === "allergy");
       const smallCatalog = recipes.length < 7;
       // A failed targets read must not be treated as "nobody pregnant": fail safe
@@ -712,6 +718,10 @@ serve(async (req) => {
         scheduleStatus[key] = resolved.status;
         resolvedByKey[key] = resolved;
       }
+      // Freezer servings for a meal the planner cooks at this slot: the
+      // household's number where the schedule says Batch, none anywhere else.
+      const freezerPortionsAt = (dayIndex: number, slotName: string) =>
+        scheduleStatus[`${dayIndex}_${slotName}`] === "batch" ? batchFreezerPortions : 0;
 
       // Enumerate ALL possible slots (7 days x 4 default slots), not just existing DB rows.
       // Use CAPITALIZED names to match the frontend DEFAULT_SLOTS and existing DB rows.
@@ -942,7 +952,8 @@ serve(async (req) => {
           const ingredients = pricedIngredientsByRecipeId.get(recipeId);
           if (!ingredients || memberCount <= 0) continue;
           const slotName = capitalize(s.slot_name);
-          const servings = servingsToCook([...eaterIdsAt(s.day_index, slotName), ...linkedEaterIds(s.day_index, slotName)], 0, week);
+          // A locked meal keeps the freezer servings stored on it
+          const servings = servingsToCook([...eaterIdsAt(s.day_index, slotName), ...linkedEaterIds(s.day_index, slotName)], s.freezer_portions ?? 0, week);
           meals.push({ ingredients, scale: recipeScale(recipeId, servings) });
         }
         return meals;
@@ -1863,7 +1874,7 @@ serve(async (req) => {
             if (fillSource === "leftover" || fillSource === "ready_meal") continue;
             const servings = servingsToCook(
               [...eaterIdsAt(day_index, slotName), ...linkedEaterIds(day_index, slotName)],
-              fill.extraPortions.get(key) ?? 0,
+              (fill.extraPortions.get(key) ?? 0) + freezerPortionsAt(day_index, slotName),
               week,
             );
             plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: recipeScale(recipeId, servings) });
@@ -2158,6 +2169,9 @@ serve(async (req) => {
             fill_source: fill?.fill_source ?? null,
             fill_note: fill?.fill_note ?? null,
             extra_portions: eatFill.extraPortions.get(key) ?? 0,
+            freezer_portions: fill?.fill_source === "leftover" || fill?.fill_source === "ready_meal"
+              ? 0
+              : freezerPortionsAt(s.day_index, capitalizedSlotName),
             packed_source: packedByKey.get(key)?.packed_source ?? null,
             packed_for: packedByKey.get(key)?.packed_for ?? null,
             packed_note: packedByKey.get(key)?.packed_note ?? null,
@@ -2178,6 +2192,7 @@ serve(async (req) => {
           fill_source: "ready_meal",
           fill_note: r.note,
           extra_portions: 0,
+          freezer_portions: 0,
           packed_source: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_source ?? null,
           packed_for: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_for ?? null,
           packed_note: packedByKey.get(fillSlotKey(r.day_index, r.slot_name))?.packed_note ?? null,

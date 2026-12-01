@@ -107,7 +107,7 @@ export function HouseholdPage() {
 
             <SectionHead label="Household details" aux={isAdmin ? 'admin' : undefined} />
             <Rule />
-            <HouseholdDetails householdId={membership.household_id} household={household} isAdmin={isAdmin} />
+            <HouseholdDetails householdId={membership.household_id} household={household} isAdmin={isAdmin} householdSize={total} />
 
             {/* Invite block — admins only */}
             {isAdmin && (

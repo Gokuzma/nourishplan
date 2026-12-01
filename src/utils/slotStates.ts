@@ -64,6 +64,11 @@ export function isOpenSlot(slot: Pick<StateSlot, 'is_placeholder' | 'meal_id'> |
   return !!slot?.is_placeholder && !slot.meal_id
 }
 
+/** A planned meal cooked at its own slot: not the leftovers of another meal, not a ready meal from inventory. */
+export function isCookedSlot(slot: Pick<StateSlot, 'meal_id' | 'fill_source' | 'leftover_of_day' | 'meals'> | null | undefined): boolean {
+  return !!slot?.meal_id && !!slot.meals && slot.fill_source !== 'leftover' && slot.fill_source !== 'ready_meal' && slot.leftover_of_day == null
+}
+
 export function leftoverLink(slot: Pick<StateSlot, 'leftover_of_day' | 'leftover_of_slot'> | null | undefined): { dayIndex: number; slotName: string } | null {
   if (!slot || slot.leftover_of_day == null || !slot.leftover_of_slot) return null
   return { dayIndex: slot.leftover_of_day, slotName: slot.leftover_of_slot }

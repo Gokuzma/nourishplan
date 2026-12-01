@@ -206,7 +206,12 @@ describe('CookDeductionReceipt leftover button (Phase 26, INVT-06)', () => {
 
   it('preserves the existing Done button and auto-dismiss timer', () => {
     expect(source).toContain('Done')
-    // Timer extends to 20s while a rating is offered, 8s otherwise
-    expect(source).toContain("setTimeout(onClose, onRate && !rated ? 20000 : 8000)")
+    // Timer extends to 20s while a rating or the freezer is offered, 8s otherwise
+    expect(source).toContain("setTimeout(onClose, (onRate && !rated) || (offersFreezer && !inFreezer) ? 20000 : 8000)")
+  })
+
+  it('offers to put the freezer servings in the freezer when the cook made some', () => {
+    expect(source).toContain('onPutInFreezer?: () => void')
+    expect(source).toContain("Put {freezerPortions} serving{freezerPortions === 1 ? '' : 's'} in the freezer")
   })
 })

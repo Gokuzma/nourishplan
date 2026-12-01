@@ -27,6 +27,8 @@ import { useHousehold } from '../hooks/useHousehold'
 import { CookDeductionReceipt } from '../components/inventory/CookDeductionReceipt'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import type { DeductionResult } from '../hooks/useInventoryDeduct'
+import { useAddInventoryItem } from '../hooks/useInventory'
+import { mealPerServing } from '../utils/planPortions'
 import { useGenerateCookSequence } from '../hooks/useGenerateCookSequence'
 import { useGenerateReheatSequence } from '../hooks/useGenerateReheatSequence'
 import { CookSequenceLoadingOverlay } from '../components/cook/CookSequenceLoadingOverlay'
@@ -54,6 +56,9 @@ export function CookModePage() {
   // Times the recipe is made for the table: the plan's "Make xN", passed by the Plan page
   const scaleParam = Number(searchParams.get('scale'))
   const cookScale = scaleParam > 0 && scaleParam <= 20 ? scaleParam : 1
+  // Extra servings this cook makes for the freezer: the plan's number for the meal, passed with the scale
+  const freezerParam = Math.round(Number(searchParams.get('freezer')))
+  const freezerPortions = freezerParam > 0 && freezerParam <= 20 ? freezerParam : 0
 
   // For D-21 flow branching — look up schedule_status from the slot
   const { data: slots } = useMealPlanSlots(planId)
@@ -104,6 +109,8 @@ export function CookModePage() {
   const [showLeftoverModal, setShowLeftoverModal] = useState(false)
   const [leftoverContext, setLeftoverContext] = useState<{ recipeName: string; recipeId: string } | null>(null)
   const [hasRated, setHasRated] = useState(false)
+  const [inFreezer, setInFreezer] = useState(false)
+  const addInventoryItem = useAddInventoryItem()
   const rateMeal = useRateMeal()
   const { data: cookMembership } = useHousehold()
   const { data: recipeStepsData } = useRecipeSteps(recipeIdForSteps)
@@ -311,6 +318,35 @@ export function CookModePage() {
       // Deduct skipped or spend failed — no receipt to show. Navigate directly.
       navigate(-1)
     }
+  }
+
+  // The freezer servings go into inventory as one ready meal, so the planner
+  // can put them on a later Eat or Packed meal. One serving of the planned
+  // meal gives the nutrition; a cook started from a recipe has none to hand.
+  function handlePutInFreezer() {
+    if (!leftoverContext || inFreezer) return
+    const perServing = mealPerServing(mealData ?? null)
+    const hasNutrition = perServing.calories > 0
+    const rounded = (value: number) => (hasNutrition ? Math.round(value * 10) / 10 : null)
+    setInFreezer(true)
+    addInventoryItem.mutate(
+      {
+        food_name: leftoverContext.recipeName,
+        quantity_remaining: freezerPortions,
+        unit: 'units',
+        storage_location: 'freezer',
+        is_leftover: false,
+        is_ready_meal: true,
+        ready_meal_slots: ['Lunch', 'Dinner'],
+        servings_per_unit: 1,
+        serving_calories: rounded(perServing.calories),
+        serving_protein_g: rounded(perServing.protein),
+        serving_carbs_g: rounded(perServing.carbs),
+        serving_fat_g: rounded(perServing.fat),
+        nutrition_source: hasNutrition ? 'estimate' : null,
+      },
+      { onError: () => setInFreezer(false) },
+    )
   }
 
   async function handleStartCook(mode: 'combined' | 'per-recipe' | null) {
@@ -614,6 +650,9 @@ export function CookModePage() {
           if (!showLeftoverModal) navigate(-1)
         }}
         onSaveLeftover={() => setShowLeftoverModal(true)}
+        freezerPortions={freezerPortions}
+        onPutInFreezer={freezerPortions > 0 ? handlePutInFreezer : undefined}
+        inFreezer={inFreezer}
         rated={hasRated}
         onRate={
           cookMembership?.household_id && authSession?.user.id

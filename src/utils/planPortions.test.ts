@@ -91,6 +91,28 @@ describe('weekPortions', () => {
     expect(servingsBySlot[2]).toBeCloseTo(4.5)
   })
 
+  it('adds servings for the freezer on top of the table and the extra portions', () => {
+    const slots = fullWeek()
+    slots[2] = { ...slots[2], freezer_portions: 4 }
+    slots[6] = { ...slots[6], extra_portions: 2, freezer_portions: 4 }
+    const { servingsBySlot } = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+
+    // 2.25 for the table plus 4 x the average of 1.5 and 0.75
+    expect(servingsBySlot[2]).toBeCloseTo(6.75)
+    expect(servingsBySlot[6]).toBeCloseTo(9)
+    // A slot with no number stored makes none
+    expect(servingsBySlot[0]).toBeCloseTo(2.25)
+  })
+
+  it('makes nothing for the freezer at a slot that eats linked leftovers', () => {
+    const slots = fullWeek()
+    const mondayLunch = slots.findIndex(s => s.day_index === 1 && s.slot_name === 'Lunch')
+    slots[mondayLunch] = { ...slots[mondayLunch], leftover_of_day: 0, leftover_of_slot: 'Dinner', freezer_portions: 4 }
+    const { servingsBySlot } = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+
+    expect(servingsBySlot[mondayLunch]).toBe(0)
+  })
+
   it('cooks one serving each when nobody has a calorie target', () => {
     const { servingsBySlot } = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, [])
     expect(servingsBySlot[0]).toBe(2)

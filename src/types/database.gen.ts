@@ -829,6 +829,7 @@ export type Database = {
       households: {
         Row: {
           auto_draft_enabled: boolean
+          batch_freezer_portions: number | null
           created_at: string
           id: string
           name: string
@@ -837,6 +838,7 @@ export type Database = {
         }
         Insert: {
           auto_draft_enabled?: boolean
+          batch_freezer_portions?: number | null
           created_at?: string
           id?: string
           name: string
@@ -845,6 +847,7 @@ export type Database = {
         }
         Update: {
           auto_draft_enabled?: boolean
+          batch_freezer_portions?: number | null
           created_at?: string
           id?: string
           name?: string
@@ -1029,6 +1032,7 @@ export type Database = {
           extra_portions: number
           fill_note: string | null
           fill_source: string | null
+          freezer_portions: number
           generation_rationale: string | null
           id: string
           is_locked: boolean
@@ -1050,6 +1054,7 @@ export type Database = {
           extra_portions?: number
           fill_note?: string | null
           fill_source?: string | null
+          freezer_portions?: number
           generation_rationale?: string | null
           id?: string
           is_locked?: boolean
@@ -1071,6 +1076,7 @@ export type Database = {
           extra_portions?: number
           fill_note?: string | null
           fill_source?: string | null
+          freezer_portions?: number
           generation_rationale?: string | null
           id?: string
           is_locked?: boolean

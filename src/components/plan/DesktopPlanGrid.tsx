@@ -1,6 +1,6 @@
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { PlanCell } from './PlanCell'
-import { slotRecipeId } from '../../utils/slotStates'
+import { isCookedSlot, slotRecipeId } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import type { ScheduleStatus } from '../../types/database'
 
@@ -26,6 +26,8 @@ interface DesktopPlanGridProps {
   onSwap: (dayIndex: number, slotName: string) => void
   onClear: (slotId: string) => void
   onToggleLock: (slotId: string, isLocked: boolean) => void
+  /** Sets the extra servings a cooked meal makes for the freezer. */
+  onSetFreezerPortions?: (slotId: string, portions: number) => void
   onDropSwap: () => void
   onDropReplace: () => void
   onDropCancel: () => void
@@ -70,6 +72,7 @@ export function DesktopPlanGrid({
   onSwap,
   onClear,
   onToggleLock,
+  onSetFreezerPortions,
   onDropSwap,
   onDropReplace,
   onDropCancel,
@@ -115,6 +118,7 @@ export function DesktopPlanGrid({
             onSwap={onSwap}
             onClear={onClear}
             onToggleLock={onToggleLock}
+            onSetFreezerPortions={onSetFreezerPortions}
             onDropSwap={onDropSwap}
             onDropReplace={onDropReplace}
             onDropCancel={onDropCancel}
@@ -146,6 +150,8 @@ interface DayRowProps {
   onSwap: (dayIndex: number, slotName: string) => void
   onClear: (slotId: string) => void
   onToggleLock: (slotId: string, isLocked: boolean) => void
+  /** Sets the extra servings a cooked meal makes for the freezer. */
+  onSetFreezerPortions?: (slotId: string, portions: number) => void
   onDropSwap: () => void
   onDropReplace: () => void
   onDropCancel: () => void
@@ -171,6 +177,7 @@ function DayRow({
   onSwap,
   onClear,
   onToggleLock,
+  onSetFreezerPortions,
   onDropSwap,
   onDropReplace,
   onDropCancel,
@@ -216,6 +223,9 @@ function DayRow({
             onSwap={() => onSwap(dayIndex, slotName)}
             onClear={() => slot && onClear(slot.id)}
             onToggleLock={() => slot && onToggleLock(slot.id, !slot.is_locked)}
+            onSetFreezerPortions={slot && isCookedSlot(slot) && onSetFreezerPortions
+              ? portions => onSetFreezerPortions(slot.id, portions)
+              : undefined}
             onView={slotRecipeId(slot) && onViewRecipe ? () => onViewRecipe(slotRecipeId(slot)!) : undefined}
             onDropSwap={onDropSwap}
             onDropReplace={onDropReplace}
