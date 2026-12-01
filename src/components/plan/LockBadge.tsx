@@ -26,7 +26,7 @@ export function LockBadge({ isLocked, onToggle, className }: LockBadgeProps) {
       ) : (
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
           <rect x="3" y="8" width="10" height="7" rx="1" stroke="currentColor" strokeWidth="1.5" fill="none" />
-          <path d="M5 8V5a3 3 0 016 0" stroke="currentColor" strokeWidth="1.5" fill="none" />
+          <path d="M5 8V4a3 3 0 016 0v1" stroke="currentColor" strokeWidth="1.5" fill="none" />
         </svg>
       )}
     </button>
