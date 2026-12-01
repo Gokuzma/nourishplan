@@ -908,7 +908,14 @@ serve(async (req) => {
       if (sideRecipesError) console.error("[generate-plan] meal additions read failed:", sideRecipesError);
       for (const side of sideRecipes ?? []) {
         const recipe = ((recipesResult.data ?? []) as RecipeRow[]).find((r) => r.id === side.recipe_id);
-        const resolved = resolvedByKey[`${side.day_index}_${capitalize(side.slot_name)}`];
+        const sideSlot = capitalize(side.slot_name);
+        // Nothing is bought for a meal that will not be there: one already on
+        // the plan, or one this run is going to fill
+        const mealExpected =
+          slots.some((s) => s.day_index === side.day_index && capitalize(s.slot_name) === sideSlot && !!s.meal_id) ||
+          slotsToFill.some((s) => s.day_index === side.day_index && s.slot_name === sideSlot && s.scheduleStatus !== "away");
+        if (!mealExpected) continue;
+        const resolved = resolvedByKey[`${side.day_index}_${sideSlot}`];
         const eaters = resolved ? mealEaters(resolved) : memberCount;
         if (!recipe || !(eaters > 0)) continue;
         extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: eaters / (recipe.servings > 0 ? recipe.servings : eaters) });
