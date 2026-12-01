@@ -518,6 +518,18 @@ serve(async (req) => {
           const cost = Number(item.estimated_cost);
           if (Number.isFinite(cost) && cost > 0) ownItemsCost += cost;
         }
+        // Delivery, service fees and tip entered on those lists are spoken for too.
+        const { data: feeLists, error: feeListsError } = await adminClient
+          .from("grocery_lists")
+          .select("fees_amount")
+          .eq("household_id", householdId)
+          .gte("week_start", earliest.toISOString().slice(0, 10))
+          .lte("week_start", weekStart);
+        if (feeListsError) console.error("[generate-plan] grocery list fees read failed:", feeListsError);
+        for (const feeList of feeLists ?? []) {
+          const fees = Number(feeList.fees_amount);
+          if (Number.isFinite(fees) && fees > 0) ownItemsCost += fees;
+        }
         // Typed by household members: passed on only as short food names
         // (plannableListName), never as directions to the model.
         if (body.includeShoppingList === true && sendPantry) {
