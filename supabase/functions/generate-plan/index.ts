@@ -522,22 +522,22 @@ serve(async (req) => {
         }
         // Delivery, service fees and tip entered on those lists are spoken for too.
         const { data: feeLists, error: feeListsError } = await adminClient
-          .from("grocery_lists")
-          .select("fees_amount, discount_amount, tax_amount")
-          .is("fees_logged_at", null)
+          .from("grocery_list_charges")
+          .select("kind, amount, grocery_lists!inner(week_start, fees_logged_at)")
           .eq("household_id", householdId)
-          .gte("week_start", earliest.toISOString().slice(0, 10))
-          .lte("week_start", weekStart);
+          .is("grocery_lists.fees_logged_at", null)
+          .gte("grocery_lists.week_start", earliest.toISOString().slice(0, 10))
+          .lte("grocery_lists.week_start", weekStart)
+          .limit(60);
         if (feeListsError) console.error("[generate-plan] grocery list fees read failed:", feeListsError);
-        for (const feeList of feeLists ?? []) {
-          const fees = Number(feeList.fees_amount);
-          if (Number.isFinite(fees) && fees > 0) ownItemsCost += fees;
-          const tax = Number(feeList.tax_amount);
-          if (Number.isFinite(tax) && tax > 0) ownItemsCost += tax;
-          // A loyalty credit or promo on the shop comes back off
-          const discount = Number(feeList.discount_amount);
-          if (Number.isFinite(discount) && discount > 0) ownItemsCost = Math.max(0, ownItemsCost - discount);
+        // One line per order: fees and tax add, a loyalty credit or promo comes back off
+        let chargesCost = 0;
+        for (const charge of feeLists ?? []) {
+          const amount = Number(charge.amount);
+          if (!Number.isFinite(amount) || amount <= 0) continue;
+          chargesCost += charge.kind === "discount" ? -amount : amount;
         }
+        ownItemsCost = Math.max(0, ownItemsCost + chargesCost);
         // Typed by household members: passed on only as short food names
         // (plannableListName), never as directions to the model.
         if (body.includeShoppingList === true && sendPantry) {
