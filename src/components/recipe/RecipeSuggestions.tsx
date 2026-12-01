@@ -33,10 +33,19 @@ function isAddition(suggestion: Suggestion): boolean {
   return suggestion.replace.trim().toLowerCase() === 'add'
 }
 
+/**
+ * Just the food from a suggestion's wording, for a recipe name:
+ * "Ground beef + black beans (cooked), ~1/2 cup per serving" gives "black beans".
+ */
+function shortFood(text: string): string {
+  const beforeAmount = text.split(',')[0].replace(/\s*\([^)]*\)/g, '')
+  return (beforeAmount.split(' + ').pop() ?? beforeAmount).trim().toLowerCase()
+}
+
 /** "Tacos (with black beans and flour tortillas)", kept under 80 characters. */
 function changedRecipeName(recipeName: string, chosen: Suggestion[]): string {
   for (let count = chosen.length; count > 0; count--) {
-    const name = `${recipeName} (with ${chosen.slice(0, count).map(suggestion => suggestion.with).join(' and ')})`
+    const name = `${recipeName} (with ${chosen.slice(0, count).map(suggestion => shortFood(suggestion.with)).join(' and ')})`
     if (name.length <= MAX_RECIPE_NAME_LENGTH) return name
   }
   const suffix = ' (changed)'
