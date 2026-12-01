@@ -316,6 +316,9 @@ export function SettingsPage() {
                   >
                     <div className="min-w-0">
                       <span className="serif" style={{ fontSize: 15 }}>{names[0]}</span>
+                      {price.brand && (
+                        <span className="ml-2" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>{price.brand}</span>
+                      )}
                       {names.length > 1 && (
                         <span className="ml-2" style={{ fontSize: 11, color: 'var(--ink-soft)' }}>also used for: {names.slice(1).join(', ')}</span>
                       )}

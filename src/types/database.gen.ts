@@ -498,6 +498,7 @@ export type Database = {
       }
       food_prices: {
         Row: {
+          brand: string | null
           cost_per_100g: number
           cost_per_unit: number | null
           created_at: string
@@ -517,6 +518,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          brand?: string | null
           cost_per_100g: number
           cost_per_unit?: number | null
           created_at?: string
@@ -536,6 +538,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          brand?: string | null
           cost_per_100g?: number
           cost_per_unit?: number | null
           created_at?: string

@@ -288,6 +288,8 @@ export interface FoodPrice {
   cost_per_100g: number
   cost_per_unit: number | null
   grams_per_unit: number | null
+  /** The product's brand, when known. */
+  brand?: string | null
   /** Whether grams_per_unit is a weight ('g', the default) or a volume ('ml'). */
   unit_size_unit?: string | null
   /** The pack the price came from: "30 ct", "454 g", "per kg". */

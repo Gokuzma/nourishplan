@@ -141,6 +141,7 @@ export function useSavePurchasedFoodPrice() {
       packCount?: number; costEach?: number; gramsEach?: number; eachUnit?: 'g' | 'ml'
       /** The product the price came from, when it is known (a title read from a screenshot). */
       sourceNote?: string
+      brand?: string
     }) => {
       const userId = session?.user.id
       const householdId = membership?.household_id
@@ -161,6 +162,7 @@ export function useSavePurchasedFoodPrice() {
           grams_per_unit: params.gramsEach ?? null,
           unit_size_unit: params.gramsEach != null ? (params.eachUnit ?? 'g') : null,
           source_note: params.sourceNote ?? 'Price from your grocery list',
+          brand: params.brand?.trim() || null,
           source_date: new Date().toISOString().slice(0, 10),
           created_by: userId,
         }, { onConflict: 'household_id,food_id,store' })

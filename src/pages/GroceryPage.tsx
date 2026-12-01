@@ -118,6 +118,7 @@ export function GroceryPage() {
         pack: packOf(price),
         detail: [
           price.store,
+          price.brand,
           // The product the price was read from, without the bracketed working
           price.source_note && !isOwnEntryNote(price.source_note) ? price.source_note.split(' (')[0].split(' $')[0] : null,
           formatFoodPriceDetail(price),
@@ -505,6 +506,7 @@ export function GroceryPage() {
                               <GroceryItemEdit
                                 item={item}
                                 knownStores={knownStores}
+                                brandFor={name => foodPrices.find(price => price.food_name.toLowerCase() === name.trim().toLowerCase() && price.brand)?.brand ?? ''}
                                 plainNameFor={name => {
                                   // A price saved under another name for the same product (its note begins with this item's name, then its pack)
                                   const lower = name.trim().toLowerCase()
@@ -543,10 +545,10 @@ export function GroceryPage() {
                                         const plainName = extra.plainName.trim()
                                         if (plainName && plainName.toLowerCase() !== complete.name.toLowerCase()) {
                                           const sourceNote = `${complete.name} (${price.packSize})`
-                                          savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, sourceNote, ...price })
-                                          savePurchasedFoodPrice.mutate({ name: plainName, store, packPrice: typedCost, sourceNote, ...price })
+                                          savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, sourceNote, brand: extra.brand, ...price })
+                                          savePurchasedFoodPrice.mutate({ name: plainName, store, packPrice: typedCost, sourceNote, brand: extra.brand, ...price })
                                         } else {
-                                          savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, ...price })
+                                          savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, brand: extra.brand, ...price })
                                         }
                                       }
                                     }
@@ -804,7 +806,7 @@ interface GroceryItemEditProps {
     patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null },
     store: string,
     typedCost: number | null,
-    extra: { gramsEach: number | null; eachUnit: 'g' | 'ml'; isSale: boolean; dontSave: boolean; plainName: string },
+    extra: { gramsEach: number | null; eachUnit: 'g' | 'ml'; isSale: boolean; dontSave: boolean; plainName: string; brand: string },
   ) => void
   /** Stores the household already has prices from, offered while typing. */
   knownStores: string[]
@@ -812,13 +814,15 @@ interface GroceryItemEditProps {
   sizeOfOneFor: (name: string) => { amount: number; unit: SizeUnit } | null
   /** The plain name this item's price is also saved under, for recipes; '' when none. */
   plainNameFor: (name: string) => string
+  /** The brand saved with this item's price; '' when none. */
+  brandFor: (name: string) => string
   onDelete: () => void
   onCancel: () => void
   /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
   estimateCost: (food_name: string, quantity: number | null, unit: string | null, store: string) => number | null
 }
 
-function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, sizeOfOneFor, plainNameFor }: GroceryItemEditProps) {
+function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, sizeOfOneFor, plainNameFor, brandFor }: GroceryItemEditProps) {
   // The store is kept on an item you added yourself as "Added by you · Store"
   const noteParts = item.is_manual ? (item.notes ?? '').split(' · ').slice(1) : []
   const [store, setStore] = useState<string>(noteParts.find(part => part !== SALE_NOTE && part !== ONE_OFF_NOTE) ?? '')
@@ -836,6 +840,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
   const [name, setName] = useState(item.food_name)
   // What recipes call this food ("lemon juice" for "ReaLemon Lemon Juice")
   const [plainName, setPlainName] = useState(() => plainNameFor(item.food_name))
+  const [brand, setBrand] = useState(() => brandFor(item.food_name))
   const [quantity, setQuantity] = useState<string>(item.quantity != null ? String(item.quantity) : '')
   const [unit, setUnit] = useState<string>(item.unit ?? '')
   const [category, setCategory] = useState<string>(item.category)
@@ -863,7 +868,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit, store.trim()) : Number(cost),
-    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: each.gramsEach, eachUnit: each.eachUnit, isSale, dontSave, plainName })
+    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: each.gramsEach, eachUnit: each.eachUnit, isSale, dontSave, plainName, brand })
   }
 
   return (
@@ -879,6 +884,20 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
             style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
           />
         </label>
+        {item.is_manual && !isNonFoodCategory(category) && (
+          <label className="block">
+            <span className="eyebrow">Brand (optional)</span>
+            <input
+              type="text"
+              value={brand}
+              onChange={e => setBrand(e.target.value)}
+              maxLength={60}
+              placeholder="e.g. No Name, Kirkland Signature"
+              className="w-full mt-1"
+              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
+            />
+          </label>
+        )}
         {item.is_manual && !isNonFoodCategory(category) && (
           <label className="block">
             <span className="eyebrow">In recipes as (optional)</span>
