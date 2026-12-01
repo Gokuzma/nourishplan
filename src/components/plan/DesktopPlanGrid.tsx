@@ -2,6 +2,7 @@ import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { PlanCell } from './PlanCell'
 import { isCookedSlot, slotRecipeId } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import type { SlotSide } from '../../hooks/useSlotSides'
 import type { ScheduleStatus } from '../../types/database'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
@@ -34,6 +35,11 @@ interface DesktopPlanGridProps {
   onEditDay?: (dayIndex: number) => void
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
+  /** What was added to go with a planned meal (a side dish, a dessert). */
+  getSlotSides?: (slot: SlotWithMeal) => SlotSide[]
+  /** Opens the form that adds something to go with a planned meal. */
+  onAddSide?: (dayIndex: number, slotName: string) => void
+  onRemoveSide?: (sideId: string) => void
   /** The day's "Also making" list, shown in a row under its meals. */
   renderAlsoMaking?: (dayIndex: number) => React.ReactNode
   /** Opens the form that adds cooking that is not a meal to a day. */
@@ -83,6 +89,9 @@ export function DesktopPlanGrid({
   onDropCancel,
   onEditDay,
   onViewRecipe,
+  getSlotSides,
+  onAddSide,
+  onRemoveSide,
   renderAlsoMaking,
   onAddAlsoMaking,
 }: DesktopPlanGridProps) {
@@ -131,6 +140,9 @@ export function DesktopPlanGrid({
             onDropCancel={onDropCancel}
             onEditDay={onEditDay}
             onViewRecipe={onViewRecipe}
+            getSlotSides={getSlotSides}
+            onAddSide={onAddSide}
+            onRemoveSide={onRemoveSide}
             alsoMaking={renderAlsoMaking?.(di)}
             onAddAlsoMaking={onAddAlsoMaking}
           />
@@ -167,6 +179,11 @@ interface DayRowProps {
   onEditDay?: (dayIndex: number) => void
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
+  /** What was added to go with a planned meal (a side dish, a dessert). */
+  getSlotSides?: (slot: SlotWithMeal) => SlotSide[]
+  /** Opens the form that adds something to go with a planned meal. */
+  onAddSide?: (dayIndex: number, slotName: string) => void
+  onRemoveSide?: (sideId: string) => void
   /** The day's "Also making" list. */
   alsoMaking?: React.ReactNode
   onAddAlsoMaking?: (dayIndex: number) => void
@@ -195,6 +212,9 @@ function DayRow({
   onDropCancel,
   onEditDay,
   onViewRecipe,
+  getSlotSides,
+  onAddSide,
+  onRemoveSide,
   alsoMaking,
   onAddAlsoMaking,
 }: DayRowProps) {
@@ -252,6 +272,9 @@ function DayRow({
               ? portions => onSetFreezerPortions(slot.id, portions)
               : undefined}
             onView={slotRecipeId(slot) && onViewRecipe ? () => onViewRecipe(slotRecipeId(slot)!) : undefined}
+            sides={slot && slot.meals && getSlotSides ? getSlotSides(slot) : undefined}
+            onAddSide={onAddSide ? () => onAddSide(dayIndex, slotName) : undefined}
+            onRemoveSide={onRemoveSide}
             onDropSwap={onDropSwap}
             onDropReplace={onDropReplace}
             onDropCancel={onDropCancel}

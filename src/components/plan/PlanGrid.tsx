@@ -41,8 +41,8 @@ import { getRecipeMix } from './RecipeMixPanel'
 import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
-import { SideEditor } from './SideEditor'
-import { useSlotSides } from '../../hooks/useSlotSides'
+import { SideEditor, SideForm } from './SideEditor'
+import { useSlotSides, useRemoveSlotSide } from '../../hooks/useSlotSides'
 import { FreezerPortions } from './FreezerPortions'
 import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
 import { AlsoMaking } from './AlsoMaking'
@@ -819,6 +819,9 @@ export function PlanGrid({
   const { data: planExtras } = usePlanExtras(planId)
   // The day whose "add something to make" form is open
   const [addingExtraDay, setAddingExtraDay] = useState<number | null>(null)
+  const removeSide = useRemoveSlotSide()
+  // The meal whose "add something to go with it" form is open on the desktop grid
+  const [addingSideSlot, setAddingSideSlot] = useState<{ dayIndex: number; slotName: string } | null>(null)
   const setFreezerPortions = useSetSlotFreezerPortions()
   const focusMemberName = (memberProfiles ?? []).find(p => p.id === focusMemberId)?.name
     ?? (householdMembers ?? []).find(hm => hm.user_id === focusMemberId)?.profiles?.display_name
@@ -838,8 +841,8 @@ export function PlanGrid({
     const dayAway = (awayMeals ?? []).filter(meal => meal.day_index === i && awayMealMemberId(meal) === focusMemberId)
     // ...and the meals that day their schedule marks them away for
     const dayAwaySlots = (awaySlotsByMember?.get(focusMemberId ?? '') ?? []).filter(slot => slot.dayIndex === i).map(slot => slot.slotName)
-    // Ready meals this day (each can take a side), and the sides the chosen person gets
-    const dayReadyMeals = (slotsByDay[i] ?? []).filter(slot => slot.meals && slot.fill_source === 'ready_meal')
+    // The meals this day (each can have something added to go with it), and what the chosen person gets of those
+    const dayMeals = (slotsByDay[i] ?? []).filter(slot => slot.meals)
     const daySides = (slotSides ?? []).filter(side => side.day_index === i)
     // Cooked meals this day: each can make extra servings for the freezer
     const dayCookedMeals = (slotsByDay[i] ?? []).filter(slot => isCookedSlot(slot))
@@ -898,13 +901,13 @@ export function PlanGrid({
                 />
               </div>
             ))}
-            {dayReadyMeals.map(slot => (
+            {dayMeals.map(slot => (
               <SideEditor
                 key={slot.id}
                 planId={planId}
                 dayIndex={i}
                 slotName={slot.slot_name}
-                mealName={slot.meals?.name ?? 'ready meal'}
+                mealName={slot.meals?.name ?? slot.slot_name}
                 sides={daySides.filter(side => side.slot_name === slot.slot_name)}
               />
             ))}
@@ -1109,19 +1112,41 @@ export function PlanGrid({
               onDropCancel={handleDropCancel}
               onEditDay={householdId ? setDayEditorIndex : undefined}
               onViewRecipe={setPeekRecipeId}
+              getSlotSides={slot => (slotSides ?? []).filter(side => side.day_index === slot.day_index && side.slot_name === slot.slot_name)}
+              onAddSide={(dayIndex, slotName) => setAddingSideSlot({ dayIndex, slotName })}
+              onRemoveSide={sideId => removeSide.mutate(sideId)}
               onAddAlsoMaking={setAddingExtraDay}
               renderAlsoMaking={dayIndex => {
                 const entries = (planExtras ?? []).filter(extra => extra.day_index === dayIndex)
+                // The form that adds something to one of this day's meals opens in the same row
+                const sideSlotName = addingSideSlot?.dayIndex === dayIndex ? addingSideSlot.slotName : null
+                const sideMealName = (slotsByDay[dayIndex] ?? []).find(slot => slot.slot_name === sideSlotName)?.meals?.name
                 // No row at all for a day with nothing to make, so the days sit together
-                if (entries.length === 0 && addingExtraDay !== dayIndex) return null
+                if (entries.length === 0 && addingExtraDay !== dayIndex && !sideSlotName) return null
                 return (
-                  <AlsoMaking
-                    planId={planId}
-                    dayIndex={dayIndex}
-                    entries={entries}
-                    adding={addingExtraDay === dayIndex}
-                    onAddingChange={adding => setAddingExtraDay(adding ? dayIndex : null)}
-                  />
+                  <>
+                    {sideSlotName && (
+                      <div className="font-sans">
+                        <div className="text-xs font-semibold text-text">
+                          Add to {sideSlotName}{sideMealName ? ` (${sideMealName})` : ''}
+                        </div>
+                        <SideForm
+                          key={sideSlotName}
+                          planId={planId}
+                          dayIndex={dayIndex}
+                          slotName={sideSlotName}
+                          onDone={() => setAddingSideSlot(null)}
+                        />
+                      </div>
+                    )}
+                    <AlsoMaking
+                      planId={planId}
+                      dayIndex={dayIndex}
+                      entries={entries}
+                      adding={addingExtraDay === dayIndex}
+                      onAddingChange={adding => setAddingExtraDay(adding ? dayIndex : null)}
+                    />
+                  </>
                 )
               }}
             />

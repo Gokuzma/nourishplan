@@ -14,12 +14,14 @@ export interface SlotSide {
   protein_g: number
   carbs_g: number
   fat_g: number
+  /** The recipe this is, when it was picked from the recipes; null when it was typed. */
+  recipe_id: string | null
 }
 
 /**
- * Sides added to planned meals this week (a salad with a frozen ready meal).
- * One serving counts for everyone eating that meal; nothing is cooked from a
- * recipe or bought for it automatically.
+ * What was added to planned meals this week (a salad with a frozen ready
+ * meal, a dessert). One serving counts for everyone eating that meal. One
+ * picked from the recipes is bought for; a typed one is not.
  */
 export function useSlotSides(planId: string | undefined) {
   const { data: membership } = useHousehold()
@@ -30,7 +32,7 @@ export function useSlotSides(planId: string | undefined) {
     queryFn: async (): Promise<SlotSide[]> => {
       const { data, error } = await supabase
         .from('slot_sides')
-        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g')
+        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
@@ -56,6 +58,7 @@ export function useAddSlotSide() {
       protein_g: number
       carbs_g: number
       fat_g: number
+      recipeId?: string
     }) => {
       const { error } = await supabase.from('slot_sides').insert({
         household_id: householdId!,
@@ -67,6 +70,7 @@ export function useAddSlotSide() {
         protein_g: params.protein_g,
         carbs_g: params.carbs_g,
         fat_g: params.fat_g,
+        recipe_id: params.recipeId ?? null,
         created_by: session!.user.id,
       })
       if (error) throw error
