@@ -24,7 +24,7 @@ Return ONLY JSON: {"store": string|null, "items": [{"name": string, "quantity": 
 
 Rules:
 - One item per product being bought, food or not (tissues, soap and pharmacy items are wanted too). Skip adverts, "buy it again", "items to add next", suggestions and anything not in the cart or order. Several screenshots may overlap: never list a product twice.
-- name: a short plain name a shopper would write on a list, without the brand unless the brand is the product ("Quaker Yogourt Granola Bars" becomes "Granola bars"; "Kirkland Signature Ultra Soft Facial Tissues" becomes "Facial tissues"; "GoGo Squeez Fruit Sauce Variety Pack" becomes "GoGo Squeez fruit sauce").
+- name: the product's title exactly as the screenshot prints it, brand included and spelled the same ("ReaLemon Lemon Juice", "Kirkland Signature Ultra Soft Facial Tissues"). Leave off only the size or count printed after it ("(35 g)", "2 x 945 ml").
 - price: what is charged for the line as shown (the sale price when one is shown), for the number of packs in the cart. null when not shown.
 - quantity and unit describe the WHOLE amount bought:
   - sold by weight or volume: the total, e.g. 4 L milk gives quantity 4, unit "L"; 1.36 kg bananas gives 1.36, "kg".
