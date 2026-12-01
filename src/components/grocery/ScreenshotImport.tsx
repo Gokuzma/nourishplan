@@ -16,6 +16,8 @@ interface ScreenshotImportProps {
 
 interface Row {
   name: string
+  /** The food in plain words, so recipes find its price ("lemon juice"). */
+  plainName: string
   quantity: string
   unit: string
   gramsEach: string
@@ -61,9 +63,10 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       const { data, error: fnError } = await supabase.functions.invoke('read-cart-screenshot', { body: { images } })
       if (fnError) throw fnError
       if (!data?.success) throw new Error(data?.error || 'Could not read that screenshot.')
-      const items = data.items as { name: string; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }[]
+      const items = data.items as { name: string; plain_name?: string | null; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }[]
       setRows(items.map(item => ({
         name: item.name,
+        plainName: item.plain_name ?? '',
         quantity: item.quantity != null ? String(item.quantity) : '',
         unit: item.unit ?? '',
         gramsEach: item.grams_each != null ? String(item.grams_each) : '',
@@ -117,7 +120,14 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
           saveHouseholdItemPrice.mutate({ name: item.name, store: item.store, costEach: item.cost / count })
         } else {
           const price = savedFoodPrice(item)
-          if (price) savePurchasedFoodPrice.mutate({ name: item.name, store: item.store, packPrice: item.cost, ...price })
+          if (price) {
+            // Saved under the product's title, and under its plain name so recipes find the price
+            const plainName = row.plainName.trim()
+            const names = plainName && plainName.toLowerCase() !== item.name.toLowerCase() ? [item.name, plainName] : [item.name]
+            for (const name of names) {
+              await savePurchasedFoodPrice.mutateAsync({ name, store: item.store, packPrice: item.cost, sourceNote: `${item.name} (${price.packSize})`, ...price })
+            }
+          }
         }
       }
       setDone(`Added ${toAdd.length} item${toAdd.length === 1 ? '' : 's'} to the list.`)
@@ -177,6 +187,10 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
                     <input type="text" value={row.name} onChange={e => updateRow(index, { name: e.target.value })} maxLength={80} aria-label="Item name" className="flex-1 min-w-0" style={fieldStyle} />
                     <button type="button" onClick={() => setRows(current => (current ?? []).filter((_, i) => i !== index))} aria-label={`Leave out ${row.name}`} className="btn btn-sm">×</button>
                   </div>
+                  <label className="flex items-center gap-2 mt-1">
+                    <span style={{ fontSize: 12, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>In recipes as</span>
+                    <input type="text" value={row.plainName} onChange={e => updateRow(index, { plainName: e.target.value })} maxLength={60} placeholder="e.g. lemon juice" aria-label="Plain name for recipes" className="flex-1 min-w-0" style={fieldStyle} />
+                  </label>
                   <div className="grid gap-2 mt-1" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                     <input type="number" inputMode="decimal" min={0} step="any" value={row.quantity} onChange={e => updateRow(index, { quantity: e.target.value })} placeholder="Amount" aria-label="Amount" className="w-full mono tnum" style={fieldStyle} />
                     <select value={row.unit} onChange={e => updateRow(index, { unit: e.target.value })} aria-label="Unit" className="w-full" style={fieldStyle}>
