@@ -639,6 +639,8 @@ export interface GroceryList {
   /** Delivery, service fees and tip for the week's shop; counted in the total and the budget. */
   fees_amount?: number
   fees_label?: string | null
+  /** Set at checkout, when the fees were recorded as money spent. */
+  fees_logged_at?: string | null
 }
 
 export interface GroceryItem {

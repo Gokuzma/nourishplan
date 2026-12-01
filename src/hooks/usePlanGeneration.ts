@@ -44,6 +44,8 @@ export function useGeneratePlan() {
           weeklyBudget: params.weeklyBudget,
           includeShoppingList: params.includeShoppingList,
           cheaperSwaps: params.cheaperSwaps,
+          // The date here, so a week already under way keeps its past days as they are
+          today: new Date().toLocaleDateString('en-CA'),
         },
       })
       if (error) throw error

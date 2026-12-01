@@ -644,6 +644,7 @@ export type Database = {
           generated_at: string
           fees_amount: number
           fees_label: string | null
+          fees_logged_at: string | null
           generated_by: string
           household_id: string
           id: string
@@ -653,6 +654,7 @@ export type Database = {
           generated_at?: string
           fees_amount?: number
           fees_label?: string | null
+          fees_logged_at?: string | null
           generated_by: string
           household_id: string
           id?: string
@@ -662,6 +664,7 @@ export type Database = {
           generated_at?: string
           fees_amount?: number
           fees_label?: string | null
+          fees_logged_at?: string | null
           generated_by?: string
           household_id?: string
           id?: string
