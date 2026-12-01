@@ -86,6 +86,12 @@ export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps
     }
     setSaving(false)
   }
+  // On a wide screen the page makes room for the panel, so nothing sits under it
+  useEffect(() => {
+    document.body.classList.add('side-panel-open')
+    return () => document.body.classList.remove('side-panel-open')
+  }, [])
+
 
   return createPortal(
     <div className="fixed inset-0 z-50 pointer-events-none" role="dialog" aria-label="Talk the week through">
