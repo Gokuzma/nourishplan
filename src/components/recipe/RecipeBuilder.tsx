@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { RECIPE_TYPES } from '../../utils/recipeSupply'
 import { useIngredientUnitBackfill } from '../../hooks/useIngredientUnitBackfill'
 import {
@@ -363,6 +364,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   const saveFoodPrice = useSaveFoodPrice()
 
   const updateRecipe = useUpdateRecipe()
+  const navigate = useNavigate()
+  const location = useLocation()
   const addIngredient = useAddIngredient()
   const updateIngredient = useUpdateIngredient()
   const removeIngredient = useRemoveIngredient()
@@ -840,6 +843,15 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   return (
     <>
       <div className="paper px-4 md:px-8 pt-4 md:pt-6 pb-24 md:pb-8 font-sans">
+        {/* Back to the screen this recipe was opened from */}
+        <button
+          type="button"
+          onClick={() => (location.key === 'default' ? navigate('/recipes') : navigate(-1))}
+          className="mono no-print"
+          style={{ background: 'none', border: 0, padding: '4px 0', cursor: 'pointer', fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}
+        >
+          ← Back
+        </button>
         {/* Story head */}
         <StoryHead
           kicker="RECIPE"

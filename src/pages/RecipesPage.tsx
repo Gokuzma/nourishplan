@@ -26,6 +26,8 @@ function relativeTime(isoString: string): string {
   return months === 1 ? '1 month ago' : `${months} months ago`
 }
 
+const FILTERS_KEY = 'recipes-filters'
+
 export function RecipesPage() {
   useIngredientUnitBackfill()
   const navigate = useNavigate()
@@ -36,7 +38,24 @@ export function RecipesPage() {
   const deleteRecipe = useDeleteRecipe()
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   // Search, filters and sort order for the list
-  const [filters, setFilters] = useState<RecipeFilters>(NO_FILTERS)
+  // The search, filters and sort are kept for the visit, so coming back from a
+  // recipe shows the same list
+  const [filters, setFiltersState] = useState<RecipeFilters>(() => {
+    try {
+      const kept = sessionStorage.getItem(FILTERS_KEY)
+      return kept ? { ...NO_FILTERS, ...(JSON.parse(kept) as Partial<RecipeFilters>) } : NO_FILTERS
+    } catch {
+      return NO_FILTERS
+    }
+  })
+  function setFilters(next: RecipeFilters) {
+    setFiltersState(next)
+    try {
+      sessionStorage.setItem(FILTERS_KEY, JSON.stringify(next))
+    } catch {
+      // Private windows may refuse storage; the filters still work for this view
+    }
+  }
   const recipeIds = useMemo(() => (recipes ?? []).map(recipe => recipe.id), [recipes])
   const facts = useRecipeFacts(recipeIds)
   const shownRecipes = useMemo(() => filterRecipes(recipes ?? [], filters, facts), [recipes, filters, facts])
