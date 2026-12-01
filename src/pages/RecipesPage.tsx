@@ -5,7 +5,8 @@ import { useAuth } from '../hooks/useAuth'
 import { useHousehold } from '../hooks/useHousehold'
 import { useRecipes, useCreateRecipe, useDeleteRecipe } from '../hooks/useRecipes'
 import { FreezerBadge } from '../components/plan/FreezerBadge'
-import { ImportRecipeModal } from '../components/recipe/ImportRecipeModal'
+import { AddToPlanButton } from '../components/recipe/AddToPlanButton'
+import { ImportRecipeModal }from '../components/recipe/ImportRecipeModal'
 import { FillGapsModal } from '../components/recipe/FillGapsModal'
 import { DiscoverRecipesModal } from '../components/recipe/DiscoverRecipesModal'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
@@ -174,17 +175,20 @@ export function RecipesPage() {
                     <p className="text-xs mt-1 truncate" style={{ color: 'var(--ink-soft)' }}>{recipe.notes}</p>
                   )}
                 </div>
-                {canDelete(recipe.created_by) && (
-                  <button
-                    onClick={e => { e.stopPropagation(); setDeleteConfirm(recipe.id) }}
-                    className="shrink-0 p-2 transition-colors"
-                    style={{ color: 'var(--ink-soft)' }}
-                    title="Delete recipe"
-                    aria-label="Delete recipe"
-                  >
-                    ×
-                  </button>
-                )}
+                <div className="flex items-center gap-1">
+                  <AddToPlanButton recipeId={recipe.id} recipeName={recipe.name} compact />
+                  {canDelete(recipe.created_by) && (
+                    <button
+                      onClick={e => { e.stopPropagation(); setDeleteConfirm(recipe.id) }}
+                      className="shrink-0 p-2 transition-colors"
+                      style={{ color: 'var(--ink-soft)' }}
+                      title="Delete recipe"
+                      aria-label="Delete recipe"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
               {deleteConfirm === recipe.id && (
                 <div className="flex items-center gap-2 text-xs px-4 py-2" style={{ background: 'var(--paper-2)', borderTop: '1px dashed var(--rule-c)' }}>

@@ -36,6 +36,7 @@ import { RecipeStepsSection } from './RecipeStepsSection'
 import { RecipeFreezerToggle } from './RecipeFreezerToggle'
 import { useRecipeSteps, useRegenerateRecipeSteps } from '../../hooks/useRecipeSteps'
 import { CookEntryPointOnRecipeDetail } from '../cook/CookEntryPointOnRecipeDetail'
+import { AddToPlanButton } from './AddToPlanButton'
 
 // Default yield factor when ingredient category is unknown (general cooking loss ~15%)
 const DEFAULT_YIELD_FACTOR = YIELD_FACTORS['vegetables'] // 0.85
@@ -926,11 +927,16 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
 
           {/* Ways to cook it with what is in the house, or for less */}
           {recipe && (ingredients ?? []).length > 0 && (
-            <RecipeSuggestions recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} />
+            <RecipeSuggestions recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} mealTypes={recipe.meal_types} />
           )}
 
-          {/* Cook this recipe entry point */}
-          {recipe && <CookEntryPointOnRecipeDetail recipe={recipe} />}
+          {/* Cook this recipe entry point, and putting it on this week's plan */}
+          {recipe && (
+            <div className="flex flex-wrap items-center gap-3">
+              <CookEntryPointOnRecipeDetail recipe={recipe} />
+              <AddToPlanButton recipeId={recipe.id} recipeName={recipe.name} />
+            </div>
+          )}
 
           {/* Mark as Cooked button */}
           <div className="flex items-center gap-3">
