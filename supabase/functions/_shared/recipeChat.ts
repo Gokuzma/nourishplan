@@ -20,10 +20,15 @@ function asModelDraft(draft: ProposedRecipe) {
   return { ...rest, meal_types: [slot] };
 }
 
+// A note an earlier version of this helper put after a reply's words; the model
+// copied it back in place of writing drafts, so it is taken off stored replies.
+const DRAFTS_NOTE = /\n*\(Drafts shown with this reply:[^)]*\)\s*$/;
+
 // Alternating turns that start with the person, from rows given oldest first.
-// A past assistant turn is its words plus only the names of the drafts it
-// carried. The most recent drafts are returned in full, so "change the second
-// one" has something to work on.
+// A past assistant turn is shown in the JSON shape the model must answer in,
+// with each draft it carried cut down to its name (marked omitted), so the
+// model keeps answering in that shape. The most recent drafts are returned in
+// full, so "change the second one" has something to work on.
 export function recipeChatHistory(rows: RecipeChatRow[]): { turns: RecipeChatTurn[]; latestDrafts: unknown[] } {
   const turns: RecipeChatTurn[] = [];
   let latestDrafts: unknown[] = [];
@@ -32,9 +37,10 @@ export function recipeChatHistory(rows: RecipeChatRow[]): { turns: RecipeChatTur
     const drafts = role === "assistant" && Array.isArray(row.recipes) ? row.recipes : [];
     if (drafts.length > 0) latestDrafts = drafts.map(asModelDraft);
     if (turns.length === 0 && role === "assistant") continue;
-    const content = drafts.length > 0
-      ? `${row.content}\n(Drafts shown with this reply: ${drafts.map((draft) => draft.name).join("; ")})`
-      : row.content;
+    const words = row.content.replace(DRAFTS_NOTE, "");
+    const content = role === "assistant"
+      ? JSON.stringify({ reply: words, recipes: drafts.map((draft) => ({ name: draft.name, omitted: true })) })
+      : words;
     const last = turns[turns.length - 1];
     if (last && last.role === role) last.content += `\n${content}`;
     else turns.push({ role, content });
