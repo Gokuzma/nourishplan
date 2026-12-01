@@ -139,6 +139,8 @@ export function useSavePurchasedFoodPrice() {
     mutationFn: async (params: {
       name: string; store: string; costPer100g: number; packSize: string; packPrice: number
       packCount?: number; costEach?: number; gramsEach?: number; eachUnit?: 'g' | 'ml'
+      /** The product the price came from, when it is known (a title read from a screenshot). */
+      sourceNote?: string
     }) => {
       const userId = session?.user.id
       const householdId = membership?.household_id
@@ -158,7 +160,7 @@ export function useSavePurchasedFoodPrice() {
           cost_per_unit: params.costEach ?? null,
           grams_per_unit: params.gramsEach ?? null,
           unit_size_unit: params.gramsEach != null ? (params.eachUnit ?? 'g') : null,
-          source_note: 'Price from your grocery list',
+          source_note: params.sourceNote ?? 'Price from your grocery list',
           source_date: new Date().toISOString().slice(0, 10),
           created_by: userId,
         }, { onConflict: 'household_id,food_id,store' })

@@ -496,6 +496,12 @@ export function GroceryPage() {
                               <GroceryItemEdit
                                 item={item}
                                 knownStores={knownStores}
+                                plainNameFor={name => {
+                                  // A price saved under another name for the same product (its note begins with this item's name)
+                                  const lower = name.trim().toLowerCase()
+                                  const alias = foodPrices.find(price => (price.source_note ?? '').toLowerCase().startsWith(`${lower} (`) && price.food_name.toLowerCase() !== lower)
+                                  return alias?.food_name ?? ''
+                                }}
                                 sizeOfOneFor={name => {
                                   const known = foodPrices.find(price => price.food_name.toLowerCase() === name.trim().toLowerCase() && price.grams_per_unit != null)
                                   return known ? { amount: Number(known.grams_per_unit), unit: known.unit_size_unit === 'ml' ? 'ml' : 'g' } : null
@@ -523,7 +529,17 @@ export function GroceryPage() {
                                       saveHouseholdItemPrice.mutate({ name: complete.name, store, costEach: typedCost / count })
                                     } else {
                                       const price = savedFoodPrice(complete)
-                                      if (price) savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, ...price })
+                                      if (price) {
+                                        // Saved under the item's own name, and under its plain name so recipes find the price
+                                        const plainName = extra.plainName.trim()
+                                        if (plainName && plainName.toLowerCase() !== complete.name.toLowerCase()) {
+                                          const sourceNote = `${complete.name} (${price.packSize})`
+                                          savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, sourceNote, ...price })
+                                          savePurchasedFoodPrice.mutate({ name: plainName, store, packPrice: typedCost, sourceNote, ...price })
+                                        } else {
+                                          savePurchasedFoodPrice.mutate({ name: complete.name, store, packPrice: typedCost, ...price })
+                                        }
+                                      }
                                     }
                                   }
                                   setEditingId(null)
@@ -779,19 +795,21 @@ interface GroceryItemEditProps {
     patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null },
     store: string,
     typedCost: number | null,
-    extra: { gramsEach: number | null; eachUnit: 'g' | 'ml'; isSale: boolean; dontSave: boolean },
+    extra: { gramsEach: number | null; eachUnit: 'g' | 'ml'; isSale: boolean; dontSave: boolean; plainName: string },
   ) => void
   /** Stores the household already has prices from, offered while typing. */
   knownStores: string[]
   /** What one of this food weighs, when a saved price already says. */
   sizeOfOneFor: (name: string) => { amount: number; unit: SizeUnit } | null
+  /** The plain name this item's price is also saved under, for recipes; '' when none. */
+  plainNameFor: (name: string) => string
   onDelete: () => void
   onCancel: () => void
   /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
   estimateCost: (food_name: string, quantity: number | null, unit: string | null, store: string) => number | null
 }
 
-function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, sizeOfOneFor }: GroceryItemEditProps) {
+function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, sizeOfOneFor, plainNameFor }: GroceryItemEditProps) {
   // The store is kept on an item you added yourself as "Added by you · Store"
   const noteParts = item.is_manual ? (item.notes ?? '').split(' · ').slice(1) : []
   const [store, setStore] = useState<string>(noteParts.find(part => part !== SALE_NOTE && part !== ONE_OFF_NOTE) ?? '')
@@ -807,6 +825,8 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
   const [eachSizeUnit, setEachSizeUnit] = useState<SizeUnit>(() => sizeOfOneFor(item.food_name)?.unit ?? 'g')
   const each = sizeOfOne(eachAmount.trim() === '' ? null : Number(eachAmount), eachSizeUnit)
   const [name, setName] = useState(item.food_name)
+  // What recipes call this food ("lemon juice" for "ReaLemon Lemon Juice")
+  const [plainName, setPlainName] = useState(() => plainNameFor(item.food_name))
   const [quantity, setQuantity] = useState<string>(item.quantity != null ? String(item.quantity) : '')
   const [unit, setUnit] = useState<string>(item.unit ?? '')
   const [category, setCategory] = useState<string>(item.category)
@@ -834,7 +854,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit, store.trim()) : Number(cost),
-    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: each.gramsEach, eachUnit: each.eachUnit, isSale, dontSave })
+    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: each.gramsEach, eachUnit: each.eachUnit, isSale, dontSave, plainName })
   }
 
   return (
@@ -850,6 +870,20 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
             style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
           />
         </label>
+        {item.is_manual && !isNonFoodCategory(category) && (
+          <label className="block">
+            <span className="eyebrow">In recipes as (optional)</span>
+            <input
+              type="text"
+              value={plainName}
+              onChange={e => setPlainName(e.target.value)}
+              maxLength={60}
+              placeholder="the plain food name, e.g. lemon juice"
+              className="w-full mt-1"
+              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
+            />
+          </label>
+        )}
         <div className="grid gap-2" style={{ gridTemplateColumns: '1fr 1fr' }}>
           <label className="block">
             <span className="eyebrow">Quantity</span>
