@@ -1741,6 +1741,47 @@ export type Database = {
         }
         Relationships: []
       }
+      recipe_chat_messages: {
+        Row: {
+          cleared_at: string | null
+          content: string
+          created_at: string
+          household_id: string
+          id: string
+          recipes: Json
+          role: string
+          user_id: string
+        }
+        Insert: {
+          cleared_at?: string | null
+          content: string
+          created_at?: string
+          household_id: string
+          id?: string
+          recipes?: Json
+          role: string
+          user_id: string
+        }
+        Update: {
+          cleared_at?: string | null
+          content?: string
+          created_at?: string
+          household_id?: string
+          id?: string
+          recipes?: Json
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_chat_messages_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recipe_ingredients: {
         Row: {
           calories_per_100g: number | null

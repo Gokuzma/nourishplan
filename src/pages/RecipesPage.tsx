@@ -9,6 +9,7 @@ import { AddToPlanButton } from '../components/recipe/AddToPlanButton'
 import { ImportRecipeModal }from '../components/recipe/ImportRecipeModal'
 import { FillGapsModal } from '../components/recipe/FillGapsModal'
 import { DiscoverRecipesModal } from '../components/recipe/DiscoverRecipesModal'
+import { RecipeHelperPanel } from '../components/recipe/RecipeHelperPanel'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
 import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
@@ -42,6 +43,7 @@ export function RecipesPage() {
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [fillGapsOpen, setFillGapsOpen] = useState(false)
   const [discoverOpen, setDiscoverOpen] = useState(false)
+  const [helperOpen, setHelperOpen] = useState(false)
 
   const isAdmin = membership?.role === 'admin'
   const recipeCount = recipes?.length ?? 0
@@ -93,6 +95,12 @@ export function RecipesPage() {
 
       {/* Toolbar */}
       <div className="flex items-center justify-end gap-2 flex-wrap mt-4 mb-2 no-print">
+        <button
+          onClick={() => setHelperOpen(true)}
+          className="btn btn-sm"
+        >
+          Recipe helper
+        </button>
         <button
           onClick={() => setDiscoverOpen(true)}
           className="btn btn-sm"
@@ -224,6 +232,10 @@ export function RecipesPage() {
 
       {discoverOpen && (
         <DiscoverRecipesModal onClose={() => setDiscoverOpen(false)} />
+      )}
+
+      {helperOpen && (
+        <RecipeHelperPanel onClose={() => setHelperOpen(false)} />
       )}
     </div>
   )
