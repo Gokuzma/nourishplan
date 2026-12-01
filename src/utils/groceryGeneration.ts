@@ -17,20 +17,32 @@ export const STORE_CATEGORIES = [
   'Condiments & Spices',
   'Snacks',
   'Household',
+  'Pharmacy',
   'Other',
 ] as const
 
 /** Things bought with the groceries that are not food: dish soap, paper towels.
  *  They count towards the budget; they are never planned with or put in the inventory. */
 export const NON_FOOD_CATEGORY = 'Household'
+/** Toothpaste, vitamins, bandages: in the budget like Household, and never food either. */
+export const PHARMACY_CATEGORY = 'Pharmacy'
+
+export function isNonFoodCategory(category: string | null | undefined): boolean {
+  return category === NON_FOOD_CATEGORY || category === PHARMACY_CATEGORY
+}
 
 export const CATEGORY_KEYWORDS: Record<string, string[]> = {
+  // Checked before Household and the foods
+  'Pharmacy': [
+    'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'floss', 'mouthwash', 'deodorant', 'lotion', 'sunscreen', 'razor',
+    'bandage', 'band-aid', 'vitamin', 'supplement', 'medicine', 'medicated', 'tylenol', 'advil', 'ibuprofen', 'acetaminophen',
+    'cough', 'allergy', 'antacid', 'ointment', 'wart', 'tampon', 'menstrual', 'contact lens', 'lip balm',
+  ],
   // Checked first, so "dish soap" is not filed under a food
   'Household': [
     'dish soap', 'soap', 'detergent', 'dishwasher', 'paper towel', 'toilet paper', 'tissue', 'napkin',
     'garbage bag', 'trash bag', 'compost bag', 'ziploc', 'plastic wrap', 'foil', 'parchment', 'wax paper',
     'sponge', 'cleaner', 'bleach', 'disinfect', 'laundry', 'fabric softener', 'dryer sheet',
-    'shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'floss', 'deodorant', 'lotion', 'sunscreen', 'razor',
     'diaper', 'wipes', 'battery', 'batteries', 'light bulb', 'candle', 'cat litter', 'pet food', 'dog food', 'cat food',
   ],
   'Produce': [

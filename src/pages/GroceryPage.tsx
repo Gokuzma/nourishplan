@@ -13,7 +13,7 @@ import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } f
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
-import { STORE_CATEGORIES, NON_FOOD_CATEGORY, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
+import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
 import { isCountUnit, isOwnEntryNote, missingForSavedFood, savedFoodPrice } from '../utils/savedFood'
 
@@ -190,7 +190,7 @@ export function GroceryPage() {
     const newRows: Parameters<typeof bulkAddInventoryItems.mutateAsync>[0] = []
     for (const item of purchased) {
       // Dish soap and the like are bought with the groceries but are not food
-      if (item.category === NON_FOOD_CATEGORY) continue
+      if (isNonFoodCategory(item.category)) continue
       const unit = validUnits.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units'
       const quantity = item.quantity ?? 1
       // Route by store category — milk to the fridge, frozen peas to the
@@ -509,7 +509,7 @@ export function GroceryPage() {
                                   }
                                   // A sale price is for this shop only: the saved regular price stays
                                   if (item.is_manual && !extra.isSale && !extra.dontSave && missingForSavedFood(complete).length === 0 && typedCost != null) {
-                                    if (complete.category === NON_FOOD_CATEGORY) {
+                                    if (isNonFoodCategory(complete.category)) {
                                       const count = complete.unit === 'units' && complete.quantity && complete.quantity > 0 ? complete.quantity : 1
                                       saveHouseholdItemPrice.mutate({ name: complete.name, store, costEach: typedCost / count })
                                     } else {
@@ -905,7 +905,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
             </datalist>
           </label>
         )}
-        {item.is_manual && category !== NON_FOOD_CATEGORY && isCountUnit(unit) && (
+        {item.is_manual && !isNonFoodCategory(category) && isCountUnit(unit) && (
           <label className="block">
             <span className="eyebrow">Weight of one (g)</span>
             <input

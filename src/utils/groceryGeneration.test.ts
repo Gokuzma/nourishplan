@@ -576,6 +576,12 @@ describe('estimateItemCost', () => {
 })
 
 describe('household (non-food) items', () => {
+  it('files pharmacy items under Pharmacy', () => {
+    expect(categorizeFoodName('Toothpaste')).toBe('Pharmacy')
+    expect(categorizeFoodName('Salicylic Acid Wart Remover Medicated Pads')).toBe('Pharmacy')
+    expect(categorizeFoodName('Eggs')).not.toBe('Pharmacy')
+  })
+
   it('files common non-food items under Household, before any food keyword', () => {
     expect(categorizeFoodName('Dawn dish soap')).toBe('Household')
     expect(categorizeFoodName('Paper towels')).toBe('Household')

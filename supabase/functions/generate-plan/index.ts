@@ -537,7 +537,7 @@ serve(async (req) => {
             (listItems ?? []).flatMap((item) => {
               // Household items (dish soap) are in the budget but are not food
               // ...and snacks bought to be eaten as they are are not for cooking
-              if (item.category === "Household" || item.category === "Snacks") return [];
+              if (item.category === "Household" || item.category === "Pharmacy" || item.category === "Snacks") return [];
               const name = plannableListName(item.food_name);
               return name ? [name] : [];
             }),
