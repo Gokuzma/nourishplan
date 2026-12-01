@@ -849,13 +849,13 @@ serve(async (req) => {
 
       // What is in the house, for costing what a meal still needs bought.
       // Cooked leftovers and ready meals are meals, not ingredients.
-      const stock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal));
+      const houseStock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal));
       const pricedIngredientsByRecipeId = new Map<string, PricedIngredient[]>();
       // Nothing is free: a food with no known price is costed at a typical
       // grocery price, the same one the grocery list uses.
       const typicalCost = typicalCostPer100g(referencePrices.map((r) => Number(r.cost_per_100g)));
-      for (const r of recipes) {
-        pricedIngredientsByRecipeId.set(r.id, (r.recipe_ingredients ?? []).map((i) => {
+      const pricedIngredientsOf = (r: RecipeRow): PricedIngredient[] =>
+        (r.recipe_ingredients ?? []).map((i) => {
           // Household price wins; fall back to the StatCan reference by name.
           const known = (i.ingredient_id ? priceByFoodId.get(i.ingredient_id) ?? null : null)
             ?? (i.ingredient_name ? priceByName.get(i.ingredient_name.toLowerCase()) ?? null : null)
@@ -867,8 +867,34 @@ serve(async (req) => {
             cost_per_100g: known ?? fallbackCostPer100g(i.ingredient_name, typicalCost),
             guessed: known === null,
           };
-        }));
+        });
+      for (const r of recipes) {
+        pricedIngredientsByRecipeId.set(r.id, pricedIngredientsOf(r));
       }
+
+      // "Also making": recipes the household has put on a day of this plan that
+      // are not meals (a loaf of bread, cookies for an event). The planner never
+      // touches them. The ones not yet made still have to be bought for, so they
+      // use the stock first and what they cost to buy is money already spoken
+      // for, like the household's own list items. One batch is the recipe as
+      // written. Any recipe can be one, a dessert too, so they are looked up in
+      // the whole cookbook.
+      const { data: planExtras, error: planExtrasError } = await adminClient
+        .from("plan_extras")
+        .select("recipe_id, batches")
+        .eq("plan_id", planId)
+        .eq("household_id", householdId)
+        .is("made_at", null);
+      if (planExtrasError) console.error("[generate-plan] also-making read failed:", planExtrasError);
+      const extraMeals: CostedMeal[] = [];
+      for (const extra of planExtras ?? []) {
+        const recipe = ((recipesResult.data ?? []) as RecipeRow[]).find((r) => r.id === extra.recipe_id);
+        const batches = Number(extra.batches);
+        if (!recipe || !(batches > 0)) continue;
+        extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: batches });
+      }
+      ownItemsCost += buyCost(extraMeals, houseStock);
+      const stock = stockAfter(extraMeals, houseStock);
 
       // Locked meals are already decided: they use the stock first, and what
       // they cost to buy comes off the budget the model has to work within.

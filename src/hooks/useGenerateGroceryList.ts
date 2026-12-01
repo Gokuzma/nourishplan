@@ -11,6 +11,7 @@ import { weekPortions, type PortionSlot } from '../utils/planPortions'
 import {
   aggregateIngredients,
   slotBuyScales,
+  extraBuySlots,
   subtractInventory,
   assignCategories,
   addRestockStaples,
@@ -67,6 +68,15 @@ export function useGenerateGroceryList() {
             }
           }
         }
+
+        // "Also making" entries not yet made are bought for like the meals
+        const { data: extrasData, error: extrasError } = await supabase
+          .from('plan_extras')
+          .select('id, recipe_id, batches')
+          .eq('plan_id', mealPlan.id)
+          .is('made_at', null)
+        if (extrasError) throw extrasError
+        for (const extra of extrasData ?? []) recipeIds.add(extra.recipe_id)
 
         // Fetch recipe_ingredients for all recipes (single query)
         const recipeIngredientsMap = new Map<string, RecipeIngredientNode[]>()
@@ -159,6 +169,10 @@ export function useGenerateGroceryList() {
             })),
           }
         })
+        slots.push(...extraBuySlots(
+          (extrasData ?? []).map(extra => ({ ...extra, batches: Number(extra.batches) })),
+          recipeIngredientsMap,
+        ))
       }
 
       // 3. Fetch cooked recipe IDs for this week (D-03: skip already-cooked)

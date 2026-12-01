@@ -45,6 +45,8 @@ import { SideEditor } from './SideEditor'
 import { useSlotSides } from '../../hooks/useSlotSides'
 import { FreezerPortions } from './FreezerPortions'
 import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
+import { AlsoMaking } from './AlsoMaking'
+import { usePlanExtras } from '../../hooks/usePlanExtras'
 import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
 import { PlanChatPanel } from './PlanChatPanel'
@@ -814,6 +816,7 @@ export function PlanGrid({
 
   const { data: awayMeals } = useAwayMeals(planId)
   const { data: slotSides } = useSlotSides(planId)
+  const { data: planExtras } = usePlanExtras(planId)
   const setFreezerPortions = useSetSlotFreezerPortions()
   const focusMemberName = (memberProfiles ?? []).find(p => p.id === focusMemberId)?.name
     ?? (householdMembers ?? []).find(hm => hm.user_id === focusMemberId)?.profiles?.display_name
@@ -913,6 +916,7 @@ export function PlanGrid({
                 meals={dayAway}
               />
             )}
+            <AlsoMaking planId={planId} dayIndex={i} entries={(planExtras ?? []).filter(extra => extra.day_index === i)} />
           </>
         }
       />
@@ -1096,6 +1100,9 @@ export function PlanGrid({
               onDropCancel={handleDropCancel}
               onEditDay={householdId ? setDayEditorIndex : undefined}
               onViewRecipe={setPeekRecipeId}
+              renderAlsoMaking={dayIndex => (
+                <AlsoMaking planId={planId} dayIndex={dayIndex} entries={(planExtras ?? []).filter(extra => extra.day_index === dayIndex)} />
+              )}
             />
           )}
         </div>

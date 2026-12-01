@@ -21,6 +21,10 @@ describe('queryKeys - feedback engine keys', () => {
   it('queryKeys.insights.household returns ["insights", householdId]', () => {
     expect(queryKeys.insights.household('hid')).toEqual(['insights', 'hid'])
   })
+
+  it('queryKeys.planExtras.list returns ["plan-extras", householdId, planId]', () => {
+    expect(queryKeys.planExtras.list('hid', 'pid')).toEqual(['plan-extras', 'hid', 'pid'])
+  })
 })
 
 describe('queryKeys.schedule', () => {

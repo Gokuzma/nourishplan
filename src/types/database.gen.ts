@@ -1569,6 +1569,67 @@ export type Database = {
           },
         ]
       }
+      plan_extras: {
+        Row: {
+          batches: number
+          created_at: string
+          created_by: string | null
+          day_index: number
+          household_id: string
+          id: string
+          made_at: string | null
+          note: string | null
+          plan_id: string
+          recipe_id: string
+        }
+        Insert: {
+          batches?: number
+          created_at?: string
+          created_by?: string | null
+          day_index: number
+          household_id: string
+          id?: string
+          made_at?: string | null
+          note?: string | null
+          plan_id: string
+          recipe_id: string
+        }
+        Update: {
+          batches?: number
+          created_at?: string
+          created_by?: string | null
+          day_index?: number
+          household_id?: string
+          id?: string
+          made_at?: string | null
+          note?: string | null
+          plan_id?: string
+          recipe_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_extras_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_extras_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_extras_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       plan_generations: {
         Row: {
           completed_at: string | null
