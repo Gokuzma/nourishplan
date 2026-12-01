@@ -47,10 +47,15 @@ describe('checkChanges', () => {
     expect(check([
       { day_index: 0, slot_name: 'Snacks', inventory_item_id: 'inv-someone-else', reason: '' },
       { day_index: 4, slot_name: 'Dinner', recipe_id: 'r-invented', reason: '' },
-      // A recipe id is not a food from the house, and the other way round
-      { day_index: 5, slot_name: 'Dinner', inventory_item_id: 'r-soup', reason: '' },
-      { day_index: 6, slot_name: 'Dinner', recipe_id: 'inv-bar', reason: '' },
     ])).toEqual([])
+  })
+
+  it('takes an offered id for what it is, whichever of the two fields it was written in', () => {
+    const kept = check([
+      { day_index: 5, slot_name: 'Dinner', inventory_item_id: 'r-soup', reason: '' },
+      { day_index: 6, slot_name: 'Snacks', recipe_id: 'inv-bar', reason: '' },
+    ])
+    expect(kept.map(change => [change.recipe_id, change.inventory_item_id])).toEqual([['r-soup', undefined], [undefined, 'inv-bar']])
   })
 
   it('drops a change that names both a recipe and a food, or neither', () => {
