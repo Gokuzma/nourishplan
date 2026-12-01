@@ -1,5 +1,16 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## LIVE 2026-12-01 (all on `main`; migrations through 064 applied)
+
+- **Prices:** in-store prices are preferred over delivery-app ones (`_shared/pricePreference.ts`); a store named on a list item overrides.
+- **Home:** `/` goes to Today; the Welcome page is gone (guide link at the bottom of Today).
+- **Plan chat:** `plan-chat` function + `PlanChatPanel` (40 messages a day, stored in `plan_chat_messages`).
+- **Recipes:** "Add to plan" on a recipe; ticked suggestions can be saved as a new recipe.
+- **The List:** "Don't save this to my foods" (note part `one-off`); removals and edits show at once; a fees-and-tip line (`grocery_lists.fees_amount/fees_label`, logged as spend once at checkout via `fees_logged_at`); Group by store with subtotals; a **Pharmacy** category (non-food like Household: `isNonFoodCategory`); "Add from a screenshot" (`read-cart-screenshot` function + `ScreenshotImport.tsx`, review before adding).
+- **Generate:** on a week already under way it plans from today on and leaves earlier days as they are (the client sends its local date as `today`).
+- **Data:** the household's Dec 1 Superstore and Costco-on-Instacart carts were entered on the list with saved prices (store name "Costco Instacart").
+- Not yet done: in-store Costco prices beside the Instacart ones after an in-person trip; editing categories (declined for now); Ledger integration (waiting on the owner).
+
 ## LIVE as of 2026-11-30 23:30 UTC (deployed with `npx vercel deploy --prod --yes` from `main`)
 
 The Vercel free plan allows 100 deployments a day and that day's pushes used them all (L-080); for about two hours the site sat one commit behind while the database and planner were ahead. It cleared the same evening. **Push in batches, and check the live bundle before saying "live".**
