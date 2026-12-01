@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from 'react'
+import { RECIPE_TYPES } from '../../utils/recipeSupply'
 import { useIngredientUnitBackfill } from '../../hooks/useIngredientUnitBackfill'
 import {
   useRecipe,
@@ -468,6 +469,20 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
       updateRecipe.mutate({ id: recipe.id, updates: { name: trimmed } })
     }
     setLocalName(null)
+  }
+
+  // A dessert or a side is not a meal: picking either clears the meals, and
+  // picking a meal clears them.
+  function handleToggleType(type: string) {
+    if (!recipe) return
+    const current = recipe.meal_types ?? []
+    const isExtra = (t: string) => t === 'Dessert' || t === 'Side'
+    const next = current.includes(type)
+      ? current.filter(t => t !== type)
+      : isExtra(type)
+        ? [type]
+        : [...current.filter(t => !isExtra(t)), type]
+    updateRecipe.mutate({ id: recipe.id, updates: { meal_types: next } })
   }
 
   function handleDescriptionBlur() {
@@ -947,6 +962,42 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
               className="w-full serif-italic"
               style={{ fontSize: 15, color: 'var(--ink-dim)', background: 'transparent', border: 0, borderBottom: '1px dashed var(--rule-soft)', padding: '2px 0' }}
             />
+          )}
+
+          {/* What the recipe is for: the meals it can be planned at, or a dessert or side */}
+          {recipe && (
+            <div data-testid="recipe-types">
+              <span className="eyebrow block mb-1">This recipe is for</span>
+              <div className="flex gap-2 flex-wrap">
+                {RECIPE_TYPES.map(type => {
+                  const on = (recipe.meal_types ?? []).includes(type)
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => handleToggleType(type)}
+                      className="mono"
+                      style={{
+                        fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '6px 10px', cursor: 'pointer',
+                        border: '1px solid var(--rule-c)',
+                        background: on ? 'var(--ink)' : 'transparent',
+                        color: on ? 'var(--paper)' : 'var(--ink-dim)',
+                      }}
+                    >
+                      {type}
+                    </button>
+                  )
+                })}
+              </div>
+              <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
+                {(recipe.meal_types ?? []).some(type => type === 'Dessert' || type === 'Side')
+                  ? 'Generate does not plan this as a meal. Add it to a meal with "+" or to a day with "+ make".'
+                  : (recipe.meal_types ?? []).length === 0
+                    ? 'Nothing picked: Generate may plan it at any meal.'
+                    : 'Generate plans it only at the meals picked.'}
+              </p>
+            </div>
           )}
 
           {/* Ways to cook it with what is in the house, or for less */}
