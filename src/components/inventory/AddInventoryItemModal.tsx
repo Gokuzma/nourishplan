@@ -31,6 +31,15 @@ function defaultExpiryDate(item?: InventoryItem | null): string {
   return ''
 }
 
+interface ServingText { size: string; calories: string; protein: string; carbs: string; fat: string }
+const NO_SERVING: ServingText = { size: '', calories: '', protein: '', carbs: '', fat: '' }
+const SERVING_NUTRIENTS: { key: 'calories' | 'protein' | 'carbs' | 'fat'; label: string }[] = [
+  { key: 'calories', label: 'Calories' },
+  { key: 'protein', label: 'Protein (g)' },
+  { key: 'carbs', label: 'Carbs (g)' },
+  { key: 'fat', label: 'Fat (g)' },
+]
+
 export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, leftoverDefaults, defaultLocation }: AddInventoryItemModalProps) {
   const addItem = useAddInventoryItem()
   const updateItem = useUpdateInventoryItem()
@@ -56,6 +65,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
   const [store, setStore] = useState('')
   const [isStaple, setIsStaple] = useState(false)
   const [isOpened, setIsOpened] = useState(false)
+  // One serving and what is in it, as on the package (all optional)
+  const [serving, setServing] = useState<ServingText>(NO_SERVING)
   // For an item kept by count: the size of one (945 ml, 50 g)
   const [unitSize, setUnitSize] = useState<number | ''>('')
   const [unitSizeUnit, setUnitSizeUnit] = useState<SizeUnit>('g')
@@ -76,6 +87,15 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setPurchasePrice(editItem.purchase_price ?? '')
       setIsStaple(editItem.is_staple)
       setIsOpened(editItem.is_opened)
+      setServing({
+        size: editItem.unit === 'units'
+          ? (editItem.servings_per_unit != null ? String(editItem.servings_per_unit) : '')
+          : (editItem.serving_grams != null ? String(editItem.serving_grams) : ''),
+        calories: editItem.serving_calories != null ? String(editItem.serving_calories) : '',
+        protein: editItem.serving_protein_g != null ? String(editItem.serving_protein_g) : '',
+        carbs: editItem.serving_carbs_g != null ? String(editItem.serving_carbs_g) : '',
+        fat: editItem.serving_fat_g != null ? String(editItem.serving_fat_g) : '',
+      })
       setUnitSize(editItem.unit_size != null ? Number(editItem.unit_size) : '')
       setUnitSizeUnit(editItem.unit_size_unit === 'ml' ? 'ml' : 'g')
       setIsReadyMeal(editItem.is_ready_meal)
@@ -93,6 +113,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setStore('')
       setIsStaple(false)
       setIsOpened(false)
+      setServing(NO_SERVING)
       setUnitSize('')
       setUnitSizeUnit('g')
     } else if (scanResult?.product) {
@@ -106,6 +127,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setStore('')
       setIsStaple(false)
       setIsOpened(false)
+      setServing(NO_SERVING)
       setUnitSize('')
       setUnitSizeUnit('g')
     } else {
@@ -119,6 +141,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setStore('')
       setIsStaple(false)
       setIsOpened(false)
+      setServing(NO_SERVING)
       setUnitSize('')
       setUnitSizeUnit('g')
     }
@@ -137,6 +160,27 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
     return fromBarcode
       ? { is_ready_meal: true, ...fromBarcode, nutrition_source: 'barcode' as const }
       : { is_ready_meal: true }
+  }
+
+  // The serving fields as typed: an empty box clears that value. Nutrition
+  // typed by hand is no longer an estimate or a barcode reading.
+  function servingFields() {
+    const number = (text: string) => (text.trim() !== '' && Number.isFinite(Number(text)) && Number(text) >= 0 ? Number(text) : null)
+    const size = number(serving.size)
+    const typed = {
+      serving_grams: unit === 'units' ? null : (size != null && size > 0 ? size : null),
+      servings_per_unit: unit === 'units' ? (size != null && size > 0 && size <= 50 ? size : null) : null,
+      serving_calories: number(serving.calories),
+      serving_protein_g: number(serving.protein),
+      serving_carbs_g: number(serving.carbs),
+      serving_fat_g: number(serving.fat),
+    }
+    const unchanged = !!editItem
+      && typed.serving_calories === (editItem.serving_calories ?? null)
+      && typed.serving_protein_g === (editItem.serving_protein_g ?? null)
+      && typed.serving_carbs_g === (editItem.serving_carbs_g ?? null)
+      && typed.serving_fat_g === (editItem.serving_fat_g ?? null)
+    return { ...typed, nutrition_source: (unchanged ? (editItem!.nutrition_source ?? null) : null) as 'estimate' | 'barcode' | null }
   }
 
   async function handleSubmit(e: React.FormEvent, addAnother = false) {
@@ -169,6 +213,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
             unit_size: unit === 'units' ? each.gramsEach : null,
             unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
             is_ready_meal: isReadyMeal,
+            ...servingFields(),
           },
         })
       } else {
@@ -188,6 +233,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
           is_leftover: leftoverDefaults ? true : undefined,
           leftover_from_recipe_id: leftoverDefaults ? leftoverDefaults.recipeId : undefined,
+          ...(serving.size || serving.calories || serving.protein || serving.carbs || serving.fat ? servingFields() : {}),
           ...readyMealFields(),
         })
       }
@@ -202,6 +248,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
         setStore('')
         setIsStaple(false)
         setIsOpened(false)
+        setServing(NO_SERVING)
         setUnitSize('')
         setUnitSizeUnit('g')
         setIsReadyMeal(false)
@@ -402,6 +449,23 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                 )}
               </span>
             </label>
+
+            <div>
+              <span className="block text-sm font-medium text-text/70 mb-1">A serving and its nutrition (optional)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="col-span-2 block">
+                  <span className="text-xs text-text/50">{unit === 'units' ? 'Servings in each one (1 for a bar, 6 for a box of six)' : 'One serving is (g or ml)'}</span>
+                  <input type="number" inputMode="decimal" min={0} step="any" value={serving.size} onChange={e => setServing({ ...serving, size: e.target.value })} aria-label={unit === 'units' ? 'Servings in each one' : 'Serving size'} className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
+                </label>
+                {SERVING_NUTRIENTS.map(nutrient => (
+                  <label key={nutrient.key} className="block">
+                    <span className="text-xs text-text/50">{nutrient.label}</span>
+                    <input type="number" inputMode="decimal" min={0} step="any" value={serving[nutrient.key]} onChange={e => setServing({ ...serving, [nutrient.key]: e.target.value })} aria-label={`${nutrient.label} per serving`} className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-text/50 mt-1">Per serving, as on the package. Used when this is put on the plan as a snack or a ready meal.</p>
+            </div>
 
             {/* Rarely-used fields, tucked away to keep the common path short */}
             <button
