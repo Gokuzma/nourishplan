@@ -39,8 +39,9 @@ describe('AppShell', () => {
     expect(screen.getAllByText('Grocery').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Recipes').length).toBeGreaterThan(0)
     expect(screen.getAllByText('More').length).toBeGreaterThan(0)
-    // Home moved into the drawer; Grocery took the permanent tab slot
-    expect(screen.getAllByText('Home').length).toBeGreaterThan(0)
+    // Today is the home page; the welcome overview sits in the drawer
+    expect(screen.getAllByText('Welcome').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Home')).toBeNull()
     expect(screen.queryByText('Foods')).toBeNull()
   })
 
@@ -53,7 +54,7 @@ describe('AppShell', () => {
       )
     )
 
-    expect(screen.getByText('Home')).toBeInTheDocument()
+    expect(screen.queryByText('Home')).toBeNull()
     expect(screen.getByText('Today')).toBeInTheDocument()
     expect(screen.getByText('Recipes')).toBeInTheDocument()
     expect(screen.queryByText('Meals')).toBeNull()
