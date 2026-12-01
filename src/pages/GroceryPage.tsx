@@ -497,9 +497,9 @@ export function GroceryPage() {
                                 item={item}
                                 knownStores={knownStores}
                                 plainNameFor={name => {
-                                  // A price saved under another name for the same product (its note begins with this item's name)
+                                  // A price saved under another name for the same product (its note begins with this item's name, then its pack)
                                   const lower = name.trim().toLowerCase()
-                                  const alias = foodPrices.find(price => (price.source_note ?? '').toLowerCase().startsWith(`${lower} (`) && price.food_name.toLowerCase() !== lower)
+                                  const alias = foodPrices.find(price => (price.source_note ?? '').toLowerCase().startsWith(`${lower} `) && price.food_name.toLowerCase() !== lower)
                                   return alias?.food_name ?? ''
                                 }}
                                 sizeOfOneFor={name => {
