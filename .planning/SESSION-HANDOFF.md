@@ -1,5 +1,20 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## LIVE 2026-12-01, later (all on `main`; migrations through 077 applied)
+
+- **The List:** fees, tax and discounts are lines with a store each (`grocery_list_charges`, `ListCharges.tsx`); by store, a section's subtotal includes its lines. "Add from a screenshot" keeps the product's exact title, a plain name for recipes, a brand, and the size of one piece with its unit (g/ml). Saved prices carry `brand` and `unit_size_unit`; products are shown and added by their store title (`productTitle`). 36 of the household's ~56 saved products have confirmed store titles; the rest wait on a store look-up (list in the conversation of this date).
+- **Plan page budget strip:** Remaining takes off what the list has spoken for (own unticked items plus charges).
+- **Inventory:** search across all three places; opens on Pantry; an Opened tick box; units with a size of one (`unit_size`, `unit_size_unit`), used ahead of a saved price's figure; a Store field beside the price when adding.
+- **Generate:** leaves days gone by alone, and today's meals past a per-household hour (`households.meal_cutoff_hours`, set on the Household page; the client sends `today` and `localHour`). Only snack recipes go in Snacks; inventory items marked as snacks are offered there. Dessert and Side recipes are not planned as meals.
+- **Leftovers rule:** a Cook meal can feed two later meals when the extra portions are no more than its own eaters; Batch unchanged (`_shared/eatSlotFill.ts`).
+- **Freezer servings:** Batch meals make extra servings (`households.batch_freezer_portions`, null = one per person; `meal_plan_slots.freezer_portions`, editable per meal); after cooking they can go into the freezer as a ready meal.
+- **"Also making"** (`plan_extras`, `AlsoMaking.tsx`): cooking that is not a meal, in batches; a "+ make" link beside "schedule"; bought for until ticked Made; never touched by Generate; survives deleting the week (migration 075 triggers).
+- **"+" on a meal** (`slot_sides.recipe_id`, `SideEditor.tsx`): add a recipe (sides and desserts listed first) or a typed item to any planned meal; counted in nutrition; a recipe is bought for.
+- **Recipes:** Dessert and Side types (`RECIPE_TYPES`); a `description` on recipes saved from drafts; Discover gives a requested dish as a mix of plain and creative versions; a recipe helper chat (`recipe-chat`, `RecipeHelperPanel.tsx`, `recipe_chat_messages`, 40 messages a day) that drafts recipes from the inventory and saves chosen ones through `recipe-supply` commit.
+- **The household's schedule** was reset by request on this date (Mon-Sun week; Sunday dinner is the one Batch night). Its week starts on Monday: see L-082.
+- **Not verified end to end:** the household's own week through Generate (leftover placement, the Friday lunch split, freezer servings on Sunday); a checkout with fees, tax and discounts; the freezer offer after cooking; inventory snacks filling a Snacks slot on real data.
+- **Open:** Monday lunch has no source inside the week (Sunday's dinner is last week's plan); additions to a meal are deleted with the week and stay on the slot when its meal is swapped; a saved draft can be saved twice after a page reload; editing categories (declined for now); Ledger integration (waiting on the owner).
+
 ## LIVE 2026-12-01 (all on `main`; migrations through 064 applied)
 
 - **Prices:** in-store prices are preferred over delivery-app ones (`_shared/pricePreference.ts`); a store named on a list item overrides.
