@@ -275,7 +275,10 @@ serve(async (req) => {
       const existingLower = new Set(existingNames.map((n) => n.toLowerCase()));
 
       const systemFor = (n: number) =>
-        `You suggest recipes a family will get EXCITED to cook this week. Generate exactly ${n} distinct, realistic, appealing recipes. ` +
+        // Asked for a particular dish, the family wants that dish, made the ordinary way
+        (craving
+          ? `A family has asked for a particular dish. Give them that dish, made the ordinary, everyday way most people make it, with common ingredients. Do not dress it up: no unusual ingredients, no fusion, no gourmet twists, no extra components they did not ask for. Generate exactly ${n} distinct recipes. `
+          : `You suggest recipes a family will get EXCITED to cook this week. Generate exactly ${n} distinct, realistic, appealing recipes. `) +
         (targetSlot
           ? `Every recipe must genuinely suit the ${targetSlot} slot. `
           : `Spread suggestions across Breakfast, Lunch, Dinner, and Snacks. `) +
@@ -284,15 +287,15 @@ serve(async (req) => {
         `Use realistic per-100g nutrition. Keep instructions concise. ${DISPLAY_UNIT_RULES} No prose, no markdown fences.`;
 
       const contextLines = [
-        craving ? `The family is in the mood for: ${craving}.` : "",
+        craving ? `The family asked for: ${craving}. Every suggestion must plainly be that dish. Keep each one simple: a short ingredient list and few steps.` : "",
         restrictions.length ? `Dietary restrictions (MUST respect): ${restrictions.join(", ")}.` : "",
         allergies.length ? `Allergies (NEVER include these): ${allergies.join(", ")}.` : "",
         avoids.length ? `Foods the family avoids: ${avoids.join(", ")}.` : "",
         // "Fun new recipes" stops anchoring on what they already rate highly.
-        inventoryFocus === 0
+        inventoryFocus === 0 && !craving
           ? "Surprise them: suggest dishes, cuisines and techniques unlike what is already in their cookbook. Do not build around what might be in their pantry."
           : favourites.length ? `Recipes they rated highly (match this taste, don't repeat them): ${favourites.join(", ")}.` : "",
-        inventoryFocus === 2 && pantryNames.length
+        (inventoryFocus === 2 || (craving && inventoryFocus !== 0)) && pantryNames.length
           ? `They already have these in the house, listed soonest-to-expire first. Build each recipe mainly from them so little extra shopping is needed: ${pantryNames.join(", ")}.`
           : "",
         weeklyBudget > 0
@@ -308,7 +311,11 @@ serve(async (req) => {
           ...contextLines,
           `Generate ${n} ${targetSlot ?? ""} recipe suggestions.`,
           !targetSlot && !craving ? `Make them for: ${slots.join(" and ")}.` : "",
-          `For variety, lean towards ${VARIETY_ANGLES[i % VARIETY_ANGLES.length]} where it fits.`,
+          craving
+            ? (i === 0
+              ? "The first suggestion is the plain, classic version, exactly as asked and nothing more. Any others are small, familiar variations of it (a different bread, cheese or common topping), never a different dish."
+              : "Suggest small, familiar variations of it (a different bread, cheese or common topping), never a different dish.")
+            : `For variety, lean towards ${VARIETY_ANGLES[i % VARIETY_ANGLES.length]} where it fits.`,
         ].filter(Boolean).join("\n");
       };
 
