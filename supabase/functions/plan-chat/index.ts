@@ -100,7 +100,8 @@ function dayName(weekStart: string, dayIndex: number): string {
 function slotNote(slot: SlotRow): string | null {
   if (slot.leftover_of_day != null) return "leftovers of an earlier meal, cannot be changed here";
   if (slot.is_placeholder) return "left open to decide on the day, cannot be changed here";
-  if (slot.fill_source) return "a ready-made meal";
+  if (slot.fill_source === "ready_meal") return "a ready-made meal";
+  if (slot.fill_source === "leftover") return "leftovers";
   return null;
 }
 
