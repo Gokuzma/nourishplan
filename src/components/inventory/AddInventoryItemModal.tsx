@@ -127,7 +127,17 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setStore('')
       setIsStaple(false)
       setIsOpened(false)
-      setServing(NO_SERVING)
+      // What the barcode's product record says about a serving, to check and correct
+      const scanned = barcodeServingNutrition(scanResult.product)
+      setServing(scanned
+        ? {
+            size: '',
+            calories: String(scanned.serving_calories),
+            protein: scanned.serving_protein_g != null ? String(scanned.serving_protein_g) : '',
+            carbs: scanned.serving_carbs_g != null ? String(scanned.serving_carbs_g) : '',
+            fat: scanned.serving_fat_g != null ? String(scanned.serving_fat_g) : '',
+          }
+        : NO_SERVING)
       setUnitSize('')
       setUnitSizeUnit('g')
     } else {
@@ -180,7 +190,10 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       && typed.serving_protein_g === (editItem.serving_protein_g ?? null)
       && typed.serving_carbs_g === (editItem.serving_carbs_g ?? null)
       && typed.serving_fat_g === (editItem.serving_fat_g ?? null)
-    return { ...typed, nutrition_source: (unchanged ? (editItem!.nutrition_source ?? null) : null) as 'estimate' | 'barcode' | null }
+    // Numbers left as the barcode gave them are still a barcode reading
+    const scanned = !editItem && scanResult?.product ? barcodeServingNutrition(scanResult.product) : null
+    const asScanned = !!scanned && typed.serving_calories === scanned.serving_calories
+    return { ...typed, nutrition_source: (unchanged ? (editItem!.nutrition_source ?? null) : asScanned ? 'barcode' : null) as 'estimate' | 'barcode' | null }
   }
 
   async function handleSubmit(e: React.FormEvent, addAnother = false) {
