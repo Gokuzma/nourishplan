@@ -13,7 +13,7 @@ interface GuideSection {
 const QUICK_START_STEPS = [
   'Create your account and household, and invite your family from the Household page.',
   'Teach it your reality: set each member\'s nutrition targets, dietary restrictions, weekly schedule, and the household budget.',
-  'Stock the cookbook — tap ✨ Discover on the Recipes page for suggestions matched to your tastes, import favourites from the web, or build your own.',
+  'Stock the cookbook — tap Discover on the Recipes page for suggestions matched to your tastes, import favourites from the web, or build your own.',
   'Compose the week on the Plan page: pick the recipes you\'re excited about, lock them, then Generate Plan to fill the rest within your constraints.',
   'Shop from the auto-built grocery list, cook with Cook Mode, and rate meals — every rating makes next week\'s plan smarter.',
 ]
@@ -122,7 +122,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     title: 'Discovering Recipes',
     intro: 'The cookbook is the planner\'s pantry of ideas — the more good options it holds, the better your weeks get. Discover is the fastest way to stock it with meals your family will actually want.',
     steps: [
-      'Head to the Recipes page and tap "✨ Discover".',
+      'Head to the Recipes page and tap "Discover".',
       'Type what you\'re in the mood for — "cozy soups", "high-protein, kid-friendly", "15-minute dinners" — and optionally pick a meal slot.',
       'Set the slider: "Fun new recipes" for dishes unlike your cookbook, "Our usual taste" for more of what you rate highly, or "What we have" to build from your inventory. Your weekly budget is kept in mind at every setting.',
       'Tap "Suggest recipes". Suggestions are tailored to your household: they respect dietary restrictions and allergies, avoid won\'t-eat foods, lean toward the tastes of your highly-rated recipes, and never duplicate what you already have.',

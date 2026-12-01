@@ -105,7 +105,7 @@ export function RecipesPage() {
           onClick={() => setDiscoverOpen(true)}
           className="btn btn-sm"
         >
-          ✨ Discover
+          Discover
         </button>
         <button
           onClick={() => setFillGapsOpen(true)}
@@ -147,7 +147,7 @@ export function RecipesPage() {
             onClick={() => setDiscoverOpen(true)}
             className="btn btn-primary btn-sm mt-4"
           >
-            ✨ Discover recipes
+            Discover recipes
           </button>
         </div>
       ) : (

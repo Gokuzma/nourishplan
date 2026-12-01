@@ -243,7 +243,7 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, onCreate, onHol
                 onClick={() => navigate('/recipes')}
                 className="btn btn-primary btn-sm mt-3"
               >
-                ✨ Discover recipes
+                Discover recipes
               </button>
             </div>
           ) : total === 0 ? (
