@@ -915,3 +915,8 @@
 }
 
 .print-only { display: none; }
+
+/* A chat panel is open down the right-hand side: the page gives it its width */
+@media (min-width: 768px) {
+  body.side-panel-open { padding-right: 380px; }
+}
