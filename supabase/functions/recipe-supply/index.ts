@@ -275,9 +275,9 @@ serve(async (req) => {
       const existingLower = new Set(existingNames.map((n) => n.toLowerCase()));
 
       const systemFor = (n: number) =>
-        // Asked for a particular dish, the family wants that dish, made the ordinary way
+        // Asked for a particular dish, the family wants that dish: some plain, some with a twist
         (craving
-          ? `A family has asked for a particular dish. Give them that dish, made the ordinary, everyday way most people make it, with common ingredients. Do not dress it up: no unusual ingredients, no fusion, no gourmet twists, no extra components they did not ask for. Generate exactly ${n} distinct recipes. `
+          ? `A family has asked for a particular dish. Every suggestion must plainly be that dish. Some are to be the ordinary, everyday version and some a creative take; the request says which. An ordinary one is made the way most people make it, with common ingredients and nothing added. A creative one has one clear twist and still uses ingredients an ordinary supermarket sells. Generate exactly ${n} distinct recipes. `
           : `You suggest recipes a family will get EXCITED to cook this week. Generate exactly ${n} distinct, realistic, appealing recipes. `) +
         (targetSlot
           ? `Every recipe must genuinely suit the ${targetSlot} slot. `
@@ -287,7 +287,7 @@ serve(async (req) => {
         `Use realistic per-100g nutrition. Keep instructions concise. ${DISPLAY_UNIT_RULES} No prose, no markdown fences.`;
 
       const contextLines = [
-        craving ? `The family asked for: ${craving}. Every suggestion must plainly be that dish. Keep each one simple: a short ingredient list and few steps.` : "",
+        craving ? `The family asked for: ${craving}. Every suggestion must plainly be that dish.` : "",
         restrictions.length ? `Dietary restrictions (MUST respect): ${restrictions.join(", ")}.` : "",
         allergies.length ? `Allergies (NEVER include these): ${allergies.join(", ")}.` : "",
         avoids.length ? `Foods the family avoids: ${avoids.join(", ")}.` : "",
@@ -311,10 +311,16 @@ serve(async (req) => {
           ...contextLines,
           `Generate ${n} ${targetSlot ?? ""} recipe suggestions.`,
           !targetSlot && !craving ? `Make them for: ${slots.join(" and ")}.` : "",
+          // The first half of the requests bring the plain versions, the rest the creative ones;
+          // a single request is split between the two.
           craving
-            ? (i === 0
-              ? "The first suggestion is the plain, classic version, exactly as asked and nothing more. Any others are small, familiar variations of it (a different bread, cheese or common topping), never a different dish."
-              : "Suggest small, familiar variations of it (a different bread, cheese or common topping), never a different dish.")
+            ? (n >= count
+              ? "The first suggestion is the plain, classic version, exactly as asked and nothing more. Make about half of them ordinary (small, familiar variations: a different bread, cheese or common topping) and the rest creative takes, each with one clear twist."
+              : i === 0
+                ? "These are the ordinary ones. The first is the plain, classic version, exactly as asked and nothing more; any others are small, familiar variations of it (a different bread, cheese or common topping)."
+              : i < Math.ceil(Math.ceil(count / RECIPES_PER_CALL) / 2)
+                ? "These are ordinary ones too: small, familiar variations of it (a different bread, cheese or common topping), not the plain classic itself, which is already covered."
+                : "These are the creative ones: each still plainly that dish, with one clear twist (another cuisine's flavours, a different way of cooking it, an unexpected but easy-to-find ingredient).")
             : `For variety, lean towards ${VARIETY_ANGLES[i % VARIETY_ANGLES.length]} where it fits.`,
         ].filter(Boolean).join("\n");
       };
