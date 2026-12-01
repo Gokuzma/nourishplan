@@ -15,7 +15,7 @@ import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
-import { isCountUnit, isOwnEntryNote, missingForSavedFood, savedFoodPrice } from '../utils/savedFood'
+import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
 
 /** Marks a list item whose cost is a sale price (kept in its note). */
 const SALE_NOTE = 'sale price'
@@ -496,9 +496,9 @@ export function GroceryPage() {
                               <GroceryItemEdit
                                 item={item}
                                 knownStores={knownStores}
-                                gramsEachFor={name => {
+                                sizeOfOneFor={name => {
                                   const known = foodPrices.find(price => price.food_name.toLowerCase() === name.trim().toLowerCase() && price.grams_per_unit != null)
-                                  return known ? Number(known.grams_per_unit) : null
+                                  return known ? { amount: Number(known.grams_per_unit), unit: known.unit_size_unit === 'ml' ? 'ml' : 'g' } : null
                                 }}
                                 onSave={(patch, store, typedCost, extra) => {
                                   updateItem.mutate({
@@ -514,6 +514,7 @@ export function GroceryPage() {
                                     cost: typedCost,
                                     store,
                                     gramsEach: extra.gramsEach,
+                                    eachUnit: extra.eachUnit,
                                   }
                                   // A sale price is for this shop only: the saved regular price stays
                                   if (item.is_manual && !extra.isSale && !extra.dontSave && missingForSavedFood(complete).length === 0 && typedCost != null) {
@@ -778,19 +779,19 @@ interface GroceryItemEditProps {
     patch: { food_name?: string; quantity?: number | null; unit?: string | null; category?: string; estimated_cost?: number | null },
     store: string,
     typedCost: number | null,
-    extra: { gramsEach: number | null; isSale: boolean; dontSave: boolean },
+    extra: { gramsEach: number | null; eachUnit: 'g' | 'ml'; isSale: boolean; dontSave: boolean },
   ) => void
   /** Stores the household already has prices from, offered while typing. */
   knownStores: string[]
   /** What one of this food weighs, when a saved price already says. */
-  gramsEachFor: (name: string) => number | null
+  sizeOfOneFor: (name: string) => { amount: number; unit: SizeUnit } | null
   onDelete: () => void
   onCancel: () => void
   /** Estimates a cost from the amount when the cost is left blank; null when it cannot. */
   estimateCost: (food_name: string, quantity: number | null, unit: string | null, store: string) => number | null
 }
 
-function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, gramsEachFor }: GroceryItemEditProps) {
+function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, knownStores, sizeOfOneFor }: GroceryItemEditProps) {
   // The store is kept on an item you added yourself as "Added by you · Store"
   const noteParts = item.is_manual ? (item.notes ?? '').split(' · ').slice(1) : []
   const [store, setStore] = useState<string>(noteParts.find(part => part !== SALE_NOTE && part !== ONE_OFF_NOTE) ?? '')
@@ -798,10 +799,13 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
   const [dontSave, setDontSave] = useState(noteParts.includes(ONE_OFF_NOTE))
   // A sale price counts on this list but leaves the saved regular price alone
   const [isSale, setIsSale] = useState(noteParts.includes(SALE_NOTE))
-  const [gramsEach, setGramsEach] = useState<string>(() => {
-    const known = gramsEachFor(item.food_name)
-    return known != null ? String(known) : ''
+  // The size of one piece of a counted food, in the unit it is sold in (945 ml, 50 g)
+  const [eachAmount, setEachAmount] = useState<string>(() => {
+    const known = sizeOfOneFor(item.food_name)
+    return known != null ? String(known.amount) : ''
   })
+  const [eachSizeUnit, setEachSizeUnit] = useState<SizeUnit>(() => sizeOfOneFor(item.food_name)?.unit ?? 'g')
+  const each = sizeOfOne(eachAmount.trim() === '' ? null : Number(eachAmount), eachSizeUnit)
   const [name, setName] = useState(item.food_name)
   const [quantity, setQuantity] = useState<string>(item.quantity != null ? String(item.quantity) : '')
   const [unit, setUnit] = useState<string>(item.unit ?? '')
@@ -816,7 +820,8 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
     unit: unit.trim() === '' ? null : unit.trim(),
     cost: cost.trim() === '' ? null : Number(cost),
     store,
-    gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach),
+    gramsEach: each.gramsEach,
+    eachUnit: each.eachUnit,
   })
 
   function handleSave() {
@@ -829,7 +834,7 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
       unit: amountUnit,
       category,
       estimated_cost: cost.trim() === '' ? estimateCost(food_name, amount, amountUnit, store.trim()) : Number(cost),
-    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: gramsEach.trim() === '' ? null : Number(gramsEach), isSale, dontSave })
+    }, store.trim(), cost.trim() === '' ? null : Number(cost), { gramsEach: each.gramsEach, eachUnit: each.eachUnit, isSale, dontSave })
   }
 
   return (
@@ -915,19 +920,31 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
           </label>
         )}
         {item.is_manual && !isNonFoodCategory(category) && isCountUnit(unit) && (
-          <label className="block">
-            <span className="eyebrow">Size of one (g or ml)</span>
-            <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              value={gramsEach}
-              onChange={e => setGramsEach(e.target.value)}
-              placeholder="e.g. 50 for a large egg"
-              className="w-full mt-1 mono tnum"
-              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
-            />
-          </label>
+          <div className="block">
+            <span className="eyebrow">Size of one</span>
+            <div className="flex gap-2 mt-1">
+              <input
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={eachAmount}
+                onChange={e => setEachAmount(e.target.value)}
+                placeholder="e.g. 50 for a large egg"
+                aria-label="Size of one"
+                className="flex-1 min-w-0 mono tnum"
+                style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
+              />
+              <select
+                value={eachSizeUnit}
+                onChange={e => setEachSizeUnit(e.target.value as SizeUnit)}
+                aria-label="Unit for the size of one"
+                style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
+              >
+                {SIZE_UNITS.map(sizeUnit => <option key={sizeUnit} value={sizeUnit}>{sizeUnit}</option>)}
+              </select>
+            </div>
+          </div>
         )}
         {item.is_manual && (
           <label className="flex items-center gap-2 cursor-pointer" style={{ fontSize: 13 }}>

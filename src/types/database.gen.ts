@@ -505,6 +505,7 @@ export type Database = {
           food_id: string
           food_name: string
           grams_per_unit: number | null
+          unit_size_unit: string | null
           household_id: string
           id: string
           pack_count: number | null
@@ -523,6 +524,7 @@ export type Database = {
           food_id: string
           food_name: string
           grams_per_unit?: number | null
+          unit_size_unit?: string | null
           household_id: string
           id?: string
           pack_count?: number | null
@@ -541,6 +543,7 @@ export type Database = {
           food_id?: string
           food_name?: string
           grams_per_unit?: number | null
+          unit_size_unit?: string | null
           household_id?: string
           id?: string
           pack_count?: number | null

@@ -4,7 +4,7 @@ import { prepareReceiptImage, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImag
 import { useAddManualGroceryItem } from '../../hooks/useAddManualGroceryItem'
 import { useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../../hooks/useFoodPrices'
 import { categorizeFoodName, isNonFoodCategory } from '../../utils/groceryGeneration'
-import { missingForSavedFood, savedFoodPrice } from '../../utils/savedFood'
+import { SIZE_UNITS, missingForSavedFood, savedFoodPrice, sizeOfOne, type SizeUnit } from '../../utils/savedFood'
 
 interface ScreenshotImportProps {
   listId?: string
@@ -19,6 +19,7 @@ interface Row {
   quantity: string
   unit: string
   gramsEach: string
+  eachUnit: SizeUnit
   price: string
 }
 
@@ -60,12 +61,13 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       const { data, error: fnError } = await supabase.functions.invoke('read-cart-screenshot', { body: { images } })
       if (fnError) throw fnError
       if (!data?.success) throw new Error(data?.error || 'Could not read that screenshot.')
-      const items = data.items as { name: string; quantity: number | null; unit: string | null; grams_each: number | null; price: number | null }[]
+      const items = data.items as { name: string; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }[]
       setRows(items.map(item => ({
         name: item.name,
         quantity: item.quantity != null ? String(item.quantity) : '',
         unit: item.unit ?? '',
         gramsEach: item.grams_each != null ? String(item.grams_each) : '',
+        eachUnit: item.each_unit === 'ml' ? 'ml' : 'g',
         price: item.price != null ? String(item.price) : '',
       })))
       setStore(typeof data.store === 'string' ? data.store : '')
@@ -91,7 +93,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       unit: row.unit || null,
       cost: numberOrNull(row.price),
       store: store.trim(),
-      gramsEach: numberOrNull(row.gramsEach),
+      ...sizeOfOne(numberOrNull(row.gramsEach), row.eachUnit),
     }
   }
 
@@ -175,17 +177,23 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
                     <input type="text" value={row.name} onChange={e => updateRow(index, { name: e.target.value })} maxLength={80} aria-label="Item name" className="flex-1 min-w-0" style={fieldStyle} />
                     <button type="button" onClick={() => setRows(current => (current ?? []).filter((_, i) => i !== index))} aria-label={`Leave out ${row.name}`} className="btn btn-sm">×</button>
                   </div>
-                  <div className="grid gap-2 mt-1" style={{ gridTemplateColumns: countUnit ? '1fr 1fr 1fr 1fr' : '1fr 1fr 1fr' }}>
+                  <div className="grid gap-2 mt-1" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                     <input type="number" inputMode="decimal" min={0} step="any" value={row.quantity} onChange={e => updateRow(index, { quantity: e.target.value })} placeholder="Amount" aria-label="Amount" className="w-full mono tnum" style={fieldStyle} />
                     <select value={row.unit} onChange={e => updateRow(index, { unit: e.target.value })} aria-label="Unit" className="w-full" style={fieldStyle}>
                       <option value="">unit</option>
                       {UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
                     </select>
-                    {countUnit && (
-                      <input type="number" inputMode="decimal" min={0} step="any" value={row.gramsEach} onChange={e => updateRow(index, { gramsEach: e.target.value })} placeholder="g or ml each" aria-label="Size of one, in g or ml" className="w-full mono tnum" style={fieldStyle} />
-                    )}
                     <input type="number" inputMode="decimal" min={0} step="0.01" value={row.price} onChange={e => updateRow(index, { price: e.target.value })} placeholder="Price" aria-label="Price" className="w-full mono tnum" style={fieldStyle} />
                   </div>
+                  {countUnit && (
+                    <div className="flex items-center gap-2 mt-1">
+                      <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Size of one</span>
+                      <input type="number" inputMode="decimal" min={0} step="any" value={row.gramsEach} onChange={e => updateRow(index, { gramsEach: e.target.value })} aria-label="Size of one" className="mono tnum" style={{ ...fieldStyle, width: 90 }} />
+                      <select value={row.eachUnit} onChange={e => updateRow(index, { eachUnit: e.target.value as SizeUnit })} aria-label="Unit for the size of one" style={fieldStyle}>
+                        {SIZE_UNITS.map(sizeUnit => <option key={sizeUnit} value={sizeUnit}>{sizeUnit}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <p style={{ fontSize: 11, marginTop: 3, color: onList || missing.length === 0 ? 'var(--ink-soft)' : 'var(--tomato)' }}>
                     {onList
                       ? 'Already on the list: not added again.'

@@ -13,6 +13,19 @@ export interface SavedFoodInput {
   store: string
   /** For a food bought by count (30 eggs): what one of them weighs, in grams. */
   gramsEach?: number | null
+  /** Whether that size is a weight or a volume. */
+  eachUnit?: 'g' | 'ml'
+}
+
+/** The units the size of one piece can be given in. */
+export const SIZE_UNITS = ['g', 'kg', 'ml', 'L'] as const
+export type SizeUnit = (typeof SIZE_UNITS)[number]
+
+/** A size of one piece as typed (1.5 L) in the form it is saved: 1500, 'ml'. */
+export function sizeOfOne(amount: number | null, unit: SizeUnit): { gramsEach: number | null; eachUnit: 'g' | 'ml' } {
+  const eachUnit = unit === 'ml' || unit === 'L' ? 'ml' : 'g'
+  if (amount == null) return { gramsEach: null, eachUnit }
+  return { gramsEach: unit === 'kg' || unit === 'L' ? amount * 1000 : amount, eachUnit }
 }
 
 const WEIGHT_UNITS = ['g', 'kg', 'ml', 'l']
@@ -47,7 +60,7 @@ export function missingForSavedFood(item: SavedFoodInput): string[] {
     const hasAmount = item.quantity != null && item.quantity > 0
     if (hasAmount && isCountUnit(unit)) {
       // Bought by count: the price per 100 g needs the weight of one
-      if (!(item.gramsEach != null && item.gramsEach > 0)) missing.push('the size of one, in g or ml')
+      if (!(item.gramsEach != null && item.gramsEach > 0)) missing.push('the size of one')
     } else if (!hasAmount || !WEIGHT_UNITS.includes(unit)) {
       missing.push('the amount (g, kg, ml, L, or a count such as 30 units)')
     }
@@ -68,6 +81,7 @@ export function savedFoodPrice(item: SavedFoodInput): {
   packCount?: number
   costEach?: number
   gramsEach?: number
+  eachUnit?: 'g' | 'ml'
 } | null {
   if (isNonFoodCategory(item.category) || missingForSavedFood(item).length > 0) return null
   const unit = item.unit!.trim()
@@ -79,6 +93,7 @@ export function savedFoodPrice(item: SavedFoodInput): {
       packCount: item.quantity!,
       costEach: Math.round(costEach * 10000) / 10000,
       gramsEach: item.gramsEach!,
+      eachUnit: item.eachUnit ?? 'g',
     }
   }
   const costPer100g = normaliseToCostPer100g(item.cost!, item.quantity!, unit.toLowerCase() as 'g' | 'kg' | 'ml' | 'l')
