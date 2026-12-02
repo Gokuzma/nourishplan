@@ -8,6 +8,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendPush, type PushSubscriptionRow } from "../_shared/push.ts";
+import { addDays, eveningText, morningText, weekStartOf, type DigestIngredient, type DigestSlot, type DigestStock } from "../_shared/dailyDigest.ts";
 
 interface ForceOptions {
   householdId?: string;
@@ -36,14 +37,85 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
-  // ---- Hourly: the reminder to close the day, at the hour each person chose ----
+  // ---- Hourly: the reminders each person chose an hour for ----
+  // The day's plan in the morning, what to prep and thaw in the evening, and
+  // closing the day.
   if ((body as { task?: string }).task === "close-day") {
     const { data: reminders } = await adminClient
       .from("push_subscriptions")
-      .select("id, endpoint, p256dh, auth, household_id, close_day_hour, time_zone")
-      .not("close_day_hour", "is", null);
-    let sent = 0;
+      .select("id, endpoint, p256dh, auth, household_id, close_day_hour, morning_hour, evening_hour, time_zone")
+      .or("close_day_hour.not.is.null,morning_hour.not.is.null,evening_hour.not.is.null");
+    const sent = { closeDay: 0, morning: 0, evening: 0 };
     const closedCache = new Map<string, boolean>();
+    const textCache = new Map<string, string | null>();
+
+    // A day's planned meals for a household, as the notifications read them
+    const slotsOn = async (householdId: string, weekStartDay: number, date: string): Promise<DigestSlot[]> => {
+      const weekStart = weekStartOf(date, weekStartDay);
+      const { data: plan } = await adminClient.from("meal_plans").select("id").eq("household_id", householdId).eq("week_start", weekStart).maybeSingle();
+      if (!plan) return [];
+      const dayIndex = Math.round((new Date(date + "T00:00:00Z").getTime() - new Date(weekStart + "T00:00:00Z").getTime()) / 86400000);
+      const { data: slots } = await adminClient
+        .from("meal_plan_slots")
+        .select("slot_name, slot_order, fill_source, leftover_of_day, is_placeholder, meals(name, meal_items(item_type, item_id))")
+        .eq("plan_id", plan.id)
+        .eq("day_index", dayIndex);
+      // deno-lint-ignore no-explicit-any
+      return (slots ?? []).map((slot: any) => ({
+        slot_name: slot.slot_name,
+        slot_order: slot.slot_order ?? 0,
+        fill_source: slot.fill_source,
+        leftover_of_day: slot.leftover_of_day,
+        is_placeholder: !!slot.is_placeholder,
+        meal_name: slot.meals?.name ?? null,
+        // deno-lint-ignore no-explicit-any
+        recipe_id: (slot.meals?.meal_items ?? []).find((item: any) => item.item_type === "recipe")?.item_id ?? null,
+      }));
+    };
+    const weekStartDayOf = async (householdId: string): Promise<number> => {
+      const { data } = await adminClient.from("households").select("week_start_day").eq("id", householdId).maybeSingle();
+      return data?.week_start_day ?? 0;
+    };
+    const morningFor = async (householdId: string, date: string): Promise<string | null> => {
+      const key = `m:${householdId}:${date}`;
+      if (!textCache.has(key)) textCache.set(key, morningText(await slotsOn(householdId, await weekStartDayOf(householdId), date)));
+      return textCache.get(key) ?? null;
+    };
+    const eveningFor = async (householdId: string, date: string): Promise<string | null> => {
+      const key = `e:${householdId}:${date}`;
+      if (textCache.has(key)) return textCache.get(key) ?? null;
+      const weekStartDay = await weekStartDayOf(householdId);
+      const tomorrow = await slotsOn(householdId, weekStartDay, addDays(date, 1));
+      const dayAfter = await slotsOn(householdId, weekStartDay, addDays(date, 2));
+      const recipeIds = [...new Set([...tomorrow, ...dayAfter].map((slot) => slot.recipe_id).filter((id): id is string => !!id))];
+      let text: string | null = null;
+      if (recipeIds.length > 0) {
+        const [prepRes, ingredientsRes, inventoryRes] = await Promise.all([
+          adminClient.from("recipes").select("id").in("id", recipeIds).eq("prep_ahead", true),
+          adminClient.from("recipe_ingredients").select("recipe_id, ingredient_type, ingredient_id, ingredient_name").in("recipe_id", recipeIds),
+          adminClient.from("inventory_items").select("food_id, food_name, storage_location").eq("household_id", householdId).is("removed_at", null).gt("quantity_remaining", 0).eq("is_leftover", false),
+        ]);
+        text = eveningText({
+          tomorrow,
+          dayAfter,
+          // deno-lint-ignore no-explicit-any
+          prepAheadRecipeIds: new Set((prepRes.data ?? []).map((recipe: any) => recipe.id as string)),
+          ingredients: (ingredientsRes.data ?? []) as DigestIngredient[],
+          inventory: (inventoryRes.data ?? []) as DigestStock[],
+        });
+      }
+      textCache.set(key, text);
+      return text;
+    };
+
+    // A look at what would be sent for one household on one date, sending nothing
+    const preview = (body as { preview?: { householdId: string; date: string } }).preview;
+    if (preview) {
+      return new Response(JSON.stringify({ success: true, morning: await morningFor(preview.householdId, preview.date), evening: await eveningFor(preview.householdId, preview.date) }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
     for (const sub of reminders ?? []) {
       // The hour and date where the person is
       let localHour: number;
@@ -56,25 +128,38 @@ serve(async (req) => {
       } catch {
         continue;
       }
-      if (localHour !== sub.close_day_hour) continue;
-      const key = `${sub.household_id}:${localDate}`;
-      if (!closedCache.has(key)) {
-        const { count } = await adminClient
-          .from("day_closings")
-          .select("id", { count: "exact", head: true })
-          .eq("household_id", sub.household_id)
-          .eq("day", localDate);
-        closedCache.set(key, (count ?? 0) > 0);
+      try {
+        if (localHour === sub.morning_hour) {
+          const text = await morningFor(sub.household_id, localDate);
+          if (text) sent.morning += (await sendPush(adminClient, [sub as PushSubscriptionRow], { title: "Today's plan", body: text, url: "/today" })).sent;
+        }
+        if (localHour === sub.evening_hour) {
+          const text = await eveningFor(sub.household_id, localDate);
+          if (text) sent.evening += (await sendPush(adminClient, [sub as PushSubscriptionRow], { title: "For tomorrow", body: text, url: "/today" })).sent;
+        }
+        if (localHour === sub.close_day_hour) {
+          const key = `${sub.household_id}:${localDate}`;
+          if (!closedCache.has(key)) {
+            const { count } = await adminClient
+              .from("day_closings")
+              .select("id", { count: "exact", head: true })
+              .eq("household_id", sub.household_id)
+              .eq("day", localDate);
+            closedCache.set(key, (count ?? 0) > 0);
+          }
+          if (!closedCache.get(key)) {
+            sent.closeDay += (await sendPush(adminClient, [sub as PushSubscriptionRow], {
+              title: "Close the day",
+              body: "Take what was eaten today out of the inventory. It takes a minute.",
+              url: "/today",
+            })).sent;
+          }
+        }
+      } catch (error) {
+        console.error("reminder failed", sub.id, error);
       }
-      if (closedCache.get(key)) continue;
-      const result = await sendPush(adminClient, [sub as PushSubscriptionRow], {
-        title: "Close the day",
-        body: "Take what was eaten today out of the inventory. It takes a minute.",
-        url: "/today",
-      });
-      sent += result.sent;
     }
-    return new Response(JSON.stringify({ success: true, closeDayPushes: sent }), {
+    return new Response(JSON.stringify({ success: true, closeDayPushes: sent.closeDay, morningPushes: sent.morning, eveningPushes: sent.evening }), {
       headers: { "Content-Type": "application/json" },
     });
   }
