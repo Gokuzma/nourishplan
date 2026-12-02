@@ -22,6 +22,8 @@ export interface CloseDayItem {
   is_leftover?: boolean | null
   serving_grams?: number | null
   servings_per_unit?: number | null
+  /** Grams in one piece of it (a slice of the loaf); unit_size is then the whole unit. */
+  piece_grams?: number | null
 }
 
 export interface CloseDaySlot {
@@ -180,7 +182,10 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       if (!item) continue
       // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
       const cooked = scaledIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id))
-      const amount = item.unit === 'units' && isWholeCount(ingredient) ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
+      // A count in the recipe is a count of the item (6 eggs), unless the item is kept
+      // whole and used by the piece (slices of a loaf): then it is the pieces' weight, as a share of the whole
+      const byPiece = item.unit === 'units' && item.piece_grams != null && item.piece_grams > 0
+      const amount = item.unit === 'units' && isWholeCount(ingredient) && !byPiece ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
       // A jar with no weight and a recipe that gives grams: nothing to take out by number
       if (amount === null) continue
       if (alreadyOut) {
@@ -190,6 +195,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       } else {
         add(item, amount, slot.meals.name, true)
       }
+      if (byPiece) add(item, 0, `${Math.round((cooked.quantity_grams / Number(item.piece_grams)) * 10) / 10} pieces, ${Math.round(cooked.quantity_grams)} g`, false)
     }
   }
 
