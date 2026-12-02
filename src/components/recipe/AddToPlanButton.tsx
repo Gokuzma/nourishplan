@@ -11,6 +11,8 @@ interface AddToPlanButtonProps {
   recipeId: string
   recipeName: string
   compact?: boolean
+  /** Opens the day and meal choice as soon as the button is shown. */
+  startOpen?: boolean
 }
 
 const DAY_INDEXES = [0, 1, 2, 3, 4, 5, 6]
@@ -32,8 +34,8 @@ function todayIndexIn(weekStart: string): number {
  * "Add to plan" on a recipe: pick a day and a meal of this week's plan and put
  * the recipe there. The plan is only read once the dialog is open.
  */
-export function AddToPlanButton({ recipeId, recipeName, compact }: AddToPlanButtonProps) {
-  const [open, setOpen] = useState(false)
+export function AddToPlanButton({ recipeId, recipeName, compact, startOpen }: AddToPlanButtonProps) {
+  const [open, setOpen] = useState(startOpen ?? false)
 
   return (
     <>
