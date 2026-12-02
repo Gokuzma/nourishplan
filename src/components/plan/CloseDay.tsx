@@ -7,7 +7,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
-import { closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
+import { CLOSE_DAY_GROUPS, closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 
@@ -147,10 +147,10 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     })
     // Then what was added by hand, when the list does not have it yet
     const byHand = alsoUsedIds
-      .filter(itemId => !worked.some(line => line.itemId === itemId))
+      .filter(itemId => !worked.some(line => line.itemId === itemId && line.ticked))
       .flatMap(itemId => {
         const item = inventory.find(candidate => candidate.id === itemId && candidate.removed_at === null)
-        return item ? [{ itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
+        return item ? [{ key: `${itemId}|${CLOSE_DAY_GROUPS.alsoUsed}`, group: CLOSE_DAY_GROUPS.alsoUsed as string, itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
   }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, closings, alsoUsedIds])
@@ -168,12 +168,12 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   }
 
   // What the household has set for a line, or the list's own suggestion
-  const choiceFor = (itemId: string): Choice => {
-    const line = lines.find(candidate => candidate.itemId === itemId)!
-    return choices[itemId] ?? { ticked: line.ticked, amount: line.amount > 0 ? String(line.amount) : '' }
+  const choiceFor = (key: string): Choice => {
+    const line = lines.find(candidate => candidate.key === key)!
+    return choices[key] ?? { ticked: line.ticked, amount: line.amount > 0 ? String(line.amount) : '' }
   }
   const chosen = lines
-    .map(line => ({ line, choice: choiceFor(line.itemId) }))
+    .map(line => ({ line, choice: choiceFor(line.key) }))
     .filter(({ choice }) => choice.ticked && Number(choice.amount) > 0)
 
   async function confirm() {
@@ -183,8 +183,14 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     let changed = 0
     const taken: Record<string, number> = {}
     let anyFailed = false
+    const perItem = new Map<string, { line: (typeof lines)[number]; amount: number }>()
     for (const { line, choice } of chosen) {
-      const takeOut = Math.min(Number(choice.amount), line.have)
+      const entry = perItem.get(line.itemId) ?? { line, amount: 0 }
+      entry.amount += Number(choice.amount)
+      perItem.set(line.itemId, entry)
+    }
+    for (const { line, amount: wanted } of perItem.values()) {
+      const takeOut = Math.min(wanted, line.have)
       const left = Math.round((line.have - takeOut) * 100) / 100
       // Used up: out of the inventory, as "Used" does there
       const update = left <= 0
@@ -214,20 +220,14 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
 
   // The list under a heading for each meal: its ingredients together, then the
   // snacks and ready meals, what was eaten beyond the plan, and what was logged or added by hand
-  const headingOf = (reason: string): string =>
-    /eaten beyond the plan/.test(reason) ? 'Eaten beyond the plan'
-      : reason === 'logged by hand' ? 'Logged by hand'
-        : reason === 'used, not logged' ? 'Also used'
-          : /^[A-Za-z]+: [\d.]+ servings?/.test(reason) ? 'Snacks and ready meals'
-            : reason
   const groups: { heading: string; lines: typeof lines }[] = []
   for (const line of lines) {
-    const heading = headingOf(line.why[0] ?? 'Other')
+    const heading = line.group
     const group = groups.find(candidate => candidate.heading === heading)
     if (group) group.lines.push(line)
     else groups.push({ heading, lines: [line] })
   }
-  const fixedOrder = ['Snacks and ready meals', 'Eaten beyond the plan', 'Logged by hand', 'Also used']
+  const fixedOrder: string[] = [CLOSE_DAY_GROUPS.ready, CLOSE_DAY_GROUPS.beyond, CLOSE_DAY_GROUPS.hand, CLOSE_DAY_GROUPS.alsoUsed]
   groups.sort((a, b) => fixedOrder.indexOf(a.heading) - fixedOrder.indexOf(b.heading))
   // "units" says nothing: a count is shown as a bare number
   const unitText = (unit: string) => (unit === 'units' ? '' : ` ${unit}`)
@@ -268,16 +268,16 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
               <div className="eyebrow" style={{ marginTop: 6, marginBottom: 2 }}>{group.heading}</div>
               <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
                 {group.lines.map(line => {
-                  const choice = choiceFor(line.itemId)
-                  const set = (next: Partial<Choice>) => setChoices(current => ({ ...current, [line.itemId]: { ...choice, ...next } }))
+                  const choice = choiceFor(line.key)
+                  const set = (next: Partial<Choice>) => setChoices(current => ({ ...current, [line.key]: { ...choice, ...next } }))
                   return (
-                    <li key={line.itemId} style={{ padding: '6px 0', borderBottom: '1px dashed var(--rule-softer)' }}>
+                    <li key={line.key} style={{ padding: '6px 0', borderBottom: '1px dashed var(--rule-softer)' }}>
                       <label className="flex items-start gap-2 cursor-pointer">
                         <input type="checkbox" className="mt-1" checked={choice.ticked} onChange={() => set({ ticked: !choice.ticked })} aria-label={`Take ${line.itemName} out of the inventory`} />
                         <span className="flex-1 min-w-0">
                           <span style={{ fontSize: 14 }}>{line.itemName}</span>
                           <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-                            {[...line.why.slice(1).map(reason => `also ${reason}`), `have ${line.have}${unitText(line.unit)}`].join(' · ')}
+                            {[...line.why, `have ${line.have}${unitText(line.unit)}`].join(' · ')}
                           </span>
                         </span>
                       </label>
@@ -324,7 +324,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
             </div>
             <div className="flex gap-2 flex-wrap mt-3">
               <button type="button" className="btn btn-primary btn-sm" disabled={saving || chosen.length === 0} onClick={confirm}>
-                {saving ? 'Updating…' : `Take ${chosen.length} out of the inventory`}
+                {saving ? 'Updating…' : `Take ${new Set(chosen.map(({ line }) => line.itemId)).size} out of the inventory`}
               </button>
               <button type="button" className="btn btn-sm" disabled={saving} onClick={() => setOpen(false)}>Not now</button>
             </div>
