@@ -1,6 +1,10 @@
 # NourishPlan — session handoff (2026-11-29)
 
-## START HERE: state at the end of 2026-12-01 (about 23:30 Eastern)
+## START HERE: 2026-12-02, just after midnight
+
+Everything below was pushed in one push (check the head commit's Vercel status before calling it live: the daily limit may still refuse it; L-087). "Plan calories follow the week's swaps" was checked on Sim in a browser (768 to 612 kcal on leaving an ingredient out, back on undo). New since the block below: Today looks into the next week's plan from the last days of a week (`aheadSlots` in `HomePage.tsx`: next week's slots joined as days 7 to 13) for the freezer notices, "Prep tonight" and "Tomorrow"; next week's ingredient swaps are not read by the freezer notices. The cross-week path is unit tested only: Sim has no plan for the following week.
+
+## State at the end of 2026-12-01 (about 23:30 Eastern)
 
 **Local commits not pushed** (run `git log origin/main..main`): the docs commits, and "plan calories follow the week's swaps". That last one passes the unit tests but was **never checked in a browser**: check it on the Sim family (a swap on a planned recipe should change the meal's kcal on the Plan page and on Today, and what a log of it records) before pushing. `main` deploys on push.
 

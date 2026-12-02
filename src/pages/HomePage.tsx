@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../hooks/useHousehold'
@@ -205,6 +205,20 @@ export function HomePage() {
   const { data: target = null } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
   const { data: mealPlan } = useMealPlan(weekStart)
   const { data: allSlots = [] } = useMealPlanSlots(mealPlan?.id)
+  // The week after, for looking ahead from the last days of this one: its
+  // meals join this week's as days 7 to 13, so "tomorrow" on the week's last
+  // day is next week's first
+  const nextWeekStart = (() => {
+    const date = new Date(weekStart + 'T00:00:00Z')
+    date.setUTCDate(date.getUTCDate() + 7)
+    return date.toISOString().slice(0, 10)
+  })()
+  const { data: nextPlan } = useMealPlan(nextWeekStart)
+  const { data: nextWeekSlots = [] } = useMealPlanSlots(nextPlan?.id)
+  const aheadSlots = useMemo(
+    () => [...allSlots, ...nextWeekSlots.map(slot => ({ ...slot, day_index: slot.day_index + 7 }))],
+    [allSlots, nextWeekSlots],
+  )
 
   const bulkInsert = useBulkInsertFoodLogs()
   const deleteLog = useDeleteFoodLog()
@@ -235,6 +249,9 @@ export function HomePage() {
     ?? null
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  const { cookScaleBySlotId: nextWeekScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
+  // How much of each recipe is cooked, for this week's meals and next week's
+  const aheadScales = useMemo(() => new Map([...cookScaleBySlotId, ...nextWeekScales]), [cookScaleBySlotId, nextWeekScales])
   // A meal's name opens its recipe over the page, as "view recipe" does on the Plan page
   const navigate = useNavigate()
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
@@ -246,7 +263,7 @@ export function HomePage() {
     return (
       <button
         type="button"
-        onClick={() => { setPeekScale(cookScaleBySlotId.get(slot.id)); setPeekRecipeId(recipeId) }}
+        onClick={() => { setPeekScale(aheadScales.get(slot.id)); setPeekRecipeId(recipeId) }}
         aria-label={`View recipe for ${name}`}
         style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', lineHeight: 'inherit', textAlign: 'left', cursor: 'pointer' }}
       >
@@ -306,12 +323,12 @@ export function HomePage() {
 
   // What has to be prepped the night before, for tomorrow and the day after
   const prepSection = (
-    <PrepAhead slots={allSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={cookScaleBySlotId} renderMeal={slot => mealTitle(slot)} />
+    <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)} />
   )
 
   // What the freezer has to give up for the meals of the next two days
   const thawSection = (
-    <ThawNotices slots={allSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={cookScaleBySlotId} />
+    <ThawNotices slots={aheadSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} />
   )
 
   // Taking the day's food out of the inventory: today and days gone by, not days ahead
@@ -330,7 +347,7 @@ export function HomePage() {
   const savedCutoffs = membership?.households?.meal_cutoff_hours as Record<string, unknown> | null | undefined
   const dinnerOverHour = typeof savedCutoffs?.Dinner === 'number' ? savedCutoffs.Dinner : 20
   const tomorrowSlots = dayOffset === 0 && new Date().getHours() >= dinnerOverHour
-    ? allSlots.filter(slot => slot.day_index === dayIndex + 1 && slot.meals).sort((a, b) => a.slot_order - b.slot_order)
+    ? aheadSlots.filter(slot => slot.day_index === dayIndex + 1 && slot.meals).sort((a, b) => a.slot_order - b.slot_order)
     : []
   const tomorrowSection = tomorrowSlots.length > 0 && (
     <div data-testid="tomorrow-preview">
