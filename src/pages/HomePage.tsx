@@ -26,6 +26,8 @@ import { getUnloggedSlots } from '../utils/foodLogs'
 import { InventorySummaryWidget } from '../components/inventory/InventorySummaryWidget'
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
+import { EaterDots } from '../components/plan/EaterDots'
+import { Wordmark } from '../components/editorial/Wordmark'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { CloseDay } from '../components/plan/CloseDay'
@@ -242,7 +244,17 @@ export function HomePage() {
   // Tonight — find dinner-ish slot for selected day, prefer Dinner > Supper > Lunch.
   // A dinner left open to decide on the day is tonight's meal too, with no recipe.
   const openDinner = allSlots.find(s => s.day_index === dayIndex && /dinner|supper/i.test(s.slot_name) && isOpenSlot(s))
-  const tonightSlot = openDinner
+  // On today's page the headline is the next meal still to come (breakfast in
+  // the morning, dinner by the evening), by the household's cut-off hours
+  const mealOverHours: Record<string, number> = { Breakfast: 10, Lunch: 14, Dinner: 20 }
+  for (const [name, hour] of Object.entries((membership?.households?.meal_cutoff_hours ?? {}) as Record<string, unknown>)) {
+    if (typeof hour === 'number') mealOverHours[name] = hour
+  }
+  const nextUpSlot = selectedDate === todayString()
+    ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name])
+    : undefined
+  const tonightSlot = nextUpSlot
+    ?? openDinner
     ?? daySlots.find(s => /dinner|supper/i.test(s.slot_name))
     ?? daySlots.find(s => /lunch/i.test(s.slot_name))
     ?? daySlots[0]
@@ -256,6 +268,7 @@ export function HomePage() {
   const navigate = useNavigate()
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
+  const [peekPortions, setPeekPortions] = useState<{ name: string; servings: number }[]>([])
   const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
     const recipeId = slotRecipeId(slot)
     const name = slot.meals?.name ?? fallback
@@ -263,7 +276,11 @@ export function HomePage() {
     return (
       <button
         type="button"
-        onClick={() => { setPeekScale(aheadScales.get(slot.id)); setPeekRecipeId(recipeId) }}
+        onClick={() => {
+          setPeekScale(aheadScales.get(slot.id))
+          setPeekPortions((eatersBySlotId.get(slot.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings })))
+          setPeekRecipeId(recipeId)
+        }}
         aria-label={`View recipe for ${name}`}
         style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', lineHeight: 'inherit', textAlign: 'left', cursor: 'pointer' }}
       >
@@ -278,6 +295,26 @@ export function HomePage() {
     return `/cook/${slot.meal_id}?slotId=${slot.id}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`
   }
   const tonightCookLink = tonightSlot ? cookLinkFor(tonightSlot) : ''
+  // Who is eating a meal (the bubbles of the Plan page) and how much to make:
+  // how many times the recipe for a cooked meal, how many servings for a
+  // ready meal or leftovers
+  const whoAndHowMuch = (slot: (typeof allSlots)[number]) => {
+    const eaters = eatersBySlotId.get(slot.id) ?? []
+    const scale = cookScaleBySlotId.get(slot.id)
+    const amount = scale != null
+      ? (Math.abs(scale - 1) < 0.05 ? 'Make the recipe once' : `Make the recipe ×${Math.round(scale * 10) / 10}`)
+      : eaters.length > 0
+        ? `${Math.round(eaters.reduce((sum, eater) => sum + eater.servings, 0) * 2) / 2} servings in all`
+        : null
+    if (eaters.length === 0 && !amount) return null
+    return (
+      <div className="flex items-center gap-2 flex-wrap" data-testid="who-and-how-much" style={{ marginTop: 6 }}>
+        <EaterDots eaters={eaters.map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
+        {amount && <span className="mono" style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>{amount}</span>}
+      </div>
+    )
+  }
+
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
   const markCookedFor = (slot: (typeof allSlots)[number]) => {
     const recipeId = slotRecipeId(slot)
@@ -304,6 +341,7 @@ export function HomePage() {
             {mealTitle(slot)}
           </span>
           <Link to={cookLinkFor(slot)} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${slot.meals?.name}`}>Cook →</Link>
+          <div style={{ flexBasis: '100%' }}>{whoAndHowMuch(slot)}</div>
           {markCookedFor(slot)}
         </div>
       ))}
@@ -315,6 +353,8 @@ export function HomePage() {
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
   const journalLabel = dayOffset === 0 ? "Today's journal" : dayOffset === 1 ? "Tomorrow's journal" : dayOffset === -1 ? "Yesterday's journal" : `${weekdayName}'s journal`
   const eveningLabel = dayOffset === 0 ? 'Tonight' : dayOffset === 1 ? 'Tomorrow night' : dayOffset === -1 ? 'Last night' : `${weekdayName} night`
+  // The headline is called for what it is: "Next up" for a breakfast or lunch still to come
+  const headlineLabel = dayOffset === 0 && tonightSlot && !/dinner|supper/i.test(tonightSlot.slot_name) ? 'Next up' : eveningLabel
 
   // What the children were given today, whoever logged it
   const managedLogSection = (
@@ -490,7 +530,7 @@ export function HomePage() {
       <div className="hidden md:block">
         <Nameplate
           left={formatDateLong(selectedDate)}
-          title={<>Nourish<span className="amp">·</span>plan</>}
+          title={<Wordmark />}
           right="Meal planning for the household"
         />
       </div>
@@ -681,7 +721,7 @@ export function HomePage() {
 
             {tonightSlot && (
               <>
-                <SectionHead label={eveningLabel} aux={tonightSlot.slot_name.toUpperCase()} />
+                <SectionHead label={headlineLabel} aux={tonightSlot.slot_name.toUpperCase()} />
                 <Rule />
                 <div className="py-3">
                   <div className="eyebrow" style={{ marginBottom: 6 }}>{isOpenSlot(tonightSlot) ? 'Left open —' : tonightSlot.is_locked ? 'Locked in —' : 'Planned —'}</div>
@@ -693,6 +733,7 @@ export function HomePage() {
                       {Math.round(tonightSlot.meals.meal_items.reduce((s, i) => s + i.calories_per_100g * i.quantity_grams / 100, 0))} kcal
                     </div>
                   )}
+                  {whoAndHowMuch(tonightSlot)}
                   {tonightSlot.meal_id && (
                     <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                       Cook this →
@@ -776,12 +817,13 @@ export function HomePage() {
 
           {tonightSlot && (
             <>
-              <SectionHead label={eveningLabel} aux={tonightSlot.slot_name.toUpperCase()} />
+              <SectionHead label={headlineLabel} aux={tonightSlot.slot_name.toUpperCase()} />
               <Rule />
               <div className="py-3">
                 <div className="serif" style={{ fontSize: 22, lineHeight: 1.05 }}>
                   {mealTitle(tonightSlot, isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                 </div>
+                {whoAndHowMuch(tonightSlot)}
                 {tonightSlot.meal_id && (
                   <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                     Cook this →
@@ -897,6 +939,7 @@ export function HomePage() {
           recipeId={peekRecipeId}
           planId={mealPlan?.id}
           cookScale={peekScale}
+          portions={peekPortions}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { Wordmark } from '../components/editorial/Wordmark'
 
 export function ResetPasswordPage() {
   const navigate = useNavigate()
@@ -73,7 +74,7 @@ export function ResetPasswordPage() {
     <div className="min-h-screen bg-background flex items-center justify-center px-4 font-sans">
       <div className="w-full max-w-sm">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-primary">NourishPlan</h1>
+          <h1><Wordmark size={40} /></h1>
         </div>
         <div className="bg-surface rounded-[--radius-card] p-6 shadow-sm">
           <h2 className="text-xl font-semibold text-text mb-4">Set New Password</h2>

@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { CreateHousehold } from '../components/household/CreateHousehold'
 import { JoinHousehold } from '../components/household/JoinHousehold'
+import { Wordmark } from '../components/editorial/Wordmark'
 
 export function HouseholdSetup() {
   const navigate = useNavigate()
@@ -16,7 +17,7 @@ export function HouseholdSetup() {
   return (
     <div className="min-h-screen bg-background px-4 py-12 font-sans">
       <div className="mx-auto max-w-lg">
-        <h1 className="mb-2 text-3xl font-bold text-primary">Welcome to NourishPlan</h1>
+        <h1 className="mb-2 text-3xl font-bold text-text">Welcome to <Wordmark /></h1>
         <p className="mb-8 text-text/70">
           Get started by creating a new household or joining an existing one.
         </p>
