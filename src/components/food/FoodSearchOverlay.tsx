@@ -476,6 +476,33 @@ export function FoodSearchOverlay({
     .sort((first, second) => first.food_name.localeCompare(second.food_name))
     .map(inventoryItemToNormalized)
 
+  // Listed first on My Foods, and above the search results it matches
+  const inventorySection = inventoryFoods.length > 0 && (
+    <div className="flex flex-col gap-2" data-testid="inventory-foods">
+      <p className="text-xs text-text/50 font-sans pt-2">From your inventory</p>
+      {inventoryFoods.map(food => (
+        <ResultRow
+          key={food.id}
+          food={food}
+          mode={mode}
+          isExpanded={expandedId === food.id}
+          onRowClick={() => {
+            if (mode === 'select') {
+              onSelect?.(food)
+              onClose()
+            } else {
+              handleRowToggle(food.id)
+            }
+          }}
+          onViewDetails={setDetailFood}
+          onLog={handleLog}
+          isLogging={loggingId === food.id}
+          logError={logErrorId === food.id}
+        />
+      ))}
+    </div>
+  )
+
   return (
     <div
       className="fixed inset-0 z-50 bg-background flex flex-col transition-opacity duration-150"
@@ -552,6 +579,7 @@ export function FoodSearchOverlay({
 
       {/* Scrollable results */}
       <div className="flex-1 overflow-y-auto px-4 py-2 flex flex-col gap-2">
+        {activeTab === 'search' && query.length >= 2 && inventorySection}
         {activeTab === 'search' && (
           <SearchTab
             query={debouncedQuery}
@@ -576,6 +604,8 @@ export function FoodSearchOverlay({
                 + Add Custom Food
               </button>
             </div>
+
+            {inventorySection}
 
             {customLoading ? (
               <LoadingSkeleton />
@@ -620,32 +650,6 @@ export function FoodSearchOverlay({
                     </div>
                   )
                 })}
-              </div>
-            )}
-
-            {inventoryFoods.length > 0 && (
-              <div className="flex flex-col gap-2" data-testid="inventory-foods">
-                <p className="text-xs text-text/50 font-sans pt-2">From your inventory</p>
-                {inventoryFoods.map(food => (
-                  <ResultRow
-                    key={food.id}
-                    food={food}
-                    mode={mode}
-                    isExpanded={expandedId === food.id}
-                    onRowClick={() => {
-                      if (mode === 'select') {
-                        onSelect?.(food)
-                        onClose()
-                      } else {
-                        handleRowToggle(food.id)
-                      }
-                    }}
-                    onViewDetails={setDetailFood}
-                    onLog={handleLog}
-                    isLogging={loggingId === food.id}
-                    logError={logErrorId === food.id}
-                  />
-                ))}
               </div>
             )}
           </div>
