@@ -13,13 +13,24 @@ export function isWholeCount(ingredient: Pick<ScalableIngredient, 'display_amoun
   return ingredient.display_unit === '' && ingredient.display_amount != null && ingredient.display_amount > 0
 }
 
+// Units that come one at a time: nobody cuts 2⅔ slices of bread
+const WHOLE_UNITS = new Set(['slice', 'piece', 'tortilla', 'wrap', 'bun', 'roll', 'bagel', 'muffin', 'pita', 'naan', 'egg', 'patty', 'sausage', 'fillet', 'can', 'tin', 'jar', 'packet', 'package', 'sheet', 'stick', 'cob', 'ear', 'head', 'bunch', 'clove'])
+
+/** True for an ingredient that is rounded to whole ones when a recipe is scaled: a plain count, or a unit that comes one at a time. */
+export function roundsWhole(ingredient: Pick<ScalableIngredient, 'display_amount' | 'display_unit'>): boolean {
+  if (isWholeCount(ingredient)) return true
+  if (ingredient.display_amount == null || !(ingredient.display_amount > 0) || !ingredient.display_unit) return false
+  const unit = ingredient.display_unit.trim().toLowerCase()
+  return WHOLE_UNITS.has(unit) || WHOLE_UNITS.has(unit.replace(/e?s$/, '')) || WHOLE_UNITS.has(unit.replace(/s$/, ''))
+}
+
 /**
  * The ingredient as cooked `scale` times. A plain count is rounded to the
  * nearest whole one (never below one), and its weight follows the count.
  */
 export function scaledIngredient<T extends ScalableIngredient>(ingredient: T, scale: number): T {
   if (scale === 1) return ingredient
-  if (isWholeCount(ingredient)) {
+  if (roundsWhole(ingredient)) {
     const count = Math.max(1, Math.round(ingredient.display_amount! * scale))
     const gramsOfOne = ingredient.quantity_grams / ingredient.display_amount!
     return { ...ingredient, display_amount: count, quantity_grams: gramsOfOne * count }
