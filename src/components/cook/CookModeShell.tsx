@@ -68,7 +68,7 @@ export function CookModeShell({
 
         {showMultiSwitcher ? (
           <div role="tablist" className="flex gap-1 max-w-[40vw] overflow-x-auto scrollbar-none">
-            {concurrentSessions.map(s => {
+            {concurrentSessions.map((s, index) => {
               const isActive = s.id === currentSessionId
               return (
                 <button
@@ -80,7 +80,7 @@ export function CookModeShell({
                   className={`px-2 py-1 rounded-full text-xs font-medium whitespace-nowrap flex items-center gap-1 ${isActive ? 'bg-primary text-white' : 'bg-secondary text-text/60'}`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full inline-block ${isActive ? 'bg-white' : 'bg-primary/40'}`} aria-hidden="true" />
-                  {s.meal_id ?? 'Recipe'}
+                  Cook {index + 1}
                 </button>
               )
             })}

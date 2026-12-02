@@ -32,6 +32,15 @@ import { mealPerServing } from '../utils/planPortions'
 import { useGenerateCookSequence } from '../hooks/useGenerateCookSequence'
 import { useGenerateReheatSequence } from '../hooks/useGenerateReheatSequence'
 import { CookSequenceLoadingOverlay } from '../components/cook/CookSequenceLoadingOverlay'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
+import { useIngredientSwaps } from '../hooks/useIngredientSwaps'
+import { useInventoryItems } from '../hooks/useInventory'
+import { applyIngredientSwaps, swapsForCook } from '../utils/ingredientSwaps'
+import { scaledIngredient } from '../utils/cookScale'
+import { formatIngredientQuantity } from '../utils/ingredientDisplay'
+import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
+import { localToday } from '../utils/localDate'
 
 // D-21 flow modes
 type FlowMode = 'loading' | 'resume-prompt' | 'multi-meal-prompt' | 'reheat' | 'cook' | 'error'
@@ -96,7 +105,7 @@ export function CookModePage() {
   // When entering from a plan slot (source !== 'recipe'), mealId is a meal_id — resolve
   // the recipe_id(s) from the meal's meal_items (item_type='recipe') rows.
   const isFromRecipe = source === 'recipe'
-  const { data: mealData } = useMeal(!isFromRecipe && mealId ? mealId : '')
+  const { data: mealData, isFetched: mealFetched } = useMeal(!isFromRecipe && mealId ? mealId : '')
   const mealRecipeIds: string[] = mealData?.meal_items
     ? mealData.meal_items.filter(i => i.item_type === 'recipe').map(i => i.item_id)
     : []
@@ -113,14 +122,33 @@ export function CookModePage() {
   const addInventoryItem = useAddInventoryItem()
   const rateMeal = useRateMeal()
   const { data: cookMembership } = useHousehold()
-  const { data: recipeStepsData } = useRecipeSteps(recipeIdForSteps)
+  const { data: recipeStepsData, isFetched: stepsFetched } = useRecipeSteps(recipeIdForSteps)
   const liveSteps: RecipeStep[] = recipeStepsData?.instructions ?? []
+  // The meal and its recipe's steps have been read: only then can a saved session be judged
+  const recipeRead = (isFromRecipe || !mealId || mealFetched) && (!recipeIdForSteps || stepsFetched)
+  const liveStepKey = liveSteps.map(step => step.id).join(',')
+  const queryClient = useQueryClient()
+  // This week's changes to the recipe: the plan the meal's slot belongs to says which
+  const { data: slotPlanId } = useQuery({
+    queryKey: ['cook-slot-plan', slotId],
+    queryFn: async (): Promise<string | null> => {
+      const { data } = await supabase.from('meal_plan_slots').select('plan_id').eq('id', slotId!).maybeSingle()
+      return data?.plan_id ?? null
+    },
+    enabled: !!slotId && !planId,
+  })
+  const { data: weekSwaps = [] } = useIngredientSwaps(planId ?? slotPlanId ?? undefined)
+  const { data: stock = [] } = useInventoryItems()
+  // Once the cook has started or resumed a session, the page stops deciding what to show
+  const userChoseRef = useRef(false)
 
   // Flow mode state machine
   const [flowMode, setFlowMode] = useState<FlowMode>('loading')
 
   useEffect(() => {
-    const isLoading = routeSessionLoading || existingSessionLoading
+    // The cook has chosen: starting a session must not bring the "resume?" question back
+    if (userChoseRef.current) return
+    const isLoading = routeSessionLoading || existingSessionLoading || !recipeRead
     if (isLoading) return
 
     // Resuming a specific session directly
@@ -130,8 +158,10 @@ export function CookModePage() {
       return
     }
 
-    // Existing active session for this meal — offer resume (D-22)
-    if (!routeSessionId && existingSession) {
+    // An unfinished session for this meal is offered again (D-22), unless it has
+    // nothing left to show: started with no steps, or the steps were rewritten since
+    const liveIds = new Set(liveStepKey.split(','))
+    if (!routeSessionId && existingSession && existingSession.step_state.order.some(id => liveIds.has(id))) {
       setFlowMode('resume-prompt')
       return
     }
@@ -144,14 +174,13 @@ export function CookModePage() {
 
     // D-21: prep slot with multiple recipes → multi-meal prompt
     if (scheduleStatus === 'prep' && currentSlot !== null) {
-      // Multiple recipes inferred from the session context — show prompt
       setFlowMode('multi-meal-prompt')
       return
     }
 
     // Default: full cook mode
     setFlowMode('cook')
-  }, [routeSessionId, routeSession, routeSessionLoading, existingSession, existingSessionLoading, scheduleStatus, currentSlot])
+  }, [routeSessionId, routeSession, routeSessionLoading, existingSession, existingSessionLoading, scheduleStatus, currentSlot, recipeRead, liveStepKey])
 
   // D-02: auto-fire reheat-sequence mutation when entering the reheat branch
   useEffect(() => {
@@ -166,11 +195,20 @@ export function CookModePage() {
   }, [flowMode, recipeIdForSteps, recipeStepsData, generateReheatSequence])
 
   // Computed step state from active session (R-02: keyed by stable step id)
-  const stepOrder = activeSession?.step_state.order ?? []
-  const stepStates = activeSession?.step_state.steps ?? {}
-
   // Use live recipe steps for the step text/metadata; match by step id
   const stepsById = new Map(liveSteps.map(s => [s.id, s]))
+  // A step the recipe no longer has is dropped (R-02), from the count as from the list
+  const stepOrder = (activeSession?.step_state.order ?? []).filter(id => stepsById.has(id))
+  const stepStates = activeSession?.step_state.steps ?? {}
+  // A session left with no step of the recipe as it now stands: nothing to cook from
+  const sessionIsEmpty = !!activeSession && recipeRead && stepOrder.length === 0
+
+  // What goes in, for the whole cook: this week's changes made, counted things whole
+  const cookList = (cookingIngredients ?? []).length > 0 && recipeIdForSteps
+    ? applyIngredientSwaps(cookingIngredients!, swapsForCook(weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps), cookScale))
+        .filter(ingredient => ingredient.ingredient_type === 'food')
+        .map(ingredient => ({ name: ingredient.ingredient_name ?? 'Ingredient', amount: formatIngredientQuantity(scaledIngredient(ingredient, cookScale)) }))
+    : []
 
   const completedSteps = stepOrder.filter(id => stepStates[id]?.completed_at != null).length
   const totalSteps = stepOrder.length
@@ -224,8 +262,13 @@ export function CookModePage() {
   function derivePrimaryLabel(): 'Mark complete' | 'Start timer' | 'Mark complete now' | 'Finish cook session' | 'Exit cook mode' {
     if (allDone) return 'Exit cook mode'
     if (!activeStep) return 'Exit cook mode'
+    // A wait (the oven, a simmer) gets a timer; once it runs, the step can be ticked off.
+    // Hands-on work is ticked off when done, however long it is said to take
+    const waiting = !activeStep.is_active && activeStep.duration_minutes > 0
+    const timerRunning = !!(activeStepId && stepStates[activeStepId]?.timer_started_at)
+    if (waiting && !timerRunning) return 'Start timer'
     if (isLastStep) return 'Finish cook session'
-    if (activeStep.duration_minutes > 0) return 'Start timer'
+    if (waiting) return 'Mark complete now'
     return 'Mark complete'
   }
 
@@ -307,9 +350,14 @@ export function CookModePage() {
       recipeId,
       recipeName: cookingRecipe.name,
       servings: cookingRecipe.servings,
-      ingredients: cookingIngredients,
+      // This week's swaps, the house's own names, counted things whole: as "Mark as cooked" takes them
+      ingredients: ingredientsAsCooked({ recipeId, ingredients: cookingIngredients, swaps: weekSwaps, inventory: stock, times: cookScale }),
       scale: cookScale,
     })
+    if (cookMembership?.household_id && outcome.spendLogged) {
+      await recordCookDeductions({ householdId: cookMembership.household_id, date: localToday(), recipeId, deductionResult: outcome.deductionResult })
+      queryClient.invalidateQueries({ queryKey: ['cooked-on', cookMembership.household_id] })
+    }
     if (outcome.deductionResult) {
       setLeftoverContext({ recipeName: cookingRecipe.name, recipeId })
       setDeductionResult(outcome.deductionResult)
@@ -351,6 +399,11 @@ export function CookModePage() {
 
   async function handleStartCook(mode: 'combined' | 'per-recipe' | null) {
     if (!mealId) return
+    userChoseRef.current = true
+    // An earlier unfinished session for this meal is put away, so it is not offered again
+    if (!isFromRecipe && cookMembership?.household_id) {
+      await supabase.from('cook_sessions').update({ status: 'abandoned' }).eq('household_id', cookMembership.household_id).eq('meal_id', mealId).eq('status', 'in_progress')
+    }
     const recipeIds = isFromRecipe
       ? [mealId]
       : (mealRecipeIds.length > 0 ? mealRecipeIds : (recipeIdForSteps ? [recipeIdForSteps] : []))
@@ -390,12 +443,21 @@ export function CookModePage() {
 
   async function handleResumeExisting() {
     if (!existingSession) return
+    userChoseRef.current = true
     setActiveSessionId(existingSession.id)
     setFlowMode('cook')
   }
 
   async function handleStartFresh() {
     await handleStartCook(null)
+  }
+
+  // A session with nothing left to show is put away; the page goes back to the recipe, ready to start
+  async function discardEmptySession() {
+    if (activeSessionId) await supabase.from('cook_sessions').update({ status: 'abandoned' }).eq('id', activeSessionId)
+    userChoseRef.current = true
+    setActiveSessionId(undefined)
+    queryClient.invalidateQueries({ queryKey: ['cook-session'] })
   }
 
   // Loading state
@@ -546,7 +608,7 @@ export function CookModePage() {
       completedSteps={completedSteps}
       totalSteps={totalSteps}
       hasProgress={hasProgress}
-      concurrentSessions={activeSessions}
+      concurrentSessions={activeSessions.filter(other => other.step_state?.order?.length > 0 && Date.now() - new Date(other.started_at).getTime() < 12 * 3600 * 1000)}
       currentSessionId={activeSessionId}
       footer={
         <CookStepPrimaryAction
@@ -562,17 +624,72 @@ export function CookModePage() {
         />
       )}
 
-      {/* Inline step card rendering — Plan 06b replaces with CookStepCard component */}
-      {totalSteps === 0 && !activeSession && (
-        <div className="text-center py-12">
-          <p className="text-text/60 font-sans mb-4">No steps loaded yet.</p>
-          <button
-            type="button"
-            onClick={() => handleStartCook(null)}
-            className="bg-primary text-white rounded-[--radius-btn] px-6 py-2.5 text-sm font-semibold"
-          >
-            Start cook session
-          </button>
+      {/* What goes in, for the whole cook */}
+      {cookList.length > 0 && (
+        <details className="bg-surface rounded-[--radius-card] px-4 py-3" open={!activeSession || completedSteps === 0} data-testid="cook-ingredients">
+          <summary className="text-sm font-semibold text-text cursor-pointer">
+            Ingredients{Math.abs(cookScale - 1) >= 0.05 ? ` for the whole cook (×${Number(cookScale.toFixed(1))})` : ''}
+          </summary>
+          <ul className="mt-2 text-sm font-sans">
+            {cookList.map((ingredient, index) => (
+              <li key={index} className="flex items-baseline justify-between gap-3 py-0.5">
+                <span className="text-text">{ingredient.name}</span>
+                <span className="text-text/60 text-right">{ingredient.amount.text}{ingredient.amount.grams ? ` ${ingredient.amount.grams}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {Math.abs(cookScale - 1) >= 0.05 && liveSteps.length > 0 && (
+        <p className="text-xs text-text/50 font-sans px-1" data-testid="cook-scale-warning">
+          The steps give amounts for the recipe made once. This cook is ×{Number(cookScale.toFixed(1))}: go by the ingredient list above.
+        </p>
+      )}
+
+      {/* Before the cook starts: the steps to look over, or the way to have them written */}
+      {!activeSession && !activeSessionId && (
+        <div data-testid="cook-before-start">
+          {liveSteps.length > 0 ? (
+            <>
+              <ol className="space-y-2">
+                {liveSteps.map((step, index) => (
+                  <li key={step.id} className="bg-secondary rounded-[--radius-card] px-4 py-3 flex items-start gap-3">
+                    <span className="w-6 h-6 rounded-full border border-text/20 text-text/60 flex items-center justify-center text-xs shrink-0">{index + 1}</span>
+                    <span className="text-sm text-text/80 font-sans">{step.text}{step.duration_minutes > 0 ? ` (${step.duration_minutes} min)` : ''}</span>
+                  </li>
+                ))}
+              </ol>
+              <div className="text-center pt-4">
+                <button
+                  type="button"
+                  onClick={() => handleStartCook(null)}
+                  disabled={createSession.isPending}
+                  className="bg-primary text-white rounded-[--radius-btn] px-6 py-2.5 text-sm font-semibold disabled:opacity-60"
+                >
+                  {createSession.isPending ? 'Starting…' : 'Start cooking'}
+                </button>
+              </div>
+            </>
+          ) : !recipeRead ? (
+            <p className="text-center py-12 text-text/60 font-sans">Getting the recipe…</p>
+          ) : !recipeIdForSteps ? (
+            <p className="text-center py-12 text-text/60 font-sans">This meal has no recipe to cook from.</p>
+          ) : (
+            // Steps are written on the recipe's own page, and only there (V-07): the way to it from here
+            <div className="text-center py-12" data-testid="cook-no-steps">
+              <p className="text-text/60 font-sans mb-4">This recipe has no steps yet. They are written when you open the recipe; it takes about half a minute. Then come back to cook.</p>
+              <button type="button" onClick={() => navigate(`/recipes/${recipeIdForSteps}`)} className="bg-primary text-white rounded-[--radius-btn] px-6 py-2.5 text-sm font-semibold">Open the recipe</button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* A saved session whose steps the recipe no longer has */}
+      {sessionIsEmpty && (
+        <div className="text-center py-12" data-testid="cook-empty-session">
+          <p className="text-text/60 font-sans mb-4">This cook was started before the recipe had its steps, or they have been rewritten since.</p>
+          <button type="button" onClick={discardEmptySession} className="bg-primary text-white rounded-[--radius-btn] px-6 py-2.5 text-sm font-semibold">Start again from the recipe</button>
         </div>
       )}
 
@@ -624,9 +741,14 @@ export function CookModePage() {
               >
                 {step.text}
               </p>
+              {isActive && state?.timer_started_at && step.duration_minutes > 0 && (
+                <p className="text-xs text-primary font-sans mt-1" data-testid="cook-timer-running">
+                  Timer running since {new Date(state.timer_started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: done at {new Date(new Date(state.timer_started_at).getTime() + step.duration_minutes * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. You will get a chime.
+                </p>
+              )}
               {step.duration_minutes > 0 && (
                 <span className={`text-xs font-sans ml-auto ${isCompleted ? 'text-text/40' : 'text-text/40'}`}>
-                  {step.duration_minutes} min
+                  {step.duration_minutes} min{isCompleted ? ' · done at ' : ''}
                 </span>
               )}
               {isCompleted && state?.completed_at && (
