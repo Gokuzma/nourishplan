@@ -21,6 +21,8 @@ export interface InsertFoodLogParams {
   carbs_per_serving: number
   micronutrients?: Record<string, number>
   serving_unit?: string | null
+  serving_grams?: number | null
+  serving_is_liquid?: boolean | null
   is_private?: boolean
 }
 
@@ -126,6 +128,10 @@ export function useUpdateFoodLog() {
       fat_per_serving,
       carbs_per_serving,
       is_private,
+      micronutrients,
+      serving_unit,
+      serving_grams,
+      serving_is_liquid,
     }: {
       id: string
       servings_logged: number
@@ -134,6 +140,10 @@ export function useUpdateFoodLog() {
       fat_per_serving?: number
       carbs_per_serving?: number
       is_private?: boolean
+      micronutrients?: Record<string, number>
+      serving_unit?: string
+      serving_grams?: number
+      serving_is_liquid?: boolean
     }): Promise<FoodLog> => {
       const updates: Record<string, unknown> = { servings_logged }
       if (calories_per_serving !== undefined) updates.calories_per_serving = calories_per_serving
@@ -141,6 +151,10 @@ export function useUpdateFoodLog() {
       if (fat_per_serving !== undefined) updates.fat_per_serving = fat_per_serving
       if (carbs_per_serving !== undefined) updates.carbs_per_serving = carbs_per_serving
       if (is_private !== undefined) updates.is_private = is_private
+      if (micronutrients !== undefined) updates.micronutrients = micronutrients
+      if (serving_unit !== undefined) updates.serving_unit = serving_unit
+      if (serving_grams !== undefined) updates.serving_grams = serving_grams
+      if (serving_is_liquid !== undefined) updates.serving_is_liquid = serving_is_liquid
 
       const { data, error } = await supabase
         .from('food_logs')

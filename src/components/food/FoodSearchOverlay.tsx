@@ -7,7 +7,7 @@ import { useHousehold } from '../../hooks/useHousehold'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { PortionStepper } from '../log/PortionStepper'
-import type { PortionUnit } from '../log/PortionStepper'
+import { convertQuantity, unitsForFood, type PortionUnit } from '../../utils/portionUnits'
 import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
 import type { NormalizedFoodResult, CustomFood, InventoryItem } from '../../types/database'
@@ -46,7 +46,10 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     protein: per100(item.serving_protein_g),
     fat: per100(item.serving_fat_g),
     carbs: per100(item.serving_carbs_g),
-    portions: [{ description: 'serving', grams: item.serving_grams! }],
+    portions: [
+      { description: 'serving', grams: item.serving_grams! },
+      ...(item.unit === 'units' && item.unit_size ? [{ description: 'container', grams: item.unit_size }] : []),
+    ],
     // Kept by the litre or the millilitre: a serving of it is so many ml
     liquid: item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml',
   }
@@ -145,25 +148,7 @@ async function verifyFoodResults(
   return results
 }
 
-const GRAMS_UNIT: PortionUnit = { description: 'grams', grams: 1 }
-const PER_100G_UNIT: PortionUnit = { description: '100g serving', grams: 100 }
-
-function buildUnits(food: NormalizedFoodResult): PortionUnit[] {
-  if (!food.portions || food.portions.length === 0) return []
-  const units: PortionUnit[] = food.portions
-    .filter(p => p.description && p.description !== 'Quantity not specified')
-    .map(p => ({
-      description: p.description,
-      grams: p.grams,
-    }))
-  // A liquid is measured by the spoon or the cup: a splash of milk in a coffee
-  if (food.liquid) {
-    units.push({ description: 'tsp', grams: 5 }, { description: 'tbsp', grams: 15 }, { description: 'cup', grams: 250 }, { description: 'ml', grams: 1 })
-    return units
-  }
-  units.push(GRAMS_UNIT)
-  return units
-}
+const buildUnits = (food: NormalizedFoodResult): PortionUnit[] => unitsForFood(food.portions, !!food.liquid)
 
 interface ResultRowProps {
   food: NormalizedFoodResult
@@ -195,9 +180,11 @@ function ResultRow({
   onDelete,
 }: ResultRowProps) {
   const units = buildUnits(food)
-  const hasUnits = units.length > 0
   const [quantity, setQuantity] = useState(1.0)
-  const [selectedUnit, setSelectedUnit] = useState<PortionUnit>(hasUnits ? units[0] : PER_100G_UNIT)
+  const [selectedUnit, setSelectedUnit] = useState<PortionUnit>(units[0])
+  // What the chosen amount comes to, as it is typed
+  const amount = quantity * selectedUnit.grams
+  const of = (per100: number) => Math.round((per100 * amount) / 10) / 10
   const [showVerifTooltip, setShowVerifTooltip] = useState(false)
 
   return (
@@ -287,15 +274,18 @@ function ResultRow({
           <PortionStepper
             value={quantity}
             onChange={setQuantity}
-            units={hasUnits ? units : undefined}
-            selectedUnit={hasUnits ? selectedUnit : undefined}
-            onUnitChange={hasUnits ? setSelectedUnit : undefined}
+            units={units}
+            selectedUnit={selectedUnit}
+            onUnitChange={unit => { setQuantity(convertQuantity(quantity, selectedUnit, unit)); setSelectedUnit(unit) }}
           />
+          <p className="text-xs text-text/60" data-testid="log-amount-nutrition">
+            {Math.round(amount)} {food.liquid ? 'ml' : 'g'} · <span className="font-semibold text-text">{Math.round((food.calories * amount) / 100)} kcal</span> · P {of(food.protein)} g · C {of(food.carbs)} g · F {of(food.fat)} g
+          </p>
           {logError && (
             <p className="text-xs text-red-400">Could not save. Try again.</p>
           )}
           <button
-            onClick={() => onLog?.(food, quantity, hasUnits ? selectedUnit : PER_100G_UNIT)}
+            onClick={() => onLog?.(food, quantity, selectedUnit)}
             disabled={isLogging}
             className="w-full rounded-[--radius-btn] bg-primary text-surface py-2 text-sm font-semibold disabled:opacity-50 hover:opacity-90 transition-opacity"
           >
@@ -464,6 +454,8 @@ export function FoodSearchOverlay({
           )
         ),
         serving_unit: unit.description,
+        serving_grams: unit.grams,
+        serving_is_liquid: !!food.liquid,
         is_private: false,
       })
       setExpandedId(null)

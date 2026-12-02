@@ -298,6 +298,9 @@ export interface FoodLog {
   carbs_per_serving: number
   micronutrients: Record<string, number>
   serving_unit: string | null
+  /** Grams in one logged serving (millilitres for a liquid); null on older entries and planned meals. */
+  serving_grams?: number | null
+  serving_is_liquid?: boolean | null
   is_private: boolean
   cost: number | null
   created_at: string
