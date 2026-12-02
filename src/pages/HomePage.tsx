@@ -45,6 +45,8 @@ import type { FoodLog } from '../types/database'
 import type { SlotWithMeal } from '../hooks/useMealPlan'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
+import { useMicrosShown } from '../utils/microsPref'
+import { WaterLogger } from '../components/log/WaterLogger'
 
 function todayString(): string {
   const now = new Date()
@@ -262,10 +264,15 @@ export function HomePage() {
   const [editLog, setEditLog] = useState<FoodLog | null>(null)
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false)
   const [showMicroDetail, setShowMicroDetail] = useState(false)
+  // Micronutrients are off unless turned on in Settings
+  const microsOn = useMicrosShown()
 
   const weekStart = usePlanWeekStart(selectedDate)
 
-  const { data: logs = [] } = useFoodLogs(householdId, selectedDate, selectedMemberId, selectedMemberType)
+  const { data: allLogs = [] } = useFoodLogs(householdId, selectedDate, selectedMemberId, selectedMemberType)
+  // Water is kept as a log entry of its own kind: counted by the water row, not listed with the food
+  const logs = useMemo(() => allLogs.filter(log => log.item_type !== 'water'), [allLogs])
+  const waterLog = allLogs.find(log => log.item_type === 'water')
   const { data: target = null } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
   const { data: mealPlan } = useMealPlan(weekStart)
   const { data: allSlots = [] } = useMealPlanSlots(mealPlan?.id)
@@ -459,6 +466,12 @@ export function HomePage() {
     </div>
   )
 
+  // Logs every planned meal of the day not yet logged, in one go; beside the button that logs a single food
+  const logAllButton = unloggedSlots.length > 0 && (
+    <button type="button" onClick={handleLogAll} disabled={!isOnline || bulkInsert.isPending} className="btn btn-sm">
+      {bulkInsert.isPending ? 'Logging…' : `Log all planned (${unloggedSlots.length})`}
+    </button>
+  )
   // The page can show another day: its headings say which
   const dayOffset = Math.round((new Date(selectedDate + 'T00:00:00Z').getTime() - new Date(todayString() + 'T00:00:00Z').getTime()) / 86400000)
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
@@ -677,7 +690,7 @@ export function HomePage() {
       </div>
       {/* Story head */}
       <StoryHead
-        kicker="TODAY"
+        kicker={dayOffset === 0 ? 'TODAY' : `${dayOffset === 1 ? 'TOMORROW · ' : dayOffset === -1 ? 'YESTERDAY · ' : ''}${new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).toUpperCase()}`}
         headline="The Daily"
         byline={calPct != null ? `${Math.round(totals.calories).toLocaleString()} of ${Math.round(target?.calories ?? 0).toLocaleString()} kcal\n${calPct}% to target` : null}
         size="sm"
@@ -758,7 +771,8 @@ export function HomePage() {
               <NBar label="PRO" value={totals.protein} target={target?.protein_g ?? 0} unit="g" />
               <NBar label="CRB" value={totals.carbs} target={target?.carbs_g ?? 0} unit="g" />
               <NBar label="FAT" value={totals.fat} target={target?.fat_g ?? 0} unit="g" />
-              {target?.micronutrients?.fiber != null && (
+              <WaterLogger log={waterLog} goalMl={target?.custom_goals?.Water_ml ?? null} date={selectedDate} memberId={selectedMemberId} memberType={selectedMemberType} />
+              {microsOn && target?.micronutrients?.fiber != null && (
                 <NBar label="FIB" value={microTotals.fiber ?? 0} target={target.micronutrients.fiber} unit="g" />
               )}
             </div>
@@ -776,7 +790,7 @@ export function HomePage() {
                 letterSpacing: '0.18em',
                 textTransform: 'uppercase',
                 cursor: 'pointer',
-                display: 'flex',
+                display: microsOn ? 'flex' : 'none',
                 alignItems: 'center',
                 gap: 6,
               }}
@@ -784,7 +798,7 @@ export function HomePage() {
               {showMicroDetail ? '— Hide micros' : '+ Show micros'}
               {hasIncompleteMicroData && <span style={{ color: 'var(--ink-soft)' }}>· partial data</span>}
             </button>
-            {showMicroDetail && (
+            {microsOn && showMicroDetail && (
               <div className="py-2">
                 {MICRONUTRIENT_DISPLAY_ORDER.map(key => (
                   <NBar
@@ -812,29 +826,20 @@ export function HomePage() {
 
           {/* COL 2 — Journal */}
           <div style={{ borderLeft: '1px solid var(--rule-soft)', borderRight: '1px solid var(--rule-soft)', paddingLeft: 24, paddingRight: 24 }}>
-            {unloggedSlots.length > 0 && (
-              <button
-                type="button"
-                onClick={handleLogAll}
-                disabled={!isOnline || bulkInsert.isPending}
-                className="btn btn-sm"
-                style={{ marginBottom: 12, color: 'var(--tomato)', borderColor: 'var(--tomato)' }}
-              >
-                {bulkInsert.isPending ? 'Logging…' : `Log all planned (${unloggedSlots.length})`}
-              </button>
-            )}
-
             <SectionHead label={journalLabel} aux={`${logs.length} ${logs.length === 1 ? 'entry' : 'entries'}`} />
             <Rule />
-            <button
-              type="button"
-              onClick={() => setSearchOverlayOpen(true)}
-              disabled={!isOnline}
-              className="btn btn-sm"
-              style={{ marginTop: 10, color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
-            >
-              + Log food or drink
-            </button>
+            <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => setSearchOverlayOpen(true)}
+                disabled={!isOnline}
+                className="btn btn-sm"
+                style={{ color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
+              >
+                + Log food or drink
+              </button>
+              {logAllButton}
+            </div>
             <div className="py-2">
               <DailyLogList
                 logs={logs}
@@ -913,32 +918,24 @@ export function HomePage() {
             <NBar label="PRO" value={totals.protein} target={target?.protein_g ?? 0} unit="g" />
             <NBar label="CRB" value={totals.carbs} target={target?.carbs_g ?? 0} unit="g" />
             <NBar label="FAT" value={totals.fat} target={target?.fat_g ?? 0} unit="g" />
+              <WaterLogger log={waterLog} goalMl={target?.custom_goals?.Water_ml ?? null} date={selectedDate} memberId={selectedMemberId} memberType={selectedMemberType} />
           </div>
           <Rule />
 
-          {unloggedSlots.length > 0 && (
-            <button
-              type="button"
-              onClick={handleLogAll}
-              disabled={!isOnline || bulkInsert.isPending}
-              className="btn btn-sm"
-              style={{ marginTop: 12, marginBottom: 12, color: 'var(--tomato)', borderColor: 'var(--tomato)' }}
-            >
-              {bulkInsert.isPending ? 'Logging…' : `Log all planned (${unloggedSlots.length})`}
-            </button>
-          )}
-
           <SectionHead label={journalLabel} aux={`${logs.length}`} />
           <Rule />
-          <button
-            type="button"
-            onClick={() => setSearchOverlayOpen(true)}
-            disabled={!isOnline}
-            className="btn btn-sm"
-            style={{ marginTop: 10, color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
-          >
-            + Log food or drink
-          </button>
+          <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              onClick={() => setSearchOverlayOpen(true)}
+              disabled={!isOnline}
+              className="btn btn-sm"
+              style={{ color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
+            >
+              + Log food or drink
+            </button>
+            {logAllButton}
+          </div>
           <div className="py-2">
             <DailyLogList
               logs={logs}
@@ -1003,11 +1000,12 @@ export function HomePage() {
               cursor: 'pointer',
               width: '100%',
               textAlign: 'left',
+              display: microsOn ? undefined : 'none',
             }}
           >
             {showMicroDetail ? '— Hide micronutrients' : '+ Micronutrients'}
           </button>
-          {showMicroDetail && (
+          {microsOn && showMicroDetail && (
             <div className="pb-4">
               {MICRONUTRIENT_DISPLAY_ORDER.map(key => (
                 <NBar

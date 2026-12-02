@@ -13,6 +13,7 @@ import { MarketPricesSection } from '../components/settings/MarketPricesSection'
 import { AppUpdateSection } from '../components/settings/AppUpdateSection'
 import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
+import { setMicrosShown, useMicrosShown } from '../utils/microsPref'
 
 // The light/dark/system choice is hidden until a real dark theme exists: `toggleTheme`
 // forces light, and a forced `.dark` only darkens some cards (see .planning/SESSION-HANDOFF.md).
@@ -145,6 +146,7 @@ export function SettingsPage() {
 
   // Danger Zone state
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const microsOn = useMicrosShown()
   // Deleting the account is tucked away, so it is not hit by accident beside Log Out
   const [showDangerZone, setShowDangerZone] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
@@ -396,6 +398,21 @@ export function SettingsPage() {
         </div>
       </section>
       )}
+
+      {/* Detail shown */}
+      <section className="mt-6">
+        <SectionHead no="04" label="Detail" />
+        <Rule />
+        <label className="flex items-start gap-3 cursor-pointer" style={{ padding: '14px 0' }}>
+          <input type="checkbox" checked={microsOn} onChange={event => setMicrosShown(event.target.checked)} className="accent-primary mt-1" />
+          <span>
+            <span className="eyebrow block mb-1">Show micronutrients</span>
+            <span className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
+              Fibre, iron, calcium and the rest, on the Today page, on log entries and on foods. Off by default: most foods carry no figures for them, so the totals are partial. This setting is for this device.
+            </span>
+          </span>
+        </label>
+      </section>
 
       {/* Notifications section */}
       {session && membership && (
