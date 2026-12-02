@@ -685,6 +685,19 @@ describe('household (non-food) items', () => {
     expect(categorizeFoodName('Eggs')).not.toBe('Pharmacy')
   })
 
+  it('files spices, dry goods and plant milks by what they are, not by a word inside the name', () => {
+    for (const spice of ['Garlic Powder', 'Allspice', 'Ground Black Pepper', 'Bay Leaves', 'Steak Seasoning', 'Garam Masala', 'Peanut Butter', 'Sliced Ripe Olives']) {
+      expect(categorizeFoodName(spice)).toBe('Condiments & Spices')
+    }
+    for (const dry of ['Black Beans', 'Egg Noodles', 'Spaghetti', 'Kraft Dinner', 'Evaporated Milk']) {
+      expect(categorizeFoodName(dry)).toBe('Pantry/Dry Goods')
+    }
+    expect(categorizeFoodName('Almond Milk')).toBe('Beverages')
+    expect(categorizeFoodName('red bell pepper')).toBe('Produce')
+    expect(categorizeFoodName('garlic cloves')).toBe('Produce')
+    expect(categorizeFoodName('Ground Beef')).toBe('Meat & Seafood')
+  })
+
   it('files common non-food items under Household, before any food keyword', () => {
     expect(categorizeFoodName('Dawn dish soap')).toBe('Household')
     expect(categorizeFoodName('Paper towels')).toBe('Household')

@@ -450,11 +450,31 @@ export function subtractInventory(
  */
 const SNACKS_BEFORE_FOODS = ['cheese string', 'string cheese', 'granola bar', 'protein bar', 'fruit snack', 'fruit leather', 'rice cake', 'rice cracker', 'saltine', 'pickle chip', 'applesauce pouch']
 
+// Names whose words would file them under the wrong food: 'garlic powder' is a
+// spice and not produce, 'black beans' are dry goods, 'allspice' is not ice.
+const SPECIFIC_BEFORE_FOODS: [string, string[]][] = [
+  ['Condiments & Spices', [
+    'seasoning', 'allspice', 'pie spice', 'masala', "za'atar", 'sumac', 'saffron', 'nutmeg', 'cardamom', 'whole cloves', 'ground cloves',
+    'star anise', 'bay leaves', 'bay leaf', 'dill weed', 'fennel seed', 'herbes de provence', 'msg', 'dried basil', 'dried parsley',
+    'garlic powder', 'onion powder', 'chili powder', 'chipotle powder', 'amchur', 'garlic, dried', 'ground ginger', 'ground pepper',
+    'black pepper', 'white pepper', 'cayenne', 'szechuan pepper', 'lemon pepper', 'ground coriander', 'coriander seed', 'cumin seed',
+    'mustard seed', 'curry paste', 'peanut butter', 'pickles', 'olives', 'butter chicken sauce',
+  ]],
+  ['Pantry/Dry Goods', [
+    'noodle', 'couscous', 'spaghetti', 'rotini', 'macaroni', 'hominy', 'kraft dinner', 'popcorn', 'dried fruit', 'dried shiitake',
+    'black bean', 'kidney bean', 'red beans', 'chickpea', 'diced tomatoes', 'evaporated milk', 'condensed',
+  ]],
+  ['Beverages', ['almond milk', 'oat milk', 'soy milk']],
+]
+
 export function categorizeFoodName(name: string): string {
   const nameLower = name.toLowerCase()
   if (nameLower.trim() === 'egg') return 'Dairy'
   // Snacks named after a food (cheese strings, granola bars) are snacks first
   if (SNACKS_BEFORE_FOODS.some(kw => nameLower.includes(kw))) return 'Snacks'
+  for (const [category, phrases] of SPECIFIC_BEFORE_FOODS) {
+    if (phrases.some(phrase => nameLower.includes(phrase))) return category
+  }
   for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
     if (keywords.some(kw => nameLower.includes(kw))) {
       return category
