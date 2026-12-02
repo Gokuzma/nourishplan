@@ -68,7 +68,7 @@ export function DailyLogList({
               aria-label={`Log planned meal: ${slot.meals?.name ?? 'Unknown'} for ${slot.slot_name}`}
             >
               <div className="flex items-center justify-between">
-                <div>
+                <div className="min-w-0">
                   <span className="text-xs text-text/50">{slot.slot_name}</span>
                   <p className="text-sm text-text/70 font-medium mt-0.5">
                     {slot.meals?.name ?? 'Meal removed'}
@@ -77,7 +77,7 @@ export function DailyLogList({
                     <p className="text-xs text-text/50 mt-0.5" data-testid="planned-portion">{plannedPortion(slot)}</p>
                   )}
                 </div>
-                <span className="text-xs text-primary/70 font-medium">Tap to log</span>
+                <span className="shrink-0 ml-3 w-8 h-8 rounded-full border border-primary/40 text-primary flex items-center justify-center text-xl leading-none" aria-hidden="true">+</span>
               </div>
             </button>
           ))}
