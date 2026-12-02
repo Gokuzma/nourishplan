@@ -43,6 +43,8 @@ export function RecipePeek({ recipeId, planId, cookScale, onOpenFull, onClose }:
   const addIngredient = useAddPlanIngredient()
   // Adding an ingredient for this week: open or not, and what is typed
   const [adding, setAdding] = useState(false)
+  // Which amounts the list shows: the whole cook (what to take out and weigh), or the recipe made once
+  const [asCooked, setAsCooked] = useState(true)
   // The ingredient being changed, and what is typed to use in its place
   const [changingId, setChangingId] = useState<string | null>(null)
   const [withText, setWithText] = useState('')
@@ -118,7 +120,17 @@ export function RecipePeek({ recipeId, planId, cookScale, onOpenFull, onClose }:
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
           {planId && scale !== 1 && (
             <p className="text-xs text-text/60 font-sans mt-1" data-testid="cook-scale-note">
-              The plan makes this recipe {scaleText}, for everyone eating it and the leftovers planned from it. The amounts below are for the recipe made once; an amount you type for a change is for the whole cook.
+              The plan makes this recipe {scaleText}, for everyone eating it and the leftovers planned from it. An amount you type for a change is for the whole cook.
+              <span className="block mt-1" role="group" aria-label="Which amounts to show">
+                Showing{' '}
+                <button type="button" aria-pressed={asCooked} onClick={() => setAsCooked(true)} style={{ ...linkStyle, fontWeight: asCooked ? 700 : 400, textDecoration: asCooked ? 'none' : 'underline' }}>
+                  as cooked ({scaleText})
+                </button>
+                {' · '}
+                <button type="button" aria-pressed={!asCooked} onClick={() => setAsCooked(false)} style={{ ...linkStyle, fontWeight: asCooked ? 400 : 700, textDecoration: asCooked ? 'underline' : 'none' }}>
+                  as written
+                </button>
+              </span>
             </p>
           )}
           {ingredientsLoading ? (
@@ -128,7 +140,12 @@ export function RecipePeek({ recipeId, planId, cookScale, onOpenFull, onClose }:
           ) : (
             <ul className="mt-1 divide-y divide-accent/10" data-testid="recipe-peek-ingredients">
               {ingredients.map(ing => {
-                const amount = formatIngredientQuantity(ing)
+                const shownScale = asCooked ? scale : 1
+                const amount = formatIngredientQuantity(shownScale === 1 ? ing : {
+                  ...ing,
+                  quantity_grams: ing.quantity_grams * shownScale,
+                  display_amount: ing.display_amount != null ? ing.display_amount * shownScale : ing.display_amount,
+                })
                 const name = ing.ingredient_name ?? 'Ingredient'
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
                 const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name
