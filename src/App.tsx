@@ -56,7 +56,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   if (authLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-text/60 font-sans">Loading…</p>
+        <p className="serif-italic text-2xl text-text/60">Loading…</p>
       </div>
     )
   }
@@ -68,7 +68,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   if (householdLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-text/60 font-sans">Loading…</p>
+        <p className="serif-italic text-2xl text-text/60">Loading…</p>
       </div>
     )
   }

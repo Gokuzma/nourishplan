@@ -69,7 +69,7 @@ export function MemberTargetsPage() {
 
         {/* Header */}
         <div>
-          <h1 className="text-2xl font-bold text-primary">Profile & Targets</h1>
+          <h1 className="serif-italic text-3xl text-primary">Profile & Targets</h1>
           <p className="mt-1 text-sm text-text/60">{memberName}</p>
         </div>
 
