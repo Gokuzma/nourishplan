@@ -75,15 +75,15 @@ export function SectionHead({ no, label, aux, className }: SectionHeadProps) {
 interface FolioProps {
   num?: string
   title: string
-  tagline: string
+  tagline?: string
   pageOf?: string
 }
 
-export function Folio({ title, tagline }: FolioProps) {
+// The foot of a page: its title. The tagline that sat in the middle is no longer shown.
+export function Folio({ title }: FolioProps) {
   return (
     <div className="folio">
       <span>{title}</span>
-      <span>{tagline}</span>
       <span aria-hidden="true">—</span>
     </div>
   )
