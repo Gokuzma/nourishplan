@@ -593,3 +593,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The free plan allows 100 deployments a day and every push to `main` is one. The check for "is it live" looked for a string in the bundle, which can pass on an older bundle that happens to contain it, so a skipped deployment is easy to miss.
 **Rule:** In a long session, group small changes into one push. After a push, read the commit's Vercel status (`gh api repos/<owner>/<repo>/commits/<sha>/status`) and confirm the bundle name changed; a matching string alone is not proof. When the limit is hit, say so and leave it: upgrading the plan is the owner's decision, and nothing redeploys until the next push after the reset.
 **Applies to:** Every push to `main` in this repo; any project deployed from git on a metered plan.
+
+### L-088: A log's number is only servings when its unit says so
+**Bug:** After food logs gained units (tbsp, g, ml), Close the day would have read "60 ml of milk" as 60 servings and offered to take 15 L out of the inventory.
+**Root cause:** `closeDayLines` multiplied `servings_logged` by the inventory item's serving size without looking at `serving_unit`; the new unit picker changed what the number means and its other readers were not checked.
+**Rule:** When changing what a stored number means (units, scale, per-what), grep every reader of that column first. Anything turning `food_logs.servings_logged` into an amount of food must go through `serving_unit` / `serving_grams` (`unitsForLog` in `src/utils/portionUnits.ts`).
+**Applies to:** `food_logs.servings_logged` readers (`src/utils/closeDay.ts`, any future inventory or cost maths on logs).
