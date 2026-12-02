@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
-import { swapFor } from '../../utils/ingredientSwaps'
+import { swapFor, swappedServing } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
@@ -80,6 +80,15 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   })
   const changes = swaps.filter(swap => swap.recipe_id === recipeId)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
+  // With this week's changes the nutrition is that of what is actually cooked, as on the plan
+  const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, foodName => {
+    const name = foodName.trim().toLowerCase()
+    const item = inventory.find(candidate => candidate.removed_at === null && candidate.food_name.trim().toLowerCase() === name && candidate.serving_calories != null && (candidate.serving_grams ?? 0) > 0)
+    if (!item) return null
+    const per100 = (value: number | null | undefined) => ((value ?? 0) / Number(item.serving_grams)) * 100
+    return { calories: per100(item.serving_calories), protein: per100(item.serving_protein_g), fat: per100(item.serving_fat_g), carbs: per100(item.serving_carbs_g) }
+  })
+  const perServing = changedServing ?? { calories: total.calories / servings, protein: total.protein / servings, carbs: total.carbs / servings, fat: total.fat / servings }
   const additions = changes.filter(swap => swap.action === 'add')
   const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
   const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending
@@ -119,7 +128,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
             {recipe && (
               <p className="text-xs text-text/60 font-sans mt-0.5">
                 Serves {recipe.servings}
-                {total.calories > 0 && ` · per serving ${Math.round(total.calories / servings)} kcal · P ${Math.round(total.protein / servings)}g · C ${Math.round(total.carbs / servings)}g · F ${Math.round(total.fat / servings)}g`}
+                {perServing.calories > 0 && ` · per serving ${Math.round(perServing.calories)} kcal · P ${Math.round(perServing.protein)}g · C ${Math.round(perServing.carbs)}g · F ${Math.round(perServing.fat)}g${changedServing ? ', with this week’s changes' : ''}`}
               </p>
             )}
           </div>
