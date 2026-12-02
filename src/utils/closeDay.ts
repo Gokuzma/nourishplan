@@ -7,6 +7,7 @@
 import { stockName } from './groceryGeneration'
 import { isCookedSlot, slotRecipeId } from './slotStates'
 import { isWholeCount, scaledIngredient } from './cookScale'
+import { unitsForLog } from './portionUnits'
 
 export interface CloseDayItem {
   id: string
@@ -46,6 +47,9 @@ export interface CloseDayLog {
   meal_id: string | null
   item_name: string
   servings_logged: number
+  /** The unit it was logged in ("tbsp", "g", "serving") and what one of it weighs, when known. */
+  serving_unit?: string | null
+  serving_grams?: number | null
 }
 
 export interface CloseDayLine {
@@ -172,9 +176,15 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     const item = itemFor({ id: null, name: log.item_name }, inventory)
     if (!item) continue
     const servings = log.servings_logged > 0 ? log.servings_logged : 1
-    const amount = item.unit === 'units'
-      ? servings
-      : item.serving_grams != null && item.serving_grams > 0 ? inItemUnit(item, servings * Number(item.serving_grams)) : null
+    // Logged by weight or volume (40 g, 2 tbsp): that much comes out, not that many servings
+    const measured = log.serving_unit && log.serving_unit !== 'serving' && log.serving_unit !== 'container'
+      ? unitsForLog({ serving_unit: log.serving_unit ?? null, serving_grams: log.serving_grams })?.find(unit => unit.description === log.serving_unit)?.grams
+      : undefined
+    const amount = measured
+      ? inItemUnit(item, servings * measured)
+      : item.unit === 'units'
+        ? servings
+        : item.serving_grams != null && item.serving_grams > 0 ? inItemUnit(item, servings * Number(item.serving_grams)) : null
     add(item, amount, 'logged by hand', true)
   }
 

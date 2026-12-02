@@ -86,6 +86,17 @@ describe('closeDayLines', () => {
     ])
   })
 
+  it('takes out the amount of a food logged by the spoon or the gram, not that many servings', () => {
+    const inventory = [item('milk', 'Milk', 2, 'L', { serving_grams: 250 }), item('oats', 'Rolled Oats', 900, 'g', { serving_grams: 40 })]
+    const lines = closeDayLines({
+      ...base,
+      slots: [],
+      inventory,
+      logs: [{ meal_id: null, item_name: 'Milk', servings_logged: 2, serving_unit: 'tbsp', serving_grams: 15 }, { meal_id: null, item_name: 'Rolled Oats', servings_logged: 60, serving_unit: 'grams' }],
+    })
+    expect(lines.map(line => `${line.itemName}: ${line.amount} ${line.unit}`)).toEqual(['Milk: 0.03 L', 'Rolled Oats: 60 g'])
+  })
+
   it('takes out only what was eaten since an earlier closing of the same day', () => {
     const inventory = [item('plum', 'Apriplum', 7, 'units'), item('kd', 'Kraft Dinner', 1145, 'g', { serving_grams: 85 })]
     const lines = closeDayLines({
