@@ -108,7 +108,7 @@ export function PortionStepper({
       </div>
 
       {/* Presets suit servings, spoons and cups, not grams */}
-      {resolvedStep !== 10 && (
+      {resolvedStep < 1 && (
         <div className="flex gap-2">
           {PRESETS.map(preset => (
             <button

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
+import { queryKeys } from '../../lib/queryKeys'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
@@ -40,6 +41,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale }: MarkCook
   const [confirming, setConfirming] = useState(false)
   const [result, setResult] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
+  const [cookedWeight, setCookedWeight] = useState('')
 
   // Recipes already recorded as cooked on this day (here or in cook mode)
   const { data: cookedToday = [] } = useQuery({
@@ -85,6 +87,12 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale }: MarkCook
       setFailed(true)
       return
     }
+    // A weighed batch: what a serving weighs cooked is kept on the recipe, so portions can be logged in grams
+    const weighed = Number(cookedWeight)
+    if (weighed > 0 && recipe.servings > 0) {
+      await supabase.from('recipes').update({ cooked_grams_per_serving: weighed / (recipe.servings * times) }).eq('id', recipeId)
+      queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(recipeId) })
+    }
     const takenOut = outcome.deductionResult?.deductions.length ?? 0
     const notFound = outcome.deductionResult?.missing ?? []
     setResult(
@@ -110,6 +118,21 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale }: MarkCook
           <p>
             Takes the ingredients for {mealName}{timesText} out of the inventory and records what it cost. The leftovers planned from it take nothing more.
           </p>
+          <label className="flex items-center gap-2 mt-1">
+            <span>Weighed it? The whole cooked batch is</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min={0}
+              value={cookedWeight}
+              onChange={event => setCookedWeight(event.target.value)}
+              placeholder={recipe?.cooked_grams_per_serving ? String(Math.round(recipe.cooked_grams_per_serving * recipe.servings * times)) : 'optional'}
+              aria-label="Cooked weight of the whole batch in grams"
+              className="mono tnum"
+              style={{ width: 84, background: 'transparent', border: '1px solid var(--rule-c)', padding: '2px 6px', color: 'var(--ink)' }}
+            />
+            <span>g</span>
+          </label>
           <div className="flex gap-2 mt-1">
             <button type="button" className="btn btn-primary btn-sm" disabled={isPending} onClick={cook}>{isPending ? 'Recording…' : 'Yes, cooked'}</button>
             <button type="button" className="btn btn-sm" disabled={isPending} onClick={() => setConfirming(false)}>Not yet</button>

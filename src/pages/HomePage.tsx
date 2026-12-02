@@ -28,6 +28,7 @@ import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { EaterDots } from '../components/plan/EaterDots'
 import { LoggedRecipeAmounts } from '../components/log/LoggedRecipeAmounts'
+import { MealAmountStepper } from '../components/log/MealAmountStepper'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
 import { convertQuantity, unitsForLog } from '../utils/portionUnits'
 import { Wordmark } from '../components/editorial/Wordmark'
@@ -98,10 +99,11 @@ interface EditLogModalProps {
   /** The recipe of the planned meal this entry logs, when it is one. */
   recipeId?: string | null
   planId?: string
+  cookScale?: number
   onClose: () => void
 }
 
-function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
+function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModalProps) {
   const [servings, setServings] = useState(log.servings_logged)
   // A food can be re-counted in another unit; a planned meal stays in servings
   const units = log.item_type === 'meal' ? null : unitsForLog(log)
@@ -181,7 +183,10 @@ function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
         </div>
 
         <div className="mb-4">
-          <p className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--butter)', marginBottom: 8 }}>{units ? 'Amount' : 'Servings'}</p>
+          <p className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--butter)', marginBottom: 8 }}>{units || recipeId ? 'Amount' : 'Servings'}</p>
+          {recipeId && !units ? (
+            <MealAmountStepper recipeId={recipeId} cookScale={cookScale} servings={servings} onChange={setServings} />
+          ) : (
           <PortionStepper
             value={servings}
             onChange={setServings}
@@ -189,6 +194,7 @@ function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
             selectedUnit={unit}
             onUnitChange={next => { if (unit) setServings(convertQuantity(servings, unit, next)); setUnit(next) }}
           />
+          )}
         </div>
 
         {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} />}
@@ -333,6 +339,9 @@ export function HomePage() {
     return `/cook/${slot.meal_id}?slotId=${slot.id}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`
   }
   const tonightCookLink = tonightSlot ? cookLinkFor(tonightSlot) : ''
+  // How many times the plan makes the recipe a meal eats, cooked at that meal or as leftovers of an earlier one
+  const cookScaleOf = (slot: (typeof allSlots)[number] | undefined) =>
+    slot ? aheadScales.get(cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart).cooked.id) : undefined
   // Who is eating a meal (the bubbles of the Plan page) and how much to make:
   // how many times the recipe for a cooked meal, how many servings for a
   // ready meal or leftovers
@@ -957,6 +966,7 @@ export function HomePage() {
           memberType={selectedMemberType}
           suggestedServings={plannedPortionOf(logMealSlot)?.servings}
           planId={mealPlan?.id}
+          cookScale={cookScaleOf(allSlots.find(slot => slot.id === logMealSlot.id))}
         />
       )}
 
@@ -965,6 +975,7 @@ export function HomePage() {
           log={editLog}
           recipeId={slotRecipeId(allSlots.find(slot => slot.meal_id != null && slot.meal_id === editLog.meal_id))}
           planId={mealPlan?.id}
+          cookScale={cookScaleOf(allSlots.find(slot => slot.meal_id != null && slot.meal_id === editLog.meal_id))}
           onClose={() => setEditLog(null)}
         />
       )}

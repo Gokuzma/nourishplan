@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { PortionStepper } from './PortionStepper'
 import { LoggedRecipeAmounts } from './LoggedRecipeAmounts'
+import { MealAmountStepper } from './MealAmountStepper'
 import { useInsertFoodLog } from '../../hooks/useFoodLogs'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import type { Meal, MealItem } from '../../types/database'
@@ -17,6 +18,8 @@ interface LogMealModalProps {
   suggestedServings?: number
   /** The week's plan, for this week's ingredient swaps. */
   planId?: string
+  /** How many times the plan makes the recipe, for a share of the batch. */
+  cookScale?: number
 }
 
 function calcMealMacros(meal_items: MealItem[]) {
@@ -44,6 +47,7 @@ export function LogMealModal({
   memberType,
   suggestedServings,
   planId,
+  cookScale,
 }: LogMealModalProps) {
   const recipeId = meal.meal_items.find(item => item.item_type === 'recipe')?.item_id
   const [servings, setServings] = useState(
@@ -144,9 +148,11 @@ export function LogMealModal({
 
         {/* Portion stepper */}
         <div className="mb-4">
-          <p className="text-sm font-medium text-text/70 mb-1">Servings</p>
+          <p className="text-sm font-medium text-text/70 mb-1">How much</p>
           <p className="text-xs text-text/40 mb-2">Suggested portion based on your targets</p>
-          <PortionStepper value={servings} onChange={handleServingsChange} />
+          {recipeId
+            ? <MealAmountStepper recipeId={recipeId} cookScale={cookScale} servings={servings} onChange={handleServingsChange} />
+            : <PortionStepper value={servings} onChange={handleServingsChange} />}
         </div>
 
         {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} />}
