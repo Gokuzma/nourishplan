@@ -631,11 +631,13 @@ export function CookModePage() {
           <summary className="text-sm font-semibold text-text cursor-pointer">
             Ingredients{Math.abs(cookScale - 1) >= 0.05 ? ` for the whole cook (×${Number(cookScale.toFixed(1))})` : ''}
           </summary>
-          <ul className="mt-2 text-sm font-sans">
+          {/* In columns on a wide screen, each name joined to its amount by a dotted line, so the eye does not lose the row */}
+          <ul className="mt-2 text-sm font-sans grid sm:grid-cols-2 xl:grid-cols-3 gap-x-10">
             {cookList.map((ingredient, index) => (
-              <li key={index} className="flex items-baseline justify-between gap-3 py-0.5">
+              <li key={index} className="flex items-baseline gap-2 py-0.5 min-w-0">
                 <span className="text-text">{ingredient.name}</span>
-                <span className="text-text/60 text-right">{ingredient.amount.text}{ingredient.amount.grams ? ` ${ingredient.amount.grams}` : ''}</span>
+                <span className="flex-1 min-w-[12px] border-b border-dotted border-text/25" aria-hidden="true" style={{ transform: 'translateY(-3px)' }} />
+                <span className="text-text/70 text-right whitespace-nowrap">{ingredient.amount.text}{ingredient.amount.grams ? ` ${ingredient.amount.grams}` : ''}</span>
               </li>
             ))}
           </ul>
