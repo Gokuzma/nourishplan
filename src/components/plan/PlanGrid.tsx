@@ -64,6 +64,7 @@ import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import type { PortionResult } from '../../utils/portionSuggestions'
 import type { SwapSuggestion } from './NutritionGapCard'
 import { localToday } from '../../utils/localDate'
+import { cookBreakdown, type PortionGroup } from '../../utils/cookBreakdown'
 
 const DAY_COUNT = 7
 
@@ -556,14 +557,14 @@ export function PlanGrid({
   // The planned meal whose recipe is shown in a card over the page
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
-  const [peekPortions, setPeekPortions] = useState<{ name: string; servings: number }[]>([])
+  const [peekPortions, setPeekPortions] = useState<PortionGroup[]>([])
   // Opening a meal's recipe also remembers the meal, for "Add to plan" on a recipe
   const viewRecipe = (recipeId: string) => {
     const planned = slots.filter(slot => slotRecipeId(slot) === recipeId)
     const slot = planned.find(candidate => isCookedSlot(candidate)) ?? planned[0]
     if (slot) rememberPlanSlot({ weekStart, dayIndex: slot.day_index, slotName: slot.slot_name })
     setPeekScale(slot ? cookScaleBySlotId?.get(slot.id) : undefined)
-    setPeekPortions(((slot && eatersBySlotId?.get(slot.id)) || []).map(eater => ({ name: eater.memberName, servings: eater.servings })))
+    setPeekPortions(slot && eatersBySlotId ? cookBreakdown(slot, slots, eatersBySlotId, weekStart).groups : [])
     setPeekRecipeId(recipeId)
   }
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
@@ -1315,7 +1316,7 @@ export function PlanGrid({
           recipeId={peekRecipeId}
           planId={planId}
           cookScale={peekScale}
-          portions={peekPortions}
+          portionGroups={peekPortions}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />
