@@ -29,7 +29,7 @@ export function roundsWhole(ingredient: Pick<ScalableIngredient, 'display_amount
  * the slices for everyone a sandwich recipe feeds. Null for any other recipe.
  */
 export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean }[]): number | null {
-  if (!recipeName || !/sandwich/i.test(recipeName) || eaters.length === 0) return null
+  if (!recipeName || !/sandwich|panini|grilled cheese/i.test(recipeName) || eaters.length === 0) return null
   return eaters.reduce((slices, eater) => slices + (eater.isChild ? 1 : 2), 0)
 }
 

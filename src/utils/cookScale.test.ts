@@ -28,6 +28,8 @@ describe('sandwichSlices', () => {
   it('gives two slices to an adult and one to a child, for a sandwich only', () => {
     const table = [{ isChild: false }, { isChild: false }, { isChild: true }]
     expect(sandwichSlices('Classic Deli Chicken Sandwich', table)).toBe(5)
+    expect(sandwichSlices('Turkey Pesto Panini', table)).toBe(5)
+    expect(sandwichSlices('Grilled Cheese and Tomato Soup', table)).toBe(5)
     expect(sandwichSlices('Scrambled Eggs with Toast', table)).toBeNull()
   })
 
