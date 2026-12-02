@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { recallPlanSlot } from '../../utils/lastPlanSlot'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useAssignSlot, useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../../hooks/useMealPlan'
@@ -55,8 +56,10 @@ function AddToPlanDialog({ recipeId, recipeName, onClose }: { recipeId: string; 
   const { data: slots = [] } = useMealPlanSlots(plan?.id)
   const assignSlot = useAssignSlot()
   const mealForRecipe = useGetOrCreateMealForRecipe()
-  const [chosenDay, setChosenDay] = useState<number | null>(null)
-  const [slotName, setSlotName] = useState<string>('Dinner')
+  // Starts on the meal last opened on the Plan page, when there is one for this week
+  const remembered = recallPlanSlot(weekStart)
+  const [chosenDay, setChosenDay] = useState<number | null>(remembered?.dayIndex ?? null)
+  const [slotName, setSlotName] = useState<string>(remembered?.slotName ?? 'Dinner')
   const [failed, setFailed] = useState(false)
   const [addedTo, setAddedTo] = useState<string | null>(null)
 
