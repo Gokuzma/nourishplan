@@ -184,7 +184,11 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
     const number = (text: string) => (text.trim() !== '' && Number.isFinite(Number(text)) && Number(text) >= 0 ? Number(text) : null)
     const size = number(serving.size)
     const typed = {
-      serving_grams: unit === 'units' ? null : (size != null && size > 0 ? size : null),
+      // Kept by count: a serving's weight is the size of one over the servings in it;
+      // with either unknown, what was already saved is kept (the food search needs it)
+      serving_grams: unit === 'units'
+        ? (unitSize !== '' && unitSize > 0 && size != null && size > 0 && size <= 50 ? Math.round((unitSize / size) * 10) / 10 : editItem?.serving_grams ?? null)
+        : (size != null && size > 0 ? size : null),
       servings_per_unit: unit === 'units' ? (size != null && size > 0 && size <= 50 ? size : null) : null,
       serving_calories: number(serving.calories),
       serving_protein_g: number(serving.protein),

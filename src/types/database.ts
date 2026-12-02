@@ -452,6 +452,8 @@ export interface NormalizedFoodResult {
   portions?: { description: string; grams: number }[]
   /** Measured by volume (milk, juice): its amounts read in ml, not g. */
   liquid?: boolean
+  /** Known only by the serving (a ready meal kept by count): logged in servings, never by weight. */
+  servingOnly?: boolean
   dataType?: string
 }
 

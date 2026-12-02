@@ -35,8 +35,19 @@ interface VerificationResult {
  * A food in the house with a serving's nutrition saved, as a food to pick: its
  * values worked out per 100 g from the serving.
  */
+// What a serving of an inventory item weighs: saved on it, or for something kept
+// by count, the size of one over the servings in it
+function servingGramsOf(item: InventoryItem): number | null {
+  if (item.serving_grams != null && item.serving_grams > 0) return Number(item.serving_grams)
+  if (item.unit === 'units' && item.unit_size != null && item.unit_size > 0 && item.servings_per_unit != null && item.servings_per_unit > 0) return Number(item.unit_size) / Number(item.servings_per_unit)
+  return null
+}
+
 function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
-  const per100 = (value: number | null) => Math.round(((value ?? 0) / item.serving_grams!) * 1000) / 10
+  // No weight known for a serving (a ready meal kept by count): carried as a serving of 100, never shown as grams
+  const knownGrams = servingGramsOf(item)
+  const servingGrams = knownGrams ?? 100
+  const per100 = (value: number | null) => Math.round(((value ?? 0) / servingGrams) * 1000) / 10
   return {
     id: item.id,
     // The inventory's own name, so a recipe that uses it finds it in the house
@@ -47,12 +58,13 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     fat: per100(item.serving_fat_g),
     carbs: per100(item.serving_carbs_g),
     portions: [
-      { description: 'serving', grams: item.serving_grams! },
-      ...(item.piece_grams ? [{ description: 'piece', grams: Number(item.piece_grams) }] : []),
-      ...(item.unit === 'units' && item.unit_size ? [{ description: 'container', grams: item.unit_size }] : []),
+      { description: 'serving', grams: servingGrams },
+      ...(knownGrams != null && item.piece_grams ? [{ description: 'piece', grams: Number(item.piece_grams) }] : []),
+      ...(knownGrams != null && item.unit === 'units' && item.unit_size ? [{ description: 'container', grams: item.unit_size }] : []),
     ],
     // Kept by the litre or the millilitre: a serving of it is so many ml
     liquid: item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml',
+    servingOnly: knownGrams == null,
   }
 }
 
@@ -85,9 +97,9 @@ function MacroText({ food }: { food: NormalizedFoodResult }) {
     return (
       <span className="text-xs text-text/50 shrink-0 ml-2 text-right" data-testid="per-serving">
         <span className="font-medium text-text/70">{Math.round(food.calories * share)}</span>
-        <span> kcal a {serving.description} ({Math.round(serving.grams)} {unit})</span>
+        <span> kcal a {serving.description}{food.servingOnly ? '' : ` (${Math.round(serving.grams)} ${unit})`}</span>
         <span className="hidden sm:inline"> · P {(food.protein * share).toFixed(1)}g · C {(food.carbs * share).toFixed(1)}g · F {(food.fat * share).toFixed(1)}g</span>
-        <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 {unit}</span>
+        {!food.servingOnly && <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 {unit}</span>}
       </span>
     )
   }
@@ -149,7 +161,8 @@ async function verifyFoodResults(
   return results
 }
 
-const buildUnits = (food: NormalizedFoodResult): PortionUnit[] => unitsForFood(food.portions, !!food.liquid)
+const buildUnits = (food: NormalizedFoodResult): PortionUnit[] =>
+  food.servingOnly ? [{ description: 'serving', grams: 100, label: 'serving' }] : unitsForFood(food.portions, !!food.liquid)
 
 interface ResultRowProps {
   food: NormalizedFoodResult
@@ -280,7 +293,7 @@ function ResultRow({
             onUnitChange={unit => { setQuantity(convertQuantity(quantity, selectedUnit, unit)); setSelectedUnit(unit) }}
           />
           <p className="text-xs text-text/60" data-testid="log-amount-nutrition">
-            {Math.round(amount)} {food.liquid ? 'ml' : 'g'} · <span className="font-semibold text-text">{Math.round((food.calories * amount) / 100)} kcal</span> · P {of(food.protein)} g · C {of(food.carbs)} g · F {of(food.fat)} g
+            {food.servingOnly ? '' : `${Math.round(amount)} ${food.liquid ? 'ml' : 'g'} · `}<span className="font-semibold text-text">{Math.round((food.calories * amount) / 100)} kcal</span> · P {of(food.protein)} g · C {of(food.carbs)} g · F {of(food.fat)} g
           </p>
           {logError && (
             <p className="text-xs text-red-400">Could not save. Try again.</p>
@@ -455,7 +468,7 @@ export function FoodSearchOverlay({
           )
         ),
         serving_unit: unit.description,
-        serving_grams: unit.grams,
+        serving_grams: food.servingOnly ? null : unit.grams,
         serving_is_liquid: !!food.liquid,
         is_private: false,
       })
@@ -485,7 +498,7 @@ export function FoodSearchOverlay({
   )
   // Foods in the house that have a serving's nutrition saved, one of each name
   const inventoryFoods = (inventoryItems ?? [])
-    .filter(item => !item.is_leftover && item.serving_calories != null && (item.serving_grams ?? 0) > 0)
+    .filter(item => !item.is_leftover && item.serving_calories != null)
     .filter((item, index, all) => all.findIndex(other => other.food_name.toLowerCase() === item.food_name.toLowerCase()) === index)
     .filter(item => !query || item.food_name.toLowerCase().includes(query.toLowerCase()) || (item.brand ?? '').toLowerCase().includes(query.toLowerCase()))
     .sort((first, second) => first.food_name.localeCompare(second.food_name))
