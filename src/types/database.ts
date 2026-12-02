@@ -93,6 +93,8 @@ export interface Recipe {
   freezer_shelf_life_weeks: number | null        // Phase 23 D-02
   /** Has to be prepped the night before it is eaten (overnight oats). */
   prep_ahead?: boolean
+  /** 'make': made the evening before; 'start': something started the evening before. */
+  prep_ahead_kind?: 'make' | 'start' | null
   /** Grams in one serving once cooked, when a batch has been weighed. */
   cooked_grams_per_serving?: number | null
   deleted_at: string | null

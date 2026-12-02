@@ -41,6 +41,9 @@ import { scaledIngredient } from '../utils/cookScale'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
+import { CookTakeOut, type TakeOutRow } from '../components/cook/CookTakeOut'
+import { isWholeCount } from '../utils/cookScale'
+import type { RecipeIngredient } from '../types/database'
 
 // D-21 flow modes
 type FlowMode = 'loading' | 'resume-prompt' | 'multi-meal-prompt' | 'reheat' | 'cook' | 'error'
@@ -62,6 +65,8 @@ export function CookModePage() {
   const slotId = searchParams.get('slotId') ?? undefined
   const planId = searchParams.get('planId') ?? undefined
   const source = searchParams.get('source') ?? undefined
+  // An "Also making" entry of the plan this cook is for, to tick it off as made
+  const extraId = searchParams.get('extraId') ?? undefined
   // Times the recipe is made for the table: the plan's "Make xN", passed by the Plan page
   const scaleParam = Number(searchParams.get('scale'))
   const cookScale = scaleParam > 0 && scaleParam <= 20 ? scaleParam : 1
@@ -119,6 +124,10 @@ export function CookModePage() {
   const [leftoverContext, setLeftoverContext] = useState<{ recipeName: string; recipeId: string } | null>(null)
   const [hasRated, setHasRated] = useState(false)
   const [inFreezer, setInFreezer] = useState(false)
+  // The end-of-cook question: what the cook used, to tick off or correct before it leaves the inventory
+  const [takeOut, setTakeOut] = useState<(TakeOutRow & { gramsPer: number; ingredient: RecipeIngredient })[] | null>(null)
+  const [takingOut, setTakingOut] = useState(false)
+  const [takeOutFailed, setTakeOutFailed] = useState(false)
   const addInventoryItem = useAddInventoryItem()
   const rateMeal = useRateMeal()
   const { data: cookMembership } = useHousehold()
@@ -345,25 +354,58 @@ export function CookModePage() {
       navigate(-1)
       return
     }
+    // Something made on the side (the Plan page's "Also making") is ticked off as made
+    if (extraId) await supabase.from('plan_extras').update({ made_at: new Date().toISOString() }).eq('id', extraId)
+    // What the cook used, to check before any of it leaves the inventory: this week's swaps,
+    // the house's own names, counted things as whole counts
     const recipeId = activeSession.recipe_ids[0]
-    const outcome = await runCookCompletion({
-      recipeId,
-      recipeName: cookingRecipe.name,
-      servings: cookingRecipe.servings,
-      // This week's swaps, the house's own names, counted things whole: as "Mark as cooked" takes them
-      ingredients: ingredientsAsCooked({ recipeId, ingredients: cookingIngredients, swaps: weekSwaps, inventory: stock, times: cookScale }),
-      scale: cookScale,
+    const held = stock.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
+    const used = ingredientsAsCooked({ recipeId, ingredients: cookingIngredients, swaps: weekSwaps, inventory: stock, times: cookScale })
+    setTakeOut(used.map((ingredient, index) => {
+      const name = ingredient.ingredient_name ?? 'Ingredient'
+      const totalGrams = ingredient.quantity_grams * cookScale
+      const counted = isWholeCount(ingredient)
+      const count = counted ? Math.max(1, Math.round(ingredient.display_amount! * cookScale)) : 0
+      return {
+        key: `${index}:${name}`,
+        name,
+        unit: counted ? '' : 'g',
+        amount: counted ? count : Math.round(totalGrams),
+        inStock: held.some(item => (ingredient.ingredient_id && item.food_id === ingredient.ingredient_id) || item.food_name.trim().toLowerCase() === name.trim().toLowerCase()),
+        // Grams in one of the amount: a counted thing's own weight, or 1
+        gramsPer: counted ? totalGrams / count : 1,
+        ingredient,
+      }
+    }))
+  }
+
+  // The cook's answer: these ingredients, in these amounts, come out; the cook is recorded with what it cost
+  async function confirmTakeOut(chosen: { key: string; amount: number }[]) {
+    if (!takeOut || !activeSession || !cookingRecipe) return
+    setTakingOut(true)
+    setTakeOutFailed(false)
+    const recipeId = activeSession.recipe_ids[0]
+    const ingredients = chosen.flatMap(({ key, amount }) => {
+      const row = takeOut.find(candidate => candidate.key === key)
+      // Stored per making of the recipe, as the completion multiplies by the scale
+      return row ? [{ ...row.ingredient, quantity_grams: (amount * row.gramsPer) / cookScale }] : []
     })
-    if (cookMembership?.household_id && outcome.spendLogged) {
+    const outcome = await runCookCompletion({ recipeId, recipeName: cookingRecipe.name, servings: cookingRecipe.servings, ingredients, scale: cookScale })
+    setTakingOut(false)
+    if (!outcome.spendLogged) {
+      setTakeOutFailed(true)
+      return
+    }
+    if (cookMembership?.household_id) {
       await recordCookDeductions({ householdId: cookMembership.household_id, date: localToday(), recipeId, deductionResult: outcome.deductionResult })
       queryClient.invalidateQueries({ queryKey: ['cooked-on', cookMembership.household_id] })
     }
+    setTakeOut(null)
     if (outcome.deductionResult) {
       setLeftoverContext({ recipeName: cookingRecipe.name, recipeId })
       setDeductionResult(outcome.deductionResult)
       // Receipt renders — its onClose handler drives navigate(-1) when dismissed
     } else {
-      // Deduct skipped or spend failed — no receipt to show. Navigate directly.
       navigate(-1)
     }
   }
@@ -767,6 +809,16 @@ export function CookModePage() {
       })}
     </CookModeShell>
 
+    {takeOut && (
+      <CookTakeOut
+        mealName={cookingRecipe?.name ?? 'this recipe'}
+        rows={takeOut}
+        busy={takingOut}
+        failed={takeOutFailed}
+        onConfirm={confirmTakeOut}
+        onSkip={() => { setTakeOut(null); navigate(-1) }}
+      />
+    )}
     {deductionResult && leftoverContext && (
       <CookDeductionReceipt
         mealName={leftoverContext.recipeName}

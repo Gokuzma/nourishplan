@@ -1956,6 +1956,7 @@ export type Database = {
           name: string
           notes: string | null
           prep_ahead: boolean
+          prep_ahead_kind?: string | null
           cooked_grams_per_serving: number | null
           servings: number
           source_url: string | null
@@ -1975,6 +1976,7 @@ export type Database = {
           name: string
           notes?: string | null
           prep_ahead?: boolean
+          prep_ahead_kind?: string | null
           cooked_grams_per_serving?: number | null
           servings?: number
           source_url?: string | null
@@ -1994,6 +1996,7 @@ export type Database = {
           name?: string
           notes?: string | null
           prep_ahead?: boolean
+          prep_ahead_kind?: string | null
           cooked_grams_per_serving?: number | null
           servings?: number
           source_url?: string | null
