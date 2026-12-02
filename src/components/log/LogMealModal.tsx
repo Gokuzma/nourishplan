@@ -75,7 +75,7 @@ export function LogMealModal({
   const macros = calcMealMacros(meal.meal_items)
   // One ingredient eaten in another amount than the servings give
   const [changed, setChanged] = useState<IngredientGrams>({})
-  const logged = useLoggedRecipe(recipeId, planId)
+  const logged = useLoggedRecipe(recipeId, planId, cookScale)
   const eaten = changedTotals(logged, servings, changed)
 
   if (!isOpen) return null
@@ -99,7 +99,7 @@ export function LogMealModal({
         carbs_per_serving: eaten ? eaten.carbs / servings : macros.carbs,
         micronutrients: {},
         serving_unit: 'serving',
-        ingredient_grams: eaten ? changed : null,
+        ingredient_grams: Object.keys(changed).length > 0 ? changed : null,
         is_private: isPrivate,
       })
       onClose()
@@ -161,7 +161,7 @@ export function LogMealModal({
             : <PortionStepper value={servings} onChange={handleServingsChange} />}
         </div>
 
-        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} changed={changed} onChange={setChanged} />}
+        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} cookScale={cookScale} changed={changed} onChange={setChanged} />}
 
         {/* Privacy toggle */}
         <label className="flex items-center gap-2 mb-5 cursor-pointer">

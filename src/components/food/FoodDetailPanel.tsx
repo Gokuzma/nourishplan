@@ -35,6 +35,8 @@ const MICRO_LABELS: Record<string, string> = {
 
 export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) {
   const microsOn = useMicrosShown()
+  // One of the household's own foods says what a serving of it is
+  const serving = food.source === 'custom' && food.portions?.[0] && food.portions[0].grams > 0 ? food.portions[0] : undefined
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       {/* Backdrop */}
@@ -49,7 +51,8 @@ export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) 
         <div className="flex items-start justify-between p-4 border-b border-secondary/40">
           <div>
             <h2 className="font-bold text-lg text-primary leading-tight pr-4">{food.name}</h2>
-            <span className="text-xs text-text/50 capitalize">{food.source === 'usda' ? 'USDA' : food.source === 'cnf' ? 'Canadian Nutrient File' : 'My Foods'}</span>
+            {food.brand && <p className="text-sm text-text/70" data-testid="food-detail-brand">{food.brand}</p>}
+            <span className="text-xs text-text/50">{food.source === 'usda' ? 'USDA' : food.source === 'cnf' ? 'Canadian Nutrient File' : food.about ? 'From your inventory' : 'My Foods'}</span>
           </div>
           <button
             onClick={onClose}
@@ -60,9 +63,28 @@ export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) 
           </button>
         </div>
 
+        {/* What the house knows of it */}
+        {food.about && food.about.length > 0 && (
+          <ul className="px-4 pt-3 text-sm text-text/70" data-testid="food-detail-about">
+            {food.about.map(line => <li key={line} className="py-0.5">{line}</li>)}
+          </ul>
+        )}
+
+        {/* A serving, for a food of the household's own */}
+        {serving && (
+          <div className="p-4 pb-0">
+            <p className="text-xs text-text/50 mb-3 font-medium uppercase tracking-wide">Nutrition per serving{food.servingOnly ? '' : ` (${Math.round(serving.grams * 10) / 10} ${food.liquid ? 'ml' : 'g'})`}</p>
+            <NutrientRow label="Calories" value={Math.round(food.calories * serving.grams / 100)} unit=" kcal" bold />
+            <NutrientRow label="Protein" value={Math.round(food.protein * serving.grams / 10) / 10} bold />
+            <NutrientRow label="Fat" value={Math.round(food.fat * serving.grams / 10) / 10} bold />
+            <NutrientRow label="Carbohydrates" value={Math.round(food.carbs * serving.grams / 10) / 10} bold />
+          </div>
+        )}
+
         {/* Nutrition per 100g */}
+        {!food.servingOnly && (
         <div className="p-4">
-          <p className="text-xs text-text/50 mb-3 font-medium uppercase tracking-wide">Nutrition per 100g</p>
+          <p className="text-xs text-text/50 mb-3 font-medium uppercase tracking-wide">Nutrition per 100 {food.liquid ? 'ml' : 'g'}</p>
 
           <div className="mb-2">
             <NutrientRow label="Calories" value={food.calories} unit=" kcal" bold />
@@ -94,6 +116,7 @@ export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) 
             </div>
           )}
         </div>
+        )}
 
         {/* Add button */}
         {onAdd && (
