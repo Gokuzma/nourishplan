@@ -128,6 +128,30 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
     setAmountUnit('each')
   }
 
+  // What in the house matches what is being typed, to tap: shown by the page itself, as a
+  // phone does not show a text box's own list of suggestions. And whether what is typed is
+  // something the house has, or a food it does not know
+  const typedName = withText.trim().toLowerCase()
+  const matches = typedName === '' || chosen ? [] : stockNames.filter(stockName => stockName.toLowerCase().includes(typedName) && stockName.toLowerCase() !== typedName).slice(0, 8)
+  const stockMatches = typedName === '' ? null : (
+    <div className="basis-full" data-testid="peek-stock-matches">
+      <p className="text-xs font-sans" style={{ color: chosen ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
+        {chosen
+          ? `✓ ${chosen.food_name} is in your inventory`
+          : matches.length > 0 ? 'Not in your inventory as typed. Tap the one you mean:' : 'Not in your inventory: it is kept as typed, with the nutrition of the ingredient it replaces.'}
+      </p>
+      {matches.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-1">
+          {matches.map(stockName => (
+            <button key={stockName} type="button" onClick={() => typeWith(stockName)} className="text-xs border border-accent/40 rounded-full px-2 py-1 text-text/80 hover:border-primary">
+              {stockName}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
   /** The amount typed, for a food by this name: a count is turned into grams when the house knows what one weighs. */
   function typedAmount(foodName: string): { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale: number } | undefined {
     const value = Number(amountText)
@@ -277,12 +301,12 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                           type="text"
                           value={withText}
                           onChange={event => typeWith(event.target.value)}
-                          list="peek-stock-names"
                           maxLength={200}
                           placeholder="Use instead…"
                           aria-label={`Use instead of ${name}`}
                           className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
+                        {stockMatches}
                         <input
                           type="number"
                           inputMode="decimal"
@@ -335,12 +359,12 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                   type="text"
                   value={withText}
                   onChange={event => typeWith(event.target.value)}
-                  list="peek-stock-names"
                   maxLength={200}
                   placeholder="What to add…"
                   aria-label="Ingredient to add for this week"
                   className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                 />
+                {stockMatches}
                 <input
                   type="number"
                   inputMode="decimal"
@@ -374,7 +398,6 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
               </button>
             )
           )}
-          <datalist id="peek-stock-names">{stockNames.map(stockName => <option key={stockName} value={stockName} />)}</datalist>
           {(setSwap.isError || removeSwap.isError || addIngredient.isError) && (
             <p role="alert" className="mt-2 text-xs text-red-600">That change could not be saved. Try again.</p>
           )}
