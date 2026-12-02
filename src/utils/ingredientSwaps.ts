@@ -17,6 +17,8 @@ export interface IngredientSwap {
   with_unit?: 'g' | 'ml' | 'each' | null
   /** That amount in grams, when known (a count needs the weight of one). */
   with_grams?: number | null
+  /** How many times the recipe was being made when the amount was typed (it was typed for that whole cook). */
+  at_scale?: number | null
 }
 
 function sameName(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -85,6 +87,25 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
     }]
   })
   return [...changed, ...added]
+}
+
+/**
+ * The swaps as they stand for a cook of `scale` times the recipe. An amount
+ * typed for a whole cook stays that amount: when the plan now makes the
+ * recipe a different number of times than when it was typed, the amount per
+ * making is restated so that the whole cook still comes to what was typed.
+ */
+export function swapsForCook<T extends Pick<IngredientSwap, 'with_amount' | 'with_grams' | 'at_scale'>>(swaps: T[], scale: number | undefined): T[] {
+  const times = scale != null && scale > 0 ? scale : 1
+  return swaps.map(swap => {
+    if (swap.at_scale == null || !(swap.at_scale > 0) || Math.abs(swap.at_scale - times) < 0.0005) return swap
+    const restate = swap.at_scale / times
+    return {
+      ...swap,
+      with_amount: swap.with_amount != null ? swap.with_amount * restate : swap.with_amount,
+      with_grams: swap.with_grams != null ? swap.with_grams * restate : swap.with_grams,
+    }
+  })
 }
 
 /** "1", "150 g": the amount a swap gives, for showing beside the replacement; empty when it gives none. */

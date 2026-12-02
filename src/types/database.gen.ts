@@ -2069,6 +2069,7 @@ export type Database = {
       plan_ingredient_swaps: {
         Row: {
           action: string
+          at_scale?: number | null
           created_at: string
           created_by: string | null
           household_id: string
@@ -2083,6 +2084,7 @@ export type Database = {
         }
         Insert: {
           action: string
+          at_scale?: number | null
           created_at?: string
           created_by?: string | null
           household_id: string
@@ -2097,6 +2099,7 @@ export type Database = {
         }
         Update: {
           action?: string
+          at_scale?: number | null
           created_at?: string
           created_by?: string | null
           household_id?: string

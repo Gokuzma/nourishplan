@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
-import { swapFor, swappedServing } from '../../utils/ingredientSwaps'
+import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
@@ -82,7 +82,8 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
     const whole = scaledIngredient(ingredient, times).display_amount!
     return Math.abs(whole - exact) / exact > 0.03 ? [`${ingredient.ingredient_name ?? 'an ingredient'} (${whole}, where the plan works out to ${Math.round(exact * 10) / 10})`] : []
   })
-  const changes = swaps.filter(swap => swap.recipe_id === recipeId)
+  // An amount typed for the whole cook stays what was typed, however the plan's portions have moved since
+  const changes = swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), scale)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan
   const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, foodName => {
@@ -98,14 +99,14 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending
 
   /** The amount typed, for a food by this name: a count is turned into grams when the house knows what one weighs. */
-  function typedAmount(foodName: string): { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null } | undefined {
+  function typedAmount(foodName: string): { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale: number } | undefined {
     const value = Number(amountText)
     if (amountText.trim() === '' || !Number.isFinite(value) || value <= 0) return undefined
     const held = inventory.find(item => item.food_name.trim().toLowerCase() === foodName.trim().toLowerCase())
     const sizeOfOne = held?.unit_size != null && held.unit_size > 0 ? Number(held.unit_size) : null
     // What was typed is for the whole cook: kept as the amount for one making of the recipe
-    const perRecipe = Math.round((value / scale) * 1000) / 1000
-    return { value: perRecipe, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? perRecipe * sizeOfOne : null) : perRecipe }
+    const perRecipe = value / scale
+    return { value: perRecipe, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? perRecipe * sizeOfOne : null) : perRecipe, atScale: scale }
   }
 
   function add() {

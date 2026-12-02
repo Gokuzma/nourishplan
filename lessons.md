@@ -611,3 +611,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Scripted edits anchor on nearby text, not on declaration order; a use-before-declaration inside a callback type-checks, and no test renders `RecipePeek` with real data. The change was shipped on unit tests alone.
 **Rule:** After any edit to a component's body, open that component once in the browser on the Sim family before pushing, even when the change "is only maths". When adding a `const` to a component, place it above every closure that reads it.
 **Applies to:** `src/components/plan/RecipePeek.tsx` and any component edited by anchor-based scripts.
+
+### L-091: A typed amount stored relative to a number that moves comes back changed
+**Bug:** 6 eggs and 3 slices typed for a cook came back as decimals. The swap amount was stored per making of the recipe (typed / cook scale); the cook scale later changed when a person's targets changed.
+**Root cause:** A user's absolute input was normalised by a derived value (the plan's cook scale) without keeping that value, so it could not be restated.
+**Rule:** When storing user input divided or multiplied by a derived number (scale, portions, targets), store the number alongside it (`plan_ingredient_swaps.at_scale`) or store the input as typed. Read swaps for a cook through `swapsForCook(swaps, scale)`. Also: an inventory item's `unit_size` is the weight of one stock unit (a loaf), not of one "each" in a swap (a slice); do not set it on sliced or portioned goods.
+**Applies to:** `src/utils/ingredientSwaps.ts`, `RecipePeek`, `MarkCooked`, `CloseDay`; any future per-cook input.
