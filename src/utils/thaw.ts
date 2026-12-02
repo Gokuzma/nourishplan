@@ -6,6 +6,7 @@ import { categorizeFoodName, stockName } from './groceryGeneration'
 import { isCookedSlot, slotLabel, slotRecipeId } from './slotStates'
 
 export interface ThawSlot {
+  id?: string
   day_index: number
   slot_name: string
   meal_id: string | null
@@ -19,6 +20,7 @@ export interface ThawIngredient {
   ingredient_type: string
   ingredient_id: string | null
   ingredient_name: string | null
+  quantity_grams?: number | null
 }
 
 export interface ThawStock {
@@ -37,6 +39,10 @@ export interface ThawNotice {
   /** "Thu dinner" */
   when: string
   dayIndex: number
+  /** What the meals in the window need of it, in grams: the recipe's amount times how much of the recipe is cooked. */
+  grams: number
+  /** Later meals in the window that need it too. */
+  moreMeals: number
 }
 
 /** Days ahead of the meal that a notice starts showing. */
@@ -56,7 +62,8 @@ function isSameFood(ingredient: ThawIngredient, item: ThawStock): boolean {
  * to THAW_DAYS_AHEAD days after it. A food also held in the fridge or pantry
  * gives no notice. One notice per inventory item, for the earliest meal that
  * needs it. `ingredients` are the recipes' ingredients with this week's
- * changes already made.
+ * changes already made. `scaleBySlotId` is how many times each slot's recipe
+ * is cooked (1 when not given).
  */
 export function thawNotices(
   slots: ThawSlot[],
@@ -64,6 +71,7 @@ export function thawNotices(
   inventory: ThawStock[],
   fromDayIndex: number,
   weekStart: string,
+  scaleBySlotId?: Map<string, number>,
 ): ThawNotice[] {
   const inStock = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
   const upcoming = slots
@@ -79,10 +87,21 @@ export function thawNotices(
       const held = inStock.filter(item => isSameFood(ingredient, item))
       if (held.length === 0 || held.some(item => item.storage_location !== 'freezer')) continue
       const item = held[0]
-      if (!notices.has(item.id)) {
-        notices.set(item.id, { item, meal: slot.meals!.name, when: slotLabel(weekStart, slot.day_index, slot.slot_name), dayIndex: slot.day_index })
+      const grams = (ingredient.quantity_grams ?? 0) * ((slot.id ? scaleBySlotId?.get(slot.id) : undefined) ?? 1)
+      const earlier = notices.get(item.id)
+      if (earlier) {
+        earlier.grams += grams
+        earlier.moreMeals += 1
+      } else {
+        notices.set(item.id, { item, meal: slot.meals!.name, when: slotLabel(weekStart, slot.day_index, slot.slot_name), dayIndex: slot.day_index, grams, moreMeals: 0 })
       }
     }
   }
   return [...notices.values()]
+}
+
+/** "600 g" or "1.2 kg"; empty when the recipe gave no weight. */
+export function thawAmount(grams: number): string {
+  if (!(grams > 0)) return ''
+  return grams >= 1000 ? `${Math.round(grams / 100) / 10} kg` : `${Math.round(grams / 10) * 10} g`
 }

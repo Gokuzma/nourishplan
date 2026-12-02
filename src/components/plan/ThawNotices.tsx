@@ -1,11 +1,11 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
-import { useInventoryItems, useUpdateInventoryItem } from '../../hooks/useInventory'
+import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
-import { thawNotices, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
+import { thawAmount, thawNotices, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 
@@ -16,17 +16,32 @@ interface ThawNoticesProps {
   /** The day shown on the page, counted from the plan's first day. */
   dayIndex: number
   isToday: boolean
+  /** How many times each slot's recipe is cooked, by slot id. */
+  scaleBySlotId?: Map<string, number>
 }
 
 /**
  * "Take out of the freezer" on the Today page: the frozen meat and fish that
- * the meals of the next two days need, each with the meal it is for. Moving
- * the item to the fridge (the button, or in the Inventory) ends its notice.
+ * the meals of the next two days need, each with how much and the meal it is
+ * for. "Done" hides a notice on this device; moving the item to the fridge in
+ * the Inventory ends it for everyone.
  */
-export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday }: ThawNoticesProps) {
+const DONE_KEY = 'thaw-done'
+
+function readDone(): string[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]')
+    return Array.isArray(stored) ? stored.filter(entry => typeof entry === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scaleBySlotId }: ThawNoticesProps) {
   const { data: inventory = [] } = useInventoryItems()
   const { data: swaps = [] } = useIngredientSwaps(planId)
-  const updateItem = useUpdateInventoryItem()
+  // Notices marked done, as "<week>:<inventory item>:<day of the meal>"
+  const [done, setDone] = useState<string[]>(readDone)
 
   const recipeIds = useMemo(
     () => [...new Set(
@@ -42,7 +57,7 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday }: Tha
     queryFn: async (): Promise<ThawIngredient[]> => {
       const { data, error } = await supabase
         .from('recipe_ingredients')
-        .select('recipe_id, ingredient_type, ingredient_id, ingredient_name')
+        .select('recipe_id, ingredient_type, ingredient_id, ingredient_name, quantity_grams')
         .in('recipe_id', recipeIds)
       if (error) throw error
       return (data ?? []) as ThawIngredient[]
@@ -56,8 +71,19 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday }: Tha
       ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (ThawIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
       swaps.filter(swap => swap.recipe_id === recipeId),
     ))
-    return thawNotices(slots, adjusted, inventory, dayIndex, weekStart)
-  }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, recipeIds])
+    return thawNotices(slots, adjusted, inventory, dayIndex, weekStart, scaleBySlotId)
+      .filter(notice => !done.includes(`${weekStart}:${notice.item.id}:${notice.dayIndex}`))
+  }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, recipeIds, scaleBySlotId, done])
+
+  function markDone(key: string) {
+    const next = [...done, key].slice(-60)
+    setDone(next)
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify(next))
+    } catch {
+      // Not saved (private window): it stays hidden until the page is reloaded
+    }
+  }
 
   if (notices.length === 0) return null
 
@@ -66,23 +92,25 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday }: Tha
       <SectionHead label="Take out of the freezer" aux={`${notices.length}`} />
       <Rule />
       <div className="py-2">
-        {notices.map(notice => (
-          <div key={notice.item.id} style={{ padding: '6px 0' }}>
-            <div style={{ fontSize: 14 }}>
-              Take out <strong>{notice.item.food_name}</strong>{isToday ? ' today' : ''} for {notice.meal} ({notice.when})
+        {notices.map(notice => {
+          const amount = thawAmount(notice.grams)
+          return (
+            <div key={notice.item.id} style={{ padding: '6px 0' }}>
+              <div style={{ fontSize: 14 }}>
+                Take out <strong>{amount ? `${amount} of ` : ''}{notice.item.food_name}</strong>{isToday ? ' today' : ''} for {notice.meal} ({notice.when})
+                {notice.moreMeals > 0 && ` and ${notice.moreMeals} more meal${notice.moreMeals === 1 ? '' : 's'}`}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm mt-1"
+                onClick={() => markDone(`${weekStart}:${notice.item.id}:${notice.dayIndex}`)}
+                aria-label={`${notice.item.food_name} is taken out`}
+              >
+                Done
+              </button>
             </div>
-            <button
-              type="button"
-              className="btn btn-sm mt-1"
-              disabled={updateItem.isPending}
-              onClick={() => updateItem.mutate({ id: notice.item.id, updates: { storage_location: 'fridge' } })}
-              aria-label={`${notice.item.food_name} is in the fridge now`}
-            >
-              It's in the fridge now
-            </button>
-          </div>
-        ))}
-        {updateItem.isError && <p role="alert" className="text-xs text-red-600">Could not move it. Try again, or change it in the Inventory.</p>}
+          )
+        })}
       </div>
     </div>
   )

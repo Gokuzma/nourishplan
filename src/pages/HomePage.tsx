@@ -261,7 +261,7 @@ export function HomePage() {
 
   // What the freezer has to give up for the meals of the next two days
   const thawSection = (
-    <ThawNotices slots={allSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} />
+    <ThawNotices slots={allSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={cookScaleBySlotId} />
   )
 
   // Once dinner time has passed, today's page also shows what tomorrow holds
