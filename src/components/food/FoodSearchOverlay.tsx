@@ -70,6 +70,20 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
 }
 
 function MacroText({ food }: { food: NormalizedFoodResult }) {
+  // One of the household's own foods says what a serving of it is (a package,
+  // a slice): that is the figure to log by, so it is shown ahead of per 100 g
+  const serving = food.source === 'custom' ? food.portions?.[0] : undefined
+  if (serving && serving.grams > 0) {
+    const share = serving.grams / 100
+    return (
+      <span className="text-xs text-text/50 shrink-0 ml-2 text-right" data-testid="per-serving">
+        <span className="font-medium text-text/70">{Math.round(food.calories * share)}</span>
+        <span> kcal a {serving.description} ({Math.round(serving.grams)} g)</span>
+        <span className="hidden sm:inline"> · P {(food.protein * share).toFixed(1)}g · C {(food.carbs * share).toFixed(1)}g · F {(food.fat * share).toFixed(1)}g</span>
+        <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 g</span>
+      </span>
+    )
+  }
   return (
     <span className="text-xs text-text/50 shrink-0 ml-2 text-right">
       <span className="font-medium text-text/70">{Math.round(food.calories)}</span>
