@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { scaledIngredient } from './cookScale'
+import { sandwichSlices, scaledIngredient } from './cookScale'
 
 describe('scaledIngredient', () => {
   it('multiplies a weight', () => {
@@ -21,5 +21,20 @@ describe('scaledIngredient', () => {
   it('returns the ingredient untouched when made once', () => {
     const egg = { quantity_grams: 50, display_amount: 1, display_unit: '' }
     expect(scaledIngredient(egg, 1)).toBe(egg)
+  })
+})
+
+describe('sandwichSlices', () => {
+  it('gives two slices to an adult and one to a child, for a sandwich only', () => {
+    const table = [{ isChild: false }, { isChild: false }, { isChild: true }]
+    expect(sandwichSlices('Classic Deli Chicken Sandwich', table)).toBe(5)
+    expect(sandwichSlices('Scrambled Eggs with Toast', table)).toBeNull()
+  })
+
+  it('sets the bread of a sandwich to that many slices, whatever the scale, and leaves the rest', () => {
+    const bread = { ingredient_name: 'White bread', quantity_grams: 90, display_amount: 2, display_unit: 'slice' }
+    expect(scaledIngredient(bread, 1.4, 5)).toMatchObject({ display_amount: 5, quantity_grams: 225 })
+    const tomato = { ingredient_name: 'Tomato', quantity_grams: 100, display_amount: 1, display_unit: '' }
+    expect(scaledIngredient(tomato, 1.4, 5).display_amount).toBe(1)
   })
 })

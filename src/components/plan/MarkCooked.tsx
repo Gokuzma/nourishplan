@@ -27,6 +27,8 @@ interface MarkCookedProps {
   date: string
   /** How many times the plan makes the recipe (for the table and the leftovers planned from it). */
   scale?: number
+  /** Slices of bread for a sandwich recipe (two each, one for a child); null for any other. */
+  breadSlices?: number | null
 }
 
 /**
@@ -36,7 +38,7 @@ interface MarkCookedProps {
  * leftovers take nothing more out, and "Close the day" leaves a meal marked
  * here unticked.
  */
-export function MarkCooked({ recipeId, mealName, planId, date, scale }: MarkCookedProps) {
+export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices }: MarkCookedProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -92,7 +94,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale }: MarkCook
       })
       // Eggs and the like come out whole: the amount is set so that the cook's
       // multiplying by the scale lands on the whole count
-      .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times).quantity_grams / times })) as RecipeIngredient[]
+      .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times, breadSlices).quantity_grams / times })) as RecipeIngredient[]
     const outcome = await runCookCompletion({ recipeId, recipeName: recipe.name, servings: recipe.servings, ingredients: adjusted, scale: times })
     if (!outcome.spendLogged) {
       setFailed(true)

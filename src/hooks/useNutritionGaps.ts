@@ -19,6 +19,7 @@ export interface MemberPortion extends MemberWeek {
   memberId: string
   memberName: string
   memberType: 'user' | 'profile'
+  isChild?: boolean
 }
 
 const NO_GAPS: WeeklyGap[] = []
@@ -82,6 +83,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       memberId: r.id,
       memberName: r.name,
       memberType: r.type,
+      isChild: r.isChild,
       ...week.get(r.id)!,
     }))
     const portionById = new Map(memberPortions.map(m => [m.memberId, m]))

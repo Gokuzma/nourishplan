@@ -25,10 +25,29 @@ export function roundsWhole(ingredient: Pick<ScalableIngredient, 'display_amount
 }
 
 /**
- * The ingredient as cooked `scale` times. A plain count is rounded to the
- * nearest whole one (never below one), and its weight follows the count.
+ * A sandwich takes two slices of bread, and a child's one slice cut in half:
+ * the slices for everyone a sandwich recipe feeds. Null for any other recipe.
  */
-export function scaledIngredient<T extends ScalableIngredient>(ingredient: T, scale: number): T {
+export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean }[]): number | null {
+  if (!recipeName || !/sandwich/i.test(recipeName) || eaters.length === 0) return null
+  return eaters.reduce((slices, eater) => slices + (eater.isChild ? 1 : 2), 0)
+}
+
+/** The bread of a sandwich: counted in slices (or plainly counted, once swapped for the house's loaf). */
+function isSlicedBread(ingredient: Pick<ScalableIngredient, 'display_amount' | 'display_unit'> & { ingredient_name?: string | null }): boolean {
+  return roundsWhole(ingredient) && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')
+}
+
+/**
+ * The ingredient as cooked `scale` times. A plain count is rounded to the
+ * nearest whole one (never below one), and its weight follows the count. With
+ * `breadSlices` (a sandwich recipe), its bread is that many slices instead.
+ */
+export function scaledIngredient<T extends ScalableIngredient & { ingredient_name?: string | null }>(ingredient: T, scale: number, breadSlices?: number | null): T {
+  if (breadSlices != null && breadSlices > 0 && isSlicedBread(ingredient)) {
+    const gramsOfOne = ingredient.quantity_grams / ingredient.display_amount!
+    return { ...ingredient, display_amount: breadSlices, quantity_grams: gramsOfOne * breadSlices }
+  }
   if (scale === 1) return ingredient
   if (roundsWhole(ingredient)) {
     const count = Math.max(1, Math.round(ingredient.display_amount! * scale))
