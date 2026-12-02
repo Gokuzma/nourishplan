@@ -12,6 +12,66 @@ interface Note {
   created_at: string
 }
 
+type LooseClient = { from: (table: string) => ReturnType<typeof supabase.from> }
+
+/** The household's notes, newest first; looked at again every minute for what someone else wrote. */
+function useHouseholdNotes(householdId: string | undefined) {
+  return useQuery({
+    queryKey: ['household-notes', householdId],
+    refetchInterval: 60000,
+    queryFn: async (): Promise<Note[]> => {
+      // The table is newer than the generated types
+      const { data, error } = await (supabase as unknown as LooseClient)
+        .from('household_notes')
+        .select('id, written_by, body, created_at')
+        .eq('household_id', householdId!)
+        .order('created_at', { ascending: false })
+        .limit(30)
+      if (error) throw error
+      return (data ?? []) as unknown as Note[]
+    },
+    enabled: !!householdId,
+  })
+}
+
+const SEEN_KEY = 'notes-seen-at'
+
+/**
+ * A small flag at the top of the Today page when someone else has left a
+ * note this device has not dismissed yet: who, and what it says. "Got it"
+ * puts it away; the note itself stays on the board.
+ */
+export function NewNotesFlag() {
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  const { data: members = [] } = useHouseholdMembers()
+  const { data: notes = [] } = useHouseholdNotes(membership?.household_id)
+  const [seenAt, setSeenAt] = useState(() => {
+    try { return localStorage.getItem(SEEN_KEY) ?? '' } catch { return '' }
+  })
+  if (!session) return null
+  const fresh = notes.filter(note => note.written_by !== session.user.id && note.created_at > seenAt)
+  if (fresh.length === 0) return null
+  const newest = fresh[0]
+  const author = members.find(member => member.user_id === newest.written_by)?.profiles?.display_name ?? 'Someone'
+  const dismiss = () => {
+    const now = new Date().toISOString()
+    try { localStorage.setItem(SEEN_KEY, now) } catch { /* shown again next time */ }
+    setSeenAt(now)
+  }
+  return (
+    <div data-testid="new-notes-flag" role="status" className="flex items-start justify-between gap-3" style={{ margin: '10px 0', padding: '8px 12px', border: '1px solid var(--rule-c)', borderLeft: '3px solid var(--tomato)' }}>
+      <p style={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+        <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--tomato)', marginRight: 8 }}>
+          {fresh.length === 1 ? `Note from ${author}` : `${fresh.length} new notes`}
+        </span>
+        {newest.body.length > 140 ? `${newest.body.slice(0, 140)}…` : newest.body}
+      </p>
+      <button type="button" className="btn btn-sm" onClick={dismiss} style={{ flexShrink: 0 }}>Got it</button>
+    </div>
+  )
+}
+
 /**
  * The household's note board: a short note anyone in the household leaves
  * for the others ("used the last of the milk", "dinner at 6"). Everyone sees
@@ -27,26 +87,11 @@ export function NoteBoard() {
   const [text, setText] = useState('')
   const queryKey = ['household-notes', householdId]
 
-  const { data: notes = [] } = useQuery({
-    queryKey,
-    refetchInterval: 60000,
-    queryFn: async (): Promise<Note[]> => {
-      // The table is newer than the generated types
-      const { data, error } = await (supabase as unknown as { from: (table: string) => ReturnType<typeof supabase.from> })
-        .from('household_notes')
-        .select('id, written_by, body, created_at')
-        .eq('household_id', householdId!)
-        .order('created_at', { ascending: false })
-        .limit(30)
-      if (error) throw error
-      return (data ?? []) as unknown as Note[]
-    },
-    enabled: !!householdId,
-  })
+  const { data: notes = [] } = useHouseholdNotes(householdId)
 
   const write = useMutation({
     mutationFn: async (body: string) => {
-      const { error } = await (supabase as unknown as { from: (table: string) => ReturnType<typeof supabase.from> })
+      const { error } = await (supabase as unknown as LooseClient)
         .from('household_notes')
         .insert({ household_id: householdId!, written_by: session!.user.id, body } as never)
       if (error) throw error
@@ -55,7 +100,7 @@ export function NoteBoard() {
   })
   const clear = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await (supabase as unknown as { from: (table: string) => ReturnType<typeof supabase.from> })
+      const { error } = await (supabase as unknown as LooseClient)
         .from('household_notes')
         .delete()
         .eq('id', id)
