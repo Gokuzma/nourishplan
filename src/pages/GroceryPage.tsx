@@ -216,12 +216,10 @@ export function GroceryPage() {
       const quantity = item.quantity ?? 1
       const sizeFromPrice = foodPrices.find(price => price.food_name.toLowerCase() === item.food_name.toLowerCase() && price.grams_per_unit != null)
       // Route by store category — milk to the fridge, frozen peas to the
-      // freezer — with a category shelf life so expiry tracking works for
-      // groceries too, not just hand-entered items.
-      const { location, shelfDays } = defaultStorageForCategory(item.category)
-      const expiresAt = shelfDays != null
-        ? new Date(Date.now() + shelfDays * 86400000).toISOString().slice(0, 10)
-        : null
+      // freezer. No use-by date is guessed: a date on an item is one the
+      // household entered.
+      const { location } = defaultStorageForCategory(item.category)
+      const expiresAt = null
       const existing = pantryItems.find(p =>
         p.food_name.toLowerCase() === item.food_name.toLowerCase() &&
         p.unit === unit &&

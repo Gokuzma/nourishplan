@@ -61,14 +61,15 @@ export function useMissingIngredients(weekStart: string, slots: SlotWithMeal[]) 
   /** It is in the house: add what the plan needs to the inventory. */
   async function haveIt({ item }: MissingIngredient) {
     const units: InventoryUnit[] = ['g', 'kg', 'ml', 'L', 'units']
-    const { location, shelfDays } = defaultStorageForCategory(item.category)
+    const { location } = defaultStorageForCategory(item.category)
     await addToInventory.mutateAsync([{
       food_name: item.food_name,
       food_id: item.food_id ?? undefined,
       quantity_remaining: item.quantity ?? 1,
       unit: units.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units',
       storage_location: location,
-      expires_at: shelfDays != null ? new Date(Date.now() + shelfDays * 86400000).toISOString().slice(0, 10) : null,
+      // No use-by date is guessed: a date on an item is one the household entered
+      expires_at: null,
     }])
     await updateItem.mutateAsync({ id: item.id, list_id: item.list_id, notes: REMOVED_SETTLED_NOTE })
   }
