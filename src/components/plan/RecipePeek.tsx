@@ -270,7 +270,8 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                           aria-label="Unit of the amount"
                           className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                         >
-                          <option value="each">each</option>
+                          {/* A count, said in the recipe's own word when it has one: "slices" */}
+                          <option value="each">{roundsWhole(ing) && ing.display_unit ? (/s$/.test(ing.display_unit) ? ing.display_unit : `${ing.display_unit}s`) : 'whole ones'}</option>
                           <option value="g">g</option>
                           <option value="ml">ml</option>
                         </select>
@@ -330,7 +331,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                   aria-label="Unit of the amount to add"
                   className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                 >
-                  <option value="each">each</option>
+                  <option value="each">whole ones</option>
                   <option value="g">g</option>
                   <option value="ml">ml</option>
                 </select>
