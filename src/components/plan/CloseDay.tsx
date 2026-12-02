@@ -212,6 +212,26 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     }
   }
 
+  // The list under a heading for each meal: its ingredients together, then the
+  // snacks and ready meals, what was eaten beyond the plan, and what was logged or added by hand
+  const headingOf = (reason: string): string =>
+    /eaten beyond the plan/.test(reason) ? 'Eaten beyond the plan'
+      : reason === 'logged by hand' ? 'Logged by hand'
+        : reason === 'used, not logged' ? 'Also used'
+          : /^[A-Za-z]+: [\d.]+ servings?/.test(reason) ? 'Snacks and ready meals'
+            : reason
+  const groups: { heading: string; lines: typeof lines }[] = []
+  for (const line of lines) {
+    const heading = headingOf(line.why[0] ?? 'Other')
+    const group = groups.find(candidate => candidate.heading === heading)
+    if (group) group.lines.push(line)
+    else groups.push({ heading, lines: [line] })
+  }
+  const fixedOrder = ['Snacks and ready meals', 'Eaten beyond the plan', 'Logged by hand', 'Also used']
+  groups.sort((a, b) => fixedOrder.indexOf(a.heading) - fixedOrder.indexOf(b.heading))
+  // "units" says nothing: a count is shown as a bare number
+  const unitText = (unit: string) => (unit === 'units' ? '' : ` ${unit}`)
+
   const lastClosed = closings[0]
     ? new Date(closings[0].closed_at).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })
     : null
@@ -242,8 +262,12 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                 {lastClosed ? 'Nothing more to take out since the day was closed.' : 'Nothing planned or logged today matches something in the inventory.'}
               </p>
             ) : (
-              <ul data-testid="close-day-lines" className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
-                {lines.map(line => {
+              <div data-testid="close-day-lines">
+              {groups.map(group => (
+              <div key={group.heading} style={{ marginBottom: 10 }}>
+              <div className="eyebrow" style={{ marginTop: 6, marginBottom: 2 }}>{group.heading}</div>
+              <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
+                {group.lines.map(line => {
                   const choice = choiceFor(line.itemId)
                   const set = (next: Partial<Choice>) => setChoices(current => ({ ...current, [line.itemId]: { ...choice, ...next } }))
                   return (
@@ -253,7 +277,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                         <span className="flex-1 min-w-0">
                           <span style={{ fontSize: 14 }}>{line.itemName}</span>
                           <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-                            {line.why.join(', ')} · have {line.have} {line.unit}
+                            {[...line.why.slice(1).map(reason => `also ${reason}`), `have ${line.have}${unitText(line.unit)}`].join(' · ')}
                           </span>
                         </span>
                       </label>
@@ -270,12 +294,15 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                           className="w-[96px] mono tnum"
                           style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 13, color: 'var(--ink)' }}
                         />
-                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }}>{line.unit}</span>
+                        <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }}>{unitText(line.unit).trim()}</span>
                       </div>
                     </li>
                   )
                 })}
               </ul>
+              </div>
+              ))}
+              </div>
             )}
             <div className="mt-3" data-testid="close-day-also-used">
               <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Something else got used that nobody logged? Add it here: it comes out of the inventory without going on anyone's journal.</p>
