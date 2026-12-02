@@ -130,7 +130,7 @@ export function useGenerateGroceryList() {
           supabase.from('member_schedule_exceptions').select('*').eq('household_id', householdId).eq('week_start', weekStart),
           supabase.from('household_members').select('user_id').eq('household_id', householdId),
           supabase.from('member_profiles').select('id, is_child').eq('household_id', householdId),
-          supabase.from('nutrition_targets').select('user_id, member_profile_id, calories, protein_g, carbs_g, fat_g').eq('household_id', householdId),
+          supabase.from('nutrition_targets').select('user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, portion_same_as').eq('household_id', householdId),
           supabase.from('recipes').select('id, servings, name').in('id', Array.from(recipeIds)),
         ])
         const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error ?? targetsRes.error ?? servingsRes.error

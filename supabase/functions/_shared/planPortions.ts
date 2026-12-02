@@ -18,6 +18,8 @@ export interface PortionMember {
   protein_g?: number | null;
   carbs_g?: number | null;
   fat_g?: number | null;
+  // Served the same portions as this other member, when set.
+  sameAs?: string | null;
 }
 
 export interface PlannedMeal {
@@ -64,7 +66,10 @@ export function mealTargets(member: PortionMember, slotName: string): { calories
 
 export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<string, MemberWeek> {
   const week = new Map<string, MemberWeek>();
-  for (const member of members) {
+  // Members followed by someone else are worked out first, whatever the order given
+  const followedIds = new Set(members.map((member) => member.sameAs).filter((id): id is string => !!id));
+  const ordered = [...members.filter((member) => followedIds.has(member.id) && !member.sameAs), ...members.filter((member) => !(followedIds.has(member.id) && !member.sameAs))];
+  for (const member of ordered) {
     const eaten = meals.filter((meal) => meal.perServing.calories > 0 && meal.eaterIds.includes(member.id));
     // Home-cooked meals scale with the person's portion; meals out do not.
     const oneServing: Macros = { calories: 0, protein: 0, fat: 0, carbs: 0 };
@@ -86,9 +91,14 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
     }
 
     // The home-cooked meals make up what the meals out leave of the target.
-    const servings = oneServing.calories > 0
-      ? Math.min(MAX_PORTION, Math.max(MIN_PORTION, (kcalTarget * days - out.calories) / oneServing.calories))
-      : 1;
+    // Someone served the same as another member takes that member's portion
+    // (a member who follows someone who follows someone else keeps their own).
+    const followed = member.sameAs ? week.get(member.sameAs) : undefined;
+    const servings = followed
+      ? followed.servings
+      : oneServing.calories > 0
+        ? Math.min(MAX_PORTION, Math.max(MIN_PORTION, (kcalTarget * days - out.calories) / oneServing.calories))
+        : 1;
     const percentOf = (perServingTotal: number, outTotal: number, dailyTarget: number | null | undefined) =>
       dailyTarget && dailyTarget > 0 ? (servings * perServingTotal + outTotal) / (dailyTarget * days) : null;
     const percent = {

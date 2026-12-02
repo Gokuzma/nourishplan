@@ -35,6 +35,7 @@ export interface TargetRow {
   protein_g: number | null
   carbs_g: number | null
   fat_g: number | null
+  portion_same_as?: string | null
 }
 
 /** A meal one person eats away from home: it counts for them as described. */
@@ -105,6 +106,7 @@ export function weekPortions(
       protein_g: target?.protein_g ?? null,
       carbs_g: target?.carbs_g ?? null,
       fat_g: target?.fat_g ?? null,
+      sameAs: target?.portion_same_as ?? null,
     }
   })
   const week = planWeek(

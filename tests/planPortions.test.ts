@@ -23,6 +23,17 @@ const adult: PortionMember = { id: 'adult', calories: 2700, protein_g: 110, carb
 const child: PortionMember = { id: 'child', calories: 1350, protein_g: 40, carbs_g: 180, fat_g: 45 }
 
 describe('planWeek', () => {
+  it('serves someone the same portions as another member when asked to, whoever is listed first', () => {
+    // same targets, but one of them eats fewer of the week's meals: their own portion would come out different
+    const meals = [...fullWeek(['adult', 'other']), meal('Dinner', ['adult'])]
+    const other: PortionMember = { ...adult, id: 'other' }
+    expect(planWeek(meals, [other, adult]).get('other')!.servings).not.toBeCloseTo(planWeek(meals, [other, adult]).get('adult')!.servings, 3)
+    const week = planWeek(meals, [{ ...other, sameAs: 'adult' }, adult])
+    expect(week.get('other')!.servings).toBe(week.get('adult')!.servings)
+    // their own targets still measure the plan
+    expect(week.get('other')!.percent.calories).not.toBeNull()
+  })
+
   it('sizes each portion to the calorie target, so calories are on target for everyone', () => {
     const week = planWeek(fullWeek(['adult', 'child']), [adult, child])
 
