@@ -1461,6 +1461,7 @@ export type Database = {
           member_profile_id: string | null
           micronutrients: Json
           notes: string | null
+          portion_same_as?: string | null
           pre_pregnancy_weight_kg: number | null
           pregnancy_allowed: string[]
           protein_g: number | null
@@ -1487,6 +1488,7 @@ export type Database = {
           member_profile_id?: string | null
           micronutrients?: Json
           notes?: string | null
+          portion_same_as?: string | null
           pre_pregnancy_weight_kg?: number | null
           pregnancy_allowed?: string[]
           protein_g?: number | null
@@ -1513,6 +1515,7 @@ export type Database = {
           member_profile_id?: string | null
           micronutrients?: Json
           notes?: string | null
+          portion_same_as?: string | null
           pre_pregnancy_weight_kg?: number | null
           pregnancy_allowed?: string[]
           protein_g?: number | null
