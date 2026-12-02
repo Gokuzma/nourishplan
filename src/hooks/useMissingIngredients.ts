@@ -6,6 +6,7 @@ import { useGroceryList } from './useGroceryList'
 import { useGroceryItems } from './useGroceryItems'
 import { useBulkAddInventoryItems, useInventoryItems } from './useInventory'
 import { useUpdateGroceryItem } from './useUpdateGroceryItem'
+import { useIngredientSwaps, useSetIngredientSwap } from './useIngredientSwaps'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { slotRecipeId } from '../utils/slotStates'
 import {
@@ -31,6 +32,9 @@ export function useMissingIngredients(weekStart: string, slots: SlotWithMeal[]) 
   const { data: inventory = [] } = useInventoryItems()
   const updateItem = useUpdateGroceryItem()
   const addToInventory = useBulkAddInventoryItems()
+  const planId = slots[0]?.plan_id
+  const { data: swaps = [] } = useIngredientSwaps(planId)
+  const setSwap = useSetIngredientSwap()
 
   const recipeIds = useMemo(
     () => [...new Set(slots.map(slot => slotRecipeId(slot)).filter((id): id is string => !!id))].sort(),
@@ -50,8 +54,8 @@ export function useMissingIngredients(weekStart: string, slots: SlotWithMeal[]) 
   })
 
   const missing = useMemo<MissingIngredient[]>(
-    () => missingIngredients(items as unknown as RemovedItem[], ingredients, slots, inventory, weekStart),
-    [items, ingredients, slots, inventory, weekStart],
+    () => missingIngredients(items as unknown as RemovedItem[], ingredients, slots, inventory, weekStart, swaps),
+    [items, ingredients, slots, inventory, weekStart, swaps],
   )
 
   /** It is in the house: add what the plan needs to the inventory. */
@@ -80,5 +84,36 @@ export function useMissingIngredients(weekStart: string, slots: SlotWithMeal[]) 
     await updateItem.mutateAsync({ id: item.id, list_id: item.list_id, notes: REMOVED_SETTLED_NOTE })
   }
 
-  return { missing, haveIt, putBack, dismiss, isSaving: updateItem.isPending || addToInventory.isPending }
+  /**
+   * The meals will be made without it: something else is used (`withName`),
+   * or it is left out (null). Saved as this week's change on each recipe
+   * that needs it, so the warning goes and the next list leaves it off.
+   */
+  async function adjust({ item, neededFor }: MissingIngredient, withName: string | null) {
+    if (!planId) return
+    const done = new Set<string>()
+    for (const need of neededFor) {
+      if (done.has(need.recipeId)) continue
+      done.add(need.recipeId)
+      await setSwap.mutateAsync({ planId, recipeId: need.recipeId, ingredientName: need.ingredientName, withName })
+    }
+    await updateItem.mutateAsync({ id: item.id, list_id: item.list_id, notes: REMOVED_SETTLED_NOTE })
+  }
+
+  /** What is in the house, to pick a replacement from. */
+  const stockNames = useMemo(
+    () => [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort(),
+    [inventory],
+  )
+
+  return {
+    missing,
+    haveIt,
+    putBack,
+    dismiss,
+    leaveOut: (entry: MissingIngredient) => adjust(entry, null),
+    useInstead: (entry: MissingIngredient, withName: string) => adjust(entry, withName),
+    stockNames,
+    isSaving: updateItem.isPending || addToInventory.isPending || setSwap.isPending,
+  }
 }

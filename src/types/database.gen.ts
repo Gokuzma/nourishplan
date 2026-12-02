@@ -2009,6 +2009,42 @@ export type Database = {
         }
         Relationships: []
       }
+      plan_ingredient_swaps: {
+        Row: {
+          action: string
+          created_at: string
+          created_by: string | null
+          household_id: string
+          id: string
+          ingredient_name: string
+          plan_id: string
+          recipe_id: string
+          with_name: string | null
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          created_by?: string | null
+          household_id: string
+          id?: string
+          ingredient_name: string
+          plan_id: string
+          recipe_id: string
+          with_name?: string | null
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          created_by?: string | null
+          household_id?: string
+          id?: string
+          ingredient_name?: string
+          plan_id?: string
+          recipe_id?: string
+          with_name?: string | null
+        }
+        Relationships: []
+      }
       slot_sides: {
         Row: {
           calories: number

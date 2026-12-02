@@ -257,6 +257,9 @@ export function PlanPage() {
               onHaveIt={missingIngredients.haveIt}
               onPutBack={missingIngredients.putBack}
               onDismissMissing={missingIngredients.dismiss}
+              onLeaveOut={missingIngredients.leaveOut}
+              onUseInstead={missingIngredients.useInstead}
+              stockNames={missingIngredients.stockNames}
               missingBusy={missingIngredients.isSaving}
             />
           </div>

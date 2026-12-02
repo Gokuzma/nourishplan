@@ -27,6 +27,22 @@ describe('missingIngredients', () => {
     expect(missingIngredients([milk], ingredients, slots, used, '2026-11-30')).toHaveLength(1)
   })
 
+  it('finds the food in the house under another wording', () => {
+    const stock = [{ food_id: null, food_name: '3.25% Homogenized Milk', quantity_remaining: 4, removed_at: null }]
+    expect(missingIngredients([milk], ingredients, slots, stock, '2026-11-30')).toEqual([])
+  })
+
+  it('does not warn for a recipe where the food was swapped or left out this week', () => {
+    const oneLeft = missingIngredients([milk], ingredients, slots, [], '2026-11-30', [{ recipe_id: 'oats', ingredient_name: 'Whole Milk' }])
+    expect(oneLeft[0].neededFor.map(n => n.meal)).toEqual(['Pancakes'])
+    expect(oneLeft[0].neededFor[0]).toMatchObject({ recipeId: 'pancakes', ingredientName: 'Whole Milk' })
+    const none = missingIngredients([milk], ingredients, slots, [], '2026-11-30', [
+      { recipe_id: 'oats', ingredient_name: 'whole milk' },
+      { recipe_id: 'pancakes', ingredient_name: 'whole milk' },
+    ])
+    expect(none).toEqual([])
+  })
+
   it('says nothing for a removal that was settled, or a food no planned meal uses', () => {
     expect(missingIngredients([{ ...milk, notes: 'removed-ok' }], ingredients, slots, [], '2026-11-30')).toEqual([])
     expect(missingIngredients([{ ...milk, food_name: 'Dish soap' }], ingredients, slots, [], '2026-11-30')).toEqual([])
