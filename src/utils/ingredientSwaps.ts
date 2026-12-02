@@ -93,3 +93,67 @@ export function swapAmountText(swap: Pick<IngredientSwap, 'with_amount' | 'with_
   const amount = Math.round(swap.with_amount * 100) / 100
   return swap.with_unit === 'each' ? `${amount}` : `${amount} ${swap.with_unit}`
 }
+
+export interface Per100 {
+  calories: number
+  protein: number
+  fat: number
+  carbs: number
+}
+
+interface NutritionIngredient extends SwappableIngredient {
+  quantity_grams: number
+  calories_per_100g?: number | null
+  protein_per_100g?: number | null
+  fat_per_100g?: number | null
+  carbs_per_100g?: number | null
+}
+
+/**
+ * One serving of a recipe with this week's changes made: a left-out
+ * ingredient gives nothing, a replacement or an addition gives what the house
+ * knows of that food (`nutritionOf`, per 100 g) for the swap's amount. A
+ * replacement the house has no nutrition for keeps the original's figures per
+ * gram; an addition it has none for adds nothing. Null when the recipe has no
+ * changes, so the caller keeps what it had.
+ */
+export function swappedServing(
+  ingredients: NutritionIngredient[],
+  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams'>[],
+  servings: number,
+  nutritionOf: (foodName: string) => Per100 | null,
+): Per100 | null {
+  if (swaps.length === 0) return null
+  const total: Per100 = { calories: 0, protein: 0, fat: 0, carbs: 0 }
+  const add = (grams: number, per100: Per100) => {
+    total.calories += (per100.calories * grams) / 100
+    total.protein += (per100.protein * grams) / 100
+    total.fat += (per100.fat * grams) / 100
+    total.carbs += (per100.carbs * grams) / 100
+  }
+  const own = (ingredient: NutritionIngredient): Per100 => ({
+    calories: ingredient.calories_per_100g ?? 0,
+    protein: ingredient.protein_per_100g ?? 0,
+    fat: ingredient.fat_per_100g ?? 0,
+    carbs: ingredient.carbs_per_100g ?? 0,
+  })
+  for (const ingredient of ingredients) {
+    const swap = ingredient.ingredient_type === 'food'
+      ? swaps.find(candidate => candidate.action !== 'add' && sameName(candidate.ingredient_name, ingredient.ingredient_name))
+      : undefined
+    if (!swap) {
+      add(ingredient.quantity_grams, own(ingredient))
+      continue
+    }
+    if (swap.action === 'omit' || !swap.with_name) continue
+    const grams = swap.with_grams != null && swap.with_grams > 0 ? swap.with_grams : ingredient.quantity_grams
+    add(grams, nutritionOf(swap.with_name) ?? own(ingredient))
+  }
+  for (const swap of swaps) {
+    if (swap.action !== 'add' || !swap.with_grams) continue
+    const known = nutritionOf(swap.ingredient_name)
+    if (known) add(swap.with_grams, known)
+  }
+  const per = servings > 0 ? servings : 1
+  return { calories: total.calories / per, protein: total.protein / per, fat: total.fat / per, carbs: total.carbs / per }
+}

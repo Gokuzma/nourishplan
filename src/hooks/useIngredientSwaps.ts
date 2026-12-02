@@ -69,6 +69,8 @@ export function useSetIngredientSwap() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ingredient-swaps', householdId] })
+      // The week's meals are read through the changes: their calories follow
+      queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
     },
   })
 }
@@ -103,6 +105,8 @@ export function useAddPlanIngredient() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ingredient-swaps', householdId] })
+      // The week's meals are read through the changes: their calories follow
+      queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
     },
   })
 }
@@ -119,6 +123,8 @@ export function useRemoveIngredientSwap() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ingredient-swaps', householdId] })
+      // The week's meals are read through the changes: their calories follow
+      queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
     },
   })
 }
