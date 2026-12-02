@@ -5,6 +5,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
+import { scaledIngredient } from '../../utils/cookScale'
 
 interface RecipePeekProps {
   recipeId: string
@@ -161,11 +162,8 @@ export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenF
             <ul className="mt-1 divide-y divide-accent/10" data-testid="recipe-peek-ingredients">
               {ingredients.map(ing => {
                 const shownScale = asCooked ? scale : 1
-                const amount = formatIngredientQuantity(shownScale === 1 ? ing : {
-                  ...ing,
-                  quantity_grams: ing.quantity_grams * shownScale,
-                  display_amount: ing.display_amount != null ? ing.display_amount * shownScale : ing.display_amount,
-                })
+                // Eggs and other things counted whole come out as whole numbers
+                const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale))
                 const name = ing.ingredient_name ?? 'Ingredient'
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
                 const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name

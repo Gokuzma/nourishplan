@@ -53,6 +53,17 @@ describe('closeDayLines', () => {
     expect(lines.every(line => line.ticked && line.why[0] === 'Pancakes')).toBe(true)
   })
 
+  it('takes out whole eggs for a recipe made more than once over', () => {
+    const lines = closeDayLines({
+      ...base,
+      slots: [recipeSlot('s1', 'Scrambled Eggs', 'r1')],
+      cookScaleBySlotId: new Map([['s1', 2.67]]),
+      ingredients: [ingredient('r1', 'Eggs', 100, { display_amount: 2, display_unit: '' })],
+      inventory: [item('eggs', 'Eggs, Medium', 30, 'units', { unit_size: 44 })],
+    })
+    expect(lines).toMatchObject([{ itemName: 'Eggs, Medium', amount: 5, unit: 'units' }])
+  })
+
   it('leaves a meal cooked through cook mode unticked, and skips leftovers of another meal', () => {
     const inventory = [item('rice', 'Basmati Rice', 1, 'kg')]
     const cooked = closeDayLines({ ...base, slots: [recipeSlot('s1', 'Curry', 'r1')], ingredients: [ingredient('r1', 'Basmati Rice', 300)], inventory, cookedRecipeIds: new Set(['r1']) })

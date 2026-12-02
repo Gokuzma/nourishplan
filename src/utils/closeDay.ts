@@ -6,6 +6,7 @@
 
 import { stockName } from './groceryGeneration'
 import { isCookedSlot, slotRecipeId } from './slotStates'
+import { isWholeCount, scaledIngredient } from './cookScale'
 
 export interface CloseDayItem {
   id: string
@@ -156,9 +157,9 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food' || !ingredient.ingredient_name) continue
       const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name }, inventory)
       if (!item) continue
-      let amount = inItemUnit(item, ingredient.quantity_grams * scale)
-      // Kept by count with no weight: a count in the recipe ("2 eggs") still says how many
-      if (amount === null && ingredient.display_unit === '' && ingredient.display_amount) amount = ingredient.display_amount * scale
+      // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
+      const cooked = scaledIngredient(ingredient, scale)
+      const amount = item.unit === 'units' && isWholeCount(ingredient) ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
       // A jar with no weight and a recipe that gives grams: nothing to take out by number
       if (amount === null) continue
       add(item, amount, slot.meals.name, !alreadyOut)
