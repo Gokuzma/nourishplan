@@ -1,0 +1,65 @@
+import { supabase } from '../lib/supabase'
+import { applyIngredientSwaps, swapsForCook, type IngredientSwap } from './ingredientSwaps'
+import { scaledIngredient } from './cookScale'
+import { stockName } from './groceryGeneration'
+import type { InventoryItem, RecipeIngredient } from '../types/database'
+import type { DeductionResult } from '../hooks/useInventoryDeduct'
+
+/**
+ * A recipe's ingredients as one cook of it uses them, ready to be taken out
+ * of the inventory `times` over: this week's swaps, leave-outs and additions
+ * made (an amount typed for the whole cook kept as typed), each ingredient
+ * under the name the house keeps it by ("whole milk" is "3.25% Homogenized
+ * Milk"), and things counted whole (eggs, slices) set so that multiplying by
+ * `times` lands on a whole count. Used by "Mark as cooked" and by cook mode,
+ * so both take the same things out.
+ */
+export function ingredientsAsCooked(input: {
+  recipeId: string
+  ingredients: RecipeIngredient[]
+  swaps: IngredientSwap[]
+  inventory: InventoryItem[]
+  times: number
+  /** Slices of bread for a sandwich recipe; null for any other. */
+  breadSlices?: number | null
+}): RecipeIngredient[] {
+  const { recipeId, ingredients, swaps, inventory, times, breadSlices } = input
+  const held = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
+  return applyIngredientSwaps(ingredients, swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), times))
+    .filter(ingredient => ingredient.ingredient_type === 'food')
+    .map(ingredient => {
+      const name = ingredient.ingredient_name ?? ''
+      const exact = held.some(item => (ingredient.ingredient_id && item.food_id === ingredient.ingredient_id) || item.food_name.trim().toLowerCase() === name.trim().toLowerCase())
+      if (exact) return ingredient
+      const plain = stockName(name)
+      const other = plain ? held.find(item => stockName(item.food_name) === plain) : undefined
+      return other ? { ...ingredient, ingredient_name: other.food_name } : ingredient
+    })
+    .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times, breadSlices).quantity_grams / times })) as RecipeIngredient[]
+}
+
+/**
+ * Keeps what a cook took out of the inventory on the cook's spend row: each
+ * item and how much it lost, read back from the inventory itself. With it the
+ * cook can be undone, and the day shows the meal as cooked.
+ */
+export async function recordCookDeductions(input: { householdId: string; date: string; recipeId: string; deductionResult: DeductionResult | null }): Promise<void> {
+  const before = new Map((input.deductionResult?.deductions ?? []).map(deduction => [deduction.item.id, deduction.item]))
+  if (before.size === 0) return
+  const { data: now } = await supabase.from('inventory_items').select('id, quantity_remaining').in('id', [...before.keys()])
+  const deductions = (now ?? []).flatMap(item => {
+    const was = before.get(item.id)!
+    const taken = Math.round((Number(was.quantity_remaining) - Number(item.quantity_remaining)) * 100) / 100
+    return taken > 0 ? [{ item_id: item.id, name: was.food_name, unit: was.unit, taken }] : []
+  })
+  const { data: rows } = await supabase
+    .from('spend_logs')
+    .select('id')
+    .eq('household_id', input.householdId)
+    .eq('log_date', input.date)
+    .eq('source', 'cook')
+    .eq('recipe_id', input.recipeId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  if (rows?.[0]) await supabase.from('spend_logs').update({ deductions }).eq('id', rows[0].id)
+}

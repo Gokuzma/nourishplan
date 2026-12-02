@@ -7,10 +7,7 @@ import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
-import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
-import { stockName } from '../../utils/groceryGeneration'
-import { scaledIngredient } from '../../utils/cookScale'
-import type { RecipeIngredient } from '../../types/database'
+import { ingredientsAsCooked, recordCookDeductions } from '../../utils/cookedIngredients'
 
 /** A cook recorded on the day, with what it took out of the inventory (null on cooks recorded before that was kept). */
 interface CookedRow {
@@ -82,22 +79,8 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
   async function cook() {
     if (!recipe || !ingredients) return
     setFailed(false)
-    // This week's swaps, leave-outs and additions, then each ingredient under
-    // the name the house keeps it by ("whole milk" is "3.25% Homogenized Milk")
-    const held = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
-    const adjusted = applyIngredientSwaps(ingredients, swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), times))
-      .filter(ingredient => ingredient.ingredient_type === 'food')
-      .map(ingredient => {
-        const name = ingredient.ingredient_name ?? ''
-        const exact = held.some(item => (ingredient.ingredient_id && item.food_id === ingredient.ingredient_id) || item.food_name.trim().toLowerCase() === name.trim().toLowerCase())
-        if (exact) return ingredient
-        const plain = stockName(name)
-        const other = plain ? held.find(item => stockName(item.food_name) === plain) : undefined
-        return other ? { ...ingredient, ingredient_name: other.food_name } : ingredient
-      })
-      // Eggs and the like come out whole: the amount is set so that the cook's
-      // multiplying by the scale lands on the whole count
-      .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times, breadSlices).quantity_grams / times })) as RecipeIngredient[]
+    // This week's swaps and the house's own names, with counted things kept whole
+    const adjusted = ingredientsAsCooked({ recipeId, ingredients, swaps, inventory, times, breadSlices })
     const outcome = await runCookCompletion({ recipeId, recipeName: recipe.name, servings: recipe.servings, ingredients: adjusted, scale: times })
     if (!outcome.spendLogged) {
       setFailed(true)
@@ -109,26 +92,8 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
       await supabase.from('recipes').update({ cooked_grams_per_serving: weighed / (recipe.servings * times) }).eq('id', recipeId)
       queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(recipeId) })
     }
-    // What each item lost, read back from the inventory, kept on the cook's row so it can be undone
-    const before = new Map((outcome.deductionResult?.deductions ?? []).map(deduction => [deduction.item.id, deduction.item]))
-    if (before.size > 0 && householdId) {
-      const { data: now } = await supabase.from('inventory_items').select('id, quantity_remaining').in('id', [...before.keys()])
-      const deductions = (now ?? []).flatMap(item => {
-        const was = before.get(item.id)!
-        const taken = Math.round((Number(was.quantity_remaining) - Number(item.quantity_remaining)) * 100) / 100
-        return taken > 0 ? [{ item_id: item.id, name: was.food_name, unit: was.unit, taken }] : []
-      })
-      const { data: rows } = await supabase
-        .from('spend_logs')
-        .select('id')
-        .eq('household_id', householdId)
-        .eq('log_date', date)
-        .eq('source', 'cook')
-        .eq('recipe_id', recipeId)
-        .order('created_at', { ascending: false })
-        .limit(1)
-      if (rows?.[0]) await supabase.from('spend_logs').update({ deductions }).eq('id', rows[0].id)
-    }
+    // What each item lost is kept on the cook's row, so it can be undone
+    if (householdId) await recordCookDeductions({ householdId, date, recipeId, deductionResult: outcome.deductionResult })
     const takenOut = outcome.deductionResult?.deductions.length ?? 0
     const notFound = outcome.deductionResult?.missing ?? []
     setResult(

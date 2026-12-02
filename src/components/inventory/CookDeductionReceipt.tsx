@@ -39,7 +39,7 @@ export function CookDeductionReceipt({ mealName, result, onClose, onSaveLeftover
             {result.deductions.map((d, i) => (
               <li key={i} className="text-sm text-text flex items-center gap-1">
                 <span className="text-primary">&#10003;</span>
-                {d.item.food_name} {d.deductAmount}g
+                {d.item.food_name} {Math.round(d.deductAmount)} g
                 {' '}({new Date(d.item.purchased_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} purchase)
               </li>
             ))}

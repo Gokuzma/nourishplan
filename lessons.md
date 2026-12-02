@@ -617,3 +617,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** A user's absolute input was normalised by a derived value (the plan's cook scale) without keeping that value, so it could not be restated.
 **Rule:** When storing user input divided or multiplied by a derived number (scale, portions, targets), store the number alongside it (`plan_ingredient_swaps.at_scale`) or store the input as typed. Read swaps for a cook through `swapsForCook(swaps, scale)`. Also: an inventory item's `unit_size` is the weight of one stock unit (a loaf), not of one "each" in a swap (a slice); do not set it on sliced or portioned goods.
 **Applies to:** `src/utils/ingredientSwaps.ts`, `RecipePeek`, `MarkCooked`, `CloseDay`; any future per-cook input.
+
+### L-092: Cook mode was never walked through from start to finish
+**Bug:** Cook mode could not be used: (1) starting a session brought up "Resume cook session?" for the session just created; (2) a step with a duration could never be ticked off (the button stayed "Start timer"); (3) a recipe with no steps produced an empty session and a blank screen; (4) finishing took the unswapped recipe out of the inventory.
+**Root cause:** The flow effect re-ran whenever the "latest session for this meal" query changed, which creating a session causes; the button label looked only at `duration_minutes`, never at `timer_started_at` or `is_active`; sessions were created from whatever steps had loaded, including none. Each piece had unit tests; nobody had cooked a recipe through in a browser.
+**Rule:** A multi-step flow is verified by doing it end to end in a browser (start, every kind of step, finish, and the effect on inventory), on a recipe with steps and on one without. An effect that picks a screen from server state must stop once the user has chosen (a ref), or creating the thing it looks for will re-trigger it.
+**Applies to:** `src/pages/CookModePage.tsx`, `src/hooks/useCookSession.ts`; any wizard-like page driven by queries.
+
+### L-093: The inventory editor erased the serving weight of anything kept by count
+**Bug:** A food added by count (rice crackers: 1 unit of 75 g, 5 servings) did not appear in "Log food or drink". Editing any counted item also wiped a serving weight set elsewhere.
+**Root cause:** `servingFields()` in `AddInventoryItemModal` wrote `serving_grams: null` whenever the unit was `units`, and the food search lists only items with a serving weight.
+**Rule:** A form must not null a column it does not show a field for. For counted items the serving weight is size of one / servings in one; keep what was saved when it cannot be worked out. Foods with calories but no serving weight are still loggable, by the serving only (`servingOnly`).
+**Applies to:** `src/components/inventory/AddInventoryItemModal.tsx`, `src/components/food/FoodSearchOverlay.tsx`.
