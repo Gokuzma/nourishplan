@@ -37,7 +37,7 @@ export function DailyLogList({
   if (!hasContent) {
     return (
       <div className="text-center py-10 text-text/40 text-sm">
-        No meals logged yet. Tap “+ Log a meal” above to get started.
+        Nothing logged yet. Tap “+ Log food or drink” above to get started.
       </div>
     )
   }

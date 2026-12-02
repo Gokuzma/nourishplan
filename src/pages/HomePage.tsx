@@ -756,7 +756,7 @@ export function HomePage() {
               className="btn btn-sm"
               style={{ marginTop: 10, color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
             >
-              + Log a meal
+              + Log food or drink
             </button>
             <div className="py-2">
               <DailyLogList
@@ -860,7 +860,7 @@ export function HomePage() {
             className="btn btn-sm"
             style={{ marginTop: 10, color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
           >
-            + Log a meal
+            + Log food or drink
           </button>
           <div className="py-2">
             <DailyLogList
