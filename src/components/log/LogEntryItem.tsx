@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { MICRONUTRIENT_DISPLAY_ORDER, MICRONUTRIENT_LABELS } from '../../utils/nutrition'
 import type { FoodLog } from '../../types/database'
+import { useMicrosShown } from '../../utils/microsPref'
 
 interface LogEntryItemProps {
   log: FoodLog
@@ -15,7 +16,10 @@ interface LogEntryItemProps {
  * Edit button opens edit modal; delete button removes the entry.
  */
 export function LogEntryItem({ log, onEdit, onDelete }: LogEntryItemProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [opened, setExpanded] = useState(false)
+  // The row opens onto micronutrients only; with those off there is nothing to open
+  const microsOn = useMicrosShown()
+  const expanded = microsOn && opened
   const totalCalories = Math.round(log.calories_per_serving * log.servings_logged)
 
   function handleDeleteClick(e: React.MouseEvent) {
@@ -35,7 +39,7 @@ export function LogEntryItem({ log, onEdit, onDelete }: LogEntryItemProps) {
       <div className="flex items-center gap-3">
         {/* Chevron indicator */}
         <span className="text-xs text-text/30 shrink-0" aria-hidden="true">
-          {expanded ? '\u25BE' : '\u25B8'}
+          {microsOn ? (expanded ? '\u25BE' : '\u25B8') : ''}
         </span>
 
         {/* Main content */}

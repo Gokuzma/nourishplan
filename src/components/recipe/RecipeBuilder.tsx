@@ -30,6 +30,7 @@ import { NutritionBar } from './NutritionBar'
 import { IngredientRow } from './IngredientRow'
 import { isMetricUnit, metricToGrams, portionToDisplay, formatIngredientQuantity, METRIC_UNITS } from '../../utils/ingredientDisplay'
 import { MicronutrientPanel } from '../plan/MicronutrientPanel'
+import { microsShown } from '../../utils/microsPref'
 import { CookDeductionReceipt } from '../inventory/CookDeductionReceipt'
 import { AddInventoryItemModal } from '../inventory/AddInventoryItemModal'
 import type { NormalizedFoodResult, MacroSummary, RecipeIngredient, Recipe } from '../../types/database'
@@ -1142,7 +1143,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
       {/* Micronutrient panel — shown below macro summary when ingredient data is available */}
       {perServingMicronutrients && (
         <div className="px-4 md:px-8 pb-4 w-full">
-          <MicronutrientPanel micronutrients={perServingMicronutrients} />
+          {microsShown() && <MicronutrientPanel micronutrients={perServingMicronutrients} />}
         </div>
       )}
 

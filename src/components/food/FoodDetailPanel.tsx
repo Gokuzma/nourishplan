@@ -1,4 +1,5 @@
 import type { NormalizedFoodResult } from '../../types/database'
+import { useMicrosShown } from '../../utils/microsPref'
 
 interface FoodDetailPanelProps {
   food: NormalizedFoodResult
@@ -33,6 +34,7 @@ const MICRO_LABELS: Record<string, string> = {
 }
 
 export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) {
+  const microsOn = useMicrosShown()
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
       {/* Backdrop */}
@@ -78,7 +80,7 @@ export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) 
             </div>
           )}
 
-          {food.micronutrients && Object.keys(food.micronutrients).length > 0 && (
+          {microsOn && food.micronutrients && Object.keys(food.micronutrients).length > 0 && (
             <div className="mt-3">
               <p className="text-xs text-text/40 mb-1 font-medium">Micronutrients</p>
               {Object.entries(food.micronutrients).map(([key, value]) => (

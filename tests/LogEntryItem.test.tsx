@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { LogEntryItem } from '../src/components/log/LogEntryItem'
+import { setMicrosShown } from '../src/utils/microsPref'
 
 const mockLog = {
   id: 'log-1',
@@ -24,6 +25,16 @@ const mockLogNoMicros = {
 }
 
 describe('LogEntryItem drill-down', () => {
+  // Micronutrients are off unless turned on in Settings; these tests are of them turned on
+  beforeEach(() => setMicrosShown(true))
+
+  it('does not open onto micronutrients when they are turned off', () => {
+    setMicrosShown(false)
+    render(<LogEntryItem log={mockLog} onEdit={vi.fn()} onDelete={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Banana log entry/i }))
+    expect(screen.queryByText('Micronutrients')).toBeNull()
+  })
+
   it('does not show micronutrients by default', () => {
     render(<LogEntryItem log={mockLog} onEdit={vi.fn()} onDelete={vi.fn()} />)
     expect(screen.queryByText('Micronutrients')).toBeNull()

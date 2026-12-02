@@ -52,7 +52,7 @@ export function ManagedMembersLog({ date, shownMemberId, onLogFor, onEdit }: Man
   return (
     <div data-testid="managed-members-log" style={{ marginTop: 16 }}>
       {others.map(profile => {
-        const entries = logs.filter(log => log.member_profile_id === profile.id)
+        const entries = logs.filter(log => log.member_profile_id === profile.id && log.item_type !== 'water')
         const calories = entries.reduce((sum, log) => sum + log.calories_per_serving * log.servings_logged, 0)
         return (
           <div key={profile.id} style={{ marginBottom: 12 }}>
