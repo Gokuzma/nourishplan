@@ -67,9 +67,7 @@ export function ManagedMembersLog({ date, shownMemberId, onLogFor, onEdit }: Man
                     {log.item_name}{log.item_brand ? <span style={{ color: 'var(--ink-soft)' }}> · {log.item_brand}</span> : null}
                     {servings !== 1 && <span style={{ color: 'var(--ink-dim)' }}> × {servings}</span>}
                     {onEdit && (
-                      <button type="button" onClick={() => onEdit(log)} aria-label={`Edit ${log.item_name} for ${profile.name}`} style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-dim)', textDecoration: 'underline', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}>
-                        Edit
-                      </button>
+                      <button type="button" onClick={() => onEdit(log)} aria-label={`Edit ${log.item_name} for ${profile.name}`} style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-dim)', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }}><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></svg></button>
                     )}
                     <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
                       {log.slot_name ? `${log.slot_name} · ` : ''}
