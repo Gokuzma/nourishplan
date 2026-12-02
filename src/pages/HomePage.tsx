@@ -42,6 +42,8 @@ import { RateMealsCard } from '../components/feedback/RateMealsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 import type { FoodLog } from '../types/database'
 import type { SlotWithMeal } from '../hooks/useMealPlan'
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
 
 function todayString(): string {
   const now = new Date()
@@ -309,8 +311,28 @@ export function HomePage() {
   for (const [name, hour] of Object.entries((membership?.households?.meal_cutoff_hours ?? {}) as Record<string, unknown>)) {
     if (typeof hour === 'number') mealOverHours[name] = hour
   }
+  // Recipes recorded as cooked on the day (Mark as cooked, or cook mode): those meals are done
+  const { data: cookedRecipeIds = [] } = useQuery({
+    queryKey: ['cooked-on', householdId, selectedDate],
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase
+        .from('spend_logs')
+        .select('recipe_id')
+        .eq('household_id', householdId!)
+        .eq('log_date', selectedDate)
+        .eq('source', 'cook')
+        .not('recipe_id', 'is', null)
+      if (error) throw error
+      return (data ?? []).map(row => row.recipe_id!).filter(Boolean)
+    },
+    enabled: !!householdId,
+  })
+  const isCookedAlready = (slot: (typeof allSlots)[number]) => {
+    const recipeId = slotRecipeId(slot)
+    return !!recipeId && isCookedSlot(slot) && cookedRecipeIds.includes(recipeId)
+  }
   const nextUpSlot = selectedDate === todayString()
-    ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name])
+    ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name] && !isCookedAlready(s))
     : undefined
   const tonightSlot = nextUpSlot
     ?? openDinner
@@ -363,6 +385,8 @@ export function HomePage() {
   // how many times the recipe for a cooked meal, how many servings for a
   // ready meal or leftovers
   const whoAndHowMuch = (slot: (typeof allSlots)[number]) => {
+    // Cooked already: nothing left to make
+    if (isCookedAlready(slot)) return null
     const eaters = eatersBySlotId.get(slot.id) ?? []
     const scale = cookScaleBySlotId.get(slot.id)
     const amount = scale != null
@@ -395,10 +419,13 @@ export function HomePage() {
   }
   // The day's other meals cooked from a recipe: any of them can be the one being cooked
   const otherCookSlots = daySlots.filter(slot => slot.id !== tonightSlot?.id && isCookedSlot(slot) && !!slotRecipeId(slot))
+  // Still to cook first; what is cooked already goes to the end, set apart
+  const stillToCook = otherCookSlots.filter(slot => !isCookedAlready(slot))
+  const cookedAlready = otherCookSlots.filter(isCookedAlready)
   const otherCooking = otherCookSlots.length > 0 && (
     <div className="py-2" data-testid="other-cooking">
-      <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>
-      {otherCookSlots.map(slot => (
+      {stillToCook.length > 0 && <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>}
+      {stillToCook.map(slot => (
         <div key={slot.id} className="flex items-baseline justify-between gap-3 flex-wrap" style={{ padding: '4px 0' }}>
           <span style={{ fontSize: 14 }}>
             <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginRight: 6 }}>{slot.slot_name}</span>
@@ -409,6 +436,21 @@ export function HomePage() {
           {markCookedFor(slot)}
         </div>
       ))}
+      {cookedAlready.length > 0 && (
+        <div data-testid="cooked-already" style={{ marginTop: stillToCook.length > 0 ? 10 : 0, paddingTop: stillToCook.length > 0 ? 8 : 0, borderTop: stillToCook.length > 0 ? '1px dashed var(--rule-soft)' : undefined }}>
+          <div className="eyebrow" style={{ marginBottom: 4 }}>Cooked already</div>
+          {cookedAlready.map(slot => (
+            <div key={slot.id} style={{ padding: '4px 0' }}>
+              <span style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
+                <span aria-hidden="true" style={{ color: 'var(--sage, var(--ink-dim))', marginRight: 6 }}>✓</span>
+                <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', marginRight: 6 }}>{slot.slot_name}</span>
+                <span style={{ textDecoration: 'line-through' }}>{mealTitle(slot)}</span>
+              </span>
+              {markCookedFor(slot)}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 
