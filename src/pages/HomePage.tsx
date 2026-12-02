@@ -29,6 +29,7 @@ import { ThawNotices } from '../components/plan/ThawNotices'
 import { EaterDots } from '../components/plan/EaterDots'
 import { LoggedRecipeAmounts } from '../components/log/LoggedRecipeAmounts'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
+import { convertQuantity, unitsForLog } from '../utils/portionUnits'
 import { Wordmark } from '../components/editorial/Wordmark'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
@@ -102,6 +103,12 @@ interface EditLogModalProps {
 
 function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
   const [servings, setServings] = useState(log.servings_logged)
+  // A food can be re-counted in another unit; a planned meal stays in servings
+  const units = log.item_type === 'meal' ? null : unitsForLog(log)
+  const loggedUnit = units?.find(candidate => candidate.description === log.serving_unit) ?? units?.[0]
+  const [unit, setUnit] = useState(loggedUnit)
+  // One of the chosen unit against one of the unit it was logged in
+  const ratio = unit && loggedUnit ? unit.grams / loggedUnit.grams : 1
   const [isPrivate, setIsPrivate] = useState(log.is_private)
 
   const updateLog = useUpdateFoodLog()
@@ -109,7 +116,23 @@ function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
 
   async function handleSave() {
     try {
-      await updateLog.mutateAsync({ id: log.id, servings_logged: servings, is_private: isPrivate })
+      await updateLog.mutateAsync({
+        id: log.id,
+        servings_logged: servings,
+        is_private: isPrivate,
+        ...(unit && loggedUnit && unit.description !== loggedUnit.description
+          ? {
+              calories_per_serving: log.calories_per_serving * ratio,
+              protein_per_serving: log.protein_per_serving * ratio,
+              fat_per_serving: log.fat_per_serving * ratio,
+              carbs_per_serving: log.carbs_per_serving * ratio,
+              micronutrients: Object.fromEntries(Object.entries(log.micronutrients ?? {}).map(([key, value]) => [key, value * ratio])),
+              serving_unit: unit.description,
+              serving_grams: unit.grams,
+              serving_is_liquid: !!log.serving_is_liquid || ['tsp', 'tbsp', 'cup', 'fl oz', 'ml', 'L'].includes(unit.description),
+            }
+          : {}),
+      })
       onClose()
     } catch {
       // surfaced via updateLog.isError
@@ -141,25 +164,31 @@ function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
         <div className="grid grid-cols-4 gap-2 mb-4 py-3" style={{ borderTop: '1px dashed var(--rule-soft)', borderBottom: '1px dashed var(--rule-soft)' }}>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Cal</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{Math.round(log.calories_per_serving * servings)}</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{Math.round(log.calories_per_serving * ratio * servings)}</p>
           </div>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Pro</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.protein_per_serving * servings).toFixed(1)}g</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.protein_per_serving * ratio * servings).toFixed(1)}g</p>
           </div>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Carb</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.carbs_per_serving * servings).toFixed(1)}g</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.carbs_per_serving * ratio * servings).toFixed(1)}g</p>
           </div>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Fat</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.fat_per_serving * servings).toFixed(1)}g</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.fat_per_serving * ratio * servings).toFixed(1)}g</p>
           </div>
         </div>
 
         <div className="mb-4">
-          <p className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--butter)', marginBottom: 8 }}>Servings</p>
-          <PortionStepper value={servings} onChange={setServings} />
+          <p className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--butter)', marginBottom: 8 }}>{units ? 'Amount' : 'Servings'}</p>
+          <PortionStepper
+            value={servings}
+            onChange={setServings}
+            units={units ?? undefined}
+            selectedUnit={unit}
+            onUnitChange={next => { if (unit) setServings(convertQuantity(servings, unit, next)); setUnit(next) }}
+          />
         </div>
 
         {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} />}
@@ -927,6 +956,7 @@ export function HomePage() {
           memberId={selectedMemberId}
           memberType={selectedMemberType}
           suggestedServings={plannedPortionOf(logMealSlot)?.servings}
+          planId={mealPlan?.id}
         />
       )}
 

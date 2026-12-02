@@ -1333,6 +1333,7 @@ export function PlanGrid({
           memberId={selectedMemberId}
           memberType={selectedMemberType ?? 'user'}
           suggestedServings={logModalState.suggestedServings}
+          planId={planId}
         />
       )}
 

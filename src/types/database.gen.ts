@@ -419,6 +419,8 @@ export type Database = {
           member_user_id: string | null
           micronutrients: Json
           protein_per_serving: number
+          serving_grams: number | null
+          serving_is_liquid: boolean | null
           serving_unit: string | null
           servings_logged: number
           slot_name: string | null
@@ -443,6 +445,8 @@ export type Database = {
           member_user_id?: string | null
           micronutrients?: Json
           protein_per_serving: number
+          serving_grams?: number | null
+          serving_is_liquid?: boolean | null
           serving_unit?: string | null
           servings_logged: number
           slot_name?: string | null
@@ -467,6 +471,8 @@ export type Database = {
           member_user_id?: string | null
           micronutrients?: Json
           protein_per_serving?: number
+          serving_grams?: number | null
+          serving_is_liquid?: boolean | null
           serving_unit?: string | null
           servings_logged?: number
           slot_name?: string | null
