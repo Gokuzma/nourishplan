@@ -12,6 +12,7 @@ import { ReadyMealReviewModal } from '../components/inventory/ReadyMealReviewMod
 import { Nameplate, StoryHead, Folio } from '../components/editorial'
 import { Icon } from '../components/Icon'
 import { categorizeFoodName } from '../utils/groceryGeneration'
+import { SplitItemModal } from '../components/inventory/SplitItemModal'
 
 // The marks an item carries, then kinds of food worked out from its name the
 // way the grocery list files it
@@ -47,6 +48,8 @@ export function InventoryPage() {
   const [showBulkAdd, setShowBulkAdd] = useState(false)
   const [receiptFiles, setReceiptFiles] = useState<File[] | null>(null)
   const [editItem, setEditItem] = useState<InventoryItem | null>(null)
+  // The pack being split into an item for each food in it
+  const [splitItem, setSplitItem] = useState<InventoryItem | null>(null)
   const [showScanner, setShowScanner] = useState(false)
   const [showQuickScan, setShowQuickScan] = useState(false)
   const [showReadyMeals, setShowReadyMeals] = useState(false)
@@ -398,6 +401,7 @@ export function InventoryPage() {
                   onRemove={handleRemove}
                   onToggleUseUp={target => updateItem.mutate({ id: target.id, updates: { use_up: !target.use_up } })}
                   onToggleEatAsIs={target => updateItem.mutate({ id: target.id, updates: { eat_as_is: !target.eat_as_is } })}
+                  onSplit={setSplitItem}
                   isRemoving={removeItem.isPending && removeItem.variables?.id === item.id}
                 />
               </div>
@@ -440,6 +444,8 @@ export function InventoryPage() {
           pageOf="PAGE 5 OF 10"
         />
       </div>
+
+      {splitItem && <SplitItemModal item={splitItem} onClose={() => setSplitItem(null)} />}
 
       <AddInventoryItemModal
         isOpen={showAddModal}
