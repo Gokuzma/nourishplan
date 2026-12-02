@@ -56,7 +56,8 @@ import { PlanChatPanel } from './PlanChatPanel'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
-import { isCookedSlot, isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, type LeftoverSource } from '../../utils/slotStates'
+import { isCookedSlot, isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, slotRecipeId, type LeftoverSource } from '../../utils/slotStates'
+import { rememberPlanSlot } from '../../utils/lastPlanSlot'
 import { useQueryClient } from '@tanstack/react-query'
 import type { NutritionTarget, Meal, MealItem, MacroSummary, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -552,6 +553,13 @@ export function PlanGrid({
   const [alternativeFor, setAlternativeFor] = useState<{ slotId: string; mealId: string; mealName: string } | null>(null)
   // The planned meal whose recipe is shown in a card over the page
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
+  // Opening a meal's recipe also remembers the meal, for "Add to plan" on a recipe
+  const viewRecipe = (recipeId: string) => {
+    const planned = slots.filter(slot => slotRecipeId(slot) === recipeId)
+    const slot = planned.find(candidate => isCookedSlot(candidate)) ?? planned[0]
+    if (slot) rememberPlanSlot({ weekStart, dayIndex: slot.day_index, slotName: slot.slot_name })
+    setPeekRecipeId(recipeId)
+  }
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
   const [pickerState, setPickerState] = useState<{
     dayIndex: number
@@ -924,7 +932,7 @@ export function PlanGrid({
           const freezer = isCookedSlot(cooked) ? cooked?.freezer_portions ?? 0 : 0
           navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`)
         }}
-        onViewRecipe={setPeekRecipeId}
+        onViewRecipe={viewRecipe}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
         onAddAlsoMaking={() => setAddingExtraDay(i)}
         absentLabel={focusMemberId === currentUserId ? "You're away for this meal" : `${focusMemberName} is away for this meal`}
@@ -1167,7 +1175,7 @@ export function PlanGrid({
               onDropReplace={executeReplace}
               onDropCancel={handleDropCancel}
               onEditDay={householdId ? setDayEditorIndex : undefined}
-              onViewRecipe={setPeekRecipeId}
+              onViewRecipe={viewRecipe}
               getSlotSides={slot => (slotSides ?? []).filter(side => side.day_index === slot.day_index && side.slot_name === slot.slot_name)}
               onAddSide={(dayIndex, slotName) => setAddingSideSlot({ dayIndex, slotName })}
               onRemoveSide={sideId => removeSide.mutate(sideId)}
