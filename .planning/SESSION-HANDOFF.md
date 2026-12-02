@@ -1,3 +1,16 @@
+## Added 2026-12-02 (later the same day)
+
+Migrations 085-088 applied (food_logs.serving_grams / serving_is_liquid / ingredient_grams, recipes.cooked_grams_per_serving, spend_logs.deductions + update/delete policies for cook rows).
+
+- Logging: unit picker on every food (`src/utils/portionUnits.ts`), typed amount, unit change on edit; recipe meals log in servings, % of the batch, or g cooked (`MealAmountStepper`); per-ingredient "ate" boxes (`LoggedRecipeAmounts`, `src/utils/loggedRecipe.ts`); children's entries editable.
+- Close the day reads the logged unit and offers what was eaten beyond the plan; cooked amounts are never added to another draw on the same item.
+- Mark as cooked: optional cooked batch weight; Undo puts ingredients back (cooks marked before 2026-12-02 have no record, so only the mark is removed).
+- Slices and other one-at-a-time units stay whole when scaled (`roundsWhole`).
+- Recipe card nutrition follows the week's swaps. Today: cooked meals under "Cooked already"; button reads "+ Log food or drink".
+- Household data: one adult's targets copied from the other's at her request; sourdough set to 114 g / 270 kcal per 2 slices, loaf 1150 g.
+- Not browser-tested: "g cooked" unit end to end; the beyond-the-plan line in Close the day; sign-in pages' wordmark.
+- Open: named servings ("1 egg"); cooked weight entry outside Mark as cooked; mixed-slot plan (one person leftovers, other a quick meal); cook mode symptom; ideas: categories editing, Ledger link.
+
 ## Added 2026-12-02 (morning)
 
 - Today: eater bubbles and "Make the recipe xN" on meals; headline is the next meal still to come.
