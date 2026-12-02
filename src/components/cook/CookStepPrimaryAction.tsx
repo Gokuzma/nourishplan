@@ -1,4 +1,5 @@
 type ActionLabel =
+  | 'Start cooking'
   | 'Mark complete'
   | 'Start timer'
   | 'Mark complete now'
@@ -26,7 +27,7 @@ export function CookStepPrimaryAction({ label, onTap, pulse = false, disabled = 
             <path d="M2.5 8.5l3.5 3.5 7-7" />
           </svg>
         )}
-        {label === 'Start timer' && (
+        {(label === 'Start timer' || label === 'Start cooking') && (
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polygon points="5,2 14,8 5,14" fill="currentColor" stroke="none" />
           </svg>

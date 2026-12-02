@@ -592,6 +592,8 @@ export function CookModePage() {
       : 'Standalone'
 
   const hasProgress = completedSteps > 0
+  // The recipe is laid out with its steps and no cook has been started yet
+  const beforeStart = !activeSession && !activeSessionId && liveSteps.length > 0
 
   return (
     <>
@@ -611,11 +613,10 @@ export function CookModePage() {
       concurrentSessions={activeSessions.filter(other => other.step_state?.order?.length > 0 && Date.now() - new Date(other.started_at).getTime() < 12 * 3600 * 1000)}
       currentSessionId={activeSessionId}
       footer={
-        <CookStepPrimaryAction
-          label={derivePrimaryLabel()}
-          onTap={handlePrimaryAction}
-          pulse={allDone}
-        />
+        // Before the cook starts the button at the foot starts it: there however long the steps run
+        beforeStart
+          ? <CookStepPrimaryAction label="Start cooking" onTap={() => handleStartCook(null)} disabled={createSession.isPending} />
+          : <CookStepPrimaryAction label={derivePrimaryLabel()} onTap={handlePrimaryAction} pulse={allDone} />
       }
     >
       {showNotificationPrompt && (
@@ -660,16 +661,6 @@ export function CookModePage() {
                   </li>
                 ))}
               </ol>
-              <div className="text-center pt-4">
-                <button
-                  type="button"
-                  onClick={() => handleStartCook(null)}
-                  disabled={createSession.isPending}
-                  className="bg-primary text-white rounded-[--radius-btn] px-6 py-2.5 text-sm font-semibold disabled:opacity-60"
-                >
-                  {createSession.isPending ? 'Starting…' : 'Start cooking'}
-                </button>
-              </div>
             </>
           ) : !recipeRead ? (
             <p className="text-center py-12 text-text/60 font-sans">Getting the recipe…</p>
