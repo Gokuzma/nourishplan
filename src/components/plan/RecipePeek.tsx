@@ -98,6 +98,9 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
   const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending
 
+  // What one piece of a food weighs: a slice of the loaf, or the whole unit when no piece is given
+  const pieceGramsOf = (item: (typeof inventory)[number] | undefined): number | null =>
+    item?.piece_grams != null && item.piece_grams > 0 ? Number(item.piece_grams) : item?.unit_size != null && item.unit_size > 0 ? Number(item.unit_size) : null
   // The units offered follow the food being used, not the ingredient it replaces
   const chosen = inventory.find(item => item.removed_at === null && item.food_name.trim().toLowerCase() === withText.trim().toLowerCase())
   const chosenIsLiquid = chosen ? chosen.unit === 'ml' || chosen.unit === 'L' || chosen.unit_size_unit === 'ml' : false
@@ -108,19 +111,21 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
     const piece = name.match(/\b(egg|tortilla|wrap|bun|bagel|pita|naan|muffin|waffle|sausage|patty|fillet|clove)s?\b/)
     return piece ? (piece[1] === 'patty' ? 'patties' : `${piece[1]}s`) : 'whole ones'
   })()
+  // Only units that come to a real weight are offered: a count only when the
+  // house knows what one weighs ("slices (57 g)"), millilitres for a liquid,
+  // grams for anything else
+  const pieceWeight = pieceGramsOf(chosen)
   const counted = countWord !== 'whole ones'
-  const unitOptions: { value: 'each' | 'g' | 'ml'; label: string }[] = chosenIsLiquid
-    ? [{ value: 'ml', label: 'ml' }, { value: 'g', label: 'g' }, { value: 'each', label: countWord }]
-    : !counted && chosen && (chosen.unit === 'g' || chosen.unit === 'kg')
-      ? [{ value: 'g', label: 'g' }, { value: 'each', label: countWord }, { value: 'ml', label: 'ml' }]
-      : [{ value: 'each', label: countWord }, { value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }]
-  // Picking a food sets the unit it is kept in; it can still be changed
+  const countOption = pieceWeight != null ? [{ value: 'each' as const, label: `${countWord} (${Math.round(pieceWeight * 10) / 10} g)` }] : []
+  const measure = chosenIsLiquid ? { value: 'ml' as const, label: 'ml' } : { value: 'g' as const, label: 'g' }
+  // A food with a word for one of it (slices, eggs) is counted first; anything else is weighed first
+  const unitOptions: { value: 'each' | 'g' | 'ml'; label: string }[] = counted ? [...countOption, measure] : [measure, ...countOption]
+  // The unit in force: the one picked, or the first offered when the pick is not on offer for this food
+  const unitInForce = unitOptions.some(option => option.value === amountUnit) ? amountUnit : unitOptions[0].value
+  // Picking a food goes back to its first unit; it can still be changed
   const typeWith = (text: string) => {
     setWithText(text)
-    const item = inventory.find(candidate => candidate.removed_at === null && candidate.food_name.trim().toLowerCase() === text.trim().toLowerCase())
-    const liquid = !!item && (item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml')
-    const named = /bread|sourdough|loaf|toast/i.test(text) || /\b(egg|tortilla|wrap|bun|bagel|pita|naan|muffin|waffle|sausage|patty|fillet|clove)s?\b/i.test(text)
-    setAmountUnit(liquid ? 'ml' : !named && item && (item.unit === 'g' || item.unit === 'kg') ? 'g' : 'each')
+    setAmountUnit('each')
   }
 
   /** The amount typed, for a food by this name: a count is turned into grams when the house knows what one weighs. */
@@ -128,10 +133,10 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
     const value = Number(amountText)
     if (amountText.trim() === '' || !Number.isFinite(value) || value <= 0) return undefined
     const held = inventory.find(item => item.food_name.trim().toLowerCase() === foodName.trim().toLowerCase())
-    const sizeOfOne = held?.unit_size != null && held.unit_size > 0 ? Number(held.unit_size) : null
+    const sizeOfOne = pieceGramsOf(held)
     // What was typed is for the whole cook: kept as the amount for one making of the recipe
     const perRecipe = value / scale
-    return { value: perRecipe, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? perRecipe * sizeOfOne : null) : perRecipe, atScale: scale }
+    return { value: perRecipe, unit: unitInForce, grams: unitInForce === 'each' ? (sizeOfOne != null ? perRecipe * sizeOfOne : null) : perRecipe, atScale: scale }
   }
 
   function add() {
@@ -290,7 +295,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                           className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
                         <select
-                          value={amountUnit}
+                          value={unitInForce}
                           onChange={event => setAmountUnit(event.target.value as 'each' | 'g' | 'ml')}
                           aria-label="Unit of the amount"
                           className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
@@ -348,7 +353,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                   className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                 />
                 <select
-                  value={amountUnit}
+                  value={unitInForce}
                   onChange={event => setAmountUnit(event.target.value as 'each' | 'g' | 'ml')}
                   aria-label="Unit of the amount to add"
                   className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"

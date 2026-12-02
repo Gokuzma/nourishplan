@@ -48,6 +48,7 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     carbs: per100(item.serving_carbs_g),
     portions: [
       { description: 'serving', grams: item.serving_grams! },
+      ...(item.piece_grams ? [{ description: 'piece', grams: Number(item.piece_grams) }] : []),
       ...(item.unit === 'units' && item.unit_size ? [{ description: 'container', grams: item.unit_size }] : []),
     ],
     // Kept by the litre or the millilitre: a serving of it is so many ml

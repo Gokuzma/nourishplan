@@ -70,6 +70,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
   // For an item kept by count: the size of one (945 ml, 50 g)
   const [unitSize, setUnitSize] = useState<number | ''>('')
   const [unitSizeUnit, setUnitSizeUnit] = useState<SizeUnit>('g')
+  // What one piece weighs (a slice, one sausage), apart from the size of the whole unit
+  const [pieceGrams, setPieceGrams] = useState<number | ''>('')
   const [isReadyMeal, setIsReadyMeal] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [addedCount, setAddedCount] = useState(0)
@@ -98,6 +100,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       })
       setUnitSize(editItem.unit_size != null ? Number(editItem.unit_size) : '')
       setUnitSizeUnit(editItem.unit_size_unit === 'ml' ? 'ml' : 'g')
+      setPieceGrams(editItem.piece_grams != null ? Number(editItem.piece_grams) : '')
       setIsReadyMeal(editItem.is_ready_meal)
     } else if (leftoverDefaults) {
       const d = new Date()
@@ -115,6 +118,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setIsOpened(false)
       setServing(NO_SERVING)
       setUnitSize('')
+      setPieceGrams('')
       setUnitSizeUnit('g')
     } else if (scanResult?.product) {
       setFoodName(scanResult.product.food_name)
@@ -139,6 +143,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           }
         : NO_SERVING)
       setUnitSize('')
+      setPieceGrams('')
       setUnitSizeUnit('g')
     } else {
       setFoodName('')
@@ -153,6 +158,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setIsOpened(false)
       setServing(NO_SERVING)
       setUnitSize('')
+      setPieceGrams('')
       setUnitSizeUnit('g')
     }
     if (!editItem) setIsReadyMeal(false)
@@ -225,6 +231,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
             is_opened: isOpened,
             unit_size: unit === 'units' ? each.gramsEach : null,
             unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
+            piece_grams: pieceGrams === '' || !(pieceGrams > 0) ? null : pieceGrams,
             is_ready_meal: isReadyMeal,
             ...servingFields(),
           },
@@ -244,6 +251,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           is_opened: isOpened,
           unit_size: unit === 'units' ? each.gramsEach : null,
           unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
+          ...(pieceGrams !== '' && pieceGrams > 0 ? { piece_grams: pieceGrams } : {}),
           is_leftover: leftoverDefaults ? true : undefined,
           leftover_from_recipe_id: leftoverDefaults ? leftoverDefaults.recipeId : undefined,
           ...(serving.size || serving.calories || serving.protein || serving.carbs || serving.fat ? servingFields() : {}),
@@ -263,6 +271,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
         setIsOpened(false)
         setServing(NO_SERVING)
         setUnitSize('')
+        setPieceGrams('')
         setUnitSizeUnit('g')
         setIsReadyMeal(false)
         setAddedCount(c => c + 1)
@@ -382,6 +391,22 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                 </p>
               </div>
             )}
+
+            <div>
+              <label className="block text-sm font-medium text-text/70 mb-1" htmlFor="inv-piece-grams">One piece weighs, in grams (optional)</label>
+              <input
+                id="inv-piece-grams"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={pieceGrams}
+                onChange={e => setPieceGrams(e.target.value === '' ? '' : Number(e.target.value))}
+                placeholder="e.g. 57"
+                className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary"
+              />
+              <p className="text-xs text-text/50 mt-1">A slice of the loaf, one sausage, one tortilla. Lets you type "4 slices" on a recipe or a log and get the right weight and nutrition.</p>
+            </div>
 
             {/* Storage location */}
             <div>

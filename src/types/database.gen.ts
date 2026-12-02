@@ -888,6 +888,7 @@ export type Database = {
           is_staple: boolean
           leftover_from_recipe_id: string | null
           nutrition_source: string | null
+          piece_grams?: number | null
           purchase_price: number | null
           purchased_at: string
           quantity_remaining: number
@@ -923,6 +924,7 @@ export type Database = {
           is_staple?: boolean
           leftover_from_recipe_id?: string | null
           nutrition_source?: string | null
+          piece_grams?: number | null
           purchase_price?: number | null
           purchased_at?: string
           quantity_remaining: number
@@ -958,6 +960,7 @@ export type Database = {
           is_staple?: boolean
           leftover_from_recipe_id?: string | null
           nutrition_source?: string | null
+          piece_grams?: number | null
           purchase_price?: number | null
           purchased_at?: string
           quantity_remaining?: number
