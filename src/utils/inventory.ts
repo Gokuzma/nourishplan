@@ -25,7 +25,8 @@ export function getExpiryUrgency(expiresAt: string | null): ExpiryUrgency {
   if (expiresAt === null) return 'none'
 
   const now = new Date()
-  const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  // Today by the household's own clock (UTC is already on tomorrow in the evening)
+  const todayMs = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
 
   const [y, m, d] = expiresAt.split('-').map(Number)
   const expiryMs = Date.UTC(y, m - 1, d)

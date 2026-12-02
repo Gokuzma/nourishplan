@@ -73,6 +73,40 @@ export function useSetIngredientSwap() {
   })
 }
 
+/** Adds an ingredient to a recipe for this week. */
+export function useAddPlanIngredient() {
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (params: {
+      planId: string
+      recipeId: string
+      name: string
+      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null }
+    }) => {
+      const { error } = await supabase.from('plan_ingredient_swaps').insert({
+        household_id: householdId!,
+        plan_id: params.planId,
+        recipe_id: params.recipeId,
+        ingredient_name: params.name.trim(),
+        action: 'add',
+        with_name: null,
+        with_amount: params.amount?.value ?? null,
+        with_unit: params.amount?.unit ?? null,
+        with_grams: params.amount?.grams ?? null,
+        created_by: session!.user.id,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ingredient-swaps', householdId] })
+    },
+  })
+}
+
 export function useRemoveIngredientSwap() {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
