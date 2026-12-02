@@ -10,6 +10,13 @@ import { checkForUpdateOnReturn } from './lib/appUpdate'
 installGlobalErrorReporting()
 checkForUpdateOnReturn()
 
+// Scrolling over a number box must scroll the page, not change the number: a
+// number box under the pointer lets go of the keyboard when the wheel turns
+document.addEventListener('wheel', event => {
+  const target = event.target
+  if (target instanceof HTMLInputElement && target.type === 'number' && document.activeElement === target) target.blur()
+}, { passive: true })
+
 // Force immediate update when new SW is available — no stale cache
 registerSW({
   immediate: true,
