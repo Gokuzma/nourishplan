@@ -5,6 +5,8 @@ type BreakdownSlot = StateSlot & { id: string; slot_order: number }
 export interface PortionGroup {
   /** "Wed dinner" */
   label: string
+  /** Said in place of "Cooked for…" / "Leftovers to pack for…": a second meal prepped in the same go. */
+  heading?: string
   people: { name: string; servings: number; isChild?: boolean }[]
 }
 
