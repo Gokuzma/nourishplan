@@ -192,16 +192,18 @@
 }
 .nameplate .right { text-align: right; }
 .nameplate .title {
-  font-family: var(--font-display);
+  /* the sidebar's name: the italic serif */
+  font-family: var(--font-serif);
+  font-style: italic;
   font-weight: 400;
   font-size: 72px;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   line-height: 0.9;
   color: var(--ink);
   padding: 0 18px;
   text-align: center;
 }
-.nameplate .title .amp { color: var(--tomato); font-style: normal; }
+.nameplate .title .amp { color: var(--tomato); }
 .nameplate.sm .title { font-size: 38px; }
 
 .subhead {
