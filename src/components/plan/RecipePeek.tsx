@@ -3,13 +3,15 @@ import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
-import { swapAmountText, swapFor } from '../../utils/ingredientSwaps'
+import { swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 
 interface RecipePeekProps {
   recipeId: string
   /** The week's plan: with it, an ingredient can be swapped or left out for this week. */
   planId?: string
+  /** How many times the plan makes this recipe (2.1 when it also feeds the leftovers): amounts typed here are for that whole cook. */
+  cookScale?: number
   onOpenFull: () => void
   onClose: () => void
 }
@@ -23,7 +25,15 @@ const linkStyle = { background: 'none', border: 0, padding: 0, cursor: 'pointer'
  * recipe itself is not changed. "Open full recipe" goes to the recipe page for
  * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, cookScale, onOpenFull, onClose }: RecipePeekProps) {
+  // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
+  const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
+  const scaleText = `×${Math.round(scale * 10) / 10}`
+  const wholeCook = (swap: { with_amount?: number | null; with_unit?: string | null }): string => {
+    if (swap.with_amount == null || !swap.with_unit) return ''
+    const amount = swap.with_amount * scale
+    return swap.with_unit === 'each' ? `${Math.round(amount * 10) / 10}` : `${Math.round(amount)} ${swap.with_unit}`
+  }
   const { data: recipe, isPending: recipeLoading } = useRecipe(recipeId)
   const { data: ingredients = [], isPending: ingredientsLoading } = useRecipeIngredients(recipeId)
   const { data: swaps = [] } = useIngredientSwaps(planId)
@@ -62,7 +72,9 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
     if (amountText.trim() === '' || !Number.isFinite(value) || value <= 0) return undefined
     const held = inventory.find(item => item.food_name.trim().toLowerCase() === foodName.trim().toLowerCase())
     const sizeOfOne = held?.unit_size != null && held.unit_size > 0 ? Number(held.unit_size) : null
-    return { value, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? value * sizeOfOne : null) : value }
+    // What was typed is for the whole cook: kept as the amount for one making of the recipe
+    const perRecipe = Math.round((value / scale) * 1000) / 1000
+    return { value: perRecipe, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? perRecipe * sizeOfOne : null) : perRecipe }
   }
 
   function add() {
@@ -104,6 +116,11 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
 
         <div className="overflow-y-auto flex-1 p-4">
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
+          {planId && scale !== 1 && (
+            <p className="text-xs text-text/60 font-sans mt-1" data-testid="cook-scale-note">
+              The plan makes this recipe {scaleText}, for everyone eating it and the leftovers planned from it. The amounts below are for the recipe made once; an amount you type for a change is for the whole cook.
+            </p>
+          )}
           {ingredientsLoading ? (
             <p className="text-sm text-text/50 font-sans py-2">Loading…</p>
           ) : ingredients.length === 0 ? (
@@ -122,7 +139,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                         <span style={swap ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
                         {swap && (
                           <span className="ml-2" data-testid="ingredient-swap">
-                            {swap.action === 'omit' ? 'left out' : `using ${swapAmountText(swap) ? `${swapAmountText(swap)} ` : ''}${swap.with_name}`}
+                            {swap.action === 'omit' ? 'left out' : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}`}
                           </span>
                         )}
                       </span>
@@ -163,7 +180,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                           step="any"
                           value={amountText}
                           onChange={event => setAmountText(event.target.value)}
-                          placeholder="How much"
+                          placeholder={scale === 1 ? 'How much' : 'How much in all'}
                           aria-label={`How much to use instead of ${name}`}
                           className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
@@ -198,7 +215,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                       remove
                     </button>
                   </span>
-                  <span className="text-text/60 text-right shrink-0">{swapAmountText(addition) || '1'}</span>
+                  <span className="text-text/60 text-right shrink-0">{wholeCook(addition) || '1'}</span>
                 </li>
               ))}
             </ul>
@@ -223,7 +240,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                   step="any"
                   value={amountText}
                   onChange={event => setAmountText(event.target.value)}
-                  placeholder="How much"
+                  placeholder={scale === 1 ? 'How much' : 'How much in all'}
                   aria-label="How much to add"
                   className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                 />
@@ -257,7 +274,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
           )}
           {planId && changes.length > 0 && (
             <p className="text-xs text-text/60 font-sans mt-2" data-testid="swap-note">
-              Changes are for this week only; the recipe is not changed. Leave "How much" blank to use the recipe's own weight. Regenerate the grocery list to bring it up to date. The calories shown are still the recipe as written.
+              Changes are for this week only; the recipe is not changed. Leave the amount blank to use the recipe's own. Regenerate the grocery list to bring it up to date. The calories shown are still the recipe as written.
             </p>
           )}
 
