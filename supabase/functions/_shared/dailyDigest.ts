@@ -12,6 +12,8 @@ export interface DigestSlot {
   is_placeholder: boolean;
   meal_name: string | null;
   recipe_id: string | null;
+  // The plan marks this meal as made the day before it is eaten.
+  make_day_before?: boolean;
 }
 
 export interface DigestIngredient {
@@ -88,7 +90,7 @@ export function eveningText(input: {
 }): string | null {
   const cooked = (slot: DigestSlot) => !!slot.recipe_id && !!slot.meal_name && !isLeftovers(slot) && slot.fill_source !== "ready_meal";
   const prep = input.tomorrow
-    .filter((slot) => cooked(slot) && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead"))
+    .filter((slot) => cooked(slot) && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead" || !!slot.make_day_before))
     .map((slot) => slot.meal_name!);
   const thaw: string[] = [];
   for (const slot of [...input.tomorrow, ...input.dayAfter].filter(cooked)) {

@@ -558,6 +558,7 @@ export function PlanGrid({
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
   const [peekPortions, setPeekPortions] = useState<PortionGroup[]>([])
+  const [peekSlot, setPeekSlot] = useState<{ id: string; make_day_before?: boolean } | null>(null)
   // Opening a meal's recipe also remembers the meal, for "Add to plan" on a recipe
   const viewRecipe = (recipeId: string) => {
     const planned = slots.filter(slot => slotRecipeId(slot) === recipeId)
@@ -565,6 +566,8 @@ export function PlanGrid({
     if (slot) rememberPlanSlot({ weekStart, dayIndex: slot.day_index, slotName: slot.slot_name })
     setPeekScale(slot ? cookScaleBySlotId?.get(slot.id) : undefined)
     setPeekPortions(slot && eatersBySlotId ? cookBreakdown(slot, slots, eatersBySlotId, weekStart).groups : [])
+    // The meal cooked from it: where "make it the day before" is kept
+    setPeekSlot(slot && isCookedSlot(slot) ? { id: slot.id, make_day_before: slot.make_day_before } : null)
     setPeekRecipeId(recipeId)
   }
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
@@ -1317,6 +1320,7 @@ export function PlanGrid({
           planId={planId}
           cookScale={peekScale}
           portionGroups={peekPortions}
+          slot={peekSlot}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

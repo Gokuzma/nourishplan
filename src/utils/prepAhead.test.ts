@@ -48,4 +48,9 @@ describe('prepNotices', () => {
     const notices = prepNotices(slots, new Set(['oats', 'kebab']), 2, '2026-11-30', undefined, new Set(['kebab']))
     expect(notices.map(notice => `${notice.meal}: ${notice.kind}`)).toEqual(['Overnight Oats: make', 'Chicken Kebabs: start'])
   })
+
+  it('offers a meal the plan marks as made the day before, whatever its recipe says', () => {
+    const sides = { ...slot(3, 'Dinner', 'stuffing', 'Stuffing'), make_day_before: true }
+    expect(prepNotices([sides], new Set(), 2, '2026-11-30')).toMatchObject([{ meal: 'Stuffing', kind: 'make', tonight: true }])
+  })
 })
