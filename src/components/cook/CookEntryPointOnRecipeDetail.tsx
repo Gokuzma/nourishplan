@@ -3,11 +3,14 @@ import type { Recipe } from '../../types/database'
 
 interface CookEntryPointOnRecipeDetailProps {
   recipe: Recipe
+  /** The steps are being written right now. */
+  isWritingSteps?: boolean
 }
 
-export function CookEntryPointOnRecipeDetail({ recipe }: CookEntryPointOnRecipeDetailProps) {
+export function CookEntryPointOnRecipeDetail({ recipe, isWritingSteps }: CookEntryPointOnRecipeDetailProps) {
   const navigate = useNavigate()
-  const isPreparing = recipe.instructions === null
+  const hasNoSteps = recipe.instructions === null
+  const isPreparing = hasNoSteps && !!isWritingSteps
 
   function handleCook() {
     navigate(`/cook/${recipe.id}?source=recipe`)
@@ -16,7 +19,8 @@ export function CookEntryPointOnRecipeDetail({ recipe }: CookEntryPointOnRecipeD
   return (
     <button
       onClick={handleCook}
-      disabled={isPreparing}
+      disabled={hasNoSteps}
+      title={hasNoSteps && !isPreparing ? 'This recipe has no steps yet. Add them below, or use "Regenerate from ingredients".' : undefined}
       className="w-full sm:w-[200px] bg-primary text-white rounded-[--radius-btn] px-4 py-2.5 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed transition-colors hover:bg-primary/90"
     >
       {isPreparing ? (
@@ -51,7 +55,7 @@ export function CookEntryPointOnRecipeDetail({ recipe }: CookEntryPointOnRecipeD
             <line x1="6" y1="17" x2="18" y2="17" />
             <line x1="6" y1="21" x2="18" y2="21" />
           </svg>
-          <span>Cook this recipe</span>
+          <span>{hasNoSteps ? 'No steps yet' : 'Cook this recipe'}</span>
         </>
       )}
     </button>

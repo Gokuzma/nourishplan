@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { RECIPE_TYPES } from '../../utils/recipeSupply'
 import { useIngredientUnitBackfill } from '../../hooks/useIngredientUnitBackfill'
@@ -372,6 +372,26 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   const { runCookCompletion, isPending: cookPending } = useCookCompletion()
   const { data: stepsData } = useRecipeSteps(recipeId)
   const regenerateSteps = useRegenerateRecipeSteps()
+  // A recipe saved without steps (imported, or made by the planner) has them
+  // written the first time it is opened: once, so a failure does not loop
+  const stepsAskedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!recipe || recipe.instructions !== null || !ingredients || ingredients.length === 0) return
+    if (stepsAskedFor.current === recipe.id) return
+    stepsAskedFor.current = recipe.id
+    regenerateSteps.mutate({
+      recipeId: recipe.id,
+      recipeName: recipe.name,
+      servings: recipe.servings,
+      ingredientsSnapshot: ingredients.map(ing => ({
+        name: ing.ingredient_name ?? '',
+        quantity_grams: ing.quantity_grams,
+        amount: formatIngredientQuantity(ing).text,
+      })),
+      notes: recipe.notes,
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recipe, ingredients])
   const [cookConfirmation, setCookConfirmation] = useState<string | null>(null)
   const [deductionResult, setDeductionResult] = useState<DeductionResult | null>(null)
   const [showLeftoverModal, setShowLeftoverModal] = useState(false)
@@ -1020,7 +1040,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
           {/* Cook this recipe entry point, and putting it on this week's plan */}
           {recipe && (
             <div className="flex flex-wrap items-center gap-3">
-              <CookEntryPointOnRecipeDetail recipe={recipe} />
+              <CookEntryPointOnRecipeDetail recipe={recipe} isWritingSteps={regenerateSteps.isPending} />
               <AddToPlanButton recipeId={recipe.id} recipeName={recipe.name} />
             </div>
           )}
