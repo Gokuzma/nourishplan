@@ -462,9 +462,10 @@ const SPECIFIC_BEFORE_FOODS: [string, string[]][] = [
   ]],
   ['Pantry/Dry Goods', [
     'noodle', 'couscous', 'spaghetti', 'rotini', 'macaroni', 'hominy', 'kraft dinner', 'popcorn', 'dried fruit', 'dried shiitake',
-    'black bean', 'kidney bean', 'red beans', 'chickpea', 'diced tomatoes', 'evaporated milk', 'condensed',
+    'black bean', 'kidney bean', 'red beans', 'chickpea', 'diced tomatoes', 'evaporated milk', 'condensed', 'dates',
   ]],
   ['Beverages', ['almond milk', 'oat milk', 'soy milk']],
+  ['Produce', ['brussels sprout', 'french fries']],
 ]
 
 export function categorizeFoodName(name: string): string {
