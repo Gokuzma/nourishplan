@@ -149,14 +149,14 @@ export function InventoryPage() {
       <div className="hidden md:block">
         <Nameplate
           left={`${total} items on the books`}
-          title={<>The <span className="amp">Pantry</span></>}
+          title={<>The <span className="amp">Stock</span></>}
           right={`Pantry ${counts.pantry} · Fridge ${counts.fridge} · Freezer ${counts.freezer}`}
         />
       </div>
       {/* Story head */}
       <StoryHead
         kicker="INVENTORY"
-        headline="The Pantry"
+        headline="The Stock"
         byline={urgent.length > 0 ? `Sorted by expiry\n${urgent.length} need${urgent.length === 1 ? 's' : ''} using` : null}
         size="sm"
       />
@@ -439,7 +439,7 @@ export function InventoryPage() {
       <div className="hidden md:block">
         <Folio
           num="05"
-          title="The Pantry"
+          title="The Stock"
           tagline="Count what you keep. Keep what you'll use."
           pageOf="PAGE 5 OF 10"
         />
