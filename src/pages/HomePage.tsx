@@ -47,7 +47,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useMicrosShown } from '../utils/microsPref'
 import { WaterLogger } from '../components/log/WaterLogger'
-import { NoteBoard } from '../components/household/NoteBoard'
+import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
 
 function todayString(): string {
   const now = new Date()
@@ -697,6 +697,9 @@ export function HomePage() {
         size="sm"
       />
 
+      {/* A note someone else left since this device last looked */}
+      <NewNotesFlag />
+
       {/* Date picker + member selector — controls row */}
       <div className="flex items-center justify-between gap-3 flex-wrap mt-4 mb-2 no-print">
         <div className="flex items-center gap-3">
@@ -818,12 +821,15 @@ export function HomePage() {
 
             <LeftoverNudge />
 
-            <SectionHead label="Inventory pulse" />
-            <Rule />
-            <div className="py-2">
-              <InventorySummaryWidget />
-            </div>
             <NoteBoard />
+
+            <div style={{ marginTop: 16 }}>
+              <SectionHead label="Inventory pulse" />
+              <Rule />
+              <div className="py-2">
+                <InventorySummaryWidget />
+              </div>
+            </div>
           </div>
 
           {/* COL 2 — Journal */}
@@ -981,12 +987,15 @@ export function HomePage() {
 
           <LeftoverNudge />
 
-          <SectionHead label="Inventory pulse" />
-          <Rule />
-          <div className="py-2">
-            <InventorySummaryWidget />
-          </div>
           <NoteBoard />
+
+          <div style={{ marginTop: 16 }}>
+            <SectionHead label="Inventory pulse" />
+            <Rule />
+            <div className="py-2">
+              <InventorySummaryWidget />
+            </div>
+          </div>
 
           <button
             type="button"

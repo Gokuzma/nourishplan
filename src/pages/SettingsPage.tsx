@@ -14,6 +14,7 @@ import { AppUpdateSection } from '../components/settings/AppUpdateSection'
 import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
 import { setMicrosShown, useMicrosShown } from '../utils/microsPref'
+import { MyPortionsSection } from '../components/settings/MyPortionsSection'
 
 // The light/dark/system choice is hidden until a real dark theme exists: `toggleTheme`
 // forces light, and a forced `.dark` only darkens some cards (see .planning/SESSION-HANDOFF.md).
@@ -397,6 +398,15 @@ export function SettingsPage() {
           ))}
         </div>
       </section>
+      )}
+
+      {/* My portions and water */}
+      {session && membership && (
+        <section className="mt-6">
+          <SectionHead no="03" label="My portions" />
+          <Rule />
+          <MyPortionsSection userId={session.user.id} householdId={membership.household_id} />
+        </section>
       )}
 
       {/* Detail shown */}

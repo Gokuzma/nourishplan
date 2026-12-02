@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useDeleteFoodLog, useInsertFoodLog, useUpdateFoodLog } from '../../hooks/useFoodLogs'
 import type { FoodLog } from '../../types/database'
 
@@ -23,6 +24,21 @@ export function WaterLogger({ log, goalMl, date, memberId, memberType }: WaterLo
   const deleteLog = useDeleteFoodLog()
   const total = log ? Math.round(log.servings_logged) : 0
   const busy = insertLog.isPending || updateLog.isPending || deleteLog.isPending
+  // The goal reached: the numbers go green
+  const reached = goalMl != null && goalMl > 0 && total >= goalMl
+  const numberColour = reached ? 'var(--color-primary)' : 'var(--ink)'
+
+  // The total can be typed over; it follows the buttons when they change it
+  const [text, setText] = useState(String(total))
+  useEffect(() => { setText(String(total)) }, [total])
+  function commit() {
+    const typed = Math.round(Number(text))
+    if (text.trim() === '' || !Number.isFinite(typed) || typed < 0) {
+      setText(String(total))
+      return
+    }
+    if (typed !== total) change(typed - total)
+  }
 
   function change(by: number) {
     const next = total + by
@@ -52,8 +68,22 @@ export function WaterLogger({ log, goalMl, date, memberId, memberType }: WaterLo
   return (
     <div className="flex items-center gap-2 flex-wrap" data-testid="water-logger" style={{ padding: '10px 0 2px' }}>
       <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-dim)', width: 44 }}>Water</span>
-      <span className="mono tnum" style={{ fontSize: 12, color: 'var(--ink)' }}>
-        {total.toLocaleString()}{goalMl ? ` / ${Math.round(goalMl).toLocaleString()}` : ''} ml
+      <span className="mono tnum flex items-center gap-1" data-reached={reached || undefined} style={{ fontSize: 12, color: numberColour, fontWeight: reached ? 600 : undefined }}>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          step={50}
+          value={text}
+          onChange={event => setText(event.target.value)}
+          onBlur={commit}
+          onKeyDown={event => { if (event.key === 'Enter') (event.target as HTMLInputElement).blur() }}
+          disabled={busy}
+          aria-label="Water drunk today in millilitres"
+          className="mono tnum"
+          style={{ width: 64, background: 'transparent', border: '1px solid var(--rule-soft)', padding: '2px 4px', fontSize: 12, color: numberColour, fontWeight: reached ? 600 : undefined, textAlign: 'right' }}
+        />
+        {goalMl ? ` / ${Math.round(goalMl).toLocaleString()}` : ''} ml{reached ? ' ✓' : ''}
       </span>
       <span className="flex gap-1" style={{ marginLeft: 'auto' }}>
         {GLASSES.map(glass => (
