@@ -98,6 +98,31 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
   const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending
 
+  // The units offered follow the food being used, not the ingredient it replaces
+  const chosen = inventory.find(item => item.removed_at === null && item.food_name.trim().toLowerCase() === withText.trim().toLowerCase())
+  const chosenIsLiquid = chosen ? chosen.unit === 'ml' || chosen.unit === 'L' || chosen.unit_size_unit === 'ml' : false
+  // What one of it is called: slices of a loaf, eggs, tortillas; "whole ones" when there is no word for it
+  const countWord = (() => {
+    const name = withText.trim().toLowerCase()
+    if (/bread|sourdough|loaf|toast/.test(name)) return 'slices'
+    const piece = name.match(/\b(egg|tortilla|wrap|bun|bagel|pita|naan|muffin|waffle|sausage|patty|fillet|clove)s?\b/)
+    return piece ? (piece[1] === 'patty' ? 'patties' : `${piece[1]}s`) : 'whole ones'
+  })()
+  const counted = countWord !== 'whole ones'
+  const unitOptions: { value: 'each' | 'g' | 'ml'; label: string }[] = chosenIsLiquid
+    ? [{ value: 'ml', label: 'ml' }, { value: 'g', label: 'g' }, { value: 'each', label: countWord }]
+    : !counted && chosen && (chosen.unit === 'g' || chosen.unit === 'kg')
+      ? [{ value: 'g', label: 'g' }, { value: 'each', label: countWord }, { value: 'ml', label: 'ml' }]
+      : [{ value: 'each', label: countWord }, { value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }]
+  // Picking a food sets the unit it is kept in; it can still be changed
+  const typeWith = (text: string) => {
+    setWithText(text)
+    const item = inventory.find(candidate => candidate.removed_at === null && candidate.food_name.trim().toLowerCase() === text.trim().toLowerCase())
+    const liquid = !!item && (item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml')
+    const named = /bread|sourdough|loaf|toast/i.test(text) || /\b(egg|tortilla|wrap|bun|bagel|pita|naan|muffin|waffle|sausage|patty|fillet|clove)s?\b/i.test(text)
+    setAmountUnit(liquid ? 'ml' : !named && item && (item.unit === 'g' || item.unit === 'kg') ? 'g' : 'each')
+  }
+
   /** The amount typed, for a food by this name: a count is turned into grams when the house knows what one weighs. */
   function typedAmount(foodName: string): { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale: number } | undefined {
     const value = Number(amountText)
@@ -246,7 +271,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                         <input
                           type="text"
                           value={withText}
-                          onChange={event => setWithText(event.target.value)}
+                          onChange={event => typeWith(event.target.value)}
                           list="peek-stock-names"
                           maxLength={200}
                           placeholder="Use instead…"
@@ -270,10 +295,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                           aria-label="Unit of the amount"
                           className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                         >
-                          {/* A count, said in the recipe's own word when it has one: "slices" */}
-                          <option value="each">{roundsWhole(ing) && ing.display_unit ? (/s$/.test(ing.display_unit) ? ing.display_unit : `${ing.display_unit}s`) : 'whole ones'}</option>
-                          <option value="g">g</option>
-                          <option value="ml">ml</option>
+                          {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
                         <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={() => save(ing.ingredient_name!, withText)}>Use this</button>
                         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>
@@ -307,7 +329,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                 <input
                   type="text"
                   value={withText}
-                  onChange={event => setWithText(event.target.value)}
+                  onChange={event => typeWith(event.target.value)}
                   list="peek-stock-names"
                   maxLength={200}
                   placeholder="What to add…"
@@ -331,9 +353,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                   aria-label="Unit of the amount to add"
                   className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                 >
-                  <option value="each">whole ones</option>
-                  <option value="g">g</option>
-                  <option value="ml">ml</option>
+                  {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
                 <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={add}>Add</button>
                 <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setAdding(false)}>cancel</button>
