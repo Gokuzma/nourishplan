@@ -390,7 +390,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                 </div>
                 <p className="text-xs text-text/50 mt-1">
                   {unit === 'units'
-                    ? 'How much is in each one, so recipes can use it: 2 units of 945 ml.'
+                    ? `The full size of one, as bought (2 units of 945 ml). When some of it is used, lower the amount above, not this: three quarters of a pack left is 0.75.${unitSize !== '' && unitSize > 0 && quantity !== '' ? ` You have ${Math.round(Number(quantity) * unitSize)} ${unitSizeUnit} in all.` : ''}`
                     : `For things you count (2 cans of 540 ml). Change the amount's unit from "${unit}" to "units" to use it.`}
                 </p>
               </div>
