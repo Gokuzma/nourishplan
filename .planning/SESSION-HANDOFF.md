@@ -8,6 +8,8 @@
 
 **Database outage:** at about 23:05 the Supabase project stopped answering (db, rest and auth unhealthy; sign-in showed Cloudflare 521) while the provider's status page was green. Stacy asked for a restart; `POST /v1/projects/<ref>/restart` brought it back at 23:23 and her row counts matched. Cause not found (not disk: 28 MB; connections afterwards 14 of 60). It followed a very heavy evening on the free tier, including many Playwright runs against the same database. If it recurs, tell Greg: it would point at the instance being too small.
 
+**Also local, not pushed:** "Prep the night before" (migration 084 `recipes.prep_ahead`, applied; a toggle on the recipe page; `PrepAhead.tsx` and `src/utils/prepAhead.ts` on Today: tomorrow's marked recipes as "Prep tonight", the day after's as "can be prepped in the same go"). Checked on Sim in the browser. Recipes with "overnight" in the name start marked.
+
 **Asked for, not done:**
 - A "plan: 1.5 servings" note on a logged planned meal (Stacy said "sure").
 - A plan for the mixed slot (Fri lunch: one person leftovers, the other a quick meal). She asked for a plan first, not a build.

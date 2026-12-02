@@ -36,6 +36,7 @@ import type { NormalizedFoodResult, MacroSummary, RecipeIngredient, Recipe } fro
 import { StoryHead, SectionHead, Rule } from '../editorial'
 import { RecipeStepsSection } from './RecipeStepsSection'
 import { RecipeFreezerToggle } from './RecipeFreezerToggle'
+import { RecipePrepAheadToggle } from './RecipePrepAheadToggle'
 import { useRecipeSteps, useRegenerateRecipeSteps } from '../../hooks/useRecipeSteps'
 import { CookEntryPointOnRecipeDetail } from '../cook/CookEntryPointOnRecipeDetail'
 import { AddToPlanButton } from './AddToPlanButton'
@@ -981,6 +982,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
               shelfLifeWeeks={stepsData?.freezer_shelf_life_weeks ?? null}
             />
           )}
+
+          {recipe && <RecipePrepAheadToggle recipeId={recipe.id} value={!!recipe.prep_ahead} />}
 
           {recipe && (
             <input

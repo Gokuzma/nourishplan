@@ -1925,6 +1925,7 @@ export type Database = {
           meal_types: string[]
           name: string
           notes: string | null
+          prep_ahead: boolean
           servings: number
           source_url: string | null
           updated_at: string
@@ -1942,6 +1943,7 @@ export type Database = {
           meal_types?: string[]
           name: string
           notes?: string | null
+          prep_ahead?: boolean
           servings?: number
           source_url?: string | null
           updated_at?: string
@@ -1959,6 +1961,7 @@ export type Database = {
           meal_types?: string[]
           name?: string
           notes?: string | null
+          prep_ahead?: boolean
           servings?: number
           source_url?: string | null
           updated_at?: string
