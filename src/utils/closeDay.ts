@@ -1,0 +1,181 @@
+// "Close the day": what the household ate today that should come out of the
+// inventory, as one list to confirm. Three sources: ready meals and snacks on
+// the plan, the ingredients of the meals cooked from a recipe, and food logged
+// by hand. Each line is one inventory item with an amount in that item's own
+// unit; nothing is changed until the list is confirmed.
+
+import { stockName } from './groceryGeneration'
+import { isCookedSlot, slotRecipeId } from './slotStates'
+
+export interface CloseDayItem {
+  id: string
+  food_id: string | null
+  food_name: string
+  quantity_remaining: number
+  unit: string
+  unit_size?: number | null
+  storage_location: string
+  purchased_at?: string | null
+  removed_at: string | null
+  is_leftover?: boolean | null
+  serving_grams?: number | null
+  servings_per_unit?: number | null
+}
+
+export interface CloseDaySlot {
+  id: string
+  slot_name: string
+  meal_id: string | null
+  fill_source: string | null
+  leftover_of_day: number | null
+  meals: { name: string; meal_items: { item_type: string; item_id: string }[] } | null
+}
+
+export interface CloseDayIngredient {
+  recipe_id: string
+  ingredient_type: string
+  ingredient_id: string | null
+  ingredient_name: string | null
+  quantity_grams: number
+  display_amount?: number | null
+  display_unit?: string | null
+}
+
+export interface CloseDayLog {
+  meal_id: string | null
+  item_name: string
+  servings_logged: number
+}
+
+export interface CloseDayLine {
+  itemId: string
+  itemName: string
+  /** The inventory item's unit: g, kg, ml, L or units. */
+  unit: string
+  /** What the house holds of it, in that unit. */
+  have: number
+  /** What to take out, in that unit; 0 when it could not be worked out. */
+  amount: number
+  /** What it was for: "Dinner: 3 servings", "Pasta Bake", "logged by hand". */
+  why: string[]
+  /** Ticked to start with. A meal already cooked through cook mode starts unticked. */
+  ticked: boolean
+}
+
+/** Grams one serving of a ready meal weighs when the item does not say. */
+const DEFAULT_SERVING_GRAMS = 350
+
+function inStock(item: CloseDayItem): boolean {
+  return item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover
+}
+
+/** The inventory item a food is taken from: by id, by name, then by the same food under another wording; the oldest first. */
+function itemFor(food: { id: string | null; name: string }, inventory: CloseDayItem[]): CloseDayItem | null {
+  const held = inventory.filter(inStock)
+  const name = food.name.trim().toLowerCase()
+  const plain = stockName(food.name)
+  const matches =
+    (food.id ? held.filter(item => item.food_id === food.id) : []).length > 0
+      ? held.filter(item => item.food_id === food.id)
+      : held.filter(item => item.food_name.trim().toLowerCase() === name).length > 0
+        ? held.filter(item => item.food_name.trim().toLowerCase() === name)
+        : plain ? held.filter(item => stockName(item.food_name) === plain) : []
+  if (matches.length === 0) return null
+  return [...matches].sort((a, b) => (a.purchased_at ?? '').localeCompare(b.purchased_at ?? ''))[0]
+}
+
+/** Grams as an amount in the item's unit; null for an item kept by count whose weight of one is not known. */
+function inItemUnit(item: CloseDayItem, grams: number): number | null {
+  if (item.unit === 'g' || item.unit === 'ml') return grams
+  if (item.unit === 'kg' || item.unit === 'L') return grams / 1000
+  const each = item.unit_size != null && item.unit_size > 0 ? Number(item.unit_size) : null
+  return each ? grams / each : null
+}
+
+function round(amount: number, unit: string): number {
+  const places = unit === 'g' || unit === 'ml' ? 0 : 2
+  const factor = 10 ** places
+  return Math.round(amount * factor) / factor
+}
+
+export interface CloseDayInput {
+  /** The day's slots. */
+  slots: CloseDaySlot[]
+  /** How many people eat each slot, by slot id. */
+  eatersBySlotId: Map<string, number>
+  /** How many times each slot's recipe is cooked, by slot id. */
+  cookScaleBySlotId: Map<string, number>
+  /** The ingredients of the day's recipes, with this week's swaps made. */
+  ingredients: CloseDayIngredient[]
+  inventory: CloseDayItem[]
+  /** Everything logged that day, by anyone. */
+  logs: CloseDayLog[]
+  /** Recipes already cooked through cook mode this week: their ingredients are out already. */
+  cookedRecipeIds: Set<string>
+}
+
+/** The list to confirm: one line per inventory item, amounts added up over what it was used for. */
+export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds }: CloseDayInput): CloseDayLine[] {
+  const lines = new Map<string, CloseDayLine>()
+  const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean) => {
+    const line = lines.get(item.id) ?? { itemId: item.id, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: [], ticked: false }
+    line.amount += amount ?? 0
+    if (!line.why.includes(why)) line.why.push(why)
+    line.ticked = line.ticked || (ticked && (amount ?? 0) > 0)
+    lines.set(item.id, line)
+  }
+
+  const plannedMealIds = new Set<string>()
+  for (const slot of slots) {
+    if (!slot.meal_id || !slot.meals) continue
+    plannedMealIds.add(slot.meal_id)
+    const eaters = Math.max(1, eatersBySlotId.get(slot.id) ?? 1)
+
+    // A ready meal or snack from the house: a serving for each person eating
+    const ready = slot.meals.meal_items.find(item => item.item_id?.startsWith('ready:'))
+    if (ready) {
+      const item = inventory.find(candidate => candidate.id === ready.item_id.replace('ready:', '') && inStock(candidate))
+      if (item) {
+        const perUnit = item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1
+        const amount = item.unit === 'units'
+          ? eaters / perUnit
+          : inItemUnit(item, eaters * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
+        add(item, amount, `${slot.slot_name}: ${eaters} serving${eaters === 1 ? '' : 's'}`, true)
+      }
+      continue
+    }
+
+    // A meal cooked from a recipe: its ingredients, for the amount cooked
+    const recipeId = slotRecipeId(slot)
+    if (!recipeId || !isCookedSlot({ ...slot, meals: slot.meals })) continue
+    const scale = cookScaleBySlotId.get(slot.id) ?? 1
+    const alreadyOut = cookedRecipeIds.has(recipeId)
+    for (const ingredient of ingredients) {
+      if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food' || !ingredient.ingredient_name) continue
+      const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name }, inventory)
+      if (!item) continue
+      let amount = inItemUnit(item, ingredient.quantity_grams * scale)
+      // Kept by count with no weight: a count in the recipe ("2 eggs") still says how many
+      if (amount === null && ingredient.display_unit === '' && ingredient.display_amount) amount = ingredient.display_amount * scale
+      // A jar with no weight and a recipe that gives grams: nothing to take out by number
+      if (amount === null) continue
+      add(item, amount, slot.meals.name, !alreadyOut)
+    }
+  }
+
+  // Food logged by hand, outside the planned meals
+  for (const log of logs) {
+    if (log.meal_id && plannedMealIds.has(log.meal_id)) continue
+    const item = itemFor({ id: null, name: log.item_name }, inventory)
+    if (!item) continue
+    const servings = log.servings_logged > 0 ? log.servings_logged : 1
+    const amount = item.unit === 'units'
+      ? servings
+      : item.serving_grams != null && item.serving_grams > 0 ? inItemUnit(item, servings * Number(item.serving_grams)) : null
+    add(item, amount, 'logged by hand', true)
+  }
+
+  return [...lines.values()]
+    .map(line => ({ ...line, amount: round(Math.min(line.amount, line.have), line.unit) }))
+    .sort((a, b) => a.itemName.localeCompare(b.itemName))
+}

@@ -1,0 +1,82 @@
+import { describe, it, expect } from 'vitest'
+import { closeDayLines, type CloseDayItem } from './closeDay'
+
+const item = (id: string, food_name: string, quantity_remaining: number, unit: string, over: Partial<CloseDayItem> = {}): CloseDayItem => ({
+  id,
+  food_id: null,
+  food_name,
+  quantity_remaining,
+  unit,
+  storage_location: 'pantry',
+  removed_at: null,
+  ...over,
+})
+const readySlot = (id: string, slot_name: string, name: string, itemId: string) => ({
+  id, slot_name, meal_id: `meal-${id}`, fill_source: 'ready_meal', leftover_of_day: null,
+  meals: { name, meal_items: [{ item_type: 'food', item_id: `ready:${itemId}` }] },
+})
+const recipeSlot = (id: string, name: string, recipeId: string, over: object = {}) => ({
+  id, slot_name: 'Dinner', meal_id: `meal-${id}`, fill_source: null, leftover_of_day: null,
+  meals: { name, meal_items: [{ item_type: 'recipe', item_id: recipeId }] },
+  ...over,
+})
+const ingredient = (recipe_id: string, name: string, quantity_grams: number, over: object = {}) =>
+  ({ recipe_id, ingredient_type: 'food', ingredient_id: null, ingredient_name: name, quantity_grams, ...over })
+
+const base = { eatersBySlotId: new Map<string, number>(), cookScaleBySlotId: new Map<string, number>(), ingredients: [], logs: [], cookedRecipeIds: new Set<string>() }
+
+describe('closeDayLines', () => {
+  it('takes a serving of a planned ready meal for each person eating it', () => {
+    const inventory = [item('kd', 'Kraft Dinner', 1400, 'g', { serving_grams: 85 }), item('waffles', 'Eggo Waffles', 50, 'units', { servings_per_unit: 0.5 })]
+    const lines = closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Kraft Dinner', 'kd'), readySlot('s2', 'Breakfast', 'Eggo Waffles', 'waffles')],
+      eatersBySlotId: new Map([['s1', 3], ['s2', 2]]),
+      inventory,
+    })
+    expect(lines).toEqual([
+      { itemId: 'waffles', itemName: 'Eggo Waffles', unit: 'units', have: 50, amount: 4, why: ['Breakfast: 2 servings'], ticked: true },
+      { itemId: 'kd', itemName: 'Kraft Dinner', unit: 'g', have: 1400, amount: 255, why: ['Dinner: 3 servings'], ticked: true },
+    ])
+  })
+
+  it('takes a cooked recipe by its ingredients and the amount cooked, under whatever the house calls them', () => {
+    const inventory = [item('milk', '3.25% Homogenized Milk', 4, 'L'), item('eggs', 'Eggs, Medium', 30, 'units', { unit_size: 44 }), item('cumin', 'Ground Cumin', 1, 'units')]
+    const lines = closeDayLines({
+      ...base,
+      slots: [recipeSlot('s1', 'Pancakes', 'r1')],
+      cookScaleBySlotId: new Map([['s1', 2]]),
+      ingredients: [ingredient('r1', 'whole milk', 250), ingredient('r1', 'large egg', 88), ingredient('r1', 'cumin', 2), ingredient('r1', 'saffron', 1)],
+      inventory,
+    })
+    expect(lines.map(line => `${line.itemName}: ${line.amount} ${line.unit}`)).toEqual(['3.25% Homogenized Milk: 0.5 L', 'Eggs, Medium: 4 units'])
+    expect(lines.every(line => line.ticked && line.why[0] === 'Pancakes')).toBe(true)
+  })
+
+  it('leaves a meal cooked through cook mode unticked, and skips leftovers of another meal', () => {
+    const inventory = [item('rice', 'Basmati Rice', 1, 'kg')]
+    const cooked = closeDayLines({ ...base, slots: [recipeSlot('s1', 'Curry', 'r1')], ingredients: [ingredient('r1', 'Basmati Rice', 300)], inventory, cookedRecipeIds: new Set(['r1']) })
+    expect(cooked).toMatchObject([{ amount: 0.3, ticked: false }])
+    const leftovers = closeDayLines({ ...base, slots: [recipeSlot('s1', 'Curry', 'r1', { fill_source: 'leftover' })], ingredients: [ingredient('r1', 'Basmati Rice', 300)], inventory })
+    expect(leftovers).toEqual([])
+  })
+
+  it('adds food logged by hand that is in the house, but not the log of a planned meal', () => {
+    const inventory = [item('plum', 'Apriplum', 8, 'units'), item('kd', 'Kraft Dinner', 1400, 'g', { serving_grams: 85 })]
+    const lines = closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Kraft Dinner', 'kd')],
+      inventory,
+      logs: [{ meal_id: null, item_name: 'Apriplum', servings_logged: 1 }, { meal_id: 'meal-s1', item_name: 'Kraft Dinner', servings_logged: 1 }, { meal_id: null, item_name: 'Restaurant burger', servings_logged: 1 }],
+    })
+    expect(lines.map(line => `${line.itemName}: ${line.amount} ${line.unit} (${line.why.join(', ')})`)).toEqual([
+      'Apriplum: 1 units (logged by hand)',
+      'Kraft Dinner: 85 g (Dinner: 1 serving)',
+    ])
+  })
+
+  it('never takes out more than the house holds', () => {
+    const lines = closeDayLines({ ...base, slots: [readySlot('s1', 'Dinner', 'Soup', 'soup')], eatersBySlotId: new Map([['s1', 4]]), inventory: [item('soup', 'Soup', 2, 'units')] })
+    expect(lines[0].amount).toBe(2)
+  })
+})
