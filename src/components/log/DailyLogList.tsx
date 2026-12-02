@@ -8,6 +8,12 @@ interface DailyLogListProps {
   onLogMeal: (slot: SlotWithMeal) => void
   onEditLog: (log: FoodLog) => void
   onDeleteLog: (id: string) => void
+  /**
+   * The portion the plan gives the member whose journal this is, for a
+   * planned meal: its wording ("Alex's portion: ½ serving"), or nothing when
+   * the plan does not say.
+   */
+  plannedPortion?: (slot: SlotWithMeal) => string | null
 }
 
 /**
@@ -20,6 +26,7 @@ export function DailyLogList({
   onLogMeal,
   onEditLog,
   onDeleteLog,
+  plannedPortion,
 }: DailyLogListProps) {
   const sortedLogs = [...logs].sort(
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
@@ -66,6 +73,9 @@ export function DailyLogList({
                   <p className="text-sm text-text/70 font-medium mt-0.5">
                     {slot.meals?.name ?? 'Meal removed'}
                   </p>
+                  {plannedPortion?.(slot) && (
+                    <p className="text-xs text-text/50 mt-0.5" data-testid="planned-portion">{plannedPortion(slot)}</p>
+                  )}
                 </div>
                 <span className="text-xs text-primary/70 font-medium">Tap to log</span>
               </div>

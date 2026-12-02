@@ -377,6 +377,22 @@ export function HomePage() {
     setSelectedMemberType(type)
   }
 
+  // The portion the plan gives the member whose journal is open, for a planned
+  // meal: each person's share differs (a child's is smaller), so logging starts
+  // from theirs and not from one flat serving
+  const plannedPortionOf = (slot: SlotWithMeal) => {
+    const eaters = eatersBySlotId.get(slot.id)
+    if (!eaters) return undefined
+    const eater = eaters.find(member => member.memberId === selectedMemberId)
+    return eater ? { name: eater.memberName, servings: Math.round(eater.servings * 2) / 2 } : null
+  }
+  const plannedPortionText = (slot: SlotWithMeal) => {
+    const portion = plannedPortionOf(slot)
+    if (portion === undefined) return null
+    if (portion === null) return 'Not down to eat this meal in the plan'
+    return `${portion.name}'s portion: ${portion.servings} serving${portion.servings === 1 ? '' : 's'}`
+  }
+
   async function handleLogAll() {
     if (!isOnline || unloggedSlots.length === 0) return
 
@@ -399,7 +415,7 @@ export function HomePage() {
           item_type: 'meal' as const,
           item_id: meal.id,
           item_name: meal.name,
-          servings_logged: 1.0,
+          servings_logged: plannedPortionOf(slot)?.servings ?? 1.0,
           calories_per_serving: totalCal,
           protein_per_serving: totalPro,
           fat_per_serving: totalFat,
@@ -598,6 +614,7 @@ export function HomePage() {
                 onLogMeal={slot => setLogMealSlot(slot)}
                 onEditLog={log => setEditLog(log)}
                 onDeleteLog={handleDeleteLog}
+                plannedPortion={plannedPortionText}
               />
             </div>
             {logs.length === 0 && unloggedSlots.length === 0 && (
@@ -698,6 +715,7 @@ export function HomePage() {
               onLogMeal={slot => setLogMealSlot(slot)}
               onEditLog={log => setEditLog(log)}
               onDeleteLog={handleDeleteLog}
+              plannedPortion={plannedPortionText}
             />
           </div>
 
@@ -805,6 +823,7 @@ export function HomePage() {
           logDate={selectedDate}
           memberId={selectedMemberId}
           memberType={selectedMemberType}
+          suggestedServings={plannedPortionOf(logMealSlot)?.servings}
         />
       )}
 
