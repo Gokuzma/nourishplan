@@ -15,7 +15,8 @@ export function HouseFoodNutritionCard({ item, name }: HouseFoodNutritionProps) 
   const { data: inventoryItems } = useInventoryItems()
   const inventoryId = item.item_id?.replace('ready:', '')
   const source = (inventoryItems ?? []).find(inventoryItem => inventoryItem.id === inventoryId)
-  const servingSize = source?.serving_grams != null ? `${Math.round(source.serving_grams)} g` : null
+  const liquid = source?.unit === 'ml' || source?.unit === 'L' || source?.unit_size_unit === 'ml'
+  const servingSize = source?.serving_grams != null ? `${Math.round(source.serving_grams)} ${liquid ? 'ml' : 'g'}` : null
 
   return (
     <div

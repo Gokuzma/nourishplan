@@ -439,6 +439,8 @@ export interface NormalizedFoodResult {
   sodium?: number
   micronutrients?: Record<string, number>
   portions?: { description: string; grams: number }[]
+  /** Measured by volume (milk, juice): its amounts read in ml, not g. */
+  liquid?: boolean
   dataType?: string
 }
 
