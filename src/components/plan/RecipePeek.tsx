@@ -12,6 +12,8 @@ interface RecipePeekProps {
   planId?: string
   /** How many times the plan makes this recipe (2.1 when it also feeds the leftovers): amounts typed here are for that whole cook. */
   cookScale?: number
+  /** The people eating this meal and the servings the plan gives each. */
+  portions?: { name: string; servings: number }[]
   onOpenFull: () => void
   onClose: () => void
 }
@@ -25,7 +27,7 @@ const linkStyle = { background: 'none', border: 0, padding: 0, cursor: 'pointer'
  * recipe itself is not changed. "Open full recipe" goes to the recipe page for
  * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, planId, cookScale, onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenFull, onClose }: RecipePeekProps) {
   // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
   const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
   const scaleText = `×${Math.round(scale * 10) / 10}`
@@ -117,6 +119,24 @@ export function RecipePeek({ recipeId, planId, cookScale, onOpenFull, onClose }:
         </div>
 
         <div className="overflow-y-auto flex-1 p-4">
+          {portions.length > 0 && recipe && (
+            <div className="mb-3" data-testid="recipe-peek-portions">
+              <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Who gets how much at this meal</h4>
+              <ul className="mt-1 text-sm font-sans">
+                {portions.map(portion => {
+                  const half = Math.round(portion.servings * 10) / 10
+                  const share = Math.round((portion.servings / servings) * 100)
+                  return (
+                    <li key={portion.name} className="flex items-baseline justify-between gap-3 py-0.5">
+                      <span className="text-text">{portion.name}</span>
+                      <span className="text-text/60 text-right">{half} serving{half === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of the recipe made once</span></span>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="text-xs text-text/50 font-sans mt-1">The recipe as written serves {recipe.servings}. Portions come from each person's targets.</p>
+            </div>
+          )}
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
           {planId && scale !== 1 && (
             <p className="text-xs text-text/60 font-sans mt-1" data-testid="cook-scale-note">

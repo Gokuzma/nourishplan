@@ -556,12 +556,14 @@ export function PlanGrid({
   // The planned meal whose recipe is shown in a card over the page
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
+  const [peekPortions, setPeekPortions] = useState<{ name: string; servings: number }[]>([])
   // Opening a meal's recipe also remembers the meal, for "Add to plan" on a recipe
   const viewRecipe = (recipeId: string) => {
     const planned = slots.filter(slot => slotRecipeId(slot) === recipeId)
     const slot = planned.find(candidate => isCookedSlot(candidate)) ?? planned[0]
     if (slot) rememberPlanSlot({ weekStart, dayIndex: slot.day_index, slotName: slot.slot_name })
     setPeekScale(slot ? cookScaleBySlotId?.get(slot.id) : undefined)
+    setPeekPortions(((slot && eatersBySlotId?.get(slot.id)) || []).map(eater => ({ name: eater.memberName, servings: eater.servings })))
     setPeekRecipeId(recipeId)
   }
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
@@ -1313,6 +1315,7 @@ export function PlanGrid({
           recipeId={peekRecipeId}
           planId={planId}
           cookScale={peekScale}
+          portions={peekPortions}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />
