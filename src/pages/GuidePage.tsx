@@ -385,14 +385,14 @@ export function GuidePage() {
       <div className="hidden md:block">
         <Nameplate
           left="The user's manual"
-          title={<>The <span className="amp">Guide</span></>}
+          title={<>The <span className="amp">Manual</span></>}
           right="Read once, plan forever"
         />
       </div>
 
       <StoryHead
         kicker="HOW TO USE NOURISHPLAN"
-        headline="The Guide"
+        headline="The Manual"
         byline="Philosophy first, buttons second"
         size="sm"
       />
