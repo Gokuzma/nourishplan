@@ -235,6 +235,7 @@ export function HomePage() {
   // A meal's name opens its recipe over the page, as "view recipe" does on the Plan page
   const navigate = useNavigate()
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
+  const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
   const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
     const recipeId = slotRecipeId(slot)
     const name = slot.meals?.name ?? fallback
@@ -242,7 +243,7 @@ export function HomePage() {
     return (
       <button
         type="button"
-        onClick={() => setPeekRecipeId(recipeId)}
+        onClick={() => { setPeekScale(cookScaleBySlotId.get(slot.id)); setPeekRecipeId(recipeId) }}
         aria-label={`View recipe for ${name}`}
         style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', lineHeight: 'inherit', textAlign: 'left', cursor: 'pointer' }}
       >
@@ -797,6 +798,7 @@ export function HomePage() {
         <RecipePeek
           recipeId={peekRecipeId}
           planId={mealPlan?.id}
+          cookScale={peekScale}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />
