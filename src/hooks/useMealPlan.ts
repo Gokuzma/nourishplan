@@ -4,7 +4,7 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { MealPlan, MealPlanSlot, Meal, MealItem } from '../types/database'
-import type { SlotDisplay } from '../utils/slotStates'
+import { plannerLeftoversOf, type SlotDisplay } from '../utils/slotStates'
 import { getWeekStart } from '../utils/mealPlan'
 
 export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
@@ -157,6 +157,14 @@ export function useAssignSlot() {
       mealId: string
       isOverride: boolean
     }): Promise<MealPlanSlot> => {
+      // The meals that eat this slot's leftovers change with it
+      const { data: before } = await supabase
+        .from('meal_plan_slots')
+        .select('id, day_index, slot_name, meal_id, fill_source')
+        .eq('plan_id', planId)
+      const replaced = (before ?? []).find(slot => slot.day_index === dayIndex && slot.slot_name === slotName)
+      const followers = plannerLeftoversOf(before ?? [], dayIndex, slotName, replaced?.meal_id ?? null)
+
       const { data, error } = await supabase
         .from('meal_plan_slots')
         .upsert(
@@ -185,6 +193,13 @@ export function useAssignSlot() {
         .single()
 
       if (error) throw error
+      if (followers.length > 0 && replaced?.meal_id !== mealId) {
+        const { error: followError } = await supabase
+          .from('meal_plan_slots')
+          .update({ meal_id: mealId })
+          .in('id', followers.map(slot => slot.id))
+        if (followError) throw followError
+      }
       return data
     },
     onSuccess: (_, { planId }) => {

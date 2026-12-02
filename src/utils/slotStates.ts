@@ -125,3 +125,24 @@ export function leftoversFedBy(slots: StateSlot[], source: Pick<StateSlot, 'day_
     .sort((a, b) => timeIndex(a.day_index, a.slot_name) - timeIndex(b.day_index, b.slot_name))
     .map(slot => slotLabel(weekStart, slot.day_index, slot.slot_name))
 }
+
+/**
+ * The planner's leftovers slots that eat the meal cooked at a slot: later
+ * meals within the days leftovers keep, filled as leftovers with that same
+ * meal. When the cooked meal is changed, these change with it.
+ */
+export function plannerLeftoversOf<T extends Pick<StateSlot, 'day_index' | 'slot_name' | 'meal_id' | 'fill_source'>>(
+  slots: T[],
+  dayIndex: number,
+  slotName: string,
+  cookedMealId: string | null,
+): T[] {
+  if (!cookedMealId) return []
+  const cookedAt = timeIndex(dayIndex, slotName)
+  return slots.filter(slot =>
+    slot.fill_source === 'leftover' &&
+    slot.meal_id === cookedMealId &&
+    timeIndex(slot.day_index, slot.slot_name) > cookedAt &&
+    slot.day_index - dayIndex <= LEFTOVER_MAX_DAYS,
+  )
+}
