@@ -35,7 +35,7 @@ describe('closeDayLines', () => {
       inventory,
       logs: [{ meal_id: 'meal-s1', item_name: 'Kraft Dinner', servings_logged: 1 }, { meal_id: 'meal-s1', item_name: 'Kraft Dinner', servings_logged: 0.5 }],
     })
-    expect(lines).toEqual([
+    expect(lines).toMatchObject([
       { itemId: 'waffles', itemName: 'Eggo Waffles', unit: 'units', have: 50, amount: 4, why: ['Breakfast: 2 servings planned, not logged'], ticked: false },
       { itemId: 'kd', itemName: 'Kraft Dinner', unit: 'g', have: 1400, amount: 128, why: ['Dinner: 1.5 servings'], ticked: true },
     ])
@@ -51,7 +51,7 @@ describe('closeDayLines', () => {
       inventory,
     })
     expect(lines.map(line => `${line.itemName}: ${line.amount} ${line.unit}`)).toEqual(['3.25% Homogenized Milk: 0.5 L', 'Eggs, Medium: 4 units'])
-    expect(lines.every(line => line.ticked && line.why[0] === 'Pancakes')).toBe(true)
+    expect(lines.every(line => line.ticked && line.group === 'Pancakes')).toBe(true)
   })
 
   it('takes out whole eggs for a recipe made more than once over', () => {
@@ -73,7 +73,7 @@ describe('closeDayLines', () => {
       ingredients: [ingredient('r1', 'Sourdough', 171, { display_amount: 3, display_unit: '' })],
       inventory: [item('loaf', 'Sourdough', 0.75, 'units', { unit_size: 1150, piece_grams: 57 })],
     })
-    expect(lines).toMatchObject([{ itemName: 'Sourdough', amount: 0.15, why: ['Toast', '3 pieces, 171 g'], ticked: true }])
+    expect(lines).toMatchObject([{ itemName: 'Sourdough', group: 'Toast', amount: 0.15, why: ['Dinner', '3 pieces, 171 g'], ticked: true }])
   })
 
   it('leaves a meal cooked through cook mode unticked, and skips leftovers of another meal', () => {
@@ -121,13 +121,25 @@ describe('closeDayLines', () => {
     }
     // one person had 75 g where a serving is 30 g: 45 g more than the cook took out
     const more = closeDayLines({ ...input, logs: [{ meal_id: 'meal-s1', item_name: 'Toast', servings_logged: 1, ingredient_grams: { bread: 75 } }] })
-    expect(more).toMatchObject([{ itemName: 'Bread', amount: 45, ticked: true }])
+    expect(more.filter(line => line.ticked)).toMatchObject([{ itemName: 'Bread', group: 'Eaten beyond the plan', amount: 45 }])
+    // the cook's own bread is listed under the meal, unticked: it is out already
+    expect(more.filter(line => !line.ticked)).toMatchObject([{ itemName: 'Bread', group: 'Toast', amount: 60 }])
     // a slice moved from one plate to the other: nothing more
     const moved = closeDayLines({ ...input, logs: [
       { meal_id: 'meal-s1', item_name: 'Toast', servings_logged: 1, ingredient_grams: { bread: 45 } },
       { meal_id: 'meal-s1', item_name: 'Toast', servings_logged: 1, ingredient_grams: { bread: 15 } },
     ] })
     expect(moved.filter(line => line.ticked)).toEqual([])
+  })
+
+  it('lists an item used by two meals under each, each in its own amount', () => {
+    const lines = closeDayLines({
+      ...base,
+      slots: [recipeSlot('s1', 'Omelette', 'r1', { slot_name: 'Breakfast' }), recipeSlot('s2', 'Cake', 'r2')],
+      ingredients: [ingredient('r1', 'Eggs', 150), ingredient('r2', 'Eggs', 100)],
+      inventory: [item('eggs', 'Eggs', 600, 'g')],
+    })
+    expect(lines.map(line => `${line.group}: ${line.itemName} ${line.amount}`).sort()).toEqual(['Cake: Eggs 100', 'Omelette: Eggs 150'])
   })
 
   it('takes out only what was eaten since an earlier closing of the same day', () => {

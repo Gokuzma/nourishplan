@@ -57,6 +57,10 @@ export interface CloseDayLog {
 }
 
 export interface CloseDayLine {
+  /** The item under one heading: an item used by two meals has a line under each. */
+  key: string
+  /** The heading it is listed under: the meal's name, or one of the fixed headings. */
+  group: string
   itemId: string
   itemName: string
   /** The inventory item's unit: g, kg, ml, L or units. */
@@ -129,15 +133,20 @@ export interface CloseDayInput {
   breadSlicesBySlotId?: Map<string, number>
 }
 
-/** The list to confirm: one line per inventory item, amounts added up over what it was used for. */
+/** The fixed headings of the list, after the meals. */
+export const CLOSE_DAY_GROUPS = { ready: 'Snacks and ready meals', beyond: 'Eaten beyond the plan', hand: 'Logged by hand', alsoUsed: 'Also used' } as const
+
+/** The list to confirm: under each meal its own ingredients in its own amounts, then the snacks, the extras and what was logged by hand. */
 export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
-  const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean) => {
-    const line = lines.get(item.id) ?? { itemId: item.id, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: [], ticked: false }
+  const keyOf = (item: CloseDayItem, group: string) => `${item.id}|${group}`
+  const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean, group: string) => {
+    const key = keyOf(item, group)
+    const line = lines.get(key) ?? { key, group, itemId: item.id, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: [], ticked: false }
     line.amount += amount ?? 0
     if (!line.why.includes(why)) line.why.push(why)
     line.ticked = line.ticked || (ticked && (amount ?? 0) > 0)
-    lines.set(item.id, line)
+    lines.set(key, line)
   }
 
   const outAlready = new Map<string, number>()
@@ -161,11 +170,11 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
           ? servings / perUnit
           : inItemUnit(item, servings * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
         const count = Math.round(servings * 100) / 100
-        if (logged.length > 0) add(item, amount, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true)
+        if (logged.length > 0) add(item, amount, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true, CLOSE_DAY_GROUPS.ready)
         else {
           // Kept apart from anything else drawn from the same item, as a cooked meal's amounts are
-          outAlready.set(item.id, (outAlready.get(item.id) ?? 0) + (amount ?? 0))
-          add(item, 0, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'} planned, not logged`, false)
+          outAlready.set(keyOf(item, CLOSE_DAY_GROUPS.ready), (outAlready.get(keyOf(item, CLOSE_DAY_GROUPS.ready)) ?? 0) + (amount ?? 0))
+          add(item, 0, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'} planned, not logged`, false, CLOSE_DAY_GROUPS.ready)
         }
       }
       continue
@@ -190,12 +199,12 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       if (amount === null) continue
       if (alreadyOut) {
         // Out of the inventory already: shown, unticked, but never added to what something else takes from the same item
-        outAlready.set(item.id, (outAlready.get(item.id) ?? 0) + amount)
-        add(item, 0, slot.meals.name, false)
+        outAlready.set(keyOf(item, slot.meals.name), (outAlready.get(keyOf(item, slot.meals.name)) ?? 0) + amount)
+        add(item, 0, 'already taken out when it was cooked', false, slot.meals.name)
       } else {
-        add(item, amount, slot.meals.name, true)
+        add(item, amount, slot.slot_name, true, slot.meals.name)
       }
-      if (byPiece) add(item, 0, `${Math.round((cooked.quantity_grams / Number(item.piece_grams)) * 10) / 10} pieces, ${Math.round(cooked.quantity_grams)} g`, false)
+      if (byPiece) add(item, 0, `${Math.round((cooked.quantity_grams / Number(item.piece_grams)) * 10) / 10} pieces, ${Math.round(cooked.quantity_grams)} g`, false, slot.meals.name)
     }
   }
 
@@ -221,7 +230,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     if (grams < 1) continue
     const item = itemFor({ id: null, name }, inventory)
     // Kept by count with no weight: listed with no number, to fill in by hand
-    if (item) add(item, inItemUnit(item, grams), `about ${Math.round(grams)} g eaten beyond the plan`, true)
+    if (item) add(item, inItemUnit(item, grams), `about ${Math.round(grams)} g more than planned`, true, CLOSE_DAY_GROUPS.beyond)
   }
 
   // Food logged by hand, outside the planned meals
@@ -239,19 +248,26 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       : item.unit === 'units'
         ? servings
         : item.serving_grams != null && item.serving_grams > 0 ? inItemUnit(item, servings * Number(item.serving_grams)) : null
-    add(item, amount, 'logged by hand', true)
+    add(item, amount, 'logged by hand', true, CLOSE_DAY_GROUPS.hand)
   }
 
+  // A day closed earlier: what it took of an item is taken off that item's lines in turn,
+  // so only what was eaten since is still to come out; and no more than the house holds
+  const takenLeft = new Map(alreadyTaken ?? [])
+  const haveLeft = new Map<string, number>()
   return [...lines.values()]
     .map(line => {
-      // A day closed earlier: only what was eaten since is still to come out
-      const taken = alreadyTaken?.get(line.itemId) ?? 0
-      const toTake = line.ticked ? line.amount : line.amount + (outAlready.get(line.itemId) ?? 0)
-      const amount = round(Math.min(Math.max(0, toTake - taken), line.have), line.unit)
+      const taken = takenLeft.get(line.itemId) ?? 0
+      const toTake = line.ticked ? line.amount : line.amount + (outAlready.get(line.key) ?? 0)
+      const fromTaken = Math.min(toTake, taken)
+      takenLeft.set(line.itemId, taken - fromTaken)
+      const have = haveLeft.get(line.itemId) ?? line.have
+      const amount = round(Math.min(Math.max(0, toTake - fromTaken), have), line.unit)
+      if (line.ticked) haveLeft.set(line.itemId, have - amount)
       return {
         ...line,
         amount,
-        why: taken > 0 ? [...line.why, `${round(taken, line.unit)} ${line.unit} already taken out`] : line.why,
+        why: fromTaken > 0 ? [...line.why, `${round(fromTaken, line.unit)} ${line.unit} already taken out`] : line.why,
         ticked: line.ticked && amount > 0,
       }
     })
