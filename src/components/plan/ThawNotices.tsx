@@ -99,6 +99,11 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
               <div style={{ fontSize: 14 }}>
                 Take out <strong>{amount ? `${amount} of ` : ''}{notice.item.food_name}</strong>{isToday ? ' today' : ''} for {notice.meal} ({notice.when})
                 {notice.moreMeals > 0 && ` and ${notice.moreMeals} more meal${notice.moreMeals === 1 ? '' : 's'}`}
+                {amount && notice.moreMeals === 0 && Math.abs(notice.scale - 1) >= 0.05 && (
+                  <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+                    The plan makes this recipe ×{Math.round(notice.scale * 10) / 10}: enough for everyone eating it and the leftovers planned from it.
+                  </span>
+                )}
               </div>
               <button
                 type="button"
