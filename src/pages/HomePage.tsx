@@ -28,6 +28,7 @@ import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { CloseDay } from '../components/plan/CloseDay'
+import { MarkCooked } from '../components/plan/MarkCooked'
 import { ManagedMembersLog } from '../components/log/ManagedMembersLog'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
@@ -259,18 +260,33 @@ export function HomePage() {
     return `/cook/${slot.meal_id}?slotId=${slot.id}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`
   }
   const tonightCookLink = tonightSlot ? cookLinkFor(tonightSlot) : ''
+  // Marking a meal cooked without cook mode: today's meals cooked from a recipe
+  const markCookedFor = (slot: (typeof allSlots)[number]) => {
+    const recipeId = slotRecipeId(slot)
+    if (!recipeId || !isCookedSlot(slot) || selectedDate !== todayString()) return null
+    return (
+      <MarkCooked
+        recipeId={recipeId}
+        mealName={slot.meals?.name ?? 'this meal'}
+        planId={mealPlan?.id}
+        date={selectedDate}
+        scale={cookScaleBySlotId.get(slot.id)}
+      />
+    )
+  }
   // The day's other meals cooked from a recipe: any of them can be the one being cooked
   const otherCookSlots = daySlots.filter(slot => slot.id !== tonightSlot?.id && isCookedSlot(slot) && !!slotRecipeId(slot))
   const otherCooking = otherCookSlots.length > 0 && (
     <div className="py-2" data-testid="other-cooking">
       <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>
       {otherCookSlots.map(slot => (
-        <div key={slot.id} className="flex items-baseline justify-between gap-3" style={{ padding: '4px 0' }}>
+        <div key={slot.id} className="flex items-baseline justify-between gap-3 flex-wrap" style={{ padding: '4px 0' }}>
           <span style={{ fontSize: 14 }}>
             <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginRight: 6 }}>{slot.slot_name}</span>
             {mealTitle(slot)}
           </span>
           <Link to={cookLinkFor(slot)} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${slot.meals?.name}`}>Cook →</Link>
+          {markCookedFor(slot)}
         </div>
       ))}
     </div>
@@ -299,7 +315,6 @@ export function HomePage() {
       date={selectedDate}
       daySlots={daySlots}
       planId={mealPlan?.id}
-      weekStart={weekStart}
       eatersBySlotId={eaterCounts}
       cookScaleBySlotId={cookScaleBySlotId}
     />
@@ -539,6 +554,16 @@ export function HomePage() {
                 </div>
               </div>
             )}
+
+            {closeDaySection}
+
+            <LeftoverNudge />
+
+            <SectionHead label="Inventory pulse" />
+            <Rule />
+            <div className="py-2">
+              <InventorySummaryWidget />
+            </div>
           </div>
 
           {/* COL 2 — Journal */}
@@ -580,12 +605,12 @@ export function HomePage() {
                 — nothing logged yet —
               </p>
             )}
+
+            {managedLogSection}
           </div>
 
           {/* COL 3 — Marginalia: tonight + inventory */}
           <div>
-            {managedLogSection}
-
             {thawSection}
 
             {tonightSlot && (
@@ -607,6 +632,7 @@ export function HomePage() {
                       Cook this →
                     </Link>
                   )}
+                  {markCookedFor(tonightSlot)}
                 </div>
                 {otherCooking}
               </>
@@ -614,17 +640,7 @@ export function HomePage() {
 
             {alsoMakingSection}
 
-            {closeDaySection}
-
             {tomorrowSection}
-
-            <LeftoverNudge />
-
-            <SectionHead label="Inventory pulse" />
-            <Rule />
-            <div className="py-2">
-              <InventorySummaryWidget />
-            </div>
 
             <div className="py-3">
               <RateMealsCard />
@@ -702,6 +718,7 @@ export function HomePage() {
                     Cook this →
                   </Link>
                 )}
+                {markCookedFor(tonightSlot)}
               </div>
               {otherCooking}
             </>
