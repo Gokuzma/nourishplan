@@ -47,6 +47,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useMicrosShown } from '../utils/microsPref'
 import { WaterLogger } from '../components/log/WaterLogger'
+import { NoteBoard } from '../components/household/NoteBoard'
 
 function todayString(): string {
   const now = new Date()
@@ -822,6 +823,7 @@ export function HomePage() {
             <div className="py-2">
               <InventorySummaryWidget />
             </div>
+            <NoteBoard />
           </div>
 
           {/* COL 2 — Journal */}
@@ -984,6 +986,7 @@ export function HomePage() {
           <div className="py-2">
             <InventorySummaryWidget />
           </div>
+          <NoteBoard />
 
           <button
             type="button"

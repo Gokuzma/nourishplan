@@ -1,3 +1,16 @@
+## Added 2026-12-02 (afternoon)
+
+Migrations 089-094 applied. The hosting plan's 100 deployments in 24 hours ran out at about 13:10 local: batch pushes (L-087).
+
+- Notifications: morning plan, evening prep and thaw, close the day, each at an hour the person picks (`push_subscriptions.morning_hour / evening_hour / close_day_hour / time_zone`). An hourly pg_cron job `nourishplan-close-day-reminder` calls `scheduled-tasks` with `{task: 'close-day'}`; it lives in the database only, as its command carries the function secret. Message text: `supabase/functions/_shared/dailyDigest.ts`. A `preview: {householdId, date}` body returns the texts without sending.
+- Swap amounts keep the scale they were typed at (`plan_ingredient_swaps.at_scale`, `swapsForCook`). Inventory `piece_grams` is the weight of one piece; `unit_size` stays the whole stock unit. The swap unit picker offers a count only when a piece weight is known.
+- `nutrition_targets.portion_same_as`: a member served another member's portions (set for one adult; no UI yet).
+- Close the day: planned ready meals and snacks are ticked only when logged; ate-beyond-the-plan lines.
+- Today: water row (a `food_logs` row with `item_type = 'water'`, hidden from the journal), micronutrients behind a device setting (`src/utils/microsPref.ts`), note board (`household_notes`, `NoteBoard`), Also making has Mark as cooked, cooked meals listed last.
+- Sandwich, panini and grilled cheese recipes take 2 slices a person, 1 a child (`sandwichSlices`).
+- Settings: account deletion tucked away; Appearance hidden (see the dark theme note above).
+- Open: UI for `portion_same_as`; tortilla and sausage piece weights; `generate-plan` does not read `portion_same_as`.
+
 ## TO DO SOON: a real dark theme (asked for 2026-12-02)
 
 The Appearance choice in Settings is hidden (`SHOW_APPEARANCE` in `src/pages/SettingsPage.tsx`) because dark mode does not work: `toggleTheme` in `src/utils/theme.ts` forces light, and adding `.dark` by hand leaves the paper, sidebar and titles light while `bg-surface` cards go black.
