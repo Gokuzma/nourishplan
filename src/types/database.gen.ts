@@ -1729,6 +1729,8 @@ export type Database = {
       push_subscriptions: {
         Row: {
           auth: string
+          close_day_hour?: number | null
+          time_zone?: string | null
           created_at: string
           endpoint: string
           household_id: string
@@ -1738,6 +1740,8 @@ export type Database = {
         }
         Insert: {
           auth: string
+          close_day_hour?: number | null
+          time_zone?: string | null
           created_at?: string
           endpoint: string
           household_id: string
@@ -1747,6 +1751,8 @@ export type Database = {
         }
         Update: {
           auth?: string
+          close_day_hour?: number | null
+          time_zone?: string | null
           created_at?: string
           endpoint?: string
           household_id?: string
