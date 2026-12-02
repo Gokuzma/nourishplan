@@ -108,6 +108,8 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ id: string; name: string } | null>(null)
+  // Saved with "Save and add to plan": the day and meal choice opens once it is saved
+  const [planAfterSave, setPlanAfterSave] = useState(false)
 
   const inStock = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0)
 
@@ -160,7 +162,8 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
     setTicked(current => (current.includes(key) ? current.filter(k => k !== key) : [...current, key]))
   }
 
-  async function saveAsNewRecipe() {
+  async function saveAsNewRecipe(thenPlan: boolean) {
+    setPlanAfterSave(thenPlan)
     const chosen = (result?.suggestions ?? []).filter(suggestion => ticked.includes(suggestionKey(suggestion)))
     if (chosen.length === 0) return
     const name = changedRecipeName(recipeName, chosen)
@@ -232,7 +235,10 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
           </ul>
           {result.note && <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>{result.note}</p>}
           {ticked.length > 0 && (
-            <button onClick={saveAsNewRecipe} disabled={saving} className="btn btn-sm mt-2">Save as a new recipe</button>
+            <div className="flex gap-2 flex-wrap mt-2">
+              <button onClick={() => saveAsNewRecipe(true)} disabled={saving} className="btn btn-primary btn-sm">Save and add to plan</button>
+              <button onClick={() => saveAsNewRecipe(false)} disabled={saving} className="btn btn-sm">Save as a new recipe</button>
+            </div>
           )}
           {saving && <p className="serif-italic mt-2" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>Saving the new recipe…</p>}
           {saveError && <p role="alert" className="mt-2 text-xs text-red-600">{saveError}</p>}
@@ -240,7 +246,7 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
             <p className="mt-2" style={{ fontSize: 13 }}>
               Saved as {saved.name}.{' '}
               <Link to={`/recipes/${saved.id}`} className="underline">Open the new recipe</Link>
-              <span className="ml-2"><AddToPlanButton recipeId={saved.id} recipeName={saved.name} compact /></span>
+              <span className="ml-2"><AddToPlanButton key={saved.id} recipeId={saved.id} recipeName={saved.name} compact startOpen={planAfterSave} /></span>
             </p>
           )}
           <p className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginTop: 6 }}>
