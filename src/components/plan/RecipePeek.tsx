@@ -1,21 +1,38 @@
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
+import { useInventoryItems } from '../../hooks/useInventory'
+import { useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
+import { swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 
 interface RecipePeekProps {
   recipeId: string
+  /** The week's plan: with it, an ingredient can be swapped or left out for this week. */
+  planId?: string
   onOpenFull: () => void
   onClose: () => void
 }
 
+const linkStyle = { background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' } as const
+
 /**
  * A planned meal's recipe shown over the Plan page: what it is made of, what a
- * serving gives, and the steps when it has them. Read-only; "Open full recipe"
- * goes to the recipe page for editing. Portaled to body (L-054).
+ * serving gives, and the steps when it has them. With the week's plan, each
+ * ingredient can be swapped for something else or left out for this week; the
+ * recipe itself is not changed. "Open full recipe" goes to the recipe page for
+ * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeekProps) {
   const { data: recipe, isPending: recipeLoading } = useRecipe(recipeId)
   const { data: ingredients = [], isPending: ingredientsLoading } = useRecipeIngredients(recipeId)
+  const { data: swaps = [] } = useIngredientSwaps(planId)
+  const { data: inventory = [] } = useInventoryItems()
+  const setSwap = useSetIngredientSwap()
+  const removeSwap = useRemoveIngredientSwap()
+  // The ingredient being changed, and what is typed to use in its place
+  const [changingId, setChangingId] = useState<string | null>(null)
+  const [withText, setWithText] = useState('')
 
   const servings = recipe?.servings && recipe.servings > 0 ? recipe.servings : 1
   const total = { calories: 0, protein: 0, carbs: 0, fat: 0 }
@@ -27,6 +44,14 @@ export function RecipePeek({ recipeId, onOpenFull, onClose }: RecipePeekProps) {
     total.fat += (ing.fat_per_100g ?? 0) * factor
   }
   const steps = recipe?.instructions ?? []
+  const recipeSwaps = swaps.filter(swap => swap.recipe_id === recipeId)
+  const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
+  const busy = setSwap.isPending || removeSwap.isPending
+
+  function save(ingredientName: string, withName: string | null) {
+    if (!planId) return
+    setSwap.mutate({ planId, recipeId, ingredientName, withName }, { onSuccess: () => { setChangingId(null); setWithText('') } })
+  }
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-label={recipe?.name ?? 'Recipe'}>
@@ -61,17 +86,68 @@ export function RecipePeek({ recipeId, onOpenFull, onClose }: RecipePeekProps) {
             <ul className="mt-1 divide-y divide-accent/10" data-testid="recipe-peek-ingredients">
               {ingredients.map(ing => {
                 const amount = formatIngredientQuantity(ing)
+                const name = ing.ingredient_name ?? 'Ingredient'
+                const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
+                const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name
                 return (
-                  <li key={ing.id} className="flex items-baseline justify-between gap-3 py-1.5 text-sm font-sans">
-                    <span className="text-text">{ing.ingredient_name ?? 'Ingredient'}</span>
-                    <span className="text-text/60 text-right shrink-0">
-                      {amount.text}
-                      {amount.grams && <span className="text-text/40"> {amount.grams}</span>}
-                    </span>
+                  <li key={ing.id} className="py-1.5 text-sm font-sans">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-text min-w-0">
+                        <span style={swap ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
+                        {swap && (
+                          <span className="ml-2" data-testid="ingredient-swap">
+                            {swap.action === 'omit' ? 'left out' : `using ${swap.with_name}`}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-text/60 text-right shrink-0">
+                        {amount.text}
+                        {amount.grams && <span className="text-text/40"> {amount.grams}</span>}
+                      </span>
+                    </div>
+                    {canChange && changingId !== ing.id && (
+                      <div className="text-xs text-text/50 mt-0.5">
+                        {swap ? (
+                          <button type="button" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(swap.id)} aria-label={`Use ${name} as the recipe says`}>
+                            as written
+                          </button>
+                        ) : (
+                          <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setWithText('') }} aria-label={`Change ${name} for this week`}>
+                            change
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {canChange && changingId === ing.id && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={withText}
+                          onChange={event => setWithText(event.target.value)}
+                          list="peek-stock-names"
+                          maxLength={200}
+                          placeholder="Use instead…"
+                          aria-label={`Use instead of ${name}`}
+                          className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                        />
+                        <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={() => save(ing.ingredient_name!, withText)}>Use this</button>
+                        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>
+                        <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setChangingId(null)}>cancel</button>
+                      </div>
+                    )}
                   </li>
                 )
               })}
             </ul>
+          )}
+          <datalist id="peek-stock-names">{stockNames.map(stockName => <option key={stockName} value={stockName} />)}</datalist>
+          {(setSwap.isError || removeSwap.isError) && (
+            <p role="alert" className="mt-2 text-xs text-red-600">That change could not be saved. Try again.</p>
+          )}
+          {planId && recipeSwaps.length > 0 && (
+            <p className="text-xs text-text/60 font-sans mt-2" data-testid="swap-note">
+              Changes are for this week only; the recipe is not changed. Regenerate the grocery list to bring it up to date. The calories shown are still the recipe as written.
+            </p>
           )}
 
           {steps.length > 0 && (

@@ -19,12 +19,20 @@ interface IssuesPanelProps {
   onHaveIt?: (missing: MissingIngredient) => void
   onPutBack?: (missing: MissingIngredient) => void
   onDismissMissing?: (missing: MissingIngredient) => void
+  /** The meals will be made without it, or with something else: saved as this week's change. */
+  onLeaveOut?: (missing: MissingIngredient) => void
+  onUseInstead?: (missing: MissingIngredient, withName: string) => void
+  /** What is in the house, offered when picking what to use instead. */
+  stockNames?: string[]
   missingBusy?: boolean
   /** False while the week has no meals on it: there is nothing to judge yet. */
   hasMeals?: boolean
 }
 
-export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart, missing = [], onHaveIt, onPutBack, onDismissMissing, missingBusy, hasMeals = true }: IssuesPanelProps) {
+export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation, planId, weekStart, missing = [], onHaveIt, onPutBack, onDismissMissing, onLeaveOut, onUseInstead, stockNames = [], missingBusy, hasMeals = true }: IssuesPanelProps) {
+  // The removed item for which "use something else" is open, and what is typed
+  const [insteadFor, setInsteadFor] = useState<string | null>(null)
+  const [insteadText, setInsteadText] = useState('')
   const totalCount = violations.length + monotonyWarnings.length + missing.length
   const [expanded, setExpanded] = useState(hasAllergyViolation)
   // Something needed and not in the house is worth showing without a tap; it
@@ -92,10 +100,43 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
                 <button type="button" className="btn btn-sm" disabled={missingBusy} onClick={() => onPutBack?.(m)}>
                   Put it back on the list
                 </button>
+                {onUseInstead && (
+                  <button type="button" className="btn btn-sm" disabled={missingBusy} onClick={() => { setInsteadFor(insteadFor === m.item.id ? null : m.item.id); setInsteadText('') }}>
+                    Using something else
+                  </button>
+                )}
+                {onLeaveOut && (
+                  <button type="button" className="btn btn-sm" disabled={missingBusy} onClick={() => onLeaveOut(m)}>
+                    Leaving it out
+                  </button>
+                )}
                 <button type="button" className="text-xs text-text/60 underline font-sans" disabled={missingBusy} onClick={() => onDismissMissing?.(m)}>
                   Dismiss
                 </button>
               </div>
+              {insteadFor === m.item.id && onUseInstead && (
+                <div className="pl-8 pr-3 pb-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={insteadText}
+                    onChange={event => setInsteadText(event.target.value)}
+                    list="issues-stock-names"
+                    maxLength={200}
+                    placeholder="What are you using?"
+                    aria-label={`Use instead of ${m.item.food_name}`}
+                    className="flex-1 min-w-[160px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                  />
+                  <datalist id="issues-stock-names">{stockNames.map(name => <option key={name} value={name} />)}</datalist>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={missingBusy || insteadText.trim() === ''}
+                    onClick={() => { onUseInstead(m, insteadText.trim()); setInsteadFor(null) }}
+                  >
+                    Use this
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {violations.map((v, i) => {

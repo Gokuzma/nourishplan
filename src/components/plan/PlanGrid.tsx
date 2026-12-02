@@ -1309,6 +1309,7 @@ export function PlanGrid({
       {peekRecipeId && (
         <RecipePeek
           recipeId={peekRecipeId}
+          planId={planId}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

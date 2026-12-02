@@ -25,6 +25,7 @@ import {
 } from '../utils/groceryGeneration'
 import type { InventoryItem, MemberScheduleSlot, MemberScheduleException } from '../types/database'
 import { localToday } from '../utils/localDate'
+import { applyIngredientSwaps, type IngredientSwap } from '../utils/ingredientSwaps'
 
 export function useGenerateGroceryList() {
   const queryClient = useQueryClient()
@@ -106,6 +107,19 @@ export function useGenerateGroceryList() {
             existing.push(ing as unknown as RecipeIngredientNode)
             recipeIngredientsMap.set(ing.recipe_id, existing)
           }
+        }
+
+        // This week's changes to ingredients (something used instead, or left
+        // out) are made before anything is counted, so the list, what each
+        // item is for and the stock check all see the same ingredients
+        const { data: swapRows, error: swapError } = await supabase
+          .from('plan_ingredient_swaps')
+          .select('recipe_id, ingredient_name, action, with_name')
+          .eq('plan_id', mealPlan.id)
+        if (swapError) throw swapError
+        for (const [recipeId, recipeIngredients] of recipeIngredientsMap) {
+          const recipeSwaps = (swapRows ?? []).filter(swap => swap.recipe_id === recipeId) as Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name'>[]
+          recipeIngredientsMap.set(recipeId, applyIngredientSwaps(recipeIngredients, recipeSwaps))
         }
 
         // Who is at the table for each meal and how much each person eats:

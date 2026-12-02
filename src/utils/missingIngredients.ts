@@ -3,6 +3,8 @@
 // or removed by mistake. Shown on the Plan page so nothing is forgotten.
 
 import { slotLabel, slotRecipeId } from './slotStates'
+import { stockName } from './groceryGeneration'
+import { swapFor, type IngredientSwap } from './ingredientSwaps'
 
 /** notes value of a generated grocery row someone took off the list. */
 export const REMOVED_NOTE = 'removed'
@@ -46,18 +48,22 @@ export interface StockedItem {
 export interface MissingIngredient {
   item: RemovedItem
   /** The meals that need it, e.g. { label: 'Tue breakfast', meal: 'Overnight Oats' }. */
-  neededFor: { dayIndex: number; slotName: string; label: string; meal: string }[]
+  neededFor: { dayIndex: number; slotName: string; label: string; meal: string; recipeId: string; ingredientName: string }[]
 }
 
 function sameFood(a: { id: string | null; name: string }, b: { id: string | null; name: string }): boolean {
   if (a.id && b.id && a.id === b.id) return true
-  return a.name.trim().toLowerCase() === b.name.trim().toLowerCase()
+  if (a.name.trim().toLowerCase() === b.name.trim().toLowerCase()) return true
+  // The same food under another wording ("whole milk", "3.25% Homogenized Milk")
+  const plain = stockName(a.name)
+  return plain !== '' && plain === stockName(b.name)
 }
 
 /**
  * The removed rows that still matter: a planned meal uses the food and nothing
  * in the inventory covers it. A removal that has been settled, a food no
- * planned meal uses, or one that is now in the house, gives no warning.
+ * planned meal uses, or one that is now in the house, gives no warning. Nor
+ * does a recipe where the food was swapped or left out for this week (`swaps`).
  */
 export function missingIngredients(
   removed: RemovedItem[],
@@ -65,6 +71,7 @@ export function missingIngredients(
   slots: PlanSlot[],
   inventory: StockedItem[],
   weekStart: string,
+  swaps: Pick<IngredientSwap, 'recipe_id' | 'ingredient_name'>[] = [],
 ): MissingIngredient[] {
   const result: MissingIngredient[] = []
   for (const item of removed) {
@@ -74,18 +81,22 @@ export function missingIngredients(
       stock.removed_at === null && stock.quantity_remaining > 0 && sameFood(food, { id: stock.food_id, name: stock.food_name }),
     )
     if (inStock) continue
-    const recipeIds = new Set(
+    // The recipes that still use it, with the name each gives it
+    const nameByRecipeId = new Map(
       ingredients
         .filter(ing => sameFood(food, { id: ing.ingredient_id, name: ing.ingredient_name ?? '' }))
-        .map(ing => ing.recipe_id),
+        .filter(ing => !swapFor(swaps, ing.recipe_id, ing.ingredient_name))
+        .map(ing => [ing.recipe_id, ing.ingredient_name ?? item.food_name] as const),
     )
     const neededFor = slots
-      .filter(slot => slot.meals && recipeIds.has(slotRecipeId(slot) ?? ''))
+      .filter(slot => slot.meals && nameByRecipeId.has(slotRecipeId(slot) ?? ''))
       .map(slot => ({
         dayIndex: slot.day_index,
         slotName: slot.slot_name,
         label: slotLabel(weekStart, slot.day_index, slot.slot_name),
         meal: slot.meals!.name,
+        recipeId: slotRecipeId(slot)!,
+        ingredientName: nameByRecipeId.get(slotRecipeId(slot)!)!,
       }))
     if (neededFor.length > 0) result.push({ item, neededFor })
   }
