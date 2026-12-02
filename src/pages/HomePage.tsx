@@ -27,6 +27,7 @@ import { InventorySummaryWidget } from '../components/inventory/InventorySummary
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { EaterDots } from '../components/plan/EaterDots'
+import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
 import { Wordmark } from '../components/editorial/Wordmark'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
@@ -268,7 +269,7 @@ export function HomePage() {
   const navigate = useNavigate()
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
-  const [peekPortions, setPeekPortions] = useState<{ name: string; servings: number }[]>([])
+  const [peekPortions, setPeekPortions] = useState<PortionGroup[]>([])
   const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
     const recipeId = slotRecipeId(slot)
     const name = slot.meals?.name ?? fallback
@@ -277,8 +278,10 @@ export function HomePage() {
       <button
         type="button"
         onClick={() => {
-          setPeekScale(aheadScales.get(slot.id))
-          setPeekPortions((eatersBySlotId.get(slot.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings })))
+          // The whole cook: this meal and the meals that eat its leftovers
+          const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart)
+          setPeekScale(aheadScales.get(cooked.id))
+          setPeekPortions(groups)
           setPeekRecipeId(recipeId)
         }}
         aria-label={`View recipe for ${name}`}
@@ -939,7 +942,7 @@ export function HomePage() {
           recipeId={peekRecipeId}
           planId={mealPlan?.id}
           cookScale={peekScale}
-          portions={peekPortions}
+          portionGroups={peekPortions}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

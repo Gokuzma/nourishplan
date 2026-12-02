@@ -5,7 +5,8 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
-import { scaledIngredient } from '../../utils/cookScale'
+import { isWholeCount, scaledIngredient } from '../../utils/cookScale'
+import type { PortionGroup } from '../../utils/cookBreakdown'
 
 interface RecipePeekProps {
   recipeId: string
@@ -13,8 +14,8 @@ interface RecipePeekProps {
   planId?: string
   /** How many times the plan makes this recipe (2.1 when it also feeds the leftovers): amounts typed here are for that whole cook. */
   cookScale?: number
-  /** The people eating this meal and the servings the plan gives each. */
-  portions?: { name: string; servings: number }[]
+  /** Who the cook feeds: the meal it is cooked at, then each meal eating its leftovers. */
+  portionGroups?: PortionGroup[]
   onOpenFull: () => void
   onClose: () => void
 }
@@ -28,7 +29,7 @@ const linkStyle = { background: 'none', border: 0, padding: 0, cursor: 'pointer'
  * recipe itself is not changed. "Open full recipe" goes to the recipe page for
  * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], onOpenFull, onClose }: RecipePeekProps) {
   // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
   const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
   const scaleText = `×${Math.round(scale * 10) / 10}`
@@ -67,7 +68,16 @@ export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenF
   const steps = recipe?.instructions ?? []
   // Everything the cook makes, in servings: the recipe as written, times how often the plan makes it
   const madeServings = servings * (cookScale != null && cookScale > 0 ? cookScale : 1)
-  const leftoverShare = Math.round((1 - portions.reduce((sum, portion) => sum + portion.servings, 0) / madeServings) * 100)
+  const spokenFor = portionGroups.reduce((sum, group) => sum + group.people.reduce((groupSum, person) => groupSum + person.servings, 0), 0)
+  const spareShare = Math.round((1 - spokenFor / madeServings) * 100)
+  // Things counted whole are rounded, so the cook is a little more or less than planned
+  const rounded = (ingredients ?? []).flatMap(ingredient => {
+    const times = cookScale != null && cookScale > 0 ? cookScale : 1
+    if (!isWholeCount(ingredient)) return []
+    const exact = ingredient.display_amount! * times
+    const whole = scaledIngredient(ingredient, times).display_amount!
+    return Math.abs(whole - exact) / exact > 0.03 ? [`${ingredient.ingredient_name ?? 'an ingredient'} (${whole}, where the plan works out to ${Math.round(exact * 10) / 10})`] : []
+  })
   const changes = swaps.filter(swap => swap.recipe_id === recipeId)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
   const additions = changes.filter(swap => swap.action === 'add')
@@ -123,25 +133,35 @@ export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenF
         </div>
 
         <div className="overflow-y-auto flex-1 p-4">
-          {portions.length > 0 && recipe && (
+          {portionGroups.length > 0 && recipe && (
             <div className="mb-3" data-testid="recipe-peek-portions">
-              <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Who gets how much at this meal</h4>
-              <ul className="mt-1 text-sm font-sans">
-                {portions.map(portion => {
-                  const half = Math.round(portion.servings * 10) / 10
-                  const share = Math.round((portion.servings / madeServings) * 100)
-                  return (
-                    <li key={portion.name} className="flex items-baseline justify-between gap-3 py-0.5">
-                      <span className="text-text">{portion.name}</span>
-                      <span className="text-text/60 text-right">{half} serving{half === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of what you make</span></span>
-                    </li>
-                  )
-                })}
-              </ul>
+              <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Who gets how much</h4>
+              {portionGroups.map((group, index) => (
+                <div key={group.label} className="mt-1">
+                  <p className="text-xs text-text/60 font-sans">{index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`}</p>
+                  <ul className="text-sm font-sans">
+                    {group.people.map(person => {
+                      const tenth = Math.round(person.servings * 10) / 10
+                      const share = Math.round((person.servings / madeServings) * 100)
+                      return (
+                        <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
+                          <span className="text-text">{person.name}</span>
+                          <span className="text-text/60 text-right">{tenth} serving{tenth === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of what you make</span></span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
               <p className="text-xs text-text/50 font-sans mt-1">
-                {leftoverShare >= 5 && `About ${leftoverShare}% is left for the leftovers planned from it. `}
+                {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
                 Portions come from each person's targets.
               </p>
+              {rounded.length > 0 && (
+                <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }} data-testid="recipe-peek-rough">
+                  Rough: {rounded.join(', ')} rounded to whole ones, so the batch is not exactly the planned size. Treat the shares as a guide.
+                </p>
+              )}
             </div>
           )}
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
