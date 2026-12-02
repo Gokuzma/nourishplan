@@ -662,6 +662,8 @@ export interface InventoryItem {
   ready_meal_slots: string[] | null
   serving_grams: number | null
   servings_per_unit: number | null
+  /** Grams in one piece of it (a slice, one sausage); unit_size is the whole stock unit. */
+  piece_grams?: number | null
   serving_calories: number | null
   serving_protein_g: number | null
   serving_carbs_g: number | null
