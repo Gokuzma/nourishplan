@@ -684,7 +684,7 @@ export function HomePage() {
       {/* Nameplate — full on desktop, compact on mobile */}
       <div className="hidden md:block">
         <Nameplate
-          left={formatDateLong(selectedDate)}
+          left={formatDateLong(todayString())}
           title={<Wordmark />}
           right="Meal planning for the household"
         />
