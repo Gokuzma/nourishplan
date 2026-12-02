@@ -5,7 +5,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
-import { isWholeCount, scaledIngredient } from '../../utils/cookScale'
+import { roundsWhole, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
 
 interface RecipePeekProps {
@@ -73,7 +73,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   // Things counted whole are rounded, so the cook is a little more or less than planned
   const rounded = (ingredients ?? []).flatMap(ingredient => {
     const times = cookScale != null && cookScale > 0 ? cookScale : 1
-    if (!isWholeCount(ingredient)) return []
+    if (!roundsWhole(ingredient)) return []
     const exact = ingredient.display_amount! * times
     const whole = scaledIngredient(ingredient, times).display_amount!
     return Math.abs(whole - exact) / exact > 0.03 ? [`${ingredient.ingredient_name ?? 'an ingredient'} (${whole}, where the plan works out to ${Math.round(exact * 10) / 10})`] : []
