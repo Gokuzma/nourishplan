@@ -800,6 +800,14 @@ describe('subtractInventory: what is in the house under another name or without 
     expect(alreadyHave).toHaveLength(1)
   })
 
+  it('does not take a count of meat with no weight to cover a weight of it', () => {
+    const { needToBuy } = subtractInventory(
+      [{ food_id: null, food_name: 'Italian Sausage', total_grams: 900 }],
+      [makeInventoryItem({ food_id: null, food_name: 'Italian Sausage', quantity_remaining: 5, unit: 'units' })],
+    )
+    expect(needToBuy).toHaveLength(1)
+  })
+
   it('still buys what is not in the house', () => {
     const { needToBuy } = subtractInventory(
       [{ food_id: null, food_name: 'garlic', total_grams: 30 }],

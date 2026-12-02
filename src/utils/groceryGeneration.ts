@@ -471,7 +471,9 @@ export function subtractInventory(
     let available = stockOf(matched)
     if (unweighed.length > 0) {
       const count = unweighed.reduce((sum, item) => sum + item.quantity_remaining, 0)
-      const share = ingredient.shop_unit != null && ingredient.shop_amount ? Math.min(1, count / ingredient.shop_amount) : 1
+      // A weight of meat is not taken on trust from a count: 5 sausages may not be 900 g
+      const byCount = ingredient.shop_unit != null && !!ingredient.shop_amount
+      const share = byCount ? Math.min(1, count / ingredient.shop_amount!) : categorizeFoodName(ingredient.food_name) === 'Meat & Seafood' ? 0 : 1
       available = Math.min(ingredient.total_grams, available + ingredient.total_grams * share)
     }
     let toClaim = Math.min(available, ingredient.total_grams)
