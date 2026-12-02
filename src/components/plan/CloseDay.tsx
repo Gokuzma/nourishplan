@@ -16,7 +16,6 @@ interface CloseDayProps {
   date: string
   daySlots: SlotWithMeal[]
   planId: string | undefined
-  weekStart: string
   /** How many people eat each slot, and how many times its recipe is cooked. */
   eatersBySlotId: Map<string, number>
   cookScaleBySlotId: Map<string, number>
@@ -34,7 +33,7 @@ interface Choice {
  * ingredients of the meals cooked, food logged by hand) for the household to
  * check, change and confirm. Only then is the inventory changed.
  */
-export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, cookScaleBySlotId }: CloseDayProps) {
+export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySlotId }: CloseDayProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -77,15 +76,15 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
     },
     enabled: open && !!householdId,
   })
-  // Recipes cooked through cook mode this week: their ingredients are out already
+  // Recipes recorded as cooked that day (cook mode, or "Mark as cooked"): their ingredients are out already
   const { data: cookedRecipeIds = [] } = useQuery({
-    queryKey: ['close-day-cooked', householdId, weekStart],
+    queryKey: ['cooked-on', householdId, date],
     queryFn: async (): Promise<string[]> => {
       const { data, error } = await supabase
         .from('spend_logs')
         .select('recipe_id')
         .eq('household_id', householdId!)
-        .eq('week_start', weekStart)
+        .eq('log_date', date)
         .eq('source', 'cook')
         .not('recipe_id', 'is', null)
       if (error) throw error
@@ -247,7 +246,7 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
             </div>
             {failed && <p role="alert" className="mt-2 text-xs text-red-600">Some items could not be updated. Check the Inventory, then try again.</p>}
             <p className="mt-2" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-              Spices and other jars with no weight are not listed. A meal already cooked through cook mode starts unticked.
+              Spices and other jars with no weight are not listed. A meal already marked as cooked starts unticked.
             </p>
           </div>
         )}
