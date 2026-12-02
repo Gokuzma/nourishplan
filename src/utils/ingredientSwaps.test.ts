@@ -48,6 +48,20 @@ describe('applyIngredientSwaps', () => {
     expect(swapAmountText({ with_amount: null, with_unit: null })).toBe('')
   })
 
+  it('adds an ingredient for the week at the end, and an addition never stands in for a swap', () => {
+    const result = applyIngredientSwaps(
+      [food('Rice')],
+      [
+        { ingredient_name: 'Marble Cheddar Cheese', action: 'add', with_name: null, with_amount: 50, with_unit: 'g', with_grams: 50 },
+        { ingredient_name: 'Rice', action: 'add', with_name: null, with_amount: null, with_unit: null, with_grams: null },
+      ],
+    )
+    expect(result.map(ingredient => ingredient.ingredient_name)).toEqual(['Rice', 'Marble Cheddar Cheese', 'Rice'])
+    expect(result[1]).toMatchObject({ quantity_grams: 50, display_amount: null, ingredient_type: 'food' })
+    expect(result[2]).toMatchObject({ quantity_grams: 0, display_amount: 1, display_unit: '' })
+    expect(swapFor([{ id: 'a', plan_id: 'p', recipe_id: 'r1', ingredient_name: 'Rice', action: 'add', with_name: null }], 'r1', 'Rice')).toBeUndefined()
+  })
+
   it('does not touch a recipe used as an ingredient', () => {
     const nested = { ingredient_type: 'recipe' as const, ingredient_id: 'r1', ingredient_name: 'Sauce', quantity_grams: 200 }
     expect(applyIngredientSwaps([nested], [{ ingredient_name: 'Sauce', action: 'omit', with_name: null }])).toEqual([nested])

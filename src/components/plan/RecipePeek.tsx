@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
-import { useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
+import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapAmountText, swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 
@@ -30,6 +30,9 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
   const { data: inventory = [] } = useInventoryItems()
   const setSwap = useSetIngredientSwap()
   const removeSwap = useRemoveIngredientSwap()
+  const addIngredient = useAddPlanIngredient()
+  // Adding an ingredient for this week: open or not, and what is typed
+  const [adding, setAdding] = useState(false)
   // The ingredient being changed, and what is typed to use in its place
   const [changingId, setChangingId] = useState<string | null>(null)
   const [withText, setWithText] = useState('')
@@ -47,20 +50,32 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
     total.fat += (ing.fat_per_100g ?? 0) * factor
   }
   const steps = recipe?.instructions ?? []
-  const recipeSwaps = swaps.filter(swap => swap.recipe_id === recipeId)
+  const changes = swaps.filter(swap => swap.recipe_id === recipeId)
+  const recipeSwaps = changes.filter(swap => swap.action !== 'add')
+  const additions = changes.filter(swap => swap.action === 'add')
   const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
-  const busy = setSwap.isPending || removeSwap.isPending
+  const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending
+
+  /** The amount typed, for a food by this name: a count is turned into grams when the house knows what one weighs. */
+  function typedAmount(foodName: string): { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null } | undefined {
+    const value = Number(amountText)
+    if (amountText.trim() === '' || !Number.isFinite(value) || value <= 0) return undefined
+    const held = inventory.find(item => item.food_name.trim().toLowerCase() === foodName.trim().toLowerCase())
+    const sizeOfOne = held?.unit_size != null && held.unit_size > 0 ? Number(held.unit_size) : null
+    return { value, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? value * sizeOfOne : null) : value }
+  }
+
+  function add() {
+    if (!planId || withText.trim() === '') return
+    addIngredient.mutate(
+      { planId, recipeId, name: withText, amount: typedAmount(withText) },
+      { onSuccess: () => { setAdding(false); setWithText(''); setAmountText('') } },
+    )
+  }
 
   function save(ingredientName: string, withName: string | null) {
     if (!planId) return
-    const value = Number(amountText)
-    let amount: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null } | undefined
-    if (withName && amountText.trim() !== '' && Number.isFinite(value) && value > 0) {
-      // A count is turned into grams when the house knows what one weighs
-      const held = inventory.find(item => item.food_name.trim().toLowerCase() === withName.trim().toLowerCase())
-      const sizeOfOne = held?.unit_size != null && held.unit_size > 0 ? Number(held.unit_size) : null
-      amount = { value, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? value * sizeOfOne : null) : value }
-    }
+    const amount = withName ? typedAmount(withName) : undefined
     setSwap.mutate({ planId, recipeId, ingredientName, withName, amount }, { onSuccess: () => { setChangingId(null); setWithText(''); setAmountText('') } })
   }
 
@@ -123,7 +138,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                             as written
                           </button>
                         ) : (
-                          <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
+                          <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
                             change
                           </button>
                         )}
@@ -172,11 +187,75 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
               })}
             </ul>
           )}
+          {planId && additions.length > 0 && (
+            <ul className="divide-y divide-accent/10" data-testid="recipe-peek-additions">
+              {additions.map(addition => (
+                <li key={addition.id} className="py-1.5 text-sm font-sans flex items-baseline justify-between gap-3">
+                  <span className="text-text min-w-0">
+                    {addition.ingredient_name}
+                    <span className="ml-2 text-xs text-text/50">added this week</span>
+                    <button type="button" className="ml-2 text-xs text-text/50" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(addition.id)} aria-label={`Take ${addition.ingredient_name} out again`}>
+                      remove
+                    </button>
+                  </span>
+                  <span className="text-text/60 text-right shrink-0">{swapAmountText(addition) || '1'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {planId && !ingredientsLoading && (
+            adding ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={withText}
+                  onChange={event => setWithText(event.target.value)}
+                  list="peek-stock-names"
+                  maxLength={200}
+                  placeholder="What to add…"
+                  aria-label="Ingredient to add for this week"
+                  className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                />
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  value={amountText}
+                  onChange={event => setAmountText(event.target.value)}
+                  placeholder="How much"
+                  aria-label="How much to add"
+                  className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                />
+                <select
+                  value={amountUnit}
+                  onChange={event => setAmountUnit(event.target.value as 'each' | 'g' | 'ml')}
+                  aria-label="Unit of the amount to add"
+                  className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
+                >
+                  <option value="each">each</option>
+                  <option value="g">g</option>
+                  <option value="ml">ml</option>
+                </select>
+                <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={add}>Add</button>
+                <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setAdding(false)}>cancel</button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="text-xs text-text/60 mt-2"
+                style={linkStyle}
+                onClick={() => { setAdding(true); setChangingId(null); setWithText(''); setAmountText('') }}
+              >
+                + add an ingredient for this week
+              </button>
+            )
+          )}
           <datalist id="peek-stock-names">{stockNames.map(stockName => <option key={stockName} value={stockName} />)}</datalist>
-          {(setSwap.isError || removeSwap.isError) && (
+          {(setSwap.isError || removeSwap.isError || addIngredient.isError) && (
             <p role="alert" className="mt-2 text-xs text-red-600">That change could not be saved. Try again.</p>
           )}
-          {planId && recipeSwaps.length > 0 && (
+          {planId && changes.length > 0 && (
             <p className="text-xs text-text/60 font-sans mt-2" data-testid="swap-note">
               Changes are for this week only; the recipe is not changed. Leave "How much" blank to use the recipe's own weight. Regenerate the grocery list to bring it up to date. The calories shown are still the recipe as written.
             </p>
