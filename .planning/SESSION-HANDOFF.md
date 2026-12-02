@@ -1,5 +1,21 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## LIVE 2026-12-01, evening (all on `main`; migrations through 079 applied)
+
+Stacy worked in the owner's session all evening. Everything below is pushed and confirmed in the live bundle.
+
+**Type check:** use `npx tsc --noEmit -p tsconfig.app.json`. `-p .` checks nothing (L-085).
+**Today's date:** client code uses `localToday()` from `src/utils/localDate.ts`, never `toISOString()` (L-086).
+
+- **Ingredient swaps (migration 079, `plan_ingredient_swaps`)**: a change to one ingredient of a recipe for one week's plan, keyed by plan + recipe + ingredient name (not by day and meal). `src/utils/ingredientSwaps.ts` (`applyIngredientSwaps`, `swapFor`), `src/hooks/useIngredientSwaps.ts`. Set from the recipe card on the Plan page (`RecipePeek`, "change" on an ingredient) and from the "taken off the list" alert in `IssuesPanel` ("Using something else", "Leaving it out"). The grocery list applies them to `recipeIngredientsMap` before aggregating; `missingIngredients` skips a recipe with a swap; `ThawNotices` reads through them. **Not built:** the same controls in cook mode (Stacy said cook mode is broken and to leave it for another day; what is broken is not known), household "always use X for Y" rules, nutrition and cost of a planned meal following a swap (plan cells, budget strip and the planner still read the recipe as written).
+- **Grocery list**: `grocery_items.for_recipes` (migration 078) says which recipes an item is for (`ingredientSources`). Regenerate also removes checked hand-added items. "Clear list" removes all items and charge lines and resets `fees_logged_at`. `subtractInventory` matches a food under another wording via `stockName()` (large egg = Eggs, Medium; whole milk = 3.25% Homogenized Milk) and treats a counted item with no weight as covering a weight need; when the recipes ask by count, counts are compared.
+- **Today page**: day headings name the day shown; "Or cook" links for the day's other cooked meals; `ThawNotices` (frozen meat and fish for meals up to two days ahead, `src/utils/thaw.ts`); a "Tomorrow" section once the dinner cut-off hour has passed.
+- **Plan page**: "Lock the week" (`useLockWeek`); a house food on the plan has "view nutrition" (`HouseFoodNutrition`); the planner's leftovers follow a cooked meal changed by hand (`plannerLeftoversOf`); `Add to plan` starts on the meal last opened from the plan (`src/utils/lastPlanSlot.ts`).
+- **Recipes**: "Save and add to plan" on suggested changes; a recipe with no steps has them written when first opened (no more endless "Preparing steps"); food search lists inventory foods that have nutrition first, and says calories are per 100 g.
+- **Inventory**: filters fixed (`SPECIFIC_BEFORE_FOODS` in `groceryGeneration.ts`), plus "Just added" and "No nutrition". Stacy's household: ~60 spices added from photos, nutrition filled for nearly every item (label values where she gave a link, otherwise standard reference values marked `estimate`). Notes on what was read where: `C:\Claude\nourishplan-backups\store-prices\purchases-2026-09-to-12.md`.
+
+**Open with Stacy:** two recipe versions made today ("Classic Scrambled Eggs with Toast (with sliced sourdough bistro bread)", "Overnight Oats with Berries (with mixed berries and cinnamon)") could be turned into swaps on the originals; not done, because a swap lasts one week until "always" rules exist. Ideas log still open: editing categories, Ledger integration (Greg's call), converting those versions.
+
 ## LIVE 2026-12-01, later (all on `main`; migrations through 077 applied)
 
 - **The List:** fees, tax and discounts are lines with a store each (`grocery_list_charges`, `ListCharges.tsx`); by store, a section's subtotal includes its lines. "Add from a screenshot" keeps the product's exact title, a plain name for recipes, a brand, and the size of one piece with its unit (g/ml). Saved prices carry `brand` and `unit_size_unit`; products are shown and added by their store title (`productTitle`). 36 of the household's ~56 saved products have confirmed store titles; the rest wait on a store look-up (list in the conversation of this date).
