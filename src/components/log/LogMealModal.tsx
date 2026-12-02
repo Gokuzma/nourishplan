@@ -136,19 +136,19 @@ export function LogMealModal({
         <div className="flex gap-4 mb-4 p-3 rounded-[--radius-card] bg-secondary/20">
           <div className="text-center flex-1">
             <p className="text-xs text-text/50">Calories</p>
-            <p className="font-semibold text-text">{Math.round(macros.calories * servings)}</p>
+            <p className="font-semibold text-text">{Math.round(eaten ? eaten.calories : macros.calories * servings)}</p>
           </div>
           <div className="text-center flex-1">
             <p className="text-xs text-text/50">Protein</p>
-            <p className="font-semibold text-text">{(macros.protein * servings).toFixed(1)}g</p>
+            <p className="font-semibold text-text">{(eaten ? eaten.protein : macros.protein * servings).toFixed(1)}g</p>
           </div>
           <div className="text-center flex-1">
             <p className="text-xs text-text/50">Carbs</p>
-            <p className="font-semibold text-text">{(macros.carbs * servings).toFixed(1)}g</p>
+            <p className="font-semibold text-text">{(eaten ? eaten.carbs : macros.carbs * servings).toFixed(1)}g</p>
           </div>
           <div className="text-center flex-1">
             <p className="text-xs text-text/50">Fat</p>
-            <p className="font-semibold text-text">{(macros.fat * servings).toFixed(1)}g</p>
+            <p className="font-semibold text-text">{(eaten ? eaten.fat : macros.fat * servings).toFixed(1)}g</p>
           </div>
         </div>
 
