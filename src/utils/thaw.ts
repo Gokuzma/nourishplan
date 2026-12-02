@@ -43,6 +43,8 @@ export interface ThawNotice {
   grams: number
   /** Later meals in the window that need it too. */
   moreMeals: number
+  /** How many times the plan makes the first meal's recipe (2.1 when it also feeds tomorrow's leftovers). */
+  scale: number
 }
 
 /** Days ahead of the meal that a notice starts showing. */
@@ -87,13 +89,14 @@ export function thawNotices(
       const held = inStock.filter(item => isSameFood(ingredient, item))
       if (held.length === 0 || held.some(item => item.storage_location !== 'freezer')) continue
       const item = held[0]
-      const grams = (ingredient.quantity_grams ?? 0) * ((slot.id ? scaleBySlotId?.get(slot.id) : undefined) ?? 1)
+      const scale = (slot.id ? scaleBySlotId?.get(slot.id) : undefined) ?? 1
+      const grams = (ingredient.quantity_grams ?? 0) * scale
       const earlier = notices.get(item.id)
       if (earlier) {
         earlier.grams += grams
         earlier.moreMeals += 1
       } else {
-        notices.set(item.id, { item, meal: slot.meals!.name, when: slotLabel(weekStart, slot.day_index, slot.slot_name), dayIndex: slot.day_index, grams, moreMeals: 0 })
+        notices.set(item.id, { item, meal: slot.meals!.name, when: slotLabel(weekStart, slot.day_index, slot.slot_name), dayIndex: slot.day_index, grams, moreMeals: 0, scale })
       }
     }
   }
