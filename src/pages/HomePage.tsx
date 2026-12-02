@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useHousehold } from '../hooks/useHousehold'
 import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog } from '../hooks/useFoodLogs'
@@ -26,6 +26,7 @@ import { getUnloggedSlots } from '../utils/foodLogs'
 import { InventorySummaryWidget } from '../components/inventory/InventorySummaryWidget'
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
+import { RecipePeek } from '../components/plan/RecipePeek'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 import type { FoodLog } from '../types/database'
@@ -230,6 +231,25 @@ export function HomePage() {
     ?? null
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  // A meal's name opens its recipe over the page, as "view recipe" does on the Plan page
+  const navigate = useNavigate()
+  const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
+  const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
+    const recipeId = slotRecipeId(slot)
+    const name = slot.meals?.name ?? fallback
+    if (!recipeId) return name
+    return (
+      <button
+        type="button"
+        onClick={() => setPeekRecipeId(recipeId)}
+        aria-label={`View recipe for ${name}`}
+        style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', lineHeight: 'inherit', textAlign: 'left', cursor: 'pointer' }}
+      >
+        {name}
+      </button>
+    )
+  }
+
   const cookLinkFor = (slot: (typeof allSlots)[number]) => {
     const scale = cookScaleBySlotId.get(slot.id)
     const freezer = isCookedSlot(slot) ? slot.freezer_portions ?? 0 : 0
@@ -245,7 +265,7 @@ export function HomePage() {
         <div key={slot.id} className="flex items-baseline justify-between gap-3" style={{ padding: '4px 0' }}>
           <span style={{ fontSize: 14 }}>
             <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginRight: 6 }}>{slot.slot_name}</span>
-            {slot.meals?.name}
+            {mealTitle(slot)}
           </span>
           <Link to={cookLinkFor(slot)} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${slot.meals?.name}`}>Cook →</Link>
         </div>
@@ -278,7 +298,7 @@ export function HomePage() {
         {tomorrowSlots.map(slot => (
           <div key={slot.id} className="flex items-baseline gap-2" style={{ padding: '4px 0', fontSize: 14 }}>
             <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', minWidth: 70 }}>{slot.slot_name}</span>
-            <span>{slot.meals!.name}</span>
+            <span>{mealTitle(slot)}</span>
           </div>
         ))}
       </div>
@@ -552,7 +572,7 @@ export function HomePage() {
                 <div className="py-3">
                   <div className="eyebrow" style={{ marginBottom: 6 }}>{isOpenSlot(tonightSlot) ? 'Left open —' : tonightSlot.is_locked ? 'Locked in —' : 'Planned —'}</div>
                   <div className="serif" style={{ fontSize: 24, lineHeight: 1.05, letterSpacing: '-0.02em' }}>
-                    {tonightSlot.meals?.name ?? (isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
+                    {mealTitle(tonightSlot, isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                   </div>
                   {tonightSlot.meals && (
                     <div className="mono tnum" style={{ fontSize: 10, color: 'var(--ink-dim)', letterSpacing: '0.1em', textTransform: 'uppercase', marginTop: 10 }}>
@@ -648,7 +668,7 @@ export function HomePage() {
               <Rule />
               <div className="py-3">
                 <div className="serif" style={{ fontSize: 22, lineHeight: 1.05 }}>
-                  {tonightSlot.meals?.name ?? (isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
+                  {mealTitle(tonightSlot, isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                 </div>
                 {tonightSlot.meal_id && (
                   <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
@@ -753,6 +773,14 @@ export function HomePage() {
           memberId={selectedMemberId}
           memberType={selectedMemberType}
           onClose={() => setSearchOverlayOpen(false)}
+        />
+      )}
+      {peekRecipeId && (
+        <RecipePeek
+          recipeId={peekRecipeId}
+          planId={mealPlan?.id}
+          onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
+          onClose={() => setPeekRecipeId(null)}
         />
       )}
     </div>
