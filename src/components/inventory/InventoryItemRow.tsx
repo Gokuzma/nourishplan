@@ -10,10 +10,12 @@ interface InventoryItemRowProps {
   onToggleUseUp?: (item: InventoryItem) => void
   /** Marks or unmarks the item as eaten as it is, so the planner does not cook with it. */
   onToggleEatAsIs?: (item: InventoryItem) => void
+  /** Splits a pack of different foods into an item for each. */
+  onSplit?: (item: InventoryItem) => void
   isRemoving?: boolean
 }
 
-export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onToggleEatAsIs, isRemoving }: InventoryItemRowProps) {
+export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onToggleEatAsIs, onSplit, isRemoving }: InventoryItemRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [confirming, setConfirming] = useState(false)
 
@@ -112,7 +114,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
 
       {/* Expanded actions */}
       {expanded && !confirming && (
-        <div className="px-3 pb-3 flex items-center gap-2 border-t border-secondary/30 pt-2">
+        <div className="px-3 pb-3 flex items-center gap-2 flex-wrap border-t border-secondary/30 pt-2">
           <button
             onClick={handleEdit}
             className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
@@ -135,6 +137,14 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
             >
               {item.use_up ? 'Stop prioritising' : 'Use this up'}
+            </button>
+          )}
+          {onSplit && !item.is_leftover && (
+            <button
+              onClick={e => { e.stopPropagation(); onSplit(item) }}
+              className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
+            >
+              Split into parts
             </button>
           )}
           <button
