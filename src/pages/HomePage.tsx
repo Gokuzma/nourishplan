@@ -292,6 +292,18 @@ export function HomePage() {
     [allSlots, nextWeekSlots],
   )
 
+  // Today's week and the one after, whatever day the page shows: how far the plans run
+  const currentWeekStart = usePlanWeekStart(todayString())
+  const followingWeekStart = (() => {
+    const date = new Date(currentWeekStart + 'T00:00:00Z')
+    date.setUTCDate(date.getUTCDate() + 7)
+    return date.toISOString().slice(0, 10)
+  })()
+  const { data: currentPlan, isFetched: currentPlanRead } = useMealPlan(currentWeekStart)
+  const { data: currentWeekSlots = [] } = useMealPlanSlots(currentPlan?.id)
+  const { data: followingPlan, isFetched: followingPlanRead } = useMealPlan(followingWeekStart)
+  const { data: followingWeekSlots = [] } = useMealPlanSlots(followingPlan?.id)
+
   const bulkInsert = useBulkInsertFoodLogs()
   const deleteLog = useDeleteFoodLog()
 
@@ -473,16 +485,25 @@ export function HomePage() {
       {bulkInsert.isPending ? 'Logging…' : `Log all planned (${unloggedSlots.length})`}
     </button>
   )
-  // The page goes forward only as far as there are plans (never short of today): where they stop is where it stops
-  const lastPlannedDate = (() => {
-    const lastIndex = Math.max(-1, ...aheadSlots.filter(slot => slot.meal_id != null || slot.is_placeholder).map(slot => slot.day_index))
-    if (lastIndex < 0) return todayString()
-    const date = new Date(weekStart + 'T00:00:00Z')
+  // The page goes forward only as far as there are plans (never short of today): where they stop is where it stops.
+  // Counted from today's week and the next, whatever day is shown, and from the shown week and the one after it,
+  // so the days ahead stay within reach from a past week and a third planned week is reached from the second
+  const lastDayPlanned = (start: string, slots: { day_index: number; meal_id: string | null; is_placeholder: boolean }[]): string => {
+    const lastIndex = Math.max(-1, ...slots.filter(slot => slot.meal_id != null || slot.is_placeholder).map(slot => slot.day_index))
+    if (lastIndex < 0) return ''
+    const date = new Date(start + 'T00:00:00Z')
     date.setUTCDate(date.getUTCDate() + lastIndex)
-    const last = date.toISOString().slice(0, 10)
-    return last > todayString() ? last : todayString()
-  })()
-  const atPlansEnd = selectedDate >= lastPlannedDate
+    return date.toISOString().slice(0, 10)
+  }
+  const lastPlannedDate = [
+    todayString(),
+    lastDayPlanned(weekStart, aheadSlots),
+    lastDayPlanned(currentWeekStart, currentWeekSlots),
+    lastDayPlanned(followingWeekStart, followingWeekSlots),
+  ].sort().at(-1)!
+  // Until the plans have been read there is no limit to show
+  const plansRead = currentPlanRead && followingPlanRead
+  const atPlansEnd = plansRead && selectedDate >= lastPlannedDate
   // The page can show another day: its headings say which
   const dayOffset = Math.round((new Date(selectedDate + 'T00:00:00Z').getTime() - new Date(todayString() + 'T00:00:00Z').getTime()) / 86400000)
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
@@ -729,8 +750,8 @@ export function HomePage() {
           <input
             type="date"
             value={selectedDate}
-            max={lastPlannedDate}
-            onChange={e => { if (e.target.value) setSelectedDate(e.target.value > lastPlannedDate ? lastPlannedDate : e.target.value) }}
+            max={plansRead ? lastPlannedDate : undefined}
+            onChange={e => { if (e.target.value) setSelectedDate(plansRead && e.target.value > lastPlannedDate ? lastPlannedDate : e.target.value) }}
             className="mono tnum"
             style={{
               background: 'transparent',
