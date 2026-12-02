@@ -1730,6 +1730,8 @@ export type Database = {
         Row: {
           auth: string
           close_day_hour?: number | null
+          evening_hour?: number | null
+          morning_hour?: number | null
           time_zone?: string | null
           created_at: string
           endpoint: string
@@ -1741,6 +1743,8 @@ export type Database = {
         Insert: {
           auth: string
           close_day_hour?: number | null
+          evening_hour?: number | null
+          morning_hour?: number | null
           time_zone?: string | null
           created_at?: string
           endpoint: string
@@ -1752,6 +1756,8 @@ export type Database = {
         Update: {
           auth?: string
           close_day_hour?: number | null
+          evening_hour?: number | null
+          morning_hour?: number | null
           time_zone?: string | null
           created_at?: string
           endpoint?: string

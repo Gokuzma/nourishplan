@@ -1,0 +1,109 @@
+// The words of the morning and evening notifications: what is on the plan
+// today, and what to prep and take out of the freezer tonight. A shorter,
+// simpler reading than the Today page, which stays the place to check: it
+// does not know this week's ingredient swaps, and matches a recipe's meat to
+// the freezer by name only.
+
+export interface DigestSlot {
+  slot_name: string;
+  slot_order: number;
+  fill_source: string | null;
+  leftover_of_day: number | null;
+  is_placeholder: boolean;
+  meal_name: string | null;
+  recipe_id: string | null;
+}
+
+export interface DigestIngredient {
+  recipe_id: string;
+  ingredient_type: string;
+  ingredient_id: string | null;
+  ingredient_name: string | null;
+}
+
+export interface DigestStock {
+  food_id: string | null;
+  food_name: string;
+  storage_location: string;
+}
+
+/** The first day (YYYY-MM-DD) of the plan week a date falls in, for a household whose week starts on `weekStartDay` (0 = Sunday). */
+export function weekStartOf(date: string, weekStartDay: number): string {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() - weekStartDay + 7) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** The date `days` after a date. */
+export function addDays(date: string, days: number): string {
+  const d = new Date(date + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+const isLeftovers = (slot: DigestSlot) => slot.fill_source === "leftover" || slot.leftover_of_day != null;
+
+/** "Breakfast: Oats · Lunch: leftovers of Curry · Dinner: Tacos"; null when nothing is planned. */
+export function morningText(slots: DigestSlot[]): string | null {
+  const parts = [...slots]
+    .sort((a, b) => a.slot_order - b.slot_order)
+    .filter((slot) => slot.meal_name || slot.is_placeholder)
+    .map((slot) => `${slot.slot_name}: ${slot.meal_name ? (isLeftovers(slot) ? `leftovers of ${slot.meal_name}` : slot.meal_name) : "to decide"}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+const MEAT = /\b(chicken|beef|pork|turkey|lamb|veal|duck|steak|roast|ribs?|chops?|mince|sausages?|bacon|shrimp|prawns?|salmon|cod|tilapia|haddock|halibut|trout|tuna|fish|scallops?|mussels|crab|lobster)\b/i;
+const NOT_THAWED = /broth|stock|bouillon|soup|gravy|sauce|canned|tinned/i;
+const NOISE = new Set(["boneless", "skinless", "bone", "in", "skin", "on", "fresh", "frozen", "raw", "large", "medium", "small", "lean", "extra", "whole", "pieces", "piece", "the", "of", "and"]);
+
+/** The words that say what a food is: lower case, plural endings and trimmings dropped, in order. */
+function plainWords(name: string): string {
+  return name.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/)
+    .filter((word) => word && !NOISE.has(word))
+    .map((word) => word.replace(/(es|s)$/, (ending) => (word.length - ending.length >= 3 ? "" : ending)))
+    .sort()
+    .join(" ");
+}
+
+function sameFood(ingredient: DigestIngredient, item: DigestStock): boolean {
+  if (ingredient.ingredient_id && item.food_id && ingredient.ingredient_id === item.food_id) return true;
+  const name = (ingredient.ingredient_name ?? "").trim().toLowerCase();
+  if (!name) return false;
+  if (item.food_name.trim().toLowerCase() === name) return true;
+  const plain = plainWords(name);
+  return plain !== "" && plain === plainWords(item.food_name);
+}
+
+/**
+ * What to do tonight for the meals of the next two days: the recipes prepped
+ * the night before (tomorrow's), and the meat and fish held only in the
+ * freezer that their recipes use. Null when there is nothing to do.
+ */
+export function eveningText(input: {
+  tomorrow: DigestSlot[];
+  dayAfter: DigestSlot[];
+  prepAheadRecipeIds: Set<string>;
+  ingredients: DigestIngredient[];
+  inventory: DigestStock[];
+}): string | null {
+  const cooked = (slot: DigestSlot) => !!slot.recipe_id && !!slot.meal_name && !isLeftovers(slot) && slot.fill_source !== "ready_meal";
+  const prep = input.tomorrow
+    .filter((slot) => cooked(slot) && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead"))
+    .map((slot) => slot.meal_name!);
+  const thaw: string[] = [];
+  for (const slot of [...input.tomorrow, ...input.dayAfter].filter(cooked)) {
+    for (const ingredient of input.ingredients) {
+      if (ingredient.recipe_id !== slot.recipe_id || ingredient.ingredient_type !== "food") continue;
+      const name = ingredient.ingredient_name ?? "";
+      if (!MEAT.test(name) || NOT_THAWED.test(name)) continue;
+      const held = input.inventory.filter((item) => sameFood(ingredient, item));
+      if (held.length === 0 || held.some((item) => item.storage_location !== "freezer")) continue;
+      if (!thaw.includes(held[0].food_name)) thaw.push(held[0].food_name);
+    }
+  }
+  const parts = [
+    prep.length > 0 ? `Prep tonight: ${[...new Set(prep)].join(", ")}.` : "",
+    thaw.length > 0 ? `Take out of the freezer: ${thaw.join(", ")}.` : "",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" ") : null;
+}

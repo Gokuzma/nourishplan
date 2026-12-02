@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { getPushStatus, subscribeToPush, unsubscribeFromPush, refreshPushHousehold, type PushStatus } from '../../lib/push'
 
+type ReminderField = 'morning_hour' | 'evening_hour' | 'close_day_hour'
+
+const REMINDERS: { field: ReminderField; label: string; aria: string }[] = [
+  { field: 'morning_hour', label: 'Send me the day\'s plan at', aria: 'Time of the morning plan notification' },
+  { field: 'evening_hour', label: 'Tell me what to prep and thaw at', aria: 'Time of the prep and thaw notification' },
+  { field: 'close_day_hour', label: 'Remind me to close the day at', aria: 'Time of the close the day reminder' },
+]
+
 interface NotificationsSectionProps {
   userId: string
   householdId: string
@@ -11,8 +19,8 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
   const [status, setStatus] = useState<PushStatus | 'loading'>('loading')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // The hour (0-23, local) to be asked to close the day; null for no reminder
-  const [closeDayHour, setCloseDayHour] = useState<number | null>(null)
+  // The hours (0-23, local) of the reminders this person chose; null for none
+  const [hours, setHours] = useState<Record<ReminderField, number | null>>({ morning_hour: null, evening_hour: null, close_day_hour: null })
   const [hourSaved, setHourSaved] = useState(false)
 
   useEffect(() => {
@@ -29,19 +37,24 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
   useEffect(() => {
     if (status !== 'subscribed') return
     let cancelled = false
-    supabase.from('push_subscriptions').select('close_day_hour').eq('user_id', userId).not('close_day_hour', 'is', null).limit(1)
-      .then(({ data }) => { if (!cancelled) setCloseDayHour(data?.[0]?.close_day_hour ?? null) })
+    supabase.from('push_subscriptions').select('morning_hour, evening_hour, close_day_hour').eq('user_id', userId)
+      .then(({ data }) => {
+        if (cancelled) return
+        // Any device's choice stands for all of them
+        const chosen = (field: ReminderField) => (data ?? []).map(row => row[field]).find(hour => hour != null) ?? null
+        setHours({ morning_hour: chosen('morning_hour'), evening_hour: chosen('evening_hour'), close_day_hour: chosen('close_day_hour') })
+      })
     return () => { cancelled = true }
   }, [status, userId])
 
   // Kept on every device this person gets notifications on, with the time zone the hour is in
-  async function handleCloseDayHour(hour: number | null) {
-    setCloseDayHour(hour)
+  async function handleHour(field: ReminderField, hour: number | null) {
+    setHours(current => ({ ...current, [field]: hour }))
     setHourSaved(false)
     setError(null)
     const { error: saveError } = await supabase
       .from('push_subscriptions')
-      .update({ close_day_hour: hour, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      .update({ [field]: hour, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
       .eq('user_id', userId)
     if (saveError) setError('Could not save the reminder time.')
     else setHourSaved(true)
@@ -77,7 +90,7 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
   return (
     <div style={{ padding: '14px 0' }}>
       <p className="serif-italic mb-3" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-        Get a nudge when a draft plan is ready or leftovers are about to expire, and a reminder to close the day if you want one.
+        Get a nudge when a draft plan is ready or leftovers are about to expire, and, if you choose a time below, the day's plan in the morning, what to prep and thaw in the evening, and a reminder to close the day.
       </p>
       {status === 'loading' ? null : status === 'unsupported' ? (
         <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
@@ -97,22 +110,26 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
             {busy ? 'Disabling...' : 'Disable'}
           </button>
         </div>
-        <label className="flex items-center gap-2 flex-wrap mt-3" style={{ fontSize: 13 }}>
-          <span>Remind me to close the day at</span>
-          <select
-            value={closeDayHour ?? ''}
-            onChange={event => handleCloseDayHour(event.target.value === '' ? null : Number(event.target.value))}
-            aria-label="Time of the close the day reminder"
-            style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', color: 'var(--ink)' }}
-          >
-            <option value="">no reminder</option>
-            {Array.from({ length: 24 }, (_, hour) => (
-              <option key={hour} value={hour}>{new Date(2000, 0, 1, hour).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })}</option>
-            ))}
-          </select>
-          {hourSaved && <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>Saved</span>}
-        </label>
-        <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>Sent on the hour, to your devices with notifications on, unless the day is already closed.</p>
+        {REMINDERS.map(reminder => (
+          <label key={reminder.field} className="flex items-center gap-2 flex-wrap mt-3" style={{ fontSize: 13 }}>
+            <span>{reminder.label}</span>
+            <select
+              value={hours[reminder.field] ?? ''}
+              onChange={event => handleHour(reminder.field, event.target.value === '' ? null : Number(event.target.value))}
+              aria-label={reminder.aria}
+              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', color: 'var(--ink)' }}
+            >
+              <option value="">no reminder</option>
+              {Array.from({ length: 24 }, (_, hour) => (
+                <option key={hour} value={hour}>{new Date(2000, 0, 1, hour).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })}</option>
+              ))}
+            </select>
+          </label>
+        ))}
+        {hourSaved && <p className="mono mt-2" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>Saved</p>}
+        <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
+          Sent on the hour, to your devices with notifications on. The morning one is skipped on a day with nothing planned, the evening one when there is nothing to prep or thaw, and closing the day once it is closed.
+        </p>
         </>
       ) : (
         <button onClick={handleEnable} disabled={busy} className="btn btn-primary btn-sm">

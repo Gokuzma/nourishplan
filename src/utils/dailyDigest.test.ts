@@ -1,0 +1,63 @@
+import { describe, it, expect } from 'vitest'
+import { eveningText, morningText, weekStartOf, type DigestSlot } from '../../supabase/functions/_shared/dailyDigest'
+
+const slot = (slot_name: string, slot_order: number, meal_name: string | null, extra: Partial<DigestSlot> = {}): DigestSlot => ({
+  slot_name, slot_order, meal_name, fill_source: null, leftover_of_day: null, is_placeholder: false, recipe_id: meal_name ? `r-${meal_name}` : null, ...extra,
+})
+
+describe('weekStartOf', () => {
+  it('finds the Monday of a week that starts on Monday', () => {
+    expect(weekStartOf('2026-12-02', 1)).toBe('2026-11-30')
+    expect(weekStartOf('2026-11-30', 1)).toBe('2026-11-30')
+    expect(weekStartOf('2026-12-06', 1)).toBe('2026-11-30')
+  })
+})
+
+describe('morningText', () => {
+  it('lists the day in order, with leftovers and open meals said as such', () => {
+    expect(morningText([
+      slot('Dinner', 3, null, { is_placeholder: true }),
+      slot('Breakfast', 1, 'Oats'),
+      slot('Lunch', 2, 'Curry', { fill_source: 'leftover' }),
+    ])).toBe('Breakfast: Oats · Lunch: leftovers of Curry · Dinner: to decide')
+  })
+
+  it('says nothing for an empty day', () => {
+    expect(morningText([slot('Breakfast', 1, null)])).toBeNull()
+  })
+})
+
+describe('eveningText', () => {
+  const base = { tomorrow: [], dayAfter: [], prepAheadRecipeIds: new Set<string>(), ingredients: [], inventory: [] }
+
+  it('names what to prep and what to take out of the freezer', () => {
+    const text = eveningText({
+      tomorrow: [slot('Breakfast', 1, 'Overnight Oats'), slot('Dinner', 3, 'Shrimp Curry')],
+      dayAfter: [slot('Dinner', 3, 'Roast Chicken')],
+      prepAheadRecipeIds: new Set(['r-Overnight Oats']),
+      ingredients: [
+        { recipe_id: 'r-Shrimp Curry', ingredient_type: 'food', ingredient_id: null, ingredient_name: 'shrimp' },
+        { recipe_id: 'r-Shrimp Curry', ingredient_type: 'food', ingredient_id: null, ingredient_name: 'chicken broth' },
+        { recipe_id: 'r-Roast Chicken', ingredient_type: 'food', ingredient_id: null, ingredient_name: 'chicken thighs' },
+      ],
+      inventory: [
+        { food_id: null, food_name: 'Frozen Shrimp', storage_location: 'freezer' },
+        { food_id: null, food_name: 'Chicken Thighs', storage_location: 'freezer' },
+        { food_id: null, food_name: 'Chicken Nuggets', storage_location: 'freezer' },
+      ],
+    })
+    expect(text).toBe('Prep tonight: Overnight Oats. Take out of the freezer: Frozen Shrimp, Chicken Thighs.')
+  })
+
+  it('leaves out a food that is also in the fridge, and says nothing when there is nothing to do', () => {
+    expect(eveningText({
+      ...base,
+      tomorrow: [slot('Dinner', 3, 'Roast Chicken')],
+      ingredients: [{ recipe_id: 'r-Roast Chicken', ingredient_type: 'food', ingredient_id: null, ingredient_name: 'chicken thighs' }],
+      inventory: [
+        { food_id: null, food_name: 'Chicken Thighs', storage_location: 'freezer' },
+        { food_id: null, food_name: 'Chicken Thighs', storage_location: 'fridge' },
+      ],
+    })).toBeNull()
+  })
+})
