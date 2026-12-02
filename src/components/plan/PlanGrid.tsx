@@ -1334,6 +1334,7 @@ export function PlanGrid({
           memberType={selectedMemberType ?? 'user'}
           suggestedServings={logModalState.suggestedServings}
           planId={planId}
+          cookScale={eatersBySlotId ? cookScaleBySlotId?.get(cookBreakdown(logModalState.slot, slots, eatersBySlotId, weekStart).cooked.id) : undefined}
         />
       )}
 

@@ -64,3 +64,17 @@ export function convertQuantity(quantity: number, from: PortionUnit, to: Portion
   const converted = (quantity * from.grams) / to.grams
   return Math.round(converted * 100) / 100 || 0.01
 }
+
+/**
+ * The units a portion of a cooked recipe can be counted in. Here `grams` is
+ * the servings in one of the unit: a percent of the batch is a hundredth of
+ * everything the cook makes, and a gram of the finished dish is known once a
+ * batch has been weighed.
+ */
+export function mealUnits(recipeServings: number, cookScale: number | undefined, cookedGramsPerServing: number | null | undefined): PortionUnit[] {
+  const units: PortionUnit[] = [{ description: 'servings', grams: 1 }]
+  const made = recipeServings * (cookScale != null && cookScale > 0 ? cookScale : 1)
+  if (made > 0) units.push({ description: '% of the batch', grams: made / 100 })
+  if (cookedGramsPerServing != null && cookedGramsPerServing > 0) units.push({ description: 'g cooked', grams: 1 / cookedGramsPerServing })
+  return units
+}

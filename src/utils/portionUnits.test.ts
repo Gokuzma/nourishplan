@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { convertQuantity, unitsForFood, unitsForLog } from './portionUnits'
+import { convertQuantity, mealUnits, unitsForFood, unitsForLog } from './portionUnits'
 
 describe('unitsForFood', () => {
   it('gives a liquid its serving, then spoons, cups and millilitres', () => {
@@ -37,5 +37,20 @@ describe('convertQuantity', () => {
   it('keeps the amount of food the same', () => {
     expect(convertQuantity(1, { description: 'cup', grams: 250 }, { description: 'tbsp', grams: 15 })).toBe(16.67)
     expect(convertQuantity(2, { description: 'tbsp', grams: 15 }, { description: 'ml', grams: 1 })).toBe(30)
+  })
+})
+
+describe('mealUnits', () => {
+  it('counts a share of everything the cook makes', () => {
+    // serves 2, made 3 times: 6 servings, so a third of the batch is 2 servings
+    const percent = mealUnits(2, 3, null)[1]
+    expect(percent.description).toBe('% of the batch')
+    expect(33.33 * percent.grams).toBeCloseTo(2, 2)
+  })
+
+  it('offers grams of the finished dish only once a batch was weighed', () => {
+    expect(mealUnits(4, 1, null).map(unit => unit.description)).toEqual(['servings', '% of the batch'])
+    const grams = mealUnits(4, 1, 300)[2]
+    expect(450 * grams.grams).toBeCloseTo(1.5, 5)
   })
 })
