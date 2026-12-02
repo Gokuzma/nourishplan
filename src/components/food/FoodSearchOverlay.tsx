@@ -156,6 +156,11 @@ function buildUnits(food: NormalizedFoodResult): PortionUnit[] {
       description: p.description,
       grams: p.grams,
     }))
+  // A liquid is measured by the spoon or the cup: a splash of milk in a coffee
+  if (food.liquid) {
+    units.push({ description: 'tsp', grams: 5 }, { description: 'tbsp', grams: 15 }, { description: 'cup', grams: 250 }, { description: 'ml', grams: 1 })
+    return units
+  }
   units.push(GRAMS_UNIT)
   return units
 }
