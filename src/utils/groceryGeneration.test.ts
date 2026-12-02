@@ -766,6 +766,8 @@ describe('stockName', () => {
     expect(stockName('beef')).not.toBe(stockName('Ground Beef'))
     expect(stockName('milk')).not.toBe(stockName('Almond Milk'))
     expect(stockName('rice')).not.toBe(stockName('Rice Crackers'))
+    expect(stockName('fresh ginger')).not.toBe(stockName('Ground Ginger'))
+    expect(stockName('mustard')).not.toBe(stockName('Ground Mustard'))
   })
 })
 
@@ -785,6 +787,16 @@ describe('subtractInventory: what is in the house under another name or without 
       [makeInventoryItem({ food_id: null, food_name: 'Cinnamon', quantity_remaining: 1, unit: 'units' })],
     )
     expect(needToBuy).toHaveLength(0)
+    expect(alreadyHave).toHaveLength(1)
+  })
+
+  it('compares counts when the recipes ask by count: 2 cans in the house do not cover 4', () => {
+    const { needToBuy, alreadyHave } = subtractInventory(
+      [{ food_id: null, food_name: 'Condensed Cream Of Mushroom Soup', total_grams: 1136, shop_unit: 'can (284 ml)', shop_amount: 4 }],
+      [makeInventoryItem({ food_id: null, food_name: 'Condensed Cream Of Mushroom Soup', quantity_remaining: 2, unit: 'units' })],
+    )
+    expect(needToBuy).toHaveLength(1)
+    expect(needToBuy[0].shop_amount).toBe(2)
     expect(alreadyHave).toHaveLength(1)
   })
 

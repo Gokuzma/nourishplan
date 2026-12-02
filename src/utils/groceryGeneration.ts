@@ -404,18 +404,21 @@ const NAME_NOISE = new Set([
   'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
   'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw',
 ])
-const GROUND_MEATS = new Set(['beef', 'pork', 'turkey', 'chicken', 'lamb', 'veal', 'bison'])
+// Spices where "ground" says nothing: a recipe's "black pepper" is the jar of
+// Ground Black Pepper. Elsewhere it matters (ground beef, ground ginger and
+// fresh ginger, ground mustard and the yellow kind), so it stays.
+const GROUND_SPICES = new Set(['black', 'white', 'pepper', 'cumin', 'cinnamon', 'nutmeg', 'cardamom', 'allspice', 'turmeric', 'paprika', 'sumac'])
 
 /**
  * A food's name cut down to what it is, for telling that a recipe's
  * ingredient and something in the house are the same food: lower case, no
  * punctuation, plurals and describing words dropped, words in a fixed order.
- * "Ground" stays on a meat (ground beef is not beef) and goes from a spice.
+ * "Ground" goes only from the spices sold no other way (GROUND_SPICES).
  */
 export function stockName(name: string): string {
   const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
   return words
-    .filter((word, index) => (word === 'ground' ? GROUND_MEATS.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
+    .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
     .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
     .sort()
     .join(' ')
@@ -461,10 +464,16 @@ export function subtractInventory(
       const plain = stockName(ingredient.food_name)
       if (plain) matched = inventoryItems.filter(item => item.removed_at === null && stockName(item.food_name) === plain)
     }
-    // A jar or bag kept by count with no weight entered cannot be measured
-    // against a recipe: it is in the house, so it is taken to cover the need
-    const unweighed = matched.some(item => item.removed_at === null && item.quantity_remaining > 0 && itemGrams(item, gramsEach) === null)
-    const available = unweighed ? Math.max(stockOf(matched), ingredient.total_grams) : stockOf(matched)
+    // A jar or bag kept by count with no weight entered cannot be weighed
+    // against a recipe. When the recipes ask by count too (4 cans), the counts
+    // are compared; otherwise it is in the house and is taken to cover the need.
+    const unweighed = matched.filter(item => item.removed_at === null && item.quantity_remaining > 0 && itemGrams(item, gramsEach) === null)
+    let available = stockOf(matched)
+    if (unweighed.length > 0) {
+      const count = unweighed.reduce((sum, item) => sum + item.quantity_remaining, 0)
+      const share = ingredient.shop_unit != null && ingredient.shop_amount ? Math.min(1, count / ingredient.shop_amount) : 1
+      available = Math.min(ingredient.total_grams, available + ingredient.total_grams * share)
+    }
     let toClaim = Math.min(available, ingredient.total_grams)
     for (const item of matched) {
       const left = remaining.get(item) ?? 0
