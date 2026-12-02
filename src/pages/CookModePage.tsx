@@ -750,6 +750,18 @@ export function CookModePage() {
                 </span>
               )}
             </div>
+            {/* A step ticked off by mistake, or one to do again: it becomes the step in hand */}
+            {isCompleted && activeSessionId && activeSession?.status === 'in_progress' && (
+              <button
+                type="button"
+                onClick={() => updateStep.mutate({ sessionId: activeSessionId, stepId, patch: { completed_at: null, completed_by: null, timer_started_at: null } })}
+                disabled={updateStep.isPending}
+                aria-label={`Go back to step ${idx + 1}`}
+                className="text-xs text-text/50 underline shrink-0"
+              >
+                Undo
+              </button>
+            )}
           </div>
         )
       })}
