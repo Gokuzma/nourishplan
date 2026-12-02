@@ -5,6 +5,7 @@ import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { MealPlan, MealPlanSlot, Meal, MealItem } from '../types/database'
 import { plannerLeftoversOf, type SlotDisplay } from '../utils/slotStates'
+import { swappedServing, type Per100 } from '../utils/ingredientSwaps'
 import { getWeekStart } from '../utils/mealPlan'
 import { localToday } from '../utils/localDate'
 
@@ -114,6 +115,75 @@ export function useCreateMealPlan() {
 }
 
 /**
+ * The week's slots with each recipe's serving worked out through this week's
+ * ingredient changes (something used instead, left out or added): the meal
+ * then shows, portions and logs what will really be eaten. A recipe with no
+ * changes is left as stored. If the changes cannot be read, the slots come
+ * back as stored: the plan still shows, with the recipes as written.
+ */
+async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<SlotWithMeal[]> {
+  try {
+    const { data: swaps, error } = await supabase
+      .from('plan_ingredient_swaps')
+      .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams')
+      .eq('plan_id', planId)
+    if (error || !swaps || swaps.length === 0) return slots
+    const recipeIds = [...new Set(swaps.map(swap => swap.recipe_id))]
+    const [ingredientsRes, recipesRes, inventoryRes] = await Promise.all([
+      supabase
+        .from('recipe_ingredients')
+        .select('recipe_id, ingredient_type, ingredient_id, ingredient_name, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g')
+        .in('recipe_id', recipeIds),
+      supabase.from('recipes').select('id, servings').in('id', recipeIds),
+      supabase
+        .from('inventory_items')
+        .select('food_name, serving_grams, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g')
+        .is('removed_at', null)
+        .not('serving_calories', 'is', null)
+        .gt('serving_grams', 0),
+    ])
+    if (ingredientsRes.error || recipesRes.error || inventoryRes.error) return slots
+    // What the house knows of a food, per 100 g, from the serving saved on it
+    const nutritionOf = (foodName: string): Per100 | null => {
+      const name = foodName.trim().toLowerCase()
+      const item = (inventoryRes.data ?? []).find(candidate => candidate.food_name.trim().toLowerCase() === name)
+      if (!item || !item.serving_grams) return null
+      const per100 = (value: number | null) => ((value ?? 0) / Number(item.serving_grams)) * 100
+      return { calories: per100(item.serving_calories), protein: per100(item.serving_protein_g), fat: per100(item.serving_fat_g), carbs: per100(item.serving_carbs_g) }
+    }
+    const servingByRecipeId = new Map<string, Per100>()
+    for (const recipeId of recipeIds) {
+      const serving = swappedServing(
+        (ingredientsRes.data ?? []).filter(ingredient => ingredient.recipe_id === recipeId) as Parameters<typeof swappedServing>[0],
+        swaps.filter(swap => swap.recipe_id === recipeId) as Parameters<typeof swappedServing>[1],
+        (recipesRes.data ?? []).find(recipe => recipe.id === recipeId)?.servings ?? 1,
+        nutritionOf,
+      )
+      if (serving) servingByRecipeId.set(recipeId, serving)
+    }
+    if (servingByRecipeId.size === 0) return slots
+    return slots.map(slot => {
+      if (!slot.meals || !slot.meals.meal_items.some(item => item.item_type === 'recipe' && servingByRecipeId.has(item.item_id))) return slot
+      return {
+        ...slot,
+        meals: {
+          ...slot.meals,
+          // A recipe item is stored as 100 g at per-serving values
+          meal_items: slot.meals.meal_items.map(item => {
+            const serving = item.item_type === 'recipe' ? servingByRecipeId.get(item.item_id) : undefined
+            return serving
+              ? { ...item, quantity_grams: 100, calories_per_100g: serving.calories, protein_per_100g: serving.protein, fat_per_100g: serving.fat, carbs_per_100g: serving.carbs }
+              : item
+          }),
+        },
+      }
+    })
+  } catch {
+    return slots
+  }
+}
+
+/**
  * Returns all slots for a plan, joined with meals and their meal_items.
  * Enabled only when planId is truthy.
  */
@@ -129,7 +199,7 @@ export function useMealPlanSlots(planId: string | undefined) {
         .order('slot_order')
 
       if (error) throw error
-      return (data ?? []) as unknown as SlotWithMeal[]
+      return applyWeekSwaps(planId!, (data ?? []) as unknown as SlotWithMeal[])
     },
     enabled: !!planId,
   })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyIngredientSwaps, swapAmountText, swapFor } from './ingredientSwaps'
+import { applyIngredientSwaps, swapAmountText, swapFor, swappedServing } from './ingredientSwaps'
 
 const food = (name: string, extra: { display_amount?: number | null; display_unit?: string | null } = {}) => ({
   ingredient_type: 'food' as const,
@@ -73,5 +73,30 @@ describe('swapFor', () => {
     const swaps = [{ id: 's1', plan_id: 'p', recipe_id: 'r1', ingredient_name: 'Shredded Cheddar', action: 'omit' as const, with_name: null }]
     expect(swapFor(swaps, 'r1', 'shredded cheddar ')?.id).toBe('s1')
     expect(swapFor(swaps, 'r2', 'Shredded Cheddar')).toBeUndefined()
+  })
+})
+
+describe('swappedServing', () => {
+  const bread = { ...food('Bread'), quantity_grams: 100, calories_per_100g: 250, protein_per_100g: 9, fat_per_100g: 3, carbs_per_100g: 48 }
+  const egg = { ...food('Eggs'), quantity_grams: 100, calories_per_100g: 150, protein_per_100g: 12, fat_per_100g: 10, carbs_per_100g: 1 }
+  const known = (name: string) => (name === 'Tortillas' ? { calories: 300, protein: 8, fat: 7, carbs: 50 } : name === 'Cheese' ? { calories: 400, protein: 25, fat: 33, carbs: 1 } : null)
+
+  it('gives nothing back for a recipe with no changes', () => {
+    expect(swappedServing([bread, egg], [], 2, known)).toBeNull()
+  })
+
+  it('counts a replacement at its own nutrition and amount, and drops what is left out', () => {
+    const swapped = swappedServing([bread, egg], [{ ingredient_name: 'Bread', action: 'swap', with_name: 'Tortillas', with_amount: 1, with_unit: 'each', with_grams: 70 }], 2, known)
+    // 70 g of tortilla (210 kcal) + 100 g of egg (150 kcal), over 2 servings
+    expect(swapped?.calories).toBeCloseTo(180)
+    const without = swappedServing([bread, egg], [{ ingredient_name: 'Bread', action: 'omit', with_name: null }], 2, known)
+    expect(without?.calories).toBeCloseTo(75)
+  })
+
+  it('keeps the original figures for a replacement the house knows nothing about, and adds a known addition', () => {
+    const unknown = swappedServing([bread], [{ ingredient_name: 'Bread', action: 'swap', with_name: 'Mystery Loaf', with_amount: null, with_unit: null, with_grams: null }], 1, known)
+    expect(unknown?.calories).toBeCloseTo(250)
+    const added = swappedServing([bread], [{ ingredient_name: 'Cheese', action: 'add', with_name: null, with_amount: 50, with_unit: 'g', with_grams: 50 }], 1, known)
+    expect(added?.calories).toBeCloseTo(450)
   })
 })
