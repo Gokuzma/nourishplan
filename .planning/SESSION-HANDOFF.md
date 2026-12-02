@@ -1,5 +1,19 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## START HERE: state at the end of 2026-12-01 (about 23:30 Eastern)
+
+**Local commits not pushed** (run `git log origin/main..main`): the docs commits, and "plan calories follow the week's swaps". That last one passes the unit tests but was **never checked in a browser**: check it on the Sim family (a swap on a planned recipe should change the meal's kcal on the Plan page and on Today, and what a log of it records) before pushing. `main` deploys on push.
+
+**Deployments:** the daily limit was reached (L-087). The live site is at `7d2d8f4`. `0152d70` (ml for liquids) is pushed but not deployed. After the limit resets, one push deploys everything.
+
+**Database outage:** at about 23:05 the Supabase project stopped answering (db, rest and auth unhealthy; sign-in showed Cloudflare 521) while the provider's status page was green. Stacy asked for a restart; `POST /v1/projects/<ref>/restart` brought it back at 23:23 and her row counts matched. Cause not found (not disk: 28 MB; connections afterwards 14 of 60). It followed a very heavy evening on the free tier, including many Playwright runs against the same database. If it recurs, tell Greg: it would point at the instance being too small.
+
+**Asked for, not done:**
+- A "plan: 1.5 servings" note on a logged planned meal (Stacy said "sure").
+- A plan for the mixed slot (Fri lunch: one person leftovers, the other a quick meal). She asked for a plan first, not a build.
+- Her question "is this ok?" about freezer notices and Tomorrow not seeing next week's plan on the last two days of a week: not answered. Recommended answer: fix it by also reading the next plan's first two days.
+- Cook mode: she wants to look at it "tomorrow or the next day"; she has not said what is broken.
+
 ## 2026-12-01, late evening (on `main`; migrations through 083 applied)
 
 **NOT LIVE:** commit `0152d70` (a liquid's serving reads in ml) and anything after it. Vercel answered "Deployment rate limited — retry in 24 hours" (the free plan's 100 deployments a day; L-087). Nothing retries by itself: the next push after the limit resets deploys the head. Live as of this note: everything up to `7d2d8f4`.
