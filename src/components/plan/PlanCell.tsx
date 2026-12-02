@@ -7,6 +7,7 @@ import { Chip } from '../editorial'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import { DropActionMenu } from './DropActionMenu'
 import { FreezerPortions } from './FreezerPortions'
+import { HouseFoodNutrition } from './HouseFoodNutrition'
 import { slotFillLabels } from '../../utils/slotFill'
 import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -122,6 +123,7 @@ export function PlanCell({
 
   const kcal = calcSlotKcal(slot)
   const occupied = slot?.meal_id != null && slot?.meals != null
+  const houseFoodItem = slot?.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
   const fillLabels = occupied ? slotFillLabels(slot) : []
   // Held by hand with no meal in it: left open, or leftovers of a meal not planned yet
   const heldOpen = !occupied && isOpenSlot(slot)
@@ -244,6 +246,7 @@ export function PlanCell({
                 view recipe
               </button>
             )}
+            {!onView && houseFoodItem && <HouseFoodNutrition item={houseFoodItem} name={slot.meals!.name} />}
           </div>
           {eaters && eaters.length > 0 && (
             <div style={{ marginTop: 3 }}><EaterDots eaters={eaters} /></div>
