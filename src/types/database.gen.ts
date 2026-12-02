@@ -2009,6 +2009,33 @@ export type Database = {
         }
         Relationships: []
       }
+      day_closings: {
+        Row: {
+          closed_at: string
+          closed_by: string | null
+          day: string
+          household_id: string
+          id: string
+          items_changed: number
+        }
+        Insert: {
+          closed_at?: string
+          closed_by?: string | null
+          day: string
+          household_id: string
+          id?: string
+          items_changed?: number
+        }
+        Update: {
+          closed_at?: string
+          closed_by?: string | null
+          day?: string
+          household_id?: string
+          id?: string
+          items_changed?: number
+        }
+        Relationships: []
+      }
       plan_ingredient_swaps: {
         Row: {
           action: string

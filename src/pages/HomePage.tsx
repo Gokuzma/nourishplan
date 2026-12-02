@@ -27,6 +27,7 @@ import { InventorySummaryWidget } from '../components/inventory/InventorySummary
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { RecipePeek } from '../components/plan/RecipePeek'
+import { CloseDay } from '../components/plan/CloseDay'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 import type { FoodLog } from '../types/database'
@@ -230,7 +231,7 @@ export function HomePage() {
     ?? daySlots[0]
     ?? null
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
-  const { cookScaleBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  const { cookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
   // A meal's name opens its recipe over the page, as "view recipe" does on the Plan page
   const navigate = useNavigate()
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
@@ -282,6 +283,19 @@ export function HomePage() {
   // What the freezer has to give up for the meals of the next two days
   const thawSection = (
     <ThawNotices slots={allSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={cookScaleBySlotId} />
+  )
+
+  // Taking the day's food out of the inventory: today and days gone by, not days ahead
+  const eaterCounts = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, eaters.length] as const))
+  const closeDaySection = dayOffset <= 0 && (
+    <CloseDay
+      date={selectedDate}
+      daySlots={daySlots}
+      planId={mealPlan?.id}
+      weekStart={weekStart}
+      eatersBySlotId={eaterCounts}
+      cookScaleBySlotId={cookScaleBySlotId}
+    />
   )
 
   // Once dinner time has passed, today's page also shows what tomorrow holds
@@ -591,6 +605,8 @@ export function HomePage() {
 
             {alsoMakingSection}
 
+            {closeDaySection}
+
             {tomorrowSection}
 
             <LeftoverNudge />
@@ -681,6 +697,8 @@ export function HomePage() {
           )}
 
           {alsoMakingSection}
+
+          {closeDaySection}
 
           {tomorrowSection}
 
