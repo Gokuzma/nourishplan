@@ -2175,6 +2175,7 @@ export type Database = {
           created_at: string
           household_id: string
           id: string
+          deductions: Json | null
           is_partial: boolean
           log_date: string
           logged_by: string
@@ -2187,6 +2188,7 @@ export type Database = {
           created_at?: string
           household_id: string
           id?: string
+          deductions?: Json | null
           is_partial?: boolean
           log_date: string
           logged_by: string
@@ -2199,6 +2201,7 @@ export type Database = {
           created_at?: string
           household_id?: string
           id?: string
+          deductions?: Json | null
           is_partial?: boolean
           log_date?: string
           logged_by?: string
