@@ -28,6 +28,7 @@ import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { CloseDay } from '../components/plan/CloseDay'
+import { ManagedMembersLog } from '../components/log/ManagedMembersLog'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 import type { FoodLog } from '../types/database'
@@ -280,6 +281,11 @@ export function HomePage() {
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
   const journalLabel = dayOffset === 0 ? "Today's journal" : dayOffset === 1 ? "Tomorrow's journal" : dayOffset === -1 ? "Yesterday's journal" : `${weekdayName}'s journal`
   const eveningLabel = dayOffset === 0 ? 'Tonight' : dayOffset === 1 ? 'Tomorrow night' : dayOffset === -1 ? 'Last night' : `${weekdayName} night`
+
+  // What the children were given today, whoever logged it
+  const managedLogSection = (
+    <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} />
+  )
 
   // What the freezer has to give up for the meals of the next two days
   const thawSection = (
@@ -578,6 +584,8 @@ export function HomePage() {
 
           {/* COL 3 — Marginalia: tonight + inventory */}
           <div>
+            {managedLogSection}
+
             {thawSection}
 
             {tonightSlot && (
@@ -676,6 +684,8 @@ export function HomePage() {
               onDeleteLog={handleDeleteLog}
             />
           </div>
+
+          {managedLogSection}
 
           {thawSection}
 
