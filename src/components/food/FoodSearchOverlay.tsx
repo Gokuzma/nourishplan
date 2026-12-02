@@ -73,7 +73,7 @@ function MacroText({ food }: { food: NormalizedFoodResult }) {
   return (
     <span className="text-xs text-text/50 shrink-0 ml-2 text-right">
       <span className="font-medium text-text/70">{Math.round(food.calories)}</span>
-      <span> kcal</span>
+      <span> kcal per 100 g</span>
       <span className="hidden sm:inline"> · P {food.protein.toFixed(1)}g · C {food.carbs.toFixed(1)}g · F {food.fat.toFixed(1)}g</span>
     </span>
   )
