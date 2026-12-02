@@ -65,6 +65,9 @@ export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenF
     total.fat += (ing.fat_per_100g ?? 0) * factor
   }
   const steps = recipe?.instructions ?? []
+  // Everything the cook makes, in servings: the recipe as written, times how often the plan makes it
+  const madeServings = servings * (cookScale != null && cookScale > 0 ? cookScale : 1)
+  const leftoverShare = Math.round((1 - portions.reduce((sum, portion) => sum + portion.servings, 0) / madeServings) * 100)
   const changes = swaps.filter(swap => swap.recipe_id === recipeId)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
   const additions = changes.filter(swap => swap.action === 'add')
@@ -126,16 +129,19 @@ export function RecipePeek({ recipeId, planId, cookScale, portions = [], onOpenF
               <ul className="mt-1 text-sm font-sans">
                 {portions.map(portion => {
                   const half = Math.round(portion.servings * 10) / 10
-                  const share = Math.round((portion.servings / servings) * 100)
+                  const share = Math.round((portion.servings / madeServings) * 100)
                   return (
                     <li key={portion.name} className="flex items-baseline justify-between gap-3 py-0.5">
                       <span className="text-text">{portion.name}</span>
-                      <span className="text-text/60 text-right">{half} serving{half === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of the recipe made once</span></span>
+                      <span className="text-text/60 text-right">{half} serving{half === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of what you make</span></span>
                     </li>
                   )
                 })}
               </ul>
-              <p className="text-xs text-text/50 font-sans mt-1">The recipe as written serves {recipe.servings}. Portions come from each person's targets.</p>
+              <p className="text-xs text-text/50 font-sans mt-1">
+                {leftoverShare >= 5 && `About ${leftoverShare}% is left for the leftovers planned from it. `}
+                Portions come from each person's targets.
+              </p>
             </div>
           )}
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
