@@ -26,6 +26,7 @@ import { getUnloggedSlots } from '../utils/foodLogs'
 import { InventorySummaryWidget } from '../components/inventory/InventorySummaryWidget'
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
+import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
@@ -301,6 +302,11 @@ export function HomePage() {
   // What the children were given today, whoever logged it
   const managedLogSection = (
     <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} />
+  )
+
+  // What has to be prepped the night before, for tomorrow and the day after
+  const prepSection = (
+    <PrepAhead slots={allSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={cookScaleBySlotId} renderMeal={slot => mealTitle(slot)} />
   )
 
   // What the freezer has to give up for the meals of the next two days
@@ -652,6 +658,8 @@ export function HomePage() {
 
           {/* COL 3 — Marginalia: tonight + inventory */}
           <div>
+            {prepSection}
+
             {thawSection}
 
             {tonightSlot && (
@@ -744,6 +752,8 @@ export function HomePage() {
           </div>
 
           {managedLogSection}
+
+          {prepSection}
 
           {thawSection}
 

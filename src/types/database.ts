@@ -91,6 +91,8 @@ export interface Recipe {
   instructions: RecipeStep[] | null              // Phase 23 D-01 — null until AI generates
   freezer_friendly: boolean | null               // Phase 23 D-02, D-09 — null until classified
   freezer_shelf_life_weeks: number | null        // Phase 23 D-02
+  /** Has to be prepped the night before it is eaten (overnight oats). */
+  prep_ahead?: boolean
   deleted_at: string | null
   created_at: string
   updated_at: string
