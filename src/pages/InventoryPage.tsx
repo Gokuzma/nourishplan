@@ -17,6 +17,9 @@ import { categorizeFoodName } from '../utils/groceryGeneration'
 // way the grocery list files it
 const foodKind = (category: string) => (item: InventoryItem) => !item.eat_as_is && categorizeFoodName(item.food_name) === category
 const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => boolean }[] = [
+  // Fresh in from a shop, wherever it was filed: to give each its place and details
+  { label: 'Just added', matches: item => Date.now() - new Date(item.created_at).getTime() < 2 * 86400000 },
+  { label: 'No nutrition', matches: item => item.serving_calories == null && !item.is_leftover },
   { label: 'Snacks', matches: item => item.eat_as_is === true },
   { label: 'Ready meals', matches: item => item.is_ready_meal === true },
   { label: 'Use up', matches: item => item.use_up === true },

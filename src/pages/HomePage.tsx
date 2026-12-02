@@ -25,6 +25,7 @@ import {
 import { getUnloggedSlots } from '../utils/foodLogs'
 import { InventorySummaryWidget } from '../components/inventory/InventorySummaryWidget'
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
+import { ThawNotices } from '../components/plan/ThawNotices'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 import type { FoodLog } from '../types/database'
@@ -257,6 +258,32 @@ export function HomePage() {
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
   const journalLabel = dayOffset === 0 ? "Today's journal" : dayOffset === 1 ? "Tomorrow's journal" : dayOffset === -1 ? "Yesterday's journal" : `${weekdayName}'s journal`
   const eveningLabel = dayOffset === 0 ? 'Tonight' : dayOffset === 1 ? 'Tomorrow night' : dayOffset === -1 ? 'Last night' : `${weekdayName} night`
+
+  // What the freezer has to give up for the meals of the next two days
+  const thawSection = (
+    <ThawNotices slots={allSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} />
+  )
+
+  // Once dinner time has passed, today's page also shows what tomorrow holds
+  const savedCutoffs = membership?.households?.meal_cutoff_hours as Record<string, unknown> | null | undefined
+  const dinnerOverHour = typeof savedCutoffs?.Dinner === 'number' ? savedCutoffs.Dinner : 20
+  const tomorrowSlots = dayOffset === 0 && new Date().getHours() >= dinnerOverHour
+    ? allSlots.filter(slot => slot.day_index === dayIndex + 1 && slot.meals).sort((a, b) => a.slot_order - b.slot_order)
+    : []
+  const tomorrowSection = tomorrowSlots.length > 0 && (
+    <div data-testid="tomorrow-preview">
+      <SectionHead label="Tomorrow" aux={`${tomorrowSlots.length}`} />
+      <Rule />
+      <div className="py-2">
+        {tomorrowSlots.map(slot => (
+          <div key={slot.id} className="flex items-baseline gap-2" style={{ padding: '4px 0', fontSize: 14 }}>
+            <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', minWidth: 70 }}>{slot.slot_name}</span>
+            <span>{slot.meals!.name}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
 
   // Cooking planned for the day that is not a meal ("Also making" on the Plan page)
   const { data: planExtras = [] } = usePlanExtras(mealPlan?.id)
@@ -516,6 +543,8 @@ export function HomePage() {
 
           {/* COL 3 — Marginalia: tonight + inventory */}
           <div>
+            {thawSection}
+
             {tonightSlot && (
               <>
                 <SectionHead label={eveningLabel} aux={tonightSlot.slot_name.toUpperCase()} />
@@ -541,6 +570,8 @@ export function HomePage() {
             )}
 
             {alsoMakingSection}
+
+            {tomorrowSection}
 
             <LeftoverNudge />
 
@@ -609,6 +640,8 @@ export function HomePage() {
             />
           </div>
 
+          {thawSection}
+
           {tonightSlot && (
             <>
               <SectionHead label={eveningLabel} aux={tonightSlot.slot_name.toUpperCase()} />
@@ -628,6 +661,8 @@ export function HomePage() {
           )}
 
           {alsoMakingSection}
+
+          {tomorrowSection}
 
           <LeftoverNudge />
 
