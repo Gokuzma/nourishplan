@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyIngredientSwaps, swapFor } from './ingredientSwaps'
+import { applyIngredientSwaps, swapAmountText, swapFor } from './ingredientSwaps'
 
 const food = (name: string, extra: { display_amount?: number | null; display_unit?: string | null } = {}) => ({
   ingredient_type: 'food' as const,
@@ -30,6 +30,22 @@ describe('applyIngredientSwaps', () => {
     expect(swapped.ingredient_id).toBeNull()
     expect(swapped.display_amount).toBeNull()
     expect(swapped.display_unit).toBeNull()
+  })
+
+  it('uses the amount the swap gives: one tortilla for two slices of bread', () => {
+    const [byCount] = applyIngredientSwaps(
+      [food('Whole wheat bread')],
+      [{ ingredient_name: 'Whole wheat bread', action: 'swap', with_name: 'Tortillas', with_amount: 1, with_unit: 'each', with_grams: 70 }],
+    )
+    expect(byCount).toMatchObject({ ingredient_name: 'Tortillas', quantity_grams: 70, display_amount: 1, display_unit: '' })
+    const [byWeight] = applyIngredientSwaps(
+      [food('Shredded Cheddar')],
+      [{ ingredient_name: 'Shredded Cheddar', action: 'swap', with_name: 'Marble Cheddar Cheese', with_amount: 150, with_unit: 'g', with_grams: 150 }],
+    )
+    expect(byWeight).toMatchObject({ quantity_grams: 150, display_amount: null, display_unit: null })
+    expect(swapAmountText({ with_amount: 1, with_unit: 'each' })).toBe('1')
+    expect(swapAmountText({ with_amount: 150, with_unit: 'g' })).toBe('150 g')
+    expect(swapAmountText({ with_amount: null, with_unit: null })).toBe('')
   })
 
   it('does not touch a recipe used as an ingredient', () => {

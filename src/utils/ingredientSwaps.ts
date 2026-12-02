@@ -12,6 +12,11 @@ export interface IngredientSwap {
   action: 'swap' | 'omit'
   /** What is used in its place; null for a leave-out. */
   with_name: string | null
+  /** How much of the replacement, when it is not the original's weight: 1 each, 150 g. */
+  with_amount?: number | null
+  with_unit?: 'g' | 'ml' | 'each' | null
+  /** That amount in grams, when known (a count needs the weight of one). */
+  with_grams?: number | null
 }
 
 function sameName(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -28,6 +33,7 @@ export function swapFor(
 }
 
 interface SwappableIngredient {
+  quantity_grams?: number | null
   ingredient_type: 'food' | 'recipe'
   ingredient_id: string
   ingredient_name?: string | null
@@ -37,14 +43,16 @@ interface SwappableIngredient {
 
 /**
  * A recipe's ingredients with this week's changes made: a left-out ingredient
- * is dropped, a swapped one keeps its weight under the replacement's name. The
- * replacement carries no food id and no "1 can" style amount (those belonged
- * to the food it replaces), so it is matched to the house by its name.
+ * is dropped, a swapped one goes in under the replacement's name with the
+ * swap's own amount, or the original's weight when the swap gives none. The
+ * replacement carries no food id and none of the original's "1 can" style
+ * amount, so it is matched to the house by its name; a swap given by count
+ * ("1 each") is shopped for by count.
  * `swaps` are the changes of this one recipe.
  */
 export function applyIngredientSwaps<T extends SwappableIngredient>(
   ingredients: T[],
-  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name'>[],
+  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams'>[],
 ): T[] {
   if (swaps.length === 0) return ingredients
   return ingredients.flatMap(ingredient => {
@@ -52,12 +60,21 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
     const swap = swaps.find(candidate => sameName(candidate.ingredient_name, ingredient.ingredient_name))
     if (!swap) return [ingredient]
     if (swap.action === 'omit' || !swap.with_name) return []
+    const byCount = swap.with_unit === 'each' && swap.with_amount != null && swap.with_amount > 0
     return [{
       ...ingredient,
       ingredient_id: null as unknown as string,
       ingredient_name: swap.with_name,
-      display_amount: null,
-      display_unit: null,
+      ...(swap.with_grams != null && swap.with_grams > 0 ? { quantity_grams: swap.with_grams } : {}),
+      display_amount: byCount ? swap.with_amount! : null,
+      display_unit: byCount ? '' : null,
     }]
   })
+}
+
+/** "1", "150 g": the amount a swap gives, for showing beside the replacement; empty when it gives none. */
+export function swapAmountText(swap: Pick<IngredientSwap, 'with_amount' | 'with_unit'>): string {
+  if (swap.with_amount == null || !swap.with_unit) return ''
+  const amount = Math.round(swap.with_amount * 100) / 100
+  return swap.with_unit === 'each' ? `${amount}` : `${amount} ${swap.with_unit}`
 }
