@@ -11,7 +11,7 @@ import {
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { useMealPlanSlots, useAssignSlot, useClearSlot, useHoldSlot, useToggleLock, type SlotHold } from '../../hooks/useMealPlan'
+import { useMealPlanSlots, useAssignSlot, useClearSlot, useHoldSlot, useToggleLock, useLockWeek, type SlotHold } from '../../hooks/useMealPlan'
 import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
@@ -340,6 +340,9 @@ export function PlanGrid({
   const clearSlot = useClearSlot()
   const holdSlot = useHoldSlot()
   const toggleLock = useToggleLock()
+  const lockWeek = useLockWeek()
+  const lockableSlots = slots.filter(s => s.meal_id && s.leftover_of_day == null)
+  const weekLocked = lockableSlots.length > 0 && lockableSlots.every(s => s.is_locked)
   const getOrCreateMealForRecipe = useGetOrCreateMealForRecipe()
   const queryClient = useQueryClient()
 
@@ -998,6 +1001,18 @@ export function PlanGrid({
             onClick={() => setBatchPrepOpen(true)}
             disabled={slots.filter(s => s.meal_id).length === 0}
           />
+          {lockableSlots.length > 0 && (
+            <button
+              type="button"
+              onClick={() => lockWeek.mutate({ planId, isLocked: !weekLocked })}
+              disabled={lockWeek.isPending || isGenerating}
+              aria-pressed={weekLocked}
+              title={weekLocked ? 'Every meal is locked: Generate will not change this week' : 'Lock every meal so Generate leaves this week as it is'}
+              className="btn"
+            >
+              {weekLocked ? 'Unlock the week' : 'Lock the week'}
+            </button>
+          )}
           {latestGeneration?.completed_at && (
             <GenerationJobBadge completedAt={latestGeneration.completed_at} />
           )}
