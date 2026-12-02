@@ -473,6 +473,16 @@ export function HomePage() {
       {bulkInsert.isPending ? 'Logging…' : `Log all planned (${unloggedSlots.length})`}
     </button>
   )
+  // The page goes forward only as far as there are plans (never short of today): where they stop is where it stops
+  const lastPlannedDate = (() => {
+    const lastIndex = Math.max(-1, ...aheadSlots.filter(slot => slot.meal_id != null || slot.is_placeholder).map(slot => slot.day_index))
+    if (lastIndex < 0) return todayString()
+    const date = new Date(weekStart + 'T00:00:00Z')
+    date.setUTCDate(date.getUTCDate() + lastIndex)
+    const last = date.toISOString().slice(0, 10)
+    return last > todayString() ? last : todayString()
+  })()
+  const atPlansEnd = selectedDate >= lastPlannedDate
   // The page can show another day: its headings say which
   const dayOffset = Math.round((new Date(selectedDate + 'T00:00:00Z').getTime() - new Date(todayString() + 'T00:00:00Z').getTime()) / 86400000)
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
@@ -719,7 +729,8 @@ export function HomePage() {
           <input
             type="date"
             value={selectedDate}
-            onChange={e => setSelectedDate(e.target.value)}
+            max={lastPlannedDate}
+            onChange={e => { if (e.target.value) setSelectedDate(e.target.value > lastPlannedDate ? lastPlannedDate : e.target.value) }}
             className="mono tnum"
             style={{
               background: 'transparent',
@@ -740,10 +751,16 @@ export function HomePage() {
               setSelectedDate(d.toISOString().slice(0, 10))
             }}
             aria-label="Next day"
+            disabled={atPlansEnd}
+            title={atPlansEnd ? 'Nothing is planned after this day' : undefined}
             className="btn btn-sm"
+            style={atPlansEnd ? { opacity: 0.35, cursor: 'not-allowed' } : undefined}
           >
             ›
           </button>
+          {atPlansEnd && selectedDate > todayString() && (
+            <span className="mono" data-testid="plans-end" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>the plan ends here</span>
+          )}
         </div>
         {session?.user.id && (
           <MemberSelector selectedMemberId={selectedMemberId} onSelect={handleMemberSelect} />
