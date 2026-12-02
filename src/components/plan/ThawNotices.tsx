@@ -8,6 +8,10 @@ import { slotRecipeId } from '../../utils/slotStates'
 import { thawAmount, thawNotices, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import { postSystemNote } from '../../utils/systemNote'
+import { useAuth } from '../../hooks/useAuth'
+import { useHousehold } from '../../hooks/useHousehold'
+import { useQueryClient } from '@tanstack/react-query'
 
 interface ThawNoticesProps {
   slots: SlotWithMeal[]
@@ -39,6 +43,9 @@ function readDone(): string[] {
 
 export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scaleBySlotId }: ThawNoticesProps) {
   const { data: inventory = [] } = useInventoryItems()
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  const queryClient = useQueryClient()
   const { data: swaps = [] } = useIngredientSwaps(planId)
   // Notices marked done, as "<week>:<inventory item>:<day of the meal>"
   const [done, setDone] = useState<string[]>(readDone)
@@ -75,7 +82,10 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
       .filter(notice => !done.includes(`${weekStart}:${notice.item.id}:${notice.dayIndex}`))
   }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, recipeIds, scaleBySlotId, done])
 
-  function markDone(key: string) {
+  function markDone(key: string, itemName: string, mealName: string) {
+    // The others see it was taken out, and by whom
+    postSystemNote(membership?.household_id, session?.user.id, `completed thaw: ${itemName}, for ${mealName}`)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
     const next = [...done, key].slice(-60)
     setDone(next)
     try {
@@ -108,7 +118,7 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
               <button
                 type="button"
                 className="btn btn-sm mt-1"
-                onClick={() => markDone(`${weekStart}:${notice.item.id}:${notice.dayIndex}`)}
+                onClick={() => markDone(`${weekStart}:${notice.item.id}:${notice.dayIndex}`, notice.item.food_name, notice.meal)}
                 aria-label={`${notice.item.food_name} is taken out`}
               >
                 Done

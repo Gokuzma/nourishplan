@@ -2140,6 +2140,7 @@ export type Database = {
           fat_g: number
           household_id: string
           id: string
+          make_day_before?: boolean
           plan_id: string
           protein_g: number
           recipe_id: string | null
@@ -2155,6 +2156,7 @@ export type Database = {
           fat_g?: number
           household_id: string
           id?: string
+          make_day_before?: boolean
           plan_id: string
           protein_g?: number
           recipe_id?: string | null
@@ -2170,6 +2172,7 @@ export type Database = {
           fat_g?: number
           household_id?: string
           id?: string
+          make_day_before?: boolean
           plan_id?: string
           protein_g?: number
           recipe_id?: string | null

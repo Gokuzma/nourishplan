@@ -47,6 +47,8 @@ import { supabase } from '../lib/supabase'
 import { useMicrosShown } from '../utils/microsPref'
 import { WaterLogger } from '../components/log/WaterLogger'
 import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
+import { useSlotSides } from '../hooks/useSlotSides'
+import { useRecipes } from '../hooks/useRecipes'
 
 function todayString(): string {
   const now = new Date()
@@ -333,25 +335,39 @@ export function HomePage() {
     if (typeof hour === 'number') mealOverHours[name] = hour
   }
   // Recipes recorded as cooked on the day (Mark as cooked, or cook mode): those meals are done
-  const { data: cookedRecipeIds = [] } = useQuery({
-    queryKey: ['cooked-on', householdId, selectedDate],
-    queryFn: async (): Promise<string[]> => {
+  const { data: cookRows = [] } = useQuery({
+    queryKey: ['cooked-on', householdId, selectedDate, 'recent'],
+    queryFn: async (): Promise<{ recipe_id: string; log_date: string }[]> => {
+      const from = new Date(selectedDate + 'T00:00:00Z')
+      from.setUTCDate(from.getUTCDate() - 2)
       const { data, error } = await supabase
         .from('spend_logs')
-        .select('recipe_id')
+        .select('recipe_id, log_date')
         .eq('household_id', householdId!)
-        .eq('log_date', selectedDate)
+        .gte('log_date', from.toISOString().slice(0, 10))
+        .lte('log_date', selectedDate)
         .eq('source', 'cook')
         .not('recipe_id', 'is', null)
       if (error) throw error
-      return (data ?? []).map(row => row.recipe_id!).filter(Boolean)
+      return (data ?? []).map(row => ({ recipe_id: row.recipe_id!, log_date: row.log_date }))
     },
     enabled: !!householdId,
   })
-  const isCookedAlready = (slot: (typeof allSlots)[number]) => {
-    const recipeId = slotRecipeId(slot)
-    return !!recipeId && isCookedSlot(slot) && cookedRecipeIds.includes(recipeId)
+  const { data: allRecipes = [] } = useRecipes()
+  // The date a recipe was cooked for the day shown: that day, or one of the two evenings
+  // before when it is made ahead (the recipe says so, or the plan does for that meal or side)
+  const cookedDate = (recipeId: string, madeAhead: boolean): string | null => {
+    if (cookRows.some(row => row.recipe_id === recipeId && row.log_date === selectedDate)) return selectedDate
+    if (!madeAhead) return null
+    return cookRows.filter(row => row.recipe_id === recipeId).map(row => row.log_date).sort().at(-1) ?? null
   }
+  const recipeMadeAhead = (recipeId: string) => allRecipes.some(recipe => recipe.id === recipeId && recipe.prep_ahead && recipe.prep_ahead_kind !== 'start')
+  const cookedOn = (slot: (typeof allSlots)[number]): string | null => {
+    const recipeId = slotRecipeId(slot)
+    return recipeId && isCookedSlot(slot) ? cookedDate(recipeId, !!slot.make_day_before || recipeMadeAhead(recipeId)) : null
+  }
+  const isCookedAlready = (slot: (typeof allSlots)[number]) => cookedOn(slot) !== null
+  const weekdayOf = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
   const nextUpSlot = selectedDate === todayString()
     ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name] && !isCookedAlready(s))
     : undefined
@@ -432,7 +448,13 @@ export function HomePage() {
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
   const markCookedFor = (slot: (typeof allSlots)[number]) => {
     const recipeId = slotRecipeId(slot)
-    if (!recipeId || !isCookedSlot(slot) || selectedDate !== todayString()) return null
+    if (!recipeId || !isCookedSlot(slot)) return null
+    // Made on an evening before: said so, whichever day is shown
+    const cooked = cookedOn(slot)
+    if (cooked && cooked !== selectedDate) {
+      return <p data-testid="cooked-earlier" style={{ fontSize: 12, color: 'var(--ink-dim)', marginTop: 6 }}>Cooked on {weekdayOf(cooked)} ✓</p>
+    }
+    if (selectedDate !== todayString()) return null
     return (
       <MarkCooked
         recipeId={recipeId}
@@ -523,6 +545,7 @@ export function HomePage() {
   const prepSection = (
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
       cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
+      madeRecipeIds={new Set(cookRows.filter(row => row.log_date === selectedDate).map(row => row.recipe_id))}
       onPrepTogether={prepSlots => {
         // One card for all of them: the amounts added up, and who gets how much at each meal
         const cooks = prepSlots.map(slot => cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart))
@@ -577,7 +600,25 @@ export function HomePage() {
   const { data: planExtras = [] } = usePlanExtras(mealPlan?.id)
   const updatePlanExtra = useUpdatePlanExtra()
   const dayExtras = planExtras.filter(extra => extra.day_index === dayIndex)
-  const alsoMakingSection = dayExtras.length > 0 && (
+  // Sides cooked from a recipe: those of the day's meals, and those of tomorrow's meals marked as made the day before
+  const { data: weekSides = [] } = useSlotSides(mealPlan?.id)
+  const { data: nextWeekSides = [] } = useSlotSides(nextPlan?.id)
+  const sidesToCook = [...weekSides, ...nextWeekSides.map(side => ({ ...side, day_index: side.day_index + 7 }))]
+    .filter(side => !!side.recipe_id && ((side.day_index === dayIndex && !side.make_day_before) || (side.day_index === dayIndex + 1 && !!side.make_day_before)))
+    .map(side => {
+      // One serving for everyone eating the meal it goes with
+      const meal = aheadSlots.find(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name)
+      const eaters = meal ? eatersBySlotId.get(meal.id)?.length ?? 0 : 0
+      const makes = allRecipes.find(recipe => recipe.id === side.recipe_id)?.servings ?? 0
+      return {
+        side,
+        recipeId: side.recipe_id!,
+        scale: eaters > 0 && makes > 0 ? eaters / makes : 1,
+        forMeal: `${side.slot_name.toLowerCase()}${side.day_index === dayIndex ? '' : ' tomorrow'}`,
+        cooked: cookedDate(side.recipe_id!, false),
+      }
+    })
+  const alsoMakingSection = (dayExtras.length > 0 || sidesToCook.length > 0) && (
     <>
       <SectionHead label={selectedDate === todayString() ? 'Also making today' : 'Also making'} />
       <Rule />
@@ -620,6 +661,30 @@ export function HomePage() {
                   onCooked={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: new Date().toISOString() } })}
                   onUndone={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: null } })}
                 />
+              </div>
+            )}
+          </div>
+        ))}
+        {sidesToCook.map(({ side, recipeId, scale, forMeal, cooked }) => (
+          <div key={side.id} className="flex items-center gap-2 flex-wrap py-1" style={{ fontSize: 14 }} data-testid="side-to-cook">
+            <span className={cooked ? 'line-through' : undefined}>
+              <button
+                type="button"
+                onClick={() => { setPeekScale(scale); setPeekPortions([]); setPeekSlot(null); setPeekRecipeId(recipeId) }}
+                aria-label={`View recipe for ${side.description}`}
+                style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
+              >
+                {side.description}
+              </button>{' '}
+              {Math.abs(scale - 1) >= 0.05 && <span className="tnum">×{Math.round(scale * 10) / 10}</span>}
+              {` · side for ${forMeal}`}
+            </span>
+            {!cooked && (
+              <Link to={`/cook/${recipeId}?source=recipe&scale=${scale.toFixed(2)}`} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${side.description}`}>Cook →</Link>
+            )}
+            {selectedDate === todayString() && (
+              <div style={{ flexBasis: '100%' }}>
+                <MarkCooked recipeId={recipeId} mealName={side.description} planId={mealPlan?.id} date={selectedDate} scale={scale} />
               </div>
             )}
           </div>
