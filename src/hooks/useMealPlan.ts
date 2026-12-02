@@ -6,6 +6,7 @@ import { queryKeys } from '../lib/queryKeys'
 import type { MealPlan, MealPlanSlot, Meal, MealItem } from '../types/database'
 import { plannerLeftoversOf, type SlotDisplay } from '../utils/slotStates'
 import { getWeekStart } from '../utils/mealPlan'
+import { localToday } from '../utils/localDate'
 
 export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
   meals: (Meal & { meal_items: MealItem[] }) | null
@@ -43,7 +44,7 @@ export function usePlanWeekStart(date?: string): string {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const weekStartDay = membership?.households?.week_start_day ?? 0
-  const day = date ?? new Date().toISOString().slice(0, 10)
+  const day = date ?? localToday()
   const { data } = useQuery({
     queryKey: ['meal-plan', householdId, 'covering', day, weekStartDay],
     queryFn: () => fetchPlanWeekStart(householdId!, day, weekStartDay),

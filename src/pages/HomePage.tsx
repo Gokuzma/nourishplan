@@ -7,7 +7,7 @@ import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { usePlanExtras, useUpdatePlanExtra } from '../hooks/usePlanExtras'
-import { isCookedSlot, isOpenSlot } from '../utils/slotStates'
+import { isCookedSlot, isOpenSlot, slotRecipeId } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
@@ -32,7 +32,8 @@ import type { SlotWithMeal } from '../hooks/useMealPlan'
 
 function todayString(): string {
   const now = new Date()
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`
+  // The household's own date, not UTC's: in the evening UTC is already on tomorrow
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
 function getDayIndex(dateStr: string, weekStart: string): number {
@@ -228,11 +229,34 @@ export function HomePage() {
     ?? null
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
-  const tonightScale = tonightSlot ? cookScaleBySlotId.get(tonightSlot.id) : undefined
-  const tonightFreezer = isCookedSlot(tonightSlot) ? tonightSlot?.freezer_portions ?? 0 : 0
-  const tonightCookLink = tonightSlot
-    ? `/cook/${tonightSlot.meal_id}?slotId=${tonightSlot.id}${tonightScale ? `&scale=${tonightScale.toFixed(2)}` : ''}${tonightFreezer > 0 ? `&freezer=${tonightFreezer}` : ''}`
-    : ''
+  const cookLinkFor = (slot: (typeof allSlots)[number]) => {
+    const scale = cookScaleBySlotId.get(slot.id)
+    const freezer = isCookedSlot(slot) ? slot.freezer_portions ?? 0 : 0
+    return `/cook/${slot.meal_id}?slotId=${slot.id}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`
+  }
+  const tonightCookLink = tonightSlot ? cookLinkFor(tonightSlot) : ''
+  // The day's other meals cooked from a recipe: any of them can be the one being cooked
+  const otherCookSlots = daySlots.filter(slot => slot.id !== tonightSlot?.id && isCookedSlot(slot) && !!slotRecipeId(slot))
+  const otherCooking = otherCookSlots.length > 0 && (
+    <div className="py-2" data-testid="other-cooking">
+      <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>
+      {otherCookSlots.map(slot => (
+        <div key={slot.id} className="flex items-baseline justify-between gap-3" style={{ padding: '4px 0' }}>
+          <span style={{ fontSize: 14 }}>
+            <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginRight: 6 }}>{slot.slot_name}</span>
+            {slot.meals?.name}
+          </span>
+          <Link to={cookLinkFor(slot)} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${slot.meals?.name}`}>Cook →</Link>
+        </div>
+      ))}
+    </div>
+  )
+
+  // The page can show another day: its headings say which
+  const dayOffset = Math.round((new Date(selectedDate + 'T00:00:00Z').getTime() - new Date(todayString() + 'T00:00:00Z').getTime()) / 86400000)
+  const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
+  const journalLabel = dayOffset === 0 ? "Today's journal" : dayOffset === 1 ? "Tomorrow's journal" : dayOffset === -1 ? "Yesterday's journal" : `${weekdayName}'s journal`
+  const eveningLabel = dayOffset === 0 ? 'Tonight' : dayOffset === 1 ? 'Tomorrow night' : dayOffset === -1 ? 'Last night' : `${weekdayName} night`
 
   // Cooking planned for the day that is not a meal ("Also making" on the Plan page)
   const { data: planExtras = [] } = usePlanExtras(mealPlan?.id)
@@ -463,7 +487,7 @@ export function HomePage() {
               </button>
             )}
 
-            <SectionHead label="Today's journal" aux={`${logs.length} ${logs.length === 1 ? 'entry' : 'entries'}`} />
+            <SectionHead label={journalLabel} aux={`${logs.length} ${logs.length === 1 ? 'entry' : 'entries'}`} />
             <Rule />
             <button
               type="button"
@@ -494,7 +518,7 @@ export function HomePage() {
           <div>
             {tonightSlot && (
               <>
-                <SectionHead label="Tonight" aux={tonightSlot.slot_name.toUpperCase()} />
+                <SectionHead label={eveningLabel} aux={tonightSlot.slot_name.toUpperCase()} />
                 <Rule />
                 <div className="py-3">
                   <div className="eyebrow" style={{ marginBottom: 6 }}>{isOpenSlot(tonightSlot) ? 'Left open —' : tonightSlot.is_locked ? 'Locked in —' : 'Planned —'}</div>
@@ -512,6 +536,7 @@ export function HomePage() {
                     </Link>
                   )}
                 </div>
+                {otherCooking}
               </>
             )}
 
@@ -563,7 +588,7 @@ export function HomePage() {
             </button>
           )}
 
-          <SectionHead label="Today's journal" aux={`${logs.length}`} />
+          <SectionHead label={journalLabel} aux={`${logs.length}`} />
           <Rule />
           <button
             type="button"
@@ -586,7 +611,7 @@ export function HomePage() {
 
           {tonightSlot && (
             <>
-              <SectionHead label="Tonight" aux={tonightSlot.slot_name.toUpperCase()} />
+              <SectionHead label={eveningLabel} aux={tonightSlot.slot_name.toUpperCase()} />
               <Rule />
               <div className="py-3">
                 <div className="serif" style={{ fontSize: 22, lineHeight: 1.05 }}>
@@ -598,6 +623,7 @@ export function HomePage() {
                   </Link>
                 )}
               </div>
+              {otherCooking}
             </>
           )}
 

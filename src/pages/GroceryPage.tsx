@@ -30,6 +30,7 @@ import { ManualAddItemInput, type SavedPack } from '../components/grocery/Manual
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
 import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/database'
+import { localToday } from '../utils/localDate'
 
 interface UndoToast {
   itemId: string
@@ -205,7 +206,7 @@ export function GroceryPage() {
     // Merge into an existing pantry row of the same food instead of stacking
     // a new row every shopping trip — keeps the inventory list readable.
     // Batched: parallel merges + one bulk insert, not a round trip per item.
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localToday()
     const merges: { id: string; updates: Partial<InventoryItem> }[] = []
     const newRows: Parameters<typeof bulkAddInventoryItems.mutateAsync>[0] = []
     for (const item of purchased) {

@@ -6,6 +6,7 @@ import { useAssignSlot, useMealPlan, useMealPlanSlots, usePlanWeekStart } from '
 import { useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { DEFAULT_SLOTS } from '../../utils/mealPlan'
 import { slotLabel } from '../../utils/slotStates'
+import { localToday } from '../../utils/localDate'
 
 interface AddToPlanButtonProps {
   recipeId: string
@@ -24,7 +25,7 @@ function dayButtonLabel(weekStart: string, dayIndex: number): string {
 }
 
 function todayIndexIn(weekStart: string): number {
-  const today = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z')
+  const today = new Date(localToday() + 'T00:00:00Z')
   const start = new Date(weekStart + 'T00:00:00Z')
   const days = Math.round((today.getTime() - start.getTime()) / 86400000)
   return days >= 0 && days <= 6 ? days : 0

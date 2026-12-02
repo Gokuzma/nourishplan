@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
+import { localToday } from '../utils/localDate'
 
 export function useUnratedCookedMeals(
   householdId: string | undefined,
@@ -60,7 +61,7 @@ export function useRateMeal() {
       rating: number
       userId: string
     }) => {
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localToday()
       const { error } = await supabase
         .from('recipe_ratings')
         .insert({

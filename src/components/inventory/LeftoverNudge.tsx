@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useInventoryItems } from '../../hooks/useInventory'
+import { localToday } from '../../utils/localDate'
 
 function formatShortDate(dateStr: string): string {
   const [y, m, d] = dateStr.split('-').map(Number)
@@ -16,7 +17,7 @@ function displayName(foodName: string): string {
 
 export function LeftoverNudge() {
   const { data: items = [] } = useInventoryItems()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localToday()
   const leftovers = items.filter(
     i => i.is_leftover && (i.expires_at == null || i.expires_at >= today)
   )
