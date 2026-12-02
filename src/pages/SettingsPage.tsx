@@ -189,7 +189,7 @@ export function SettingsPage() {
       <div className="hidden md:block">
         <Nameplate
           left={membership?.households?.name ?? 'Your account'}
-          title={<>The <span className="amp">Settings</span></>}
+          title={<>The <span className="amp">Fine Print</span></>}
           right={session?.user.email ?? '—'}
         />
       </div>
@@ -197,7 +197,7 @@ export function SettingsPage() {
       {/* Story head */}
       <StoryHead
         kicker="SETTINGS"
-        headline="The Settings"
+        headline="The Fine Print"
         byline="App & account"
         size="sm"
       />
