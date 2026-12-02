@@ -84,6 +84,9 @@ export function GroceryPage() {
 
   const queryClient = useQueryClient()
   const [showRegenerateConfirm, setShowRegenerateConfirm] = useState(false)
+  const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [clearing, setClearing] = useState(false)
+  const [clearError, setClearError] = useState(false)
   const [pantryStatus, setPantryStatus] = useState<'idle' | 'adding' | 'done'>('idle')
   const bulkAddInventoryItems = useBulkAddInventoryItems()
   const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
@@ -278,6 +281,25 @@ export function GroceryPage() {
     setPantryStatus('done')
   }
 
+  // Empties the list: every item, and the fees, tax and discount lines of old
+  // orders. The next order's fees are then recorded at its own checkout.
+  async function handleClearList() {
+    if (!list) return
+    setClearing(true)
+    setClearError(false)
+    const itemsResult = await supabase.from('grocery_items').delete().eq('list_id', list.id)
+    const chargesResult = await supabase.from('grocery_list_charges').delete().eq('list_id', list.id)
+    const listResult = await supabase.from('grocery_lists').update({ fees_logged_at: null }).eq('id', list.id)
+    setClearing(false)
+    queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
+    queryClient.invalidateQueries({ queryKey: ['grocery-items', list.id] })
+    if (itemsResult.error || chargesResult.error || listResult.error) {
+      setClearError(true)
+      return
+    }
+    setShowClearConfirm(false)
+  }
+
   function handleRegenerate() {
     setShowRegenerateConfirm(false)
     generateMutation.mutate()
@@ -340,6 +362,22 @@ export function GroceryPage() {
             </button>
             <button type="button" onClick={() => setShowRegenerateConfirm(false)} className="btn btn-sm">Cancel</button>
           </div>
+        </div>
+      )}
+
+      {/* Clear list confirmation banner */}
+      {showClearConfirm && (
+        <div className="mt-4" style={{ background: 'var(--paper-2)', border: '1.5px dashed var(--rule-c)', padding: 14 }}>
+          <p className="serif" style={{ fontSize: 15, marginBottom: 10 }}>
+            Clear the list? Every item goes, checked or not, with the fees, tax and discount lines. This cannot be undone. The inventory and money already recorded as spent are not touched.
+          </p>
+          <div className="flex gap-2">
+            <button type="button" onClick={handleClearList} disabled={clearing} className="btn btn-primary btn-sm">
+              {clearing ? 'Clearing…' : 'Clear the list'}
+            </button>
+            <button type="button" onClick={() => setShowClearConfirm(false)} className="btn btn-sm">Keep it</button>
+          </div>
+          {clearError && <p role="alert" className="mt-2 text-xs text-red-600">The list could not be cleared. Try again.</p>}
         </div>
       )}
 
@@ -438,6 +476,14 @@ export function GroceryPage() {
                   >
                     Regenerate list
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => { setClearError(false); setShowClearConfirm(true) }}
+                    disabled={clearing || generateMutation.isPending}
+                    className="btn btn-sm"
+                  >
+                    Clear list
+                  </button>
                 </div>
               )}
 
@@ -490,6 +536,9 @@ export function GroceryPage() {
                                 style={{ minWidth: 0, textAlign: 'left', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
                               >
                                 <div className="serif" style={{ fontSize: 16 }}>{item.food_name}</div>
+                                {item.for_recipes && item.for_recipes.length > 0 && (
+                                  <div data-testid="for-recipes" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>for {item.for_recipes.join(', ')}</div>
+                                )}
                                 {item.notes && item.notes !== 'inventory-covered' && item.notes !== 'pantry-added' && (
                                   <div className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>— {item.notes}</div>
                                 )}

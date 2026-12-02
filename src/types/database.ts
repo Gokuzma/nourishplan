@@ -696,6 +696,8 @@ export interface GroceryItem {
   is_staple_restock: boolean
   estimated_cost: number | null
   notes: string | null
+  /** The recipes of the week it is for; null for an item added by hand. */
+  for_recipes?: string[] | null
   created_at: string
   updated_at: string
 }

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   aggregateIngredients,
   categorizeFoodName,
+  ingredientSources,
+  stockName,
   subtractInventory,
   assignCategories,
   formatDisplayQuantity,
@@ -722,5 +724,75 @@ describe('household (non-food) items', () => {
   it('leaves food where it was', () => {
     expect(categorizeFoodName('Eggs')).not.toBe('Household')
     expect(categorizeFoodName('Chicken breast')).toBe('Meat & Seafood')
+  })
+})
+
+describe('ingredientSources', () => {
+  const food = (id: string, name: string) => ({ id: `${id}-row`, ingredient_type: 'food' as const, ingredient_id: id, ingredient_name: name, quantity_grams: 100 })
+  const recipeSlot = (recipeId: string, name: string, ingredients: ReturnType<typeof food>[], scale = 1) => ({
+    meal_id: `meal-${recipeId}`,
+    scale,
+    meal_items: [{ id: `item-${recipeId}`, item_type: 'recipe' as const, item_id: recipeId, item_name: name, quantity_grams: 0, recipe_ingredients: ingredients }],
+  })
+
+  it('names each recipe an ingredient is for, once, and skips cooked recipes and slots that buy nothing', () => {
+    const sources = ingredientSources([
+      recipeSlot('r1', 'Chili', [food('beef', 'Ground Beef'), food('beans', 'Black Beans')]),
+      recipeSlot('r2', 'Tacos', [food('beef', 'Ground Beef')]),
+      recipeSlot('r1', 'Chili', [food('beef', 'Ground Beef')]),
+      recipeSlot('r3', 'Cooked Already', [food('rice', 'Rice')]),
+      recipeSlot('r4', 'Leftovers', [food('corn', 'Corn')], 0),
+    ], new Set(['r3']))
+    expect(sources.get('beef')).toEqual(['Chili', 'Tacos'])
+    expect(sources.get('beans')).toEqual(['Chili'])
+    expect(sources.has('rice')).toBe(false)
+    expect(sources.has('corn')).toBe(false)
+  })
+})
+
+describe('stockName', () => {
+  it('gives the same name to the same food worded differently', () => {
+    expect(stockName('large egg')).toBe(stockName('Eggs, Medium'))
+    expect(stockName('unsalted butter')).toBe(stockName('Salted Butter'))
+    expect(stockName('whole milk')).toBe(stockName('3.25% Homogenized Milk'))
+    expect(stockName('black pepper')).toBe(stockName('Ground Black Pepper'))
+    expect(stockName('lean ground beef')).toBe(stockName('Ground Beef'))
+    expect(stockName('all-purpose flour')).toBe(stockName('Flour'))
+    expect(stockName('salt')).toBe(stockName('Kosher Salt'))
+  })
+
+  it('keeps different foods apart', () => {
+    expect(stockName('garlic')).not.toBe(stockName('Garlic Powder'))
+    expect(stockName('beef')).not.toBe(stockName('Ground Beef'))
+    expect(stockName('milk')).not.toBe(stockName('Almond Milk'))
+    expect(stockName('rice')).not.toBe(stockName('Rice Crackers'))
+  })
+})
+
+describe('subtractInventory: what is in the house under another name or without a weight', () => {
+  it('counts a food worded differently in the inventory', () => {
+    const { needToBuy, alreadyHave } = subtractInventory(
+      [{ food_id: null, food_name: 'whole milk', total_grams: 500 }],
+      [makeInventoryItem({ food_id: null, food_name: '3.25% Homogenized Milk', quantity_remaining: 4, unit: 'L' })],
+    )
+    expect(needToBuy).toHaveLength(0)
+    expect(alreadyHave).toHaveLength(1)
+  })
+
+  it('takes a jar kept by count with no weight to cover what recipes need', () => {
+    const { needToBuy, alreadyHave } = subtractInventory(
+      [{ food_id: null, food_name: 'Cinnamon', total_grams: 19 }],
+      [makeInventoryItem({ food_id: null, food_name: 'Cinnamon', quantity_remaining: 1, unit: 'units' })],
+    )
+    expect(needToBuy).toHaveLength(0)
+    expect(alreadyHave).toHaveLength(1)
+  })
+
+  it('still buys what is not in the house', () => {
+    const { needToBuy } = subtractInventory(
+      [{ food_id: null, food_name: 'garlic', total_grams: 30 }],
+      [makeInventoryItem({ food_id: null, food_name: 'Garlic Powder', quantity_remaining: 1, unit: 'units' })],
+    )
+    expect(needToBuy).toHaveLength(1)
   })
 })

@@ -10,6 +10,8 @@ import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import { weekPortions, type PortionSlot } from '../utils/planPortions'
 import {
   aggregateIngredients,
+  ingredientKey,
+  ingredientSources,
   slotBuyScales,
   extraBuySlots,
   sideBuySlots,
@@ -114,7 +116,7 @@ export function useGenerateGroceryList() {
           supabase.from('household_members').select('user_id').eq('household_id', householdId),
           supabase.from('member_profiles').select('id, is_child').eq('household_id', householdId),
           supabase.from('nutrition_targets').select('user_id, member_profile_id, calories, protein_g, carbs_g, fat_g').eq('household_id', householdId),
-          supabase.from('recipes').select('id, servings').in('id', Array.from(recipeIds)),
+          supabase.from('recipes').select('id, servings, name').in('id', Array.from(recipeIds)),
         ])
         const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error ?? targetsRes.error ?? servingsRes.error
         if (tableError) throw tableError
@@ -131,6 +133,7 @@ export function useGenerateGroceryList() {
           .eq('plan_id', mealPlan.id)
         if (withMealRes.error) throw withMealRes.error
         const servingsByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.servings]))
+        const nameByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.name]))
         const roster = [
           ...(membersRes.data ?? []).map(member => ({ id: member.user_id, isChild: false })),
           ...(profilesRes.data ?? []).map(profile => ({ id: profile.id, isChild: profile.is_child })),
@@ -192,7 +195,7 @@ export function useGenerateGroceryList() {
           }
         })
         slots.push(...extraBuySlots(
-          (extrasData ?? []).map(extra => ({ ...extra, batches: Number(extra.batches) })),
+          (extrasData ?? []).map(extra => ({ ...extra, batches: Number(extra.batches), name: nameByRecipeId.get(extra.recipe_id) })),
           recipeIngredientsMap,
         ))
         slots.push(...sideBuySlots(
@@ -204,6 +207,7 @@ export function useGenerateGroceryList() {
               recipe_id: side.recipe_id!,
               eaters: index < 0 ? 0 : portions.eaterIdsBySlot[index].length,
               recipeServings: servingsByRecipeId.get(side.recipe_id!) ?? null,
+              name: nameByRecipeId.get(side.recipe_id!),
             }
           }),
           recipeIngredientsMap,
@@ -255,6 +259,7 @@ export function useGenerateGroceryList() {
 
       // 7. Run generation algorithm
       const aggregated = aggregateIngredients(slots, cookedRecipeIds)
+      const recipesByIngredient = ingredientSources(slots, cookedRecipeIds)
       const { needToBuy, alreadyHave } = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[], gramsEachFromPrices(foodPrices ?? []))
       const categorizedNeedToBuy = assignCategories(needToBuy, previousItems ?? [])
 
@@ -283,12 +288,13 @@ export function useGenerateGroceryList() {
 
       const listId = groceryList.id
 
-      // 10. Delete existing non-manual items
+      // 10. Delete the items the last generation made, and anything already
+      // checked off: a fresh list starts with nothing ticked
       const { error: deleteError } = await supabase
         .from('grocery_items')
         .delete()
         .eq('list_id', listId)
-        .eq('is_manual', false)
+        .or('is_manual.eq.false,is_checked.eq.true')
       if (deleteError) throw deleteError
 
       // 11. Build items to insert
@@ -312,6 +318,7 @@ export function useGenerateGroceryList() {
           is_staple_restock: item.is_staple_restock ?? false,
           estimated_cost: estimatedCost,
           notes: null,
+          for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
         }
       })
 
@@ -334,6 +341,7 @@ export function useGenerateGroceryList() {
           is_staple_restock: false,
           estimated_cost: null,
           notes: 'inventory-covered',
+          for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
         }
       })
 
