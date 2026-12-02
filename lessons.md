@@ -587,3 +587,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `new Date().toISOString().slice(0, 10)` and hand-rolled `getUTC*` "todayString" helpers give the UTC calendar date. UTC is 4 to 5 hours ahead of Ontario.
 **Rule:** For "today" in the client use `localToday()` from `src/utils/localDate.ts`. Use UTC methods only for arithmetic on a date string that is already a calendar date (`new Date(date + 'T00:00:00Z')`).
 **Applies to:** Any client code that needs the current calendar date: plan week lookup, logs, spend, inventory dates, list generation.
+
+### L-087: A day of one-push-per-change hit Vercel's deployment limit
+**Bug:** On 2026-12-01, after about a hundred pushes to `main`, Vercel refused the next deployment ("Deployment rate limited — retry in 24 hours"). A fix that was pushed stayed off the live site, and an earlier push that evening was skipped without any error on the push itself.
+**Root cause:** The free plan allows 100 deployments a day and every push to `main` is one. The check for "is it live" looked for a string in the bundle, which can pass on an older bundle that happens to contain it, so a skipped deployment is easy to miss.
+**Rule:** In a long session, group small changes into one push. After a push, read the commit's Vercel status (`gh api repos/<owner>/<repo>/commits/<sha>/status`) and confirm the bundle name changed; a matching string alone is not proof. When the limit is hit, say so and leave it: upgrading the plan is the owner's decision, and nothing redeploys until the next push after the reset.
+**Applies to:** Every push to `main` in this repo; any project deployed from git on a metered plan.

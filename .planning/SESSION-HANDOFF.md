@@ -1,5 +1,17 @@
 # NourishPlan — session handoff (2026-11-29)
 
+## 2026-12-01, late evening (on `main`; migrations through 083 applied)
+
+**NOT LIVE:** commit `0152d70` (a liquid's serving reads in ml) and anything after it. Vercel answered "Deployment rate limited — retry in 24 hours" (the free plan's 100 deployments a day; L-087). Nothing retries by itself: the next push after the limit resets deploys the head. Live as of this note: everything up to `7d2d8f4`.
+
+- **Close the day** (`src/components/plan/CloseDay.tsx`, `src/utils/closeDay.ts`, migrations 082 and 083 `day_closings` with `taken` jsonb): a band at the foot of Today. One list to confirm: ready meals and snacks on the plan (a serving per scheduled eater), the ingredients of meals cooked from a recipe (times the cook scale, through the week's swaps), food logged by hand that matches the inventory, and items added by hand ("used, not logged"). A second closing of the same day takes out only the difference. Jars with no weight are not listed.
+- **Mark as cooked** (`MarkCooked.tsx`) on today's cooked meals: `useCookCompletion` with the plan's scale and the week's swaps; a spend_log with `source = 'cook'` and that `log_date` marks it cooked (Close the day then leaves it unticked).
+- **Swaps** now also add an ingredient (migration 081, action `add`) and carry an amount (080). In the recipe card an amount is typed for the whole cook and stored per recipe (`cookScale` prop); the card flips between "as cooked" and "as written".
+- **Today**: the children's log is always in view with who logged what (`ManagedMembersLog.tsx`); a notice when the journal open is not your own; logging a planned meal starts from that member's own portion (`eatersBySlotId[..].servings`); inventory foods show calories per serving in the food search.
+- **Inventory**: sort by use-by date, name or newest. `getExpiryUrgency` uses the local date.
+
+**Loose ends:** cook mode is reported broken by Stacy (symptom not yet described; untouched, as she asked). A slot holds one meal, so a lunch where one person eats leftovers and the other a quick meal shows only one (Fri lunch in her schedule). Freezer notices and "Tomorrow" do not look past the plan's last day. Swaps do not change a planned meal's calories or the budget. `generate-plan` lines ~518 and ~818 still take today from UTC.
+
 ## LIVE 2026-12-01, evening (all on `main`; migrations through 080 applied)
 
 Stacy worked in the owner's session all evening. Everything below is pushed and confirmed in the live bundle.
