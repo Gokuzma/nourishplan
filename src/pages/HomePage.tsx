@@ -27,6 +27,7 @@ import { InventorySummaryWidget } from '../components/inventory/InventorySummary
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { EaterDots } from '../components/plan/EaterDots'
+import { LoggedRecipeAmounts } from '../components/log/LoggedRecipeAmounts'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
 import { Wordmark } from '../components/editorial/Wordmark'
 import { PrepAhead } from '../components/plan/PrepAhead'
@@ -93,10 +94,13 @@ function NBar({ label, value, target, unit }: NBarProps) {
 
 interface EditLogModalProps {
   log: FoodLog
+  /** The recipe of the planned meal this entry logs, when it is one. */
+  recipeId?: string | null
+  planId?: string
   onClose: () => void
 }
 
-function EditLogModal({ log, onClose }: EditLogModalProps) {
+function EditLogModal({ log, recipeId, planId, onClose }: EditLogModalProps) {
   const [servings, setServings] = useState(log.servings_logged)
   const [isPrivate, setIsPrivate] = useState(log.is_private)
 
@@ -157,6 +161,8 @@ function EditLogModal({ log, onClose }: EditLogModalProps) {
           <p className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--butter)', marginBottom: 8 }}>Servings</p>
           <PortionStepper value={servings} onChange={setServings} />
         </div>
+
+        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} />}
 
         <label className="flex items-center gap-2 mb-5 cursor-pointer">
           <input
@@ -925,7 +931,12 @@ export function HomePage() {
       )}
 
       {editLog && (
-        <EditLogModal log={editLog} onClose={() => setEditLog(null)} />
+        <EditLogModal
+          log={editLog}
+          recipeId={slotRecipeId(allSlots.find(slot => slot.meal_id != null && slot.meal_id === editLog.meal_id))}
+          planId={mealPlan?.id}
+          onClose={() => setEditLog(null)}
+        />
       )}
 
       {searchOverlayOpen && (

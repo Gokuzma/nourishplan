@@ -1,3 +1,12 @@
+## Added 2026-12-02 (morning)
+
+- Today: eater bubbles and "Make the recipe xN" on meals; headline is the next meal still to come.
+- Recipe card: "Who gets how much" for the cooked meal and each leftovers meal (`src/utils/cookBreakdown.ts`), share of the whole cook, a "Rough" line when counted items are rounded (`src/utils/cookScale.ts`).
+- Editing a log entry of a planned recipe lists the food amounts behind the servings (`LoggedRecipeAmounts`).
+- Inventory: "Split into parts" (`SplitItemModal`); no use-by date is guessed for items coming from the list.
+- Wordmark component used on sign-in, reset, set-up, Today header.
+- Open ideas: editing categories on the user side; Ledger link (owner's call). Cook mode still waiting on a symptom.
+
 # NourishPlan — session handoff (2026-11-29)
 
 ## START HERE: 2026-12-02, just after midnight
