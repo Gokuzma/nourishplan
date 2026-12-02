@@ -575,3 +575,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Several tests check `generate-plan/index.ts` by reading the file as text (the function cannot be run under vitest), so a behaviour-preserving edit can still fail them. Nothing at the edit site says a test depends on that wording.
 **Rule:** Before changing or moving any line of `generate-plan/index.ts`, grep `tests/` for a distinctive piece of it (`grep -nE "toContain|toMatch" tests/pregnancySafety.test.ts` lists the asserted text). Keep an asserted line as it is, or change the assertion in the same change and say so.
 **Applies to:** `supabase/functions/generate-plan/index.ts` and any test that reads a source file with `readFileSync`.
+
+### L-085: `tsc --noEmit -p .` checks nothing in this repo
+**Bug:** A missing import (`slotRecipeId` in HomePage.tsx) passed "the type check" and would have failed the Vercel build. A whole day of `npx tsc --noEmit -p .` runs had printed nothing because they checked nothing.
+**Root cause:** The root `tsconfig.json` has `"files": []` and only `references`. Without `-b`, tsc compiles the empty root project and exits clean.
+**Rule:** Type check the app with `npx tsc --noEmit -p tsconfig.app.json` (or `npx tsc -b`, as the build does). An empty result from `-p .` is not a pass.
+**Applies to:** Every type check before a commit; any repo whose root tsconfig is references-only.
+
+### L-086: "Today" taken from `toISOString()` is UTC's date, not the household's
+**Bug:** After 7 pm Eastern the Today page showed tomorrow's meals under "Today's journal", logged the evening's food on tomorrow's date, and on the last evening of a week would have switched to next week's plan and list.
+**Root cause:** `new Date().toISOString().slice(0, 10)` and hand-rolled `getUTC*` "todayString" helpers give the UTC calendar date. UTC is 4 to 5 hours ahead of Ontario.
+**Rule:** For "today" in the client use `localToday()` from `src/utils/localDate.ts`. Use UTC methods only for arithmetic on a date string that is already a calendar date (`new Date(date + 'T00:00:00Z')`).
+**Applies to:** Any client code that needs the current calendar date: plan week lookup, logs, spend, inventory dates, list generation.

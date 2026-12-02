@@ -4,6 +4,7 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import { getWeekStart } from '../utils/mealPlan'
+import { localToday } from '../utils/localDate'
 
 export function useCreateSpendLog() {
   const queryClient = useQueryClient()
@@ -22,7 +23,7 @@ export function useCreateSpendLog() {
       if (!userId) throw new Error('Not authenticated')
       const householdId = membership?.household_id
       if (!householdId) throw new Error('No household found')
-      const logDate = params.log_date ?? new Date().toISOString().slice(0, 10)
+      const logDate = params.log_date ?? localToday()
       const weekStart = getWeekStart(
         new Date(logDate + 'T00:00:00Z'),
         membership?.households?.week_start_day ?? 0

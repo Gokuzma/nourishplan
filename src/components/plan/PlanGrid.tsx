@@ -63,12 +63,14 @@ import type { NutritionTarget, Meal, MealItem, MacroSummary, ScheduleStatus } fr
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import type { PortionResult } from '../../utils/portionSuggestions'
 import type { SwapSuggestion } from './NutritionGapCard'
+import { localToday } from '../../utils/localDate'
 
 const DAY_COUNT = 7
 
 function todayString(): string {
   const now = new Date()
-  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-${String(now.getUTCDate()).padStart(2, '0')}`
+  // The household's own date, not UTC's: in the evening UTC is already on tomorrow
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
 function weekOfYear(dateStr: string): number {
@@ -486,7 +488,7 @@ export function PlanGrid({
   }, [latestGeneration])
 
   // Suggestion data — fetched once for the whole grid
-  const today = logDate ?? new Date().toISOString().slice(0, 10)
+  const today = logDate ?? localToday()
   const { data: targets } = useNutritionTargets(householdId)
   const typicalSeconds = useTypicalGenerationSeconds()
   const anyonePregnant = (targets ?? []).some(row => isCurrentlyPregnant(row, new Date()))

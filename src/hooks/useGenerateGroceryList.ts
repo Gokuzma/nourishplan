@@ -24,6 +24,7 @@ import {
   type ResolvedSlot,
 } from '../utils/groceryGeneration'
 import type { InventoryItem, MemberScheduleSlot, MemberScheduleException } from '../types/database'
+import { localToday } from '../utils/localDate'
 
 export function useGenerateGroceryList() {
   const queryClient = useQueryClient()
@@ -39,7 +40,7 @@ export function useGenerateGroceryList() {
 
       // The week of the plan that covers today, whatever day it was started on
       const weekStartDay = membership?.households?.week_start_day ?? 0
-      const weekStart = await fetchPlanWeekStart(householdId, new Date().toISOString().slice(0, 10), weekStartDay)
+      const weekStart = await fetchPlanWeekStart(householdId, localToday(), weekStartDay)
 
       // 1. Fetch current meal plan
       const { data: mealPlan, error: planError } = await supabase

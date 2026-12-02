@@ -6,6 +6,7 @@ import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import { getReferencePriceForIngredient } from '../utils/referencePrices'
 import type { FoodPrice, ReferenceFoodPrice } from '../types/database'
+import { localToday } from '../utils/localDate'
 
 export { getReferencePriceForIngredient }
 
@@ -115,7 +116,7 @@ export function useSaveHouseholdItemPrice() {
           pack_price: each,
           pack_count: 1,
           source_note: 'Household item, price from your grocery list',
-          source_date: new Date().toISOString().slice(0, 10),
+          source_date: localToday(),
           created_by: userId,
         }, { onConflict: 'household_id,food_id,store' })
       if (error) throw error
@@ -163,7 +164,7 @@ export function useSavePurchasedFoodPrice() {
           unit_size_unit: params.gramsEach != null ? (params.eachUnit ?? 'g') : null,
           source_note: params.sourceNote ?? 'Price from your grocery list',
           brand: params.brand?.trim() || null,
-          source_date: new Date().toISOString().slice(0, 10),
+          source_date: localToday(),
           created_by: userId,
         }, { onConflict: 'household_id,food_id,store' })
       if (error) throw error

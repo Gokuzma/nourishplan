@@ -7,6 +7,7 @@ import type { InventoryItem, StorageLocation, InventoryUnit, RemovalReason } fro
 import { normaliseToCostPer100g, purchasePriceEntry } from '../utils/cost'
 import type { ConsolidationPlan } from '../utils/inventory'
 import { useSaveFoodPrice } from './useFoodPrices'
+import { localToday } from '../utils/localDate'
 
 export function useInventoryItems(location?: StorageLocation) {
   const { data: membership } = useHousehold()
@@ -109,7 +110,7 @@ export function useAddInventoryItem() {
           unit_size: params.unit_size ?? null,
           unit_size_unit: params.unit_size != null ? (params.unit_size_unit ?? 'g') : null,
           is_staple: params.is_staple ?? false,
-          purchased_at: params.purchased_at ?? new Date().toISOString().slice(0, 10),
+          purchased_at: params.purchased_at ?? localToday(),
           expires_at: params.expires_at ?? null,
           purchase_price: params.purchase_price ?? null,
           is_leftover: params.is_leftover ?? false,
@@ -160,7 +161,7 @@ export function useBulkAddInventoryItems() {
       const householdId = membership?.household_id
       if (!householdId) throw new Error('No household found')
 
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localToday()
       const { error } = await supabase.from('inventory_items').insert(
         items.map(params => ({
           household_id: householdId,
