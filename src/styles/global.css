@@ -235,7 +235,9 @@
   color: var(--tomato);
 }
 .story-head .headline {
-  font-family: var(--font-display);
+  /* the sidebar's name: the italic serif */
+  font-family: var(--font-serif);
+  font-style: italic;
   font-size: 52px;
   line-height: 1;
   letter-spacing: -0.025em;

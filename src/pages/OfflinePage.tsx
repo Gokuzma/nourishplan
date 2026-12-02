@@ -22,7 +22,7 @@ export default function OfflinePage() {
           <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
           <circle cx="12" cy="20" r="1" fill="currentColor" />
         </svg>
-        <h1 className="text-2xl font-semibold text-text mb-2">You're offline</h1>
+        <h1 className="serif-italic text-3xl text-text mb-2">You're offline</h1>
         <p className="text-text/60 mb-8">Check your internet connection and try again.</p>
         <button
           onClick={() => window.location.reload()}

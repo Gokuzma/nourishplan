@@ -65,7 +65,7 @@ export function StandaloneCookPickerPage() {
           </svg>
         </button>
         <div>
-          <h1 className="text-2xl font-bold text-primary leading-none">Cook mode</h1>
+          <h1 className="serif-italic text-3xl text-primary leading-none">Cook mode</h1>
           <p className="text-sm text-text/60 font-sans">Pick a recipe to cook without a plan slot</p>
         </div>
       </div>
