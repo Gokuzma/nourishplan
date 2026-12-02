@@ -5,7 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
-import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
+import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
 import { closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
 import { SectionHead, Rule } from '../editorial'
@@ -130,7 +130,8 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     }
     const adjusted = recipeIds.flatMap(recipeId => applyIngredientSwaps(
       ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (CloseDayIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
-      swaps.filter(swap => swap.recipe_id === recipeId),
+      // An amount typed for the whole cook stays what was typed, at the scale that meal is cooked at today
+      swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), cookScaleBySlotId.get(daySlots.find(slot => slotRecipeId(slot) === recipeId && cookScaleBySlotId.has(slot.id))?.id ?? '')),
     ))
     const worked = closeDayLines({
       slots: daySlots,

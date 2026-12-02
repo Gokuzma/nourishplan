@@ -18,7 +18,7 @@ export function useIngredientSwaps(planId: string | undefined) {
     queryFn: async (): Promise<IngredientSwap[]> => {
       const { data, error } = await supabase
         .from('plan_ingredient_swaps')
-        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams')
+        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, at_scale')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
@@ -42,7 +42,7 @@ export function useSetIngredientSwap() {
       ingredientName: string
       withName: string | null
       /** How much of the replacement; left out, it keeps the recipe's weight. */
-      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null }
+      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale?: number }
     }) => {
       const withName = params.withName?.trim() || null
       // One change per ingredient: the earlier one goes first
@@ -63,6 +63,7 @@ export function useSetIngredientSwap() {
         with_amount: withName && params.amount ? params.amount.value : null,
         with_unit: withName && params.amount ? params.amount.unit : null,
         with_grams: withName && params.amount ? params.amount.grams : null,
+        at_scale: withName && params.amount ? params.amount.atScale ?? null : null,
         created_by: session!.user.id,
       })
       if (error) throw error
@@ -87,7 +88,7 @@ export function useAddPlanIngredient() {
       planId: string
       recipeId: string
       name: string
-      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null }
+      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale?: number }
     }) => {
       const { error } = await supabase.from('plan_ingredient_swaps').insert({
         household_id: householdId!,
@@ -99,6 +100,7 @@ export function useAddPlanIngredient() {
         with_amount: params.amount?.value ?? null,
         with_unit: params.amount?.unit ?? null,
         with_grams: params.amount?.grams ?? null,
+        at_scale: params.amount?.atScale ?? null,
         created_by: session!.user.id,
       })
       if (error) throw error

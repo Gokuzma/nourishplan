@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { applyIngredientSwaps, swapAmountText, swapFor, swappedServing } from './ingredientSwaps'
+import { applyIngredientSwaps, swapAmountText, swapFor, swappedServing, swapsForCook } from './ingredientSwaps'
 
 const food = (name: string, extra: { display_amount?: number | null; display_unit?: string | null } = {}) => ({
   ingredient_type: 'food' as const,
@@ -98,5 +98,19 @@ describe('swappedServing', () => {
     expect(unknown?.calories).toBeCloseTo(250)
     const added = swappedServing([bread], [{ ingredient_name: 'Cheese', action: 'add', with_name: null, with_amount: 50, with_unit: 'g', with_grams: 50 }], 1, known)
     expect(added?.calories).toBeCloseTo(450)
+  })
+})
+
+describe('swapsForCook', () => {
+  it('keeps a typed whole-cook amount when the plan makes the recipe a different number of times', () => {
+    // 6 eggs typed when the recipe was made 1.78 times; it is now made 1.5 times
+    const [swap] = swapsForCook([{ with_amount: 6 / 1.78, with_grams: 264 / 1.78, at_scale: 1.78 }], 1.5)
+    expect(swap.with_amount! * 1.5).toBeCloseTo(6, 6)
+    expect(swap.with_grams! * 1.5).toBeCloseTo(264, 6)
+  })
+
+  it('leaves a swap with no recorded scale as it is', () => {
+    const swap = { with_amount: 2, with_grams: 114, at_scale: null }
+    expect(swapsForCook([swap], 1.5)[0]).toBe(swap)
   })
 })

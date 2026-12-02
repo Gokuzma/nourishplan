@@ -7,7 +7,7 @@ import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
-import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
+import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { stockName } from '../../utils/groceryGeneration'
 import { scaledIngredient } from '../../utils/cookScale'
 import type { RecipeIngredient } from '../../types/database'
@@ -85,7 +85,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
     // This week's swaps, leave-outs and additions, then each ingredient under
     // the name the house keeps it by ("whole milk" is "3.25% Homogenized Milk")
     const held = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
-    const adjusted = applyIngredientSwaps(ingredients, swaps.filter(swap => swap.recipe_id === recipeId))
+    const adjusted = applyIngredientSwaps(ingredients, swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), times))
       .filter(ingredient => ingredient.ingredient_type === 'food')
       .map(ingredient => {
         const name = ingredient.ingredient_name ?? ''
