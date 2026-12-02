@@ -70,10 +70,10 @@ export function LogEntryItem({ log, onEdit, onDelete }: LogEntryItemProps) {
             {/* Edit button */}
             <button
               onClick={(e) => { e.stopPropagation(); onEdit(log) }}
-              className="text-xs text-text/40 hover:text-text transition-colors shrink-0 px-1"
+              className="p-1.5 text-text/40 hover:text-text transition-colors shrink-0"
               aria-label={`Edit ${log.item_name}`}
             >
-              Edit
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></svg>
             </button>
 
             {/* Delete button */}
