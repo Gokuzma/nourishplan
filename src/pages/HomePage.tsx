@@ -520,6 +520,7 @@ export function HomePage() {
   // What has to be prepped the night before, for tomorrow and the day after
   const prepSection = (
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
+      cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
       onPrepTogether={prepSlots => {
         // One card for all of them: the amounts added up, and who gets how much at each meal
         const cooks = prepSlots.map(slot => cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart))
@@ -601,6 +602,9 @@ export function HomePage() {
               <span className="tnum">×{Number(extra.batches.toFixed(2))}</span>
               {extra.note ? ` · ${extra.note}` : ''}
             </span>
+            {!extra.made_at && (
+              <Link to={`/cook/${extra.recipe_id}?source=recipe&scale=${extra.batches}&extraId=${extra.id}`} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${extra.recipes?.name ?? 'recipe'}`}>Cook →</Link>
+            )}
             {/* Today: takes the ingredients for all its batches out of the inventory, as for a meal */}
             {selectedDate === todayString() && (
               <div style={{ flexBasis: '100%' }}>

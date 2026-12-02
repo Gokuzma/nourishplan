@@ -26,6 +26,8 @@ export interface PrepNotice {
   scale: number
   /** True for tomorrow's meal (prep it tonight); false for the day after's (it can be done now too). */
   tonight: boolean
+  /** 'make': the whole thing is made the evening before (that is its cook). 'start': something is started; the cooking stays with its day. */
+  kind: 'make' | 'start'
 }
 
 /** Days ahead that prep is offered: tomorrow, and the day after. */
@@ -42,6 +44,8 @@ export function prepNotices(
   fromDayIndex: number,
   weekStart: string,
   scaleBySlotId?: Map<string, number>,
+  /** The recipes only started the evening before; the others marked are made then. */
+  startOnlyRecipeIds?: Set<string>,
 ): PrepNotice[] {
   return slots
     .filter(slot => slot.day_index > fromDayIndex && slot.day_index <= fromDayIndex + PREP_DAYS_AHEAD)
@@ -58,6 +62,7 @@ export function prepNotices(
         dayIndex: slot.day_index,
         scale: scaleBySlotId?.get(slot.id) ?? 1,
         tonight: slot.day_index === fromDayIndex + 1,
+        kind: slot.fill_source !== 'make_ahead' && startOnlyRecipeIds?.has(recipeId) ? 'start' as const : 'make' as const,
       }]
     })
     .sort((a, b) => a.dayIndex - b.dayIndex)

@@ -984,7 +984,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             />
           )}
 
-          {recipe && <RecipePrepAheadToggle recipeId={recipe.id} value={!!recipe.prep_ahead} />}
+          {recipe && <RecipePrepAheadToggle recipeId={recipe.id} value={recipe.prep_ahead ? (recipe.prep_ahead_kind ?? 'make') : null} />}
 
           {recipe && (
             <input

@@ -70,10 +70,10 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   // How many servings each recipe makes as written: what a logged serving's share of an ingredient is
   const { data: recipeServings = [] } = useQuery({
     queryKey: ['close-day-recipe-servings', recipeIds.join(',')],
-    queryFn: async (): Promise<{ id: string; servings: number }[]> => {
-      const { data, error } = await supabase.from('recipes').select('id, servings').in('id', recipeIds)
+    queryFn: async (): Promise<{ id: string; servings: number; prep_ahead: boolean; prep_ahead_kind: string | null }[]> => {
+      const { data, error } = await supabase.from('recipes').select('id, servings, prep_ahead, prep_ahead_kind').in('id', recipeIds)
       if (error) throw error
-      return data ?? []
+      return (data ?? []) as { id: string; servings: number; prep_ahead: boolean; prep_ahead_kind: string | null }[]
     },
     enabled: open && recipeIds.length > 0,
   })
@@ -92,21 +92,28 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     enabled: open && !!householdId,
   })
   // Recipes recorded as cooked that day (cook mode, or "Mark as cooked"): their ingredients are out already
-  const { data: cookedRecipeIds = [] } = useQuery({
-    queryKey: ['cooked-on', householdId, date],
-    queryFn: async (): Promise<string[]> => {
+  const { data: cookRows = [] } = useQuery({
+    queryKey: ['cooked-on', householdId, date, 'with-eve'],
+    queryFn: async (): Promise<{ recipe_id: string; log_date: string }[]> => {
+      const from = new Date(date + 'T00:00:00Z')
+      from.setUTCDate(from.getUTCDate() - 2)
       const { data, error } = await supabase
         .from('spend_logs')
-        .select('recipe_id')
+        .select('recipe_id, log_date')
         .eq('household_id', householdId!)
-        .eq('log_date', date)
+        .gte('log_date', from.toISOString().slice(0, 10))
+        .lte('log_date', date)
         .eq('source', 'cook')
         .not('recipe_id', 'is', null)
       if (error) throw error
-      return (data ?? []).map(row => row.recipe_id!).filter(Boolean)
+      return (data ?? []).map(row => ({ recipe_id: row.recipe_id!, log_date: row.log_date }))
     },
     enabled: open && !!householdId,
   })
+  // Cooked that day; or made on one of the two evenings before, for a recipe that is made the night before
+  const cookedRecipeIds = cookRows
+    .filter(row => row.log_date === date || recipeServings.some(recipe => recipe.id === row.recipe_id && recipe.prep_ahead && recipe.prep_ahead_kind !== 'start'))
+    .map(row => row.recipe_id)
   const { data: closings = [] } = useQuery({
     queryKey: ['day-closings', householdId, date],
     queryFn: async (): Promise<{ closed_at: string; taken: Record<string, number> }[]> => {

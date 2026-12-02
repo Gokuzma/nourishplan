@@ -42,4 +42,10 @@ describe('prepNotices', () => {
   it('says nothing when no recipe is marked and the planner filled nothing as make ahead', () => {
     expect(prepNotices([slot(3, 'Dinner', 'tacos', 'Tacos')], new Set(), 2, '2026-11-30')).toEqual([])
   })
+
+  it('tells a recipe made the evening before from one only started then', () => {
+    const slots = [slot(3, 'Breakfast', 'oats', 'Overnight Oats'), slot(3, 'Dinner', 'kebab', 'Chicken Kebabs')]
+    const notices = prepNotices(slots, new Set(['oats', 'kebab']), 2, '2026-11-30', undefined, new Set(['kebab']))
+    expect(notices.map(notice => `${notice.meal}: ${notice.kind}`)).toEqual(['Overnight Oats: make', 'Chicken Kebabs: start'])
+  })
 })
