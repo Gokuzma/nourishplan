@@ -150,11 +150,21 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     if (ready) {
       const item = inventory.find(candidate => candidate.id === ready.item_id.replace('ready:', '') && inStock(candidate))
       if (item) {
+        // What was logged for it is what comes out. Planned but logged by nobody, it is
+        // listed for the people planned to eat it, unticked: eaten and missed, it can still be ticked
+        const logged = logs.filter(log => log.meal_id === slot.meal_id)
+        const servings = logged.length > 0 ? logged.reduce((sum, log) => sum + (log.servings_logged > 0 ? log.servings_logged : 1), 0) : eaters
         const perUnit = item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1
         const amount = item.unit === 'units'
-          ? eaters / perUnit
-          : inItemUnit(item, eaters * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
-        add(item, amount, `${slot.slot_name}: ${eaters} serving${eaters === 1 ? '' : 's'}`, true)
+          ? servings / perUnit
+          : inItemUnit(item, servings * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
+        const count = Math.round(servings * 100) / 100
+        if (logged.length > 0) add(item, amount, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true)
+        else {
+          // Kept apart from anything else drawn from the same item, as a cooked meal's amounts are
+          outAlready.set(item.id, (outAlready.get(item.id) ?? 0) + (amount ?? 0))
+          add(item, 0, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'} planned, not logged`, false)
+        }
       }
       continue
     }
