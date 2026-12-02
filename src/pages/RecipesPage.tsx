@@ -99,7 +99,7 @@ export function RecipesPage() {
       <div className="hidden md:block">
         <Nameplate
           left={`${recipeCount} ${recipeCount === 1 ? 'recipe' : 'recipes'} on file`}
-          title={<>The <span className="amp">Recipes</span></>}
+          title={<>The <span className="amp">Cookbook</span></>}
           right={lastEdited ? `Last added ${lastEdited}` : 'Empty cookbook'}
         />
       </div>
@@ -107,7 +107,7 @@ export function RecipesPage() {
       {/* Story head */}
       <StoryHead
         kicker="LIBRARY"
-        headline="The Recipes"
+        headline="The Cookbook"
         byline={recipeCount > 0 ? `${recipeCount} on file` : 'Build the cookbook'}
         size="sm"
       />
