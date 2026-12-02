@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
@@ -30,6 +31,12 @@ const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/3
 export function SideEditor({ planId, dayIndex, slotName, mealName, sides }: SideEditorProps) {
   const removeSide = useRemoveSlotSide()
   const [open, setOpen] = useState(false)
+  const queryClient = useQueryClient()
+  const { data: sideMembership } = useHousehold()
+  async function setDayBefore(sideId: string, next: boolean) {
+    await supabase.from('slot_sides').update({ make_day_before: next }).eq('id', sideId)
+    queryClient.invalidateQueries({ queryKey: ['slot-sides', sideMembership?.household_id] })
+  }
 
   return (
     <div className="mt-3" data-testid="slot-sides">
@@ -41,6 +48,13 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides }: Side
               ? <Link to={`/recipes/${side.recipe_id}`} className="text-text underline">{side.description}</Link>
               : side.description}
             {' '}· {Math.round(side.calories)} kcal · P {Math.round(side.protein_g)}g a serving
+            {/* A side cooked from a recipe can be made the day before its meal */}
+            {side.recipe_id && (
+              <label className="ml-2 inline-flex items-center gap-1 cursor-pointer">
+                <input type="checkbox" checked={!!side.make_day_before} onChange={event => setDayBefore(side.id, event.target.checked)} aria-label={`Make ${side.description} the day before`} />
+                made the day before
+              </label>
+            )}
           </span>
           <button
             onClick={() => removeSide.mutate(side.id)}

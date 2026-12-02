@@ -18,6 +18,8 @@ interface PrepAheadProps {
   onPrepTogether?: (slots: SlotWithMeal[]) => void
   /** The address of cook mode for a meal made this many times over: prepping is cooking it. */
   cookLink?: (slot: SlotWithMeal, scale: number) => string
+  /** Recipes recorded as cooked on the day shown: one made ahead tonight says so. */
+  madeRecipeIds?: Set<string>
 }
 
 const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.round(scale * 10) / 10}` : '')
@@ -27,7 +29,7 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  * the night before (overnight oats), and the day after's, which can be done
  * in the same go. A recipe is marked on its own page ("Prep the night before").
  */
-export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, onPrepTogether, cookLink }: PrepAheadProps) {
+export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, onPrepTogether, cookLink, madeRecipeIds }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
   const notices = useMemo(() => {
     const marked = new Set(recipes.filter(recipe => recipe.prep_ahead).map(recipe => recipe.id))
@@ -48,7 +50,10 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
           {notice.kind === 'make' ? `made tonight, for ${notice.when}` : `start it tonight (marinate, soak); it is cooked for ${notice.when}`}
         </span>
         {/* Made the evening before: making it is the cook. Only started: a reminder, the cook stays with its day */}
-        {notice.kind === 'make' && slot && cookLink && slot.meal_id && (
+        {notice.kind === 'make' && madeRecipeIds?.has(notice.recipeId) && (
+          <span className="block" data-testid="prep-made" style={{ fontSize: 12, color: 'var(--color-primary)' }}>Made today ✓</span>
+        )}
+        {notice.kind === 'make' && !madeRecipeIds?.has(notice.recipeId) && slot && cookLink && slot.meal_id && (
           <Link to={cookLink(slot, notice.scale)} className="btn btn-sm no-underline mt-1" style={{ display: 'inline-flex' }} aria-label={`Make ${notice.meal} for ${notice.when}`}>Make it →</Link>
         )}
       </div>

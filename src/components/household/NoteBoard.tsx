@@ -10,6 +10,8 @@ interface Note {
   written_by: string | null
   body: string
   created_at: string
+  /** Written by the app for the person, when they ticked something off. */
+  is_system?: boolean
 }
 
 type LooseClient = { from: (table: string) => ReturnType<typeof supabase.from> }
@@ -23,7 +25,7 @@ function useHouseholdNotes(householdId: string | undefined) {
       // The table is newer than the generated types
       const { data, error } = await (supabase as unknown as LooseClient)
         .from('household_notes')
-        .select('id, written_by, body, created_at')
+        .select('id, written_by, body, created_at, is_system')
         .eq('household_id', householdId!)
         .order('created_at', { ascending: false })
         .limit(30)
@@ -63,9 +65,9 @@ export function NewNotesFlag() {
     <div data-testid="new-notes-flag" role="status" className="flex items-start justify-between gap-3" style={{ margin: '10px 0', padding: '8px 12px', border: '1px solid var(--rule-c)', borderLeft: '3px solid var(--tomato)' }}>
       <p style={{ fontSize: 14, overflowWrap: 'anywhere' }}>
         <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--tomato)', marginRight: 8 }}>
-          {fresh.length === 1 ? `Note from ${author}` : `${fresh.length} new notes`}
+          {fresh.length > 1 ? `${fresh.length} new notes` : newest.is_system ? 'Done' : `Note from ${author}`}
         </span>
-        {newest.body.length > 140 ? `${newest.body.slice(0, 140)}…` : newest.body}
+        {newest.is_system ? `${author} ` : ''}{newest.body.length > 140 ? `${newest.body.slice(0, 140)}…` : newest.body}
       </p>
       <button type="button" className="btn btn-sm" onClick={dismiss} style={{ flexShrink: 0 }}>Got it</button>
     </div>
@@ -139,8 +141,10 @@ export function NoteBoard() {
       {notes.map(note => (
         <div key={note.id} className="flex items-start justify-between gap-3" style={{ padding: '6px 0', borderTop: '1px dashed var(--rule-soft)' }}>
           <div className="min-w-0">
-            <p style={{ fontSize: 14, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{note.body}</p>
-            <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{nameOf(note.written_by)} · {when(note.created_at)}</p>
+            <p style={{ fontSize: 14, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: note.is_system ? 'var(--ink-dim)' : undefined }}>
+              {note.is_system ? `${nameOf(note.written_by)} ` : ''}{note.body}
+            </p>
+            <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{note.is_system ? 'system' : nameOf(note.written_by)} · {when(note.created_at)}</p>
           </div>
           <button
             type="button"
