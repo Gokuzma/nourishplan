@@ -795,7 +795,7 @@ export function HomePage() {
         className="grid gap-0 md:gap-8 mt-4"
         style={{ gridTemplateColumns: '1fr' }}
       >
-        <div className="hidden md:grid md:gap-8" style={{ gridTemplateColumns: '1.3fr 1fr 0.9fr' }}>
+        <div className="hidden lg:grid lg:gap-8" style={{ gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.9fr)' }}>
           {/* COL 1 — Nutrition lead */}
           <div>
             <SectionHead
@@ -948,7 +948,7 @@ export function HomePage() {
         </div>
 
         {/* MOBILE — single stack */}
-        <div className="md:hidden">
+        <div className="lg:hidden">
           <SectionHead
             label="Nutrition"
             aux={calPct != null ? `${calPct}% to target` : ''}
