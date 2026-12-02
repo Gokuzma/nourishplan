@@ -77,7 +77,7 @@ export function DailyLogList({
                     <p className="text-xs text-text/50 mt-0.5" data-testid="planned-portion">{plannedPortion(slot)}</p>
                   )}
                 </div>
-                <span className="shrink-0 ml-3 w-8 h-8 rounded-full border border-primary/40 text-primary flex items-center justify-center text-xl leading-none" aria-hidden="true">+</span>
+                <span className="shrink-0 ml-3 w-8 h-8 rounded-full border border-primary/40 text-primary flex items-center justify-center" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round"><path d="M7 1.5v11M1.5 7h11" /></svg></span>
               </div>
             </button>
           ))}
