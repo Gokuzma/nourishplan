@@ -14,6 +14,10 @@ import { AppUpdateSection } from '../components/settings/AppUpdateSection'
 import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
 
+// The light/dark/system choice is hidden until a real dark theme exists: `toggleTheme`
+// forces light, and a forced `.dark` only darkens some cards (see .planning/SESSION-HANDOFF.md).
+const SHOW_APPEARANCE = false
+
 const fieldStyle: React.CSSProperties = {
   background: 'transparent',
   border: '1px solid var(--rule-c)',
@@ -375,6 +379,7 @@ export function SettingsPage() {
       )}
 
       {/* Appearance section */}
+      {SHOW_APPEARANCE && (
       <section className="mt-6">
         <SectionHead no="04" label="Appearance" aux={theme} />
         <Rule />
@@ -390,6 +395,7 @@ export function SettingsPage() {
           ))}
         </div>
       </section>
+      )}
 
       {/* Notifications section */}
       {session && membership && (
