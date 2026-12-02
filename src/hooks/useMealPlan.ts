@@ -378,3 +378,26 @@ export function useToggleLock() {
     },
   })
 }
+
+/**
+ * Locks every planned meal of the week, so Generate Plan leaves the week as it
+ * is, or unlocks them again. Meals left open and leftovers set by hand keep
+ * their own lock either way.
+ */
+export function useLockWeek() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ planId, isLocked }: { planId: string; isLocked: boolean }): Promise<void> => {
+      const { error } = await supabase
+        .from('meal_plan_slots')
+        .update({ is_locked: isLocked })
+        .eq('plan_id', planId)
+        .not('meal_id', 'is', null)
+        .is('leftover_of_day', null)
+      if (error) throw error
+    },
+    onSuccess: (_, { planId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+    },
+  })
+}
