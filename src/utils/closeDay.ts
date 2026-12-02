@@ -50,6 +50,8 @@ export interface CloseDayLog {
   /** The unit it was logged in ("tbsp", "g", "serving") and what one of it weighs, when known. */
   serving_unit?: string | null
   serving_grams?: number | null
+  /** Grams eaten of a recipe meal's ingredients typed over by hand, by ingredient name. */
+  ingredient_grams?: Record<string, number> | null
 }
 
 export interface CloseDayLine {
@@ -119,10 +121,12 @@ export interface CloseDayInput {
   cookedRecipeIds: Set<string>
   /** What earlier closings of this day already took out, by inventory item id, in the item's unit. */
   alreadyTaken?: Map<string, number>
+  /** How many servings each of the day's recipes makes as written, by recipe id. */
+  recipeServings?: Map<string, number>
 }
 
 /** The list to confirm: one line per inventory item, amounts added up over what it was used for. */
-export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean) => {
     const line = lines.get(item.id) ?? { itemId: item.id, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: [], ticked: false }
@@ -132,6 +136,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     lines.set(item.id, line)
   }
 
+  const outAlready = new Map<string, number>()
   const plannedMealIds = new Set<string>()
   for (const slot of slots) {
     if (!slot.meal_id || !slot.meals) continue
@@ -166,8 +171,39 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       const amount = item.unit === 'units' && isWholeCount(ingredient) ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
       // A jar with no weight and a recipe that gives grams: nothing to take out by number
       if (amount === null) continue
-      add(item, amount, slot.meals.name, !alreadyOut)
+      if (alreadyOut) {
+        // Out of the inventory already: shown, unticked, but never added to what something else takes from the same item
+        outAlready.set(item.id, (outAlready.get(item.id) ?? 0) + amount)
+        add(item, 0, slot.meals.name, false)
+      } else {
+        add(item, amount, slot.meals.name, true)
+      }
     }
+  }
+
+  // More of one ingredient eaten than the meal's share of it (extra toast): the
+  // difference, over everyone's log of that meal, so a slice moved from one
+  // plate to another comes to nothing
+  const beyond = new Map<string, { name: string; grams: number }>()
+  for (const log of logs) {
+    if (!log.meal_id || !log.ingredient_grams) continue
+    const recipeId = slotRecipeId(slots.find(slot => slot.meal_id === log.meal_id))
+    const makes = recipeId ? recipeServings?.get(recipeId) : undefined
+    if (!recipeId || !makes || !(makes > 0)) continue
+    for (const [key, ate] of Object.entries(log.ingredient_grams)) {
+      const ingredient = ingredients.find(candidate => candidate.recipe_id === recipeId && (candidate.ingredient_name ?? '').trim().toLowerCase() === key)
+      if (!ingredient?.ingredient_name) continue
+      const share = (ingredient.quantity_grams * log.servings_logged) / makes
+      const entry = beyond.get(`${recipeId}:${key}`) ?? { name: ingredient.ingredient_name, grams: 0 }
+      entry.grams += Number(ate) - share
+      beyond.set(`${recipeId}:${key}`, entry)
+    }
+  }
+  for (const { name, grams } of beyond.values()) {
+    if (grams < 1) continue
+    const item = itemFor({ id: null, name }, inventory)
+    // Kept by count with no weight: listed with no number, to fill in by hand
+    if (item) add(item, inItemUnit(item, grams), `about ${Math.round(grams)} g eaten beyond the plan`, true)
   }
 
   // Food logged by hand, outside the planned meals
@@ -192,7 +228,8 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     .map(line => {
       // A day closed earlier: only what was eaten since is still to come out
       const taken = alreadyTaken?.get(line.itemId) ?? 0
-      const amount = round(Math.min(Math.max(0, line.amount - taken), line.have), line.unit)
+      const toTake = line.ticked ? line.amount : line.amount + (outAlready.get(line.itemId) ?? 0)
+      const amount = round(Math.min(Math.max(0, toTake - taken), line.have), line.unit)
       return {
         ...line,
         amount,

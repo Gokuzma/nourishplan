@@ -65,17 +65,27 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     },
     enabled: open && recipeIds.length > 0,
   })
+  // How many servings each recipe makes as written: what a logged serving's share of an ingredient is
+  const { data: recipeServings = [] } = useQuery({
+    queryKey: ['close-day-recipe-servings', recipeIds.join(',')],
+    queryFn: async (): Promise<{ id: string; servings: number }[]> => {
+      const { data, error } = await supabase.from('recipes').select('id, servings').in('id', recipeIds)
+      if (error) throw error
+      return data ?? []
+    },
+    enabled: open && recipeIds.length > 0,
+  })
   // Everything logged that day, by anyone in the household
   const { data: logs = [] } = useQuery({
     queryKey: ['close-day-logs', householdId, date],
     queryFn: async (): Promise<CloseDayLog[]> => {
       const { data, error } = await supabase
         .from('food_logs')
-        .select('meal_id, item_name, servings_logged, serving_unit, serving_grams')
+        .select('meal_id, item_name, servings_logged, serving_unit, serving_grams, ingredient_grams')
         .eq('household_id', householdId!)
         .eq('log_date', date)
       if (error) throw error
-      return (data ?? []) as CloseDayLog[]
+      return (data ?? []) as unknown as CloseDayLog[]
     },
     enabled: open && !!householdId,
   })
@@ -128,6 +138,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       inventory,
       logs,
       cookedRecipeIds: new Set(cookedRecipeIds),
+      recipeServings: new Map(recipeServings.map(recipe => [recipe.id, recipe.servings])),
       alreadyTaken,
     })
     // Then what was added by hand, when the list does not have it yet

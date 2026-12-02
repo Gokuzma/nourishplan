@@ -97,6 +97,27 @@ describe('closeDayLines', () => {
     expect(lines.map(line => `${line.itemName}: ${line.amount} ${line.unit}`)).toEqual(['Milk: 0.03 L', 'Rolled Oats: 60 g'])
   })
 
+  it('offers what was eaten of an ingredient beyond the plan, netted over everyone at the meal', () => {
+    const inventory = [item('bread', 'Bread', 600, 'g')]
+    const input = {
+      ...base,
+      slots: [recipeSlot('s1', 'Toast', 'r1')],
+      ingredients: [ingredient('r1', 'Bread', 60)],
+      inventory,
+      cookedRecipeIds: new Set(['r1']),
+      recipeServings: new Map([['r1', 2]]),
+    }
+    // one person had 75 g where a serving is 30 g: 45 g more than the cook took out
+    const more = closeDayLines({ ...input, logs: [{ meal_id: 'meal-s1', item_name: 'Toast', servings_logged: 1, ingredient_grams: { bread: 75 } }] })
+    expect(more).toMatchObject([{ itemName: 'Bread', amount: 45, ticked: true }])
+    // a slice moved from one plate to the other: nothing more
+    const moved = closeDayLines({ ...input, logs: [
+      { meal_id: 'meal-s1', item_name: 'Toast', servings_logged: 1, ingredient_grams: { bread: 45 } },
+      { meal_id: 'meal-s1', item_name: 'Toast', servings_logged: 1, ingredient_grams: { bread: 15 } },
+    ] })
+    expect(moved.filter(line => line.ticked)).toEqual([])
+  })
+
   it('takes out only what was eaten since an earlier closing of the same day', () => {
     const inventory = [item('plum', 'Apriplum', 7, 'units'), item('kd', 'Kraft Dinner', 1145, 'g', { serving_grams: 85 })]
     const lines = closeDayLines({
