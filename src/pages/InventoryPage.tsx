@@ -62,12 +62,23 @@ export function InventoryPage() {
   // One filter at a time: a kind of item (snacks, ready meals...) or a kind of food (meat, produce...)
   const [filter, setFilter] = useState<string | null>(null)
   const activeFilter = INVENTORY_FILTERS.find(option => option.label === filter)
-  const shownItems = query || activeFilter
+  // The order of the list: what goes off first, by name, or what came in last
+  const [sortBy, setSortBy] = useState<'expiry' | 'name' | 'added'>('expiry')
+  const foundItems = query || activeFilter
     ? [...pantryItems, ...fridgeItems, ...freezerItems]
         .filter(item => !query || item.food_name.toLowerCase().includes(query) || (item.brand ?? '').toLowerCase().includes(query))
         .filter(item => !activeFilter || activeFilter.matches(item))
-        .sort((a, b) => a.food_name.localeCompare(b.food_name))
     : items
+  const shownItems = foundItems && [...foundItems].sort((a, b) => {
+    if (sortBy === 'added') return b.created_at.localeCompare(a.created_at)
+    if (sortBy === 'expiry' && (a.expires_at ?? '') !== (b.expires_at ?? '')) {
+      // Dated items first, soonest at the top; the undated follow by name
+      if (!a.expires_at) return 1
+      if (!b.expires_at) return -1
+      return a.expires_at.localeCompare(b.expires_at)
+    }
+    return a.food_name.localeCompare(b.food_name)
+  })
   const removeItem = useRemoveInventoryItem()
   const consolidate = useConsolidateInventory()
   const discardItems = useDiscardInventoryItems()
@@ -339,6 +350,19 @@ export function InventoryPage() {
           </button>
         ))}
       </div>
+      <label className="mono flex items-center gap-2 mt-2" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>
+        Sort by
+        <select
+          value={sortBy}
+          onChange={event => setSortBy(event.target.value as 'expiry' | 'name' | 'added')}
+          aria-label="Sort the inventory"
+          style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 12, color: 'var(--ink)', textTransform: 'none', letterSpacing: 0 }}
+        >
+          <option value="expiry">Use-by date, soonest first</option>
+          <option value="name">Name</option>
+          <option value="added">Newest first</option>
+        </select>
+      </label>
       {(query || activeFilter) && (
         <p className="mono mt-2" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }} role="status">
           {shownItems?.length ?? 0} found in pantry, fridge and freezer
