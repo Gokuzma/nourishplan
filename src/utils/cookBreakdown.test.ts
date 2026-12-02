@@ -19,7 +19,7 @@ describe('cookBreakdown', () => {
 
   it('lists the cooked meal, then each meal eating its leftovers', () => {
     const { groups } = cookBreakdown(cook, slots, eaters, '2026-11-30')
-    expect(groups).toEqual([
+    expect(groups).toMatchObject([
       { label: 'Mon dinner', people: [{ name: 'A', servings: 1.5 }, { name: 'B', servings: 1 }] },
       { label: 'Tue lunch', people: [{ name: 'A', servings: 1.5 }] },
       { label: 'Wed lunch', people: [{ name: 'B', servings: 1 }] },

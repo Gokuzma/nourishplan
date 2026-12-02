@@ -5,7 +5,7 @@ type BreakdownSlot = StateSlot & { id: string; slot_order: number }
 export interface PortionGroup {
   /** "Wed dinner" */
   label: string
-  people: { name: string; servings: number }[]
+  people: { name: string; servings: number; isChild?: boolean }[]
 }
 
 const position = (slot: Pick<StateSlot, 'day_index' | 'slot_name'>) => `${slot.day_index}:${slot.slot_name}`
@@ -29,7 +29,7 @@ function leftoversOf<T extends BreakdownSlot>(slots: T[], cooked: T): T[] {
 export function cookBreakdown<T extends BreakdownSlot>(
   slot: T,
   slots: T[],
-  eatersBySlotId: Map<string, { memberName: string; servings: number }[]>,
+  eatersBySlotId: Map<string, { memberName: string; servings: number; isChild?: boolean }[]>,
   weekStart: string,
 ): { cooked: T; groups: PortionGroup[] } {
   const link = leftoverLink(slot)
@@ -40,7 +40,7 @@ export function cookBreakdown<T extends BreakdownSlot>(
   const groups = [cooked, ...leftoversOf(slots, cooked)]
     .map(meal => ({
       label: slotLabel(weekStart, meal.day_index, meal.slot_name),
-      people: (eatersBySlotId.get(meal.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings })),
+      people: (eatersBySlotId.get(meal.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings, isChild: eater.isChild })),
     }))
     .filter(group => group.people.length > 0)
   return { cooked, groups }

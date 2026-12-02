@@ -31,6 +31,7 @@ import { LoggedRecipeAmounts, changedTotals, useLoggedRecipe } from '../componen
 import { loggedRecipeTotals, type IngredientGrams } from '../utils/loggedRecipe'
 import { MealAmountStepper } from '../components/log/MealAmountStepper'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
+import { sandwichSlices } from '../utils/cookScale'
 import { convertQuantity, unitsForLog } from '../utils/portionUnits'
 import { Wordmark } from '../components/editorial/Wordmark'
 import { PrepAhead } from '../components/plan/PrepAhead'
@@ -403,6 +404,9 @@ export function HomePage() {
     )
   }
 
+  // A sandwich meal's bread: two slices each, one for a child, over everyone the cook feeds
+  const breadSlicesOf = (slot: (typeof allSlots)[number]) =>
+    sandwichSlices(slot.meals?.name, cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart).groups.flatMap(group => group.people))
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
   const markCookedFor = (slot: (typeof allSlots)[number]) => {
     const recipeId = slotRecipeId(slot)
@@ -414,6 +418,7 @@ export function HomePage() {
         planId={mealPlan?.id}
         date={selectedDate}
         scale={cookScaleBySlotId.get(slot.id)}
+        breadSlices={breadSlicesOf(slot)}
       />
     )
   }
@@ -486,6 +491,7 @@ export function HomePage() {
       planId={mealPlan?.id}
       eatersBySlotId={eaterCounts}
       cookScaleBySlotId={cookScaleBySlotId}
+      breadSlicesBySlotId={new Map(daySlots.flatMap(slot => { const slices = breadSlicesOf(slot); return slices != null ? [[slot.id, slices] as [string, number]] : [] }))}
     />
   )
 

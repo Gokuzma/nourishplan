@@ -123,10 +123,12 @@ export interface CloseDayInput {
   alreadyTaken?: Map<string, number>
   /** How many servings each of the day's recipes makes as written, by recipe id. */
   recipeServings?: Map<string, number>
+  /** Slices of bread for the day's sandwich meals (two each, one for a child), by slot id. */
+  breadSlicesBySlotId?: Map<string, number>
 }
 
 /** The list to confirm: one line per inventory item, amounts added up over what it was used for. */
-export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean) => {
     const line = lines.get(item.id) ?? { itemId: item.id, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: [], ticked: false }
@@ -167,7 +169,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
       const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name }, inventory)
       if (!item) continue
       // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
-      const cooked = scaledIngredient(ingredient, scale)
+      const cooked = scaledIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id))
       const amount = item.unit === 'units' && isWholeCount(ingredient) ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
       // A jar with no weight and a recipe that gives grams: nothing to take out by number
       if (amount === null) continue

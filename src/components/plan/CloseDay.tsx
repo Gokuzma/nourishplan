@@ -19,6 +19,8 @@ interface CloseDayProps {
   /** How many people eat each slot, and how many times its recipe is cooked. */
   eatersBySlotId: Map<string, number>
   cookScaleBySlotId: Map<string, number>
+  /** Slices of bread for the day's sandwich meals, by slot id. */
+  breadSlicesBySlotId?: Map<string, number>
 }
 
 interface Choice {
@@ -33,7 +35,7 @@ interface Choice {
  * ingredients of the meals cooked, food logged by hand) for the household to
  * check, change and confirm. Only then is the inventory changed.
  */
-export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySlotId }: CloseDayProps) {
+export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId }: CloseDayProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -134,6 +136,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       slots: daySlots,
       eatersBySlotId,
       cookScaleBySlotId,
+      breadSlicesBySlotId,
       ingredients: adjusted,
       inventory,
       logs,
@@ -149,7 +152,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
         return item ? [{ itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, inventory, logs, cookedRecipeIds, closings, alsoUsedIds])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, closings, alsoUsedIds])
 
   const stock = useMemo(
     () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),

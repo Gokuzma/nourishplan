@@ -5,7 +5,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor, swappedServing } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
-import { roundsWhole, scaledIngredient } from '../../utils/cookScale'
+import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
 
 interface RecipePeekProps {
@@ -74,10 +74,14 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   const rounded = (ingredients ?? []).flatMap(ingredient => {
     const times = cookScale != null && cookScale > 0 ? cookScale : 1
     if (!roundsWhole(ingredient)) return []
+    // Sandwich bread is counted per person, not rounded
+    if (breadSlices != null && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')) return []
     const exact = ingredient.display_amount! * times
     const whole = scaledIngredient(ingredient, times).display_amount!
     return Math.abs(whole - exact) / exact > 0.03 ? [`${ingredient.ingredient_name ?? 'an ingredient'} (${whole}, where the plan works out to ${Math.round(exact * 10) / 10})`] : []
   })
+  // A sandwich: two slices of bread each, one for a child, for everyone the cook feeds
+  const breadSlices = sandwichSlices(recipe?.name, portionGroups.flatMap(group => group.people))
   const changes = swaps.filter(swap => swap.recipe_id === recipeId)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan
@@ -166,6 +170,11 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                 {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
                 Portions come from each person's targets.
               </p>
+              {breadSlices != null && (
+                <p className="text-xs text-text/50 font-sans mt-1" data-testid="recipe-peek-sandwich">
+                  Bread for sandwiches: 2 slices each, 1 for a child (cut in half): {breadSlices} in all.
+                </p>
+              )}
               {rounded.length > 0 && (
                 <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }} data-testid="recipe-peek-rough">
                   Rough: {rounded.join(', ')} rounded to whole ones, so the batch is not exactly the planned size. Treat the shares as a guide.
@@ -198,7 +207,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
               {ingredients.map(ing => {
                 const shownScale = asCooked ? scale : 1
                 // Eggs and other things counted whole come out as whole numbers
-                const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale))
+                const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale, asCooked ? breadSlices : null))
                 const name = ing.ingredient_name ?? 'Ingredient'
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
                 const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name
