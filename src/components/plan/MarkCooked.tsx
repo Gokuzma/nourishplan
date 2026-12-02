@@ -29,6 +29,9 @@ interface MarkCookedProps {
   scale?: number
   /** Slices of bread for a sandwich recipe (two each, one for a child); null for any other. */
   breadSlices?: number | null
+  /** Told when the cook is recorded, and when it is taken back. */
+  onCooked?: () => void
+  onUndone?: () => void
 }
 
 /**
@@ -38,7 +41,7 @@ interface MarkCookedProps {
  * leftovers take nothing more out, and "Close the day" leaves a meal marked
  * here unticked.
  */
-export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices }: MarkCookedProps) {
+export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, onCooked, onUndone }: MarkCookedProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -135,6 +138,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
     )
     setConfirming(false)
     queryClient.invalidateQueries({ queryKey: ['cooked-on', householdId] })
+    onCooked?.()
   }
 
   // Takes the cook back: what it took out goes back into the inventory, and its cost comes off the spend
@@ -163,6 +167,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
     queryClient.invalidateQueries({ queryKey: ['inventory', householdId] })
     queryClient.invalidateQueries({ queryKey: ['spend-logs', householdId] })
     queryClient.invalidateQueries({ queryKey: ['weekly-spend', householdId] })
+    onUndone?.()
   }
 
   const undoControl = !undoing ? (
