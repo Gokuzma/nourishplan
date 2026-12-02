@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useFoodSearch } from '../../hooks/useFoodSearch'
 import { useCustomFoods, useDeleteCustomFood } from '../../hooks/useCustomFoods'
+import { useInventoryItems } from '../../hooks/useInventory'
 import { useInsertFoodLog } from '../../hooks/useFoodLogs'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useAuth } from '../../hooks/useAuth'
@@ -9,7 +10,7 @@ import { PortionStepper } from '../log/PortionStepper'
 import type { PortionUnit } from '../log/PortionStepper'
 import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
-import type { NormalizedFoodResult, CustomFood } from '../../types/database'
+import type { NormalizedFoodResult, CustomFood, InventoryItem } from '../../types/database'
 
 interface FoodSearchOverlayProps {
   mode: 'log' | 'select'
@@ -28,6 +29,25 @@ interface VerificationResult {
   verified: boolean
   warning?: string
   reason?: string
+}
+
+/**
+ * A food in the house with a serving's nutrition saved, as a food to pick: its
+ * values worked out per 100 g from the serving.
+ */
+function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
+  const per100 = (value: number | null) => Math.round(((value ?? 0) / item.serving_grams!) * 1000) / 10
+  return {
+    id: item.id,
+    // The inventory's own name, so a recipe that uses it finds it in the house
+    name: item.food_name,
+    source: 'custom',
+    calories: per100(item.serving_calories),
+    protein: per100(item.serving_protein_g),
+    fat: per100(item.serving_fat_g),
+    carbs: per100(item.serving_carbs_g),
+    portions: [{ description: 'serving', grams: item.serving_grams! }],
+  }
 }
 
 function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
@@ -359,6 +379,7 @@ export function FoodSearchOverlay({
   const { session } = useAuth()
   const { data: membership } = useHousehold()
   const { data: customFoods, isLoading: customLoading } = useCustomFoods()
+  const { data: inventoryItems } = useInventoryItems()
   const deleteFood = useDeleteCustomFood()
   const insertLog = useInsertFoodLog()
 
@@ -447,6 +468,13 @@ export function FoodSearchOverlay({
   const filteredCustomFoods = (customFoods ?? []).filter(f =>
     !query || f.name.toLowerCase().includes(query.toLowerCase())
   )
+  // Foods in the house that have a serving's nutrition saved, one of each name
+  const inventoryFoods = (inventoryItems ?? [])
+    .filter(item => !item.is_leftover && item.serving_calories != null && (item.serving_grams ?? 0) > 0)
+    .filter((item, index, all) => all.findIndex(other => other.food_name.toLowerCase() === item.food_name.toLowerCase()) === index)
+    .filter(item => !query || item.food_name.toLowerCase().includes(query.toLowerCase()) || (item.brand ?? '').toLowerCase().includes(query.toLowerCase()))
+    .sort((first, second) => first.food_name.localeCompare(second.food_name))
+    .map(inventoryItemToNormalized)
 
   return (
     <div
@@ -551,7 +579,7 @@ export function FoodSearchOverlay({
 
             {customLoading ? (
               <LoadingSkeleton />
-            ) : filteredCustomFoods.length === 0 ? (
+            ) : filteredCustomFoods.length === 0 ? inventoryFoods.length > 0 ? null : (
               <div className="text-center py-8">
                 <p className="text-sm font-medium text-text/70">No custom foods yet</p>
                 <p className="text-xs text-text/50 mt-1">Add your own foods with custom nutrition data.</p>
@@ -592,6 +620,32 @@ export function FoodSearchOverlay({
                     </div>
                   )
                 })}
+              </div>
+            )}
+
+            {inventoryFoods.length > 0 && (
+              <div className="flex flex-col gap-2" data-testid="inventory-foods">
+                <p className="text-xs text-text/50 font-sans pt-2">From your inventory</p>
+                {inventoryFoods.map(food => (
+                  <ResultRow
+                    key={food.id}
+                    food={food}
+                    mode={mode}
+                    isExpanded={expandedId === food.id}
+                    onRowClick={() => {
+                      if (mode === 'select') {
+                        onSelect?.(food)
+                        onClose()
+                      } else {
+                        handleRowToggle(food.id)
+                      }
+                    }}
+                    onViewDetails={setDetailFood}
+                    onLog={handleLog}
+                    isLogging={loggingId === food.id}
+                    logError={logErrorId === food.id}
+                  />
+                ))}
               </div>
             )}
           </div>
