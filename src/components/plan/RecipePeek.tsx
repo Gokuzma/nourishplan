@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
-import { swapFor } from '../../utils/ingredientSwaps'
+import { swapAmountText, swapFor } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 
 interface RecipePeekProps {
@@ -33,6 +33,9 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
   // The ingredient being changed, and what is typed to use in its place
   const [changingId, setChangingId] = useState<string | null>(null)
   const [withText, setWithText] = useState('')
+  // How much of it; blank keeps the recipe's weight
+  const [amountText, setAmountText] = useState('')
+  const [amountUnit, setAmountUnit] = useState<'each' | 'g' | 'ml'>('each')
 
   const servings = recipe?.servings && recipe.servings > 0 ? recipe.servings : 1
   const total = { calories: 0, protein: 0, carbs: 0, fat: 0 }
@@ -50,7 +53,15 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
 
   function save(ingredientName: string, withName: string | null) {
     if (!planId) return
-    setSwap.mutate({ planId, recipeId, ingredientName, withName }, { onSuccess: () => { setChangingId(null); setWithText('') } })
+    const value = Number(amountText)
+    let amount: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null } | undefined
+    if (withName && amountText.trim() !== '' && Number.isFinite(value) && value > 0) {
+      // A count is turned into grams when the house knows what one weighs
+      const held = inventory.find(item => item.food_name.trim().toLowerCase() === withName.trim().toLowerCase())
+      const sizeOfOne = held?.unit_size != null && held.unit_size > 0 ? Number(held.unit_size) : null
+      amount = { value, unit: amountUnit, grams: amountUnit === 'each' ? (sizeOfOne != null ? value * sizeOfOne : null) : value }
+    }
+    setSwap.mutate({ planId, recipeId, ingredientName, withName, amount }, { onSuccess: () => { setChangingId(null); setWithText(''); setAmountText('') } })
   }
 
   return createPortal(
@@ -96,7 +107,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                         <span style={swap ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
                         {swap && (
                           <span className="ml-2" data-testid="ingredient-swap">
-                            {swap.action === 'omit' ? 'left out' : `using ${swap.with_name}`}
+                            {swap.action === 'omit' ? 'left out' : `using ${swapAmountText(swap) ? `${swapAmountText(swap)} ` : ''}${swap.with_name}`}
                           </span>
                         )}
                       </span>
@@ -112,7 +123,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                             as written
                           </button>
                         ) : (
-                          <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setWithText('') }} aria-label={`Change ${name} for this week`}>
+                          <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
                             change
                           </button>
                         )}
@@ -130,6 +141,27 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
                           aria-label={`Use instead of ${name}`}
                           className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={amountText}
+                          onChange={event => setAmountText(event.target.value)}
+                          placeholder="How much"
+                          aria-label={`How much to use instead of ${name}`}
+                          className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                        />
+                        <select
+                          value={amountUnit}
+                          onChange={event => setAmountUnit(event.target.value as 'each' | 'g' | 'ml')}
+                          aria-label="Unit of the amount"
+                          className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
+                        >
+                          <option value="each">each</option>
+                          <option value="g">g</option>
+                          <option value="ml">ml</option>
+                        </select>
                         <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={() => save(ing.ingredient_name!, withText)}>Use this</button>
                         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>
                         <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setChangingId(null)}>cancel</button>
@@ -146,7 +178,7 @@ export function RecipePeek({ recipeId, planId, onOpenFull, onClose }: RecipePeek
           )}
           {planId && recipeSwaps.length > 0 && (
             <p className="text-xs text-text/60 font-sans mt-2" data-testid="swap-note">
-              Changes are for this week only; the recipe is not changed. Regenerate the grocery list to bring it up to date. The calories shown are still the recipe as written.
+              Changes are for this week only; the recipe is not changed. Leave "How much" blank to use the recipe's own weight. Regenerate the grocery list to bring it up to date. The calories shown are still the recipe as written.
             </p>
           )}
 

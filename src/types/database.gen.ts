@@ -2019,7 +2019,10 @@ export type Database = {
           ingredient_name: string
           plan_id: string
           recipe_id: string
+          with_amount: number | null
+          with_grams: number | null
           with_name: string | null
+          with_unit: string | null
         }
         Insert: {
           action: string
@@ -2030,7 +2033,10 @@ export type Database = {
           ingredient_name: string
           plan_id: string
           recipe_id: string
+          with_amount?: number | null
+          with_grams?: number | null
           with_name?: string | null
+          with_unit?: string | null
         }
         Update: {
           action?: string
@@ -2041,7 +2047,10 @@ export type Database = {
           ingredient_name?: string
           plan_id?: string
           recipe_id?: string
+          with_amount?: number | null
+          with_grams?: number | null
           with_name?: string | null
+          with_unit?: string | null
         }
         Relationships: []
       }
