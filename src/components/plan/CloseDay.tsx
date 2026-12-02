@@ -45,6 +45,9 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const [done, setDone] = useState<number | null>(null)
+  // Things used that nobody logged (by the other parent, say): inventory items added to the list by hand
+  const [alsoUsedIds, setAlsoUsedIds] = useState<string[]>([])
+  const [alsoUsedText, setAlsoUsedText] = useState('')
 
   const recipeIds = useMemo(
     () => [...new Set(daySlots.map(slot => slotRecipeId(slot)).filter((id): id is string => !!id))].sort(),
@@ -117,7 +120,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (CloseDayIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
       swaps.filter(swap => swap.recipe_id === recipeId),
     ))
-    return closeDayLines({
+    const worked = closeDayLines({
       slots: daySlots,
       eatersBySlotId,
       cookScaleBySlotId,
@@ -127,7 +130,27 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       cookedRecipeIds: new Set(cookedRecipeIds),
       alreadyTaken,
     })
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, inventory, logs, cookedRecipeIds, closings])
+    // Then what was added by hand, when the list does not have it yet
+    const byHand = alsoUsedIds
+      .filter(itemId => !worked.some(line => line.itemId === itemId))
+      .flatMap(itemId => {
+        const item = inventory.find(candidate => candidate.id === itemId && candidate.removed_at === null)
+        return item ? [{ itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
+      })
+    return [...worked, ...byHand]
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, inventory, logs, cookedRecipeIds, closings, alsoUsedIds])
+
+  const stock = useMemo(
+    () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),
+    [inventory],
+  )
+  function addAlsoUsed() {
+    const typed = alsoUsedText.trim().toLowerCase()
+    const item = stock.find(candidate => candidate.food_name.toLowerCase() === typed) ?? stock.find(candidate => candidate.food_name.toLowerCase().includes(typed))
+    if (!typed || !item) return
+    setAlsoUsedIds(current => (current.includes(item.id) ? current : [...current, item.id]))
+    setAlsoUsedText('')
+  }
 
   // What the household has set for a line, or the list's own suggestion
   const choiceFor = (itemId: string): Choice => {
@@ -170,6 +193,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       setDone(changed)
       setOpen(false)
       setChoices({})
+      setAlsoUsedIds([])
     }
   }
 
@@ -238,6 +262,24 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                 })}
               </ul>
             )}
+            <div className="mt-3" data-testid="close-day-also-used">
+              <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Something else got used that nobody logged? Add it here: it comes out of the inventory without going on anyone's journal.</p>
+              <div className="flex items-center gap-2 flex-wrap mt-1">
+                <input
+                  type="text"
+                  value={alsoUsedText}
+                  onChange={event => setAlsoUsedText(event.target.value)}
+                  onKeyDown={event => { if (event.key === 'Enter') addAlsoUsed() }}
+                  list="close-day-stock"
+                  placeholder="What was used…"
+                  aria-label="Something else that was used"
+                  className="flex-1 min-w-[150px]"
+                  style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 13, color: 'var(--ink)' }}
+                />
+                <datalist id="close-day-stock">{[...new Set(stock.map(item => item.food_name))].map(name => <option key={name} value={name} />)}</datalist>
+                <button type="button" className="btn btn-sm" disabled={alsoUsedText.trim() === ''} onClick={addAlsoUsed}>Add to the list</button>
+              </div>
+            </div>
             <div className="flex gap-2 flex-wrap mt-3">
               <button type="button" className="btn btn-primary btn-sm" disabled={saving || chosen.length === 0} onClick={confirm}>
                 {saving ? 'Updating…' : `Take ${chosen.length} out of the inventory`}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { useHousehold } from '../hooks/useHousehold'
+import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../hooks/useHousehold'
 import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog } from '../hooks/useFoodLogs'
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
@@ -393,6 +393,30 @@ export function HomePage() {
     return `${portion.name}'s portion: ${portion.servings} serving${portion.servings === 1 ? '' : 's'}`
   }
 
+  // Whose journal is open, when it is not the person's own: what is logged
+  // here goes on that member, so the page says so and offers the way back
+  const { data: householdMembers = [] } = useHouseholdMembers()
+  const { data: managedProfiles = [] } = useMemberProfiles()
+  const ownId = session?.user.id ?? ''
+  const otherJournalName = selectedMemberId && selectedMemberId !== ownId
+    ? (selectedMemberType === 'user'
+        ? householdMembers.find(member => member.user_id === selectedMemberId)?.profiles?.display_name
+        : managedProfiles.find(profile => profile.id === selectedMemberId)?.name) ?? 'another member'
+    : null
+  const otherJournalNotice = otherJournalName && (
+    <div
+      role="status"
+      data-testid="other-journal-notice"
+      className="flex items-center justify-between gap-3 flex-wrap mt-3"
+      style={{ border: '1.5px solid var(--tomato)', padding: '8px 12px', background: 'var(--paper-2)' }}
+    >
+      <span style={{ fontSize: 14 }}>
+        You are on <strong>{otherJournalName}'s</strong> journal. Anything logged here is logged for {otherJournalName}.
+      </span>
+      <button type="button" className="btn btn-sm" onClick={() => handleMemberSelect(ownId, 'user')}>Back to mine</button>
+    </div>
+  )
+
   async function handleLogAll() {
     if (!isOnline || unloggedSlots.length === 0) return
 
@@ -505,6 +529,8 @@ export function HomePage() {
         )}
       </div>
 
+      {otherJournalNotice}
+
       {/* 3-column editorial layout (desktop) — single column on mobile */}
       <div
         className="grid gap-0 md:gap-8 mt-4"
@@ -571,8 +597,6 @@ export function HomePage() {
               </div>
             )}
 
-            {closeDaySection}
-
             <LeftoverNudge />
 
             <SectionHead label="Inventory pulse" />
@@ -624,6 +648,8 @@ export function HomePage() {
             )}
 
             {managedLogSection}
+
+            {closeDaySection}
           </div>
 
           {/* COL 3 — Marginalia: tonight + inventory */}
@@ -721,6 +747,8 @@ export function HomePage() {
 
           {managedLogSection}
 
+          {closeDaySection}
+
           {thawSection}
 
           {tonightSlot && (
@@ -743,8 +771,6 @@ export function HomePage() {
           )}
 
           {alsoMakingSection}
-
-          {closeDaySection}
 
           {tomorrowSection}
 
