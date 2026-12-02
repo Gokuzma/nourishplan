@@ -191,6 +191,8 @@ export interface ExtraToBuy {
   recipe_id: string
   /** Times the recipe is made; 1 is the recipe as written. */
   batches: number
+  /** The recipe's name, for saying what an ingredient on the list is for. */
+  name?: string
 }
 
 /**
@@ -212,6 +214,7 @@ export function extraBuySlots(
       id: extra.id,
       item_type: 'recipe' as const,
       item_id: extra.id,
+      item_name: extra.name,
       quantity_grams: 0,
       recipe_ingredients: ingredientsByRecipeId.get(extra.recipe_id) ?? [],
     }],
@@ -226,6 +229,8 @@ export interface SideToBuy {
   eaters: number
   /** Servings the recipe makes as written. */
   recipeServings: number | null
+  /** The recipe's name, for saying what an ingredient on the list is for. */
+  name?: string
 }
 
 /**
@@ -249,6 +254,7 @@ export function sideBuySlots(
       id: side.id,
       item_type: 'recipe' as const,
       item_id: side.id,
+      item_name: side.name,
       quantity_grams: 0,
       recipe_ingredients: ingredientsByRecipeId.get(side.recipe_id) ?? [],
     }],
@@ -350,7 +356,70 @@ export function aggregateIngredients(
   return Array.from(map.values())
 }
 
+/** The key aggregateIngredients files a food under: its id, or its name in lower case. */
+export function ingredientKey(foodId: string | null, foodName: string): string {
+  return foodId ?? foodName.toLowerCase()
+}
+
+/**
+ * The recipes each ingredient of the week is for, by ingredientKey: the names
+ * of the planned recipes (and recipes inside them) that use it, each once, in
+ * the order of the plan. Skips what aggregateIngredients skips.
+ */
+export function ingredientSources(slots: ResolvedSlot[], cookedRecipeIds: Set<string>): Map<string, string[]> {
+  const sources = new Map<string, string[]>()
+
+  function collect(ingredients: RecipeIngredientNode[], depth: number, recipeName: string): void {
+    if (depth > MAX_RECIPE_DEPTH) return
+    for (const ing of ingredients) {
+      if (ing.ingredient_type === 'food') {
+        const key = ing.ingredient_id ?? (ing.ingredient_name ?? '').toLowerCase()
+        if (!key) continue
+        const names = sources.get(key) ?? []
+        if (!names.includes(recipeName)) names.push(recipeName)
+        sources.set(key, names)
+      } else if (ing.recipe_ingredients && ing.recipe_ingredients.length > 0) {
+        collect(ing.recipe_ingredients, depth + 1, recipeName)
+      }
+    }
+  }
+
+  for (const slot of slots) {
+    if (slot.meal_id === null || (slot.scale ?? 1) <= 0) continue
+    for (const item of slot.meal_items) {
+      if (item.item_type !== 'recipe' || cookedRecipeIds.has(item.item_id)) continue
+      const recipeName = (item.item_name ?? '').trim()
+      if (recipeName && item.recipe_ingredients) collect(item.recipe_ingredients, 1, recipeName)
+    }
+  }
+  return sources
+}
+
 // ─── subtractInventory ───────────────────────────────────────────────────────
+
+// Words that do not change which food a name means: "large egg" and "Eggs,
+// Medium" are eggs, "unsalted butter" and "Salted Butter" are butter.
+const NAME_NOISE = new Set([
+  'fresh', 'large', 'medium', 'small', 'lean', 'extra', 'unsalted', 'salted', 'whole', 'natural', 'organic',
+  'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
+  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw',
+])
+const GROUND_MEATS = new Set(['beef', 'pork', 'turkey', 'chicken', 'lamb', 'veal', 'bison'])
+
+/**
+ * A food's name cut down to what it is, for telling that a recipe's
+ * ingredient and something in the house are the same food: lower case, no
+ * punctuation, plurals and describing words dropped, words in a fixed order.
+ * "Ground" stays on a meat (ground beef is not beef) and goes from a spice.
+ */
+export function stockName(name: string): string {
+  const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  return words
+    .filter((word, index) => (word === 'ground' ? GROUND_MEATS.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
+    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+    .sort()
+    .join(' ')
+}
 
 /**
  * Splits aggregated ingredients into needToBuy and alreadyHave lists
@@ -387,7 +456,15 @@ export function subtractInventory(
       const nameLower = ingredient.food_name.toLowerCase()
       matched = inventoryItems.filter(item => item.food_name.toLowerCase() === nameLower)
     }
-    const available = stockOf(matched)
+    // Then the same food under another wording ("whole milk", "3.25% Homogenized Milk")
+    if (matched.length === 0) {
+      const plain = stockName(ingredient.food_name)
+      if (plain) matched = inventoryItems.filter(item => item.removed_at === null && stockName(item.food_name) === plain)
+    }
+    // A jar or bag kept by count with no weight entered cannot be measured
+    // against a recipe: it is in the house, so it is taken to cover the need
+    const unweighed = matched.some(item => item.removed_at === null && item.quantity_remaining > 0 && itemGrams(item, gramsEach) === null)
+    const available = unweighed ? Math.max(stockOf(matched), ingredient.total_grams) : stockOf(matched)
     let toClaim = Math.min(available, ingredient.total_grams)
     for (const item of matched) {
       const left = remaining.get(item) ?? 0

@@ -576,6 +576,7 @@ export type Database = {
           created_at: string
           estimated_cost: number | null
           food_id: string | null
+          for_recipes: string[] | null
           food_name: string
           household_id: string
           id: string
@@ -596,6 +597,7 @@ export type Database = {
           created_at?: string
           estimated_cost?: number | null
           food_id?: string | null
+          for_recipes?: string[] | null
           food_name: string
           household_id: string
           id?: string
@@ -616,6 +618,7 @@ export type Database = {
           created_at?: string
           estimated_cost?: number | null
           food_id?: string | null
+          for_recipes?: string[] | null
           food_name?: string
           household_id?: string
           id?: string
