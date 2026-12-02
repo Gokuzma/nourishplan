@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { PortionStepper } from './PortionStepper'
-import { LoggedRecipeAmounts } from './LoggedRecipeAmounts'
+import { LoggedRecipeAmounts, changedTotals, useLoggedRecipe } from './LoggedRecipeAmounts'
+import type { IngredientGrams } from '../../utils/loggedRecipe'
 import { MealAmountStepper } from './MealAmountStepper'
 import { useInsertFoodLog } from '../../hooks/useFoodLogs'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
@@ -72,6 +73,10 @@ export function LogMealModal({
 
   const insertLog = useInsertFoodLog()
   const macros = calcMealMacros(meal.meal_items)
+  // One ingredient eaten in another amount than the servings give
+  const [changed, setChanged] = useState<IngredientGrams>({})
+  const logged = useLoggedRecipe(recipeId, planId)
+  const eaten = changedTotals(logged, servings, changed)
 
   if (!isOpen) return null
 
@@ -88,12 +93,13 @@ export function LogMealModal({
         item_id: meal.id,
         item_name: meal.name,
         servings_logged: servings,
-        calories_per_serving: macros.calories,
-        protein_per_serving: macros.protein,
-        fat_per_serving: macros.fat,
-        carbs_per_serving: macros.carbs,
+        calories_per_serving: eaten ? eaten.calories / servings : macros.calories,
+        protein_per_serving: eaten ? eaten.protein / servings : macros.protein,
+        fat_per_serving: eaten ? eaten.fat / servings : macros.fat,
+        carbs_per_serving: eaten ? eaten.carbs / servings : macros.carbs,
         micronutrients: {},
         serving_unit: 'serving',
+        ingredient_grams: eaten ? changed : null,
         is_private: isPrivate,
       })
       onClose()
@@ -155,7 +161,7 @@ export function LogMealModal({
             : <PortionStepper value={servings} onChange={handleServingsChange} />}
         </div>
 
-        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} />}
+        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} changed={changed} onChange={setChanged} />}
 
         {/* Privacy toggle */}
         <label className="flex items-center gap-2 mb-5 cursor-pointer">

@@ -27,7 +27,8 @@ import { InventorySummaryWidget } from '../components/inventory/InventorySummary
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { EaterDots } from '../components/plan/EaterDots'
-import { LoggedRecipeAmounts } from '../components/log/LoggedRecipeAmounts'
+import { LoggedRecipeAmounts, changedTotals, useLoggedRecipe } from '../components/log/LoggedRecipeAmounts'
+import { loggedRecipeTotals, type IngredientGrams } from '../utils/loggedRecipe'
 import { MealAmountStepper } from '../components/log/MealAmountStepper'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
 import { convertQuantity, unitsForLog } from '../utils/portionUnits'
@@ -113,6 +114,13 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
   const ratio = unit && loggedUnit ? unit.grams / loggedUnit.grams : 1
   const [isPrivate, setIsPrivate] = useState(log.is_private)
 
+  // One ingredient of a recipe meal eaten in another amount than the servings give
+  const [changed, setChanged] = useState<IngredientGrams>(log.ingredient_grams ?? {})
+  const logged = useLoggedRecipe(recipeId, planId)
+  const eaten = changedTotals(logged, servings, changed)
+  // Changes taken back off: the entry returns to the recipe's own values
+  const restored = !eaten && log.ingredient_grams && logged ? loggedRecipeTotals(logged.ingredients, servings / logged.recipeServings, {}) : null
+  const mealTotals = eaten ?? restored
   const updateLog = useUpdateFoodLog()
   const deleteLog = useDeleteFoodLog()
 
@@ -122,6 +130,15 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
         id: log.id,
         servings_logged: servings,
         is_private: isPrivate,
+        ...(mealTotals && servings > 0
+          ? {
+              calories_per_serving: mealTotals.calories / servings,
+              protein_per_serving: mealTotals.protein / servings,
+              fat_per_serving: mealTotals.fat / servings,
+              carbs_per_serving: mealTotals.carbs / servings,
+              ingredient_grams: eaten ? changed : null,
+            }
+          : {}),
         ...(unit && loggedUnit && unit.description !== loggedUnit.description
           ? {
               calories_per_serving: log.calories_per_serving * ratio,
@@ -166,19 +183,19 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
         <div className="grid grid-cols-4 gap-2 mb-4 py-3" style={{ borderTop: '1px dashed var(--rule-soft)', borderBottom: '1px dashed var(--rule-soft)' }}>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Cal</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{Math.round(log.calories_per_serving * ratio * servings)}</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{Math.round(mealTotals ? mealTotals.calories : log.calories_per_serving * ratio * servings)}</p>
           </div>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Pro</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.protein_per_serving * ratio * servings).toFixed(1)}g</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(mealTotals ? mealTotals.protein : log.protein_per_serving * ratio * servings).toFixed(1)}g</p>
           </div>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Carb</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.carbs_per_serving * ratio * servings).toFixed(1)}g</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(mealTotals ? mealTotals.carbs : log.carbs_per_serving * ratio * servings).toFixed(1)}g</p>
           </div>
           <div className="text-center">
             <p className="mono" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>Fat</p>
-            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(log.fat_per_serving * ratio * servings).toFixed(1)}g</p>
+            <p className="serif tnum" style={{ fontSize: 18, fontStyle: 'italic' }}>{(mealTotals ? mealTotals.fat : log.fat_per_serving * ratio * servings).toFixed(1)}g</p>
           </div>
         </div>
 
@@ -197,7 +214,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
           )}
         </div>
 
-        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} />}
+        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} changed={changed} onChange={setChanged} />}
 
         <label className="flex items-center gap-2 mb-5 cursor-pointer">
           <input
@@ -405,7 +422,7 @@ export function HomePage() {
 
   // What the children were given today, whoever logged it
   const managedLogSection = (
-    <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} />
+    <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} onEdit={log => setEditLog(log)} />
   )
 
   // What has to be prepped the night before, for tomorrow and the day after
