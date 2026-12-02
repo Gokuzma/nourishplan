@@ -1,5 +1,6 @@
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
+import { useInventoryItems } from '../../hooks/useInventory'
 import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { ingredientKey, loggedRecipeTotals, type IngredientGrams } from '../../utils/loggedRecipe'
@@ -9,10 +10,20 @@ export function useLoggedRecipe(recipeId: string | null | undefined, planId: str
   const { data: recipe } = useRecipe(recipeId ?? '')
   const { data: ingredients } = useRecipeIngredients(recipeId ?? '')
   const { data: swaps = [] } = useIngredientSwaps(planId)
+  const { data: inventory = [] } = useInventoryItems()
   if (!recipeId || !recipe || !ingredients || ingredients.length === 0 || !(recipe.servings > 0)) return null
+  const written = new Set(ingredients.map(ingredient => ingredientKey(ingredient.ingredient_name)))
   return {
     recipeServings: recipe.servings,
-    ingredients: applyIngredientSwaps(ingredients, swaps.filter(swap => swap.recipe_id === recipeId)),
+    // A swapped-in or added food takes its nutrition from what the house knows of it, as the plan does
+    ingredients: applyIngredientSwaps(ingredients, swaps.filter(swap => swap.recipe_id === recipeId)).map(ingredient => {
+      const key = ingredientKey(ingredient.ingredient_name)
+      if (written.has(key)) return ingredient
+      const item = inventory.find(candidate => candidate.removed_at === null && ingredientKey(candidate.food_name) === key && candidate.serving_calories != null && (candidate.serving_grams ?? 0) > 0)
+      if (!item) return ingredient
+      const per100 = (value: number | null | undefined) => ((value ?? 0) / Number(item.serving_grams)) * 100
+      return { ...ingredient, calories_per_100g: per100(item.serving_calories), protein_per_100g: per100(item.serving_protein_g), carbs_per_100g: per100(item.serving_carbs_g), fat_per_100g: per100(item.serving_fat_g) }
+    }),
   }
 }
 
