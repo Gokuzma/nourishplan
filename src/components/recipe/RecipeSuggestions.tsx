@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useFoodPrices, useReferencePrices, getPriceForIngredient } from '../../hooks/useFoodPrices'
+import { AddToPlanButton } from './AddToPlanButton'
 import { fallbackCostPer100g, typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
 
 interface RecipeSuggestionsProps {
@@ -239,6 +240,7 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
             <p className="mt-2" style={{ fontSize: 13 }}>
               Saved as {saved.name}.{' '}
               <Link to={`/recipes/${saved.id}`} className="underline">Open the new recipe</Link>
+              <span className="ml-2"><AddToPlanButton recipeId={saved.id} recipeName={saved.name} compact /></span>
             </p>
           )}
           <p className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-soft)', marginTop: 6 }}>
