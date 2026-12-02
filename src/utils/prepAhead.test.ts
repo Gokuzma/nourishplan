@@ -33,6 +33,12 @@ describe('prepNotices', () => {
     ])
   })
 
+  it('reaches into next week from the last day of this one: its first day comes as day 7', () => {
+    const nextWeek = [slot(7, 'Breakfast', 'oats', 'Overnight Oats'), slot(8, 'Breakfast', 'oats', 'Overnight Oats'), slot(9, 'Breakfast', 'oats', 'Overnight Oats')]
+    const notices = prepNotices(nextWeek, new Set(['oats']), 6, '2026-11-30')
+    expect(notices.map(notice => `${notice.when} ${notice.tonight ? 'tonight' : 'can also'}`)).toEqual(['Mon breakfast tonight', 'Tue breakfast can also'])
+  })
+
   it('says nothing when no recipe is marked and the planner filled nothing as make ahead', () => {
     expect(prepNotices([slot(3, 'Dinner', 'tacos', 'Tacos')], new Set(), 2, '2026-11-30')).toEqual([])
   })
