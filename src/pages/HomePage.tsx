@@ -534,7 +534,7 @@ export function HomePage() {
       <Rule />
       <div className="py-2">
         {dayExtras.map(extra => (
-          <div key={extra.id} className="flex items-center gap-2 py-1" style={{ fontSize: 14 }}>
+          <div key={extra.id} className="flex items-center gap-2 flex-wrap py-1" style={{ fontSize: 14 }}>
             <label className="flex items-center gap-1">
               <input
                 type="checkbox"
@@ -545,10 +545,31 @@ export function HomePage() {
               Made
             </label>
             <span className={extra.made_at ? 'line-through' : undefined}>
-              <Link to={`/recipes/${extra.recipe_id}`} style={{ color: 'var(--ink)' }}>{extra.recipes?.name ?? 'Recipe'}</Link>{' '}
+              <button
+                type="button"
+                onClick={() => { setPeekScale(extra.batches); setPeekPortions([]); setPeekRecipeId(extra.recipe_id) }}
+                aria-label={`View recipe for ${extra.recipes?.name ?? 'Recipe'}`}
+                style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
+              >
+                {extra.recipes?.name ?? 'Recipe'}
+              </button>{' '}
               <span className="tnum">×{Number(extra.batches.toFixed(2))}</span>
               {extra.note ? ` · ${extra.note}` : ''}
             </span>
+            {/* Today: takes the ingredients for all its batches out of the inventory, as for a meal */}
+            {selectedDate === todayString() && (
+              <div style={{ flexBasis: '100%' }}>
+                <MarkCooked
+                  recipeId={extra.recipe_id}
+                  mealName={extra.recipes?.name ?? 'this recipe'}
+                  planId={mealPlan?.id}
+                  date={selectedDate}
+                  scale={extra.batches}
+                  onCooked={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: new Date().toISOString() } })}
+                  onUndone={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: null } })}
+                />
+              </div>
+            )}
           </div>
         ))}
       </div>
