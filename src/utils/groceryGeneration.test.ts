@@ -693,6 +693,9 @@ describe('household (non-food) items', () => {
       expect(categorizeFoodName(dry)).toBe('Pantry/Dry Goods')
     }
     expect(categorizeFoodName('Almond Milk')).toBe('Beverages')
+    expect(categorizeFoodName('Brussels Sprout')).toBe('Produce')
+    expect(categorizeFoodName('French Fries')).toBe('Produce')
+    expect(categorizeFoodName('Organic Dates')).toBe('Pantry/Dry Goods')
     expect(categorizeFoodName('red bell pepper')).toBe('Produce')
     expect(categorizeFoodName('garlic cloves')).toBe('Produce')
     expect(categorizeFoodName('Ground Beef')).toBe('Meat & Seafood')
