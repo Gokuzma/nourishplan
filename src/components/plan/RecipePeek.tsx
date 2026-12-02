@@ -150,8 +150,8 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
             <div className="mb-3" data-testid="recipe-peek-portions">
               <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Who gets how much</h4>
               {portionGroups.map((group, index) => (
-                <div key={group.label} className="mt-1">
-                  <p className="text-xs text-text/60 font-sans">{index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`}</p>
+                <div key={`${group.heading ?? ''}${group.label}`} className="mt-1">
+                  <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
                   <ul className="text-sm font-sans">
                     {group.people.map(person => {
                       const tenth = Math.round(person.servings * 10) / 10

@@ -13,6 +13,8 @@ interface PrepAheadProps {
   scaleBySlotId?: Map<string, number>
   /** Draws a meal's name so it opens its recipe card. */
   renderMeal: (slot: SlotWithMeal) => ReactNode
+  /** Opens one recipe card for several meals of the same recipe prepped in one go: amounts and portions for all of them. */
+  onPrepTogether?: (slots: SlotWithMeal[]) => void
 }
 
 const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.round(scale * 10) / 10}` : '')
@@ -22,7 +24,7 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  * the night before (overnight oats), and the day after's, which can be done
  * in the same go. A recipe is marked on its own page ("Prep the night before").
  */
-export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal }: PrepAheadProps) {
+export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, onPrepTogether }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
   const notices = useMemo(() => {
     const marked = new Set(recipes.filter(recipe => recipe.prep_ahead).map(recipe => recipe.id))
@@ -43,6 +45,11 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
     )
   }
 
+  // The same recipe on more than one of these days: it can be prepped once, for all of them
+  const together = [...new Set(notices.map(notice => notice.recipeId))]
+    .map(recipeId => notices.filter(notice => notice.recipeId === recipeId))
+    .filter(group => group.length > 1)
+
   return (
     <div data-testid="prep-ahead">
       <SectionHead label={isToday ? 'Prep tonight' : 'Prep the night before'} aux={`${notices.length}`} />
@@ -57,6 +64,16 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
             {alsoNow.map(row)}
           </>
         )}
+        {onPrepTogether && together.map(group => (
+          <button
+            key={group[0].recipeId}
+            type="button"
+            className="btn btn-sm mt-2"
+            onClick={() => onPrepTogether(group.flatMap(notice => slots.filter(slot => slot.id === notice.slotId)))}
+          >
+            Prep {group[0].meal} for {group.length === 2 ? 'both' : `all ${group.length}`}: amounts ×{Math.round(group.reduce((sum, notice) => sum + notice.scale, 0) * 10) / 10}
+          </button>
+        ))}
       </div>
     </div>
   )

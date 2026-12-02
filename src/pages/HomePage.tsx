@@ -474,7 +474,15 @@ export function HomePage() {
 
   // What has to be prepped the night before, for tomorrow and the day after
   const prepSection = (
-    <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)} />
+    <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
+      onPrepTogether={prepSlots => {
+        // One card for all of them: the amounts added up, and who gets how much at each meal
+        const cooks = prepSlots.map(slot => cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart))
+        setPeekScale(cooks.reduce((sum, cook) => sum + (aheadScales.get(cook.cooked.id) ?? 1), 0))
+        setPeekPortions(cooks.flatMap(cook => cook.groups.map((group, index) => (index === 0 ? { ...group, heading: `For ${group.label}` } : group))))
+        setPeekRecipeId(slotRecipeId(prepSlots[0]))
+      }}
+    />
   )
 
   // What the freezer has to give up for the meals of the next two days
