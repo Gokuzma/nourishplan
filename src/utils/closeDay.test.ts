@@ -75,6 +75,20 @@ describe('closeDayLines', () => {
     ])
   })
 
+  it('takes out only what was eaten since an earlier closing of the same day', () => {
+    const inventory = [item('plum', 'Apriplum', 7, 'units'), item('kd', 'Kraft Dinner', 1145, 'g', { serving_grams: 85 })]
+    const lines = closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Kraft Dinner', 'kd')],
+      eatersBySlotId: new Map([['s1', 3]]),
+      inventory,
+      logs: [{ meal_id: null, item_name: 'Apriplum', servings_logged: 1 }, { meal_id: null, item_name: 'Apriplum', servings_logged: 2 }],
+      alreadyTaken: new Map([['kd', 255], ['plum', 1]]),
+    })
+    expect(lines.map(line => `${line.itemName}: ${line.amount} ticked ${line.ticked}`)).toEqual(['Apriplum: 2 ticked true', 'Kraft Dinner: 0 ticked false'])
+    expect(lines[1].why).toContain('255 g already taken out')
+  })
+
   it('never takes out more than the house holds', () => {
     const lines = closeDayLines({ ...base, slots: [readySlot('s1', 'Dinner', 'Soup', 'soup')], eatersBySlotId: new Map([['s1', 4]]), inventory: [item('soup', 'Soup', 2, 'units')] })
     expect(lines[0].amount).toBe(2)

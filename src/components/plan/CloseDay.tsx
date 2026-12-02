@@ -95,20 +95,25 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
   })
   const { data: closings = [] } = useQuery({
     queryKey: ['day-closings', householdId, date],
-    queryFn: async (): Promise<{ closed_at: string }[]> => {
+    queryFn: async (): Promise<{ closed_at: string; taken: Record<string, number> }[]> => {
       const { data, error } = await supabase
         .from('day_closings')
-        .select('closed_at')
+        .select('closed_at, taken')
         .eq('household_id', householdId!)
         .eq('day', date)
         .order('closed_at', { ascending: false })
       if (error) throw error
-      return data ?? []
+      return (data ?? []).map(row => ({ closed_at: row.closed_at, taken: (row.taken ?? {}) as Record<string, number> }))
     },
     enabled: !!householdId,
   })
 
   const lines = useMemo(() => {
+    // What earlier closings of this day took out, so it is not taken twice
+    const alreadyTaken = new Map<string, number>()
+    for (const closing of closings) {
+      for (const [itemId, amount] of Object.entries(closing.taken)) alreadyTaken.set(itemId, (alreadyTaken.get(itemId) ?? 0) + Number(amount))
+    }
     const adjusted = recipeIds.flatMap(recipeId => applyIngredientSwaps(
       ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (CloseDayIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
       swaps.filter(swap => swap.recipe_id === recipeId),
@@ -121,8 +126,9 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
       inventory,
       logs,
       cookedRecipeIds: new Set(cookedRecipeIds),
+      alreadyTaken,
     })
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, inventory, logs, cookedRecipeIds])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, inventory, logs, cookedRecipeIds, closings])
 
   // What the household has set for a line, or the list's own suggestion
   const choiceFor = (itemId: string): Choice => {
@@ -138,19 +144,24 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
     setSaving(true)
     setFailed(false)
     let changed = 0
+    const taken: Record<string, number> = {}
     let anyFailed = false
     for (const { line, choice } of chosen) {
-      const left = Math.round((line.have - Math.min(Number(choice.amount), line.have)) * 100) / 100
+      const takeOut = Math.min(Number(choice.amount), line.have)
+      const left = Math.round((line.have - takeOut) * 100) / 100
       // Used up: out of the inventory, as "Used" does there
       const update = left <= 0
         ? { quantity_remaining: 0, removed_at: new Date().toISOString(), removed_reason: 'used' as const }
         : { quantity_remaining: left }
       const { error } = await supabase.from('inventory_items').update(update).eq('id', line.itemId)
       if (error) anyFailed = true
-      else changed += 1
+      else {
+        changed += 1
+        taken[line.itemId] = takeOut
+      }
     }
     if (changed > 0) {
-      await supabase.from('day_closings').insert({ household_id: householdId, day: date, items_changed: changed, closed_by: session!.user.id })
+      await supabase.from('day_closings').insert({ household_id: householdId, day: date, items_changed: changed, taken, closed_by: session!.user.id })
     }
     queryClient.invalidateQueries({ queryKey: ['inventory', householdId] })
     queryClient.invalidateQueries({ queryKey: ['day-closings', householdId] })
@@ -178,11 +189,11 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
               {done != null
                 ? `Done: ${done} item${done === 1 ? '' : 's'} updated in the inventory.`
                 : lastClosed
-                  ? `Closed at ${lastClosed}. Closing it again would take the same food out twice.`
+                  ? `Already closed (${lastClosed}). Closing it again only takes out what was eaten or logged since then.`
                   : 'Take what was eaten today out of the inventory. You check the list first.'}
             </p>
             <button type="button" className="btn btn-sm mt-2" onClick={() => { setDone(null); setOpen(true) }}>
-              {lastClosed ? 'Close it again' : 'Close the day'}
+              {lastClosed ? 'Close again for what was eaten since' : 'Close the day'}
             </button>
           </>
         )}
@@ -190,7 +201,7 @@ export function CloseDay({ date, daySlots, planId, weekStart, eatersBySlotId, co
           <div>
             {lines.length === 0 ? (
               <p style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-                Nothing planned or logged today matches something in the inventory.
+                {lastClosed ? 'Nothing more to take out since the day was closed.' : 'Nothing planned or logged today matches something in the inventory.'}
               </p>
             ) : (
               <ul data-testid="close-day-lines">

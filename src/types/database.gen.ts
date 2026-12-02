@@ -2017,6 +2017,7 @@ export type Database = {
           household_id: string
           id: string
           items_changed: number
+          taken: Json
         }
         Insert: {
           closed_at?: string
@@ -2025,6 +2026,7 @@ export type Database = {
           household_id: string
           id?: string
           items_changed?: number
+          taken?: Json
         }
         Update: {
           closed_at?: string
@@ -2033,6 +2035,7 @@ export type Database = {
           household_id?: string
           id?: string
           items_changed?: number
+          taken?: Json
         }
         Relationships: []
       }

@@ -112,10 +112,12 @@ export interface CloseDayInput {
   logs: CloseDayLog[]
   /** Recipes already cooked through cook mode this week: their ingredients are out already. */
   cookedRecipeIds: Set<string>
+  /** What earlier closings of this day already took out, by inventory item id, in the item's unit. */
+  alreadyTaken?: Map<string, number>
 }
 
 /** The list to confirm: one line per inventory item, amounts added up over what it was used for. */
-export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean) => {
     const line = lines.get(item.id) ?? { itemId: item.id, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: [], ticked: false }
@@ -176,6 +178,16 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
   }
 
   return [...lines.values()]
-    .map(line => ({ ...line, amount: round(Math.min(line.amount, line.have), line.unit) }))
+    .map(line => {
+      // A day closed earlier: only what was eaten since is still to come out
+      const taken = alreadyTaken?.get(line.itemId) ?? 0
+      const amount = round(Math.min(Math.max(0, line.amount - taken), line.have), line.unit)
+      return {
+        ...line,
+        amount,
+        why: taken > 0 ? [...line.why, `${round(taken, line.unit)} ${line.unit} already taken out`] : line.why,
+        ticked: line.ticked && amount > 0,
+      }
+    })
     .sort((a, b) => a.itemName.localeCompare(b.itemName))
 }
