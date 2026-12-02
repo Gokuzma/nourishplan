@@ -1,4 +1,8 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useAuth } from '../../hooks/useAuth'
+import { useHousehold } from '../../hooks/useHousehold'
+import { postSystemNote } from '../../utils/systemNote'
 import { Link } from 'react-router-dom'
 import { useRecipes } from '../../hooks/useRecipes'
 import { prepNotices } from '../../utils/prepAhead'
@@ -22,6 +26,8 @@ interface PrepAheadProps {
   madeRecipeIds?: Set<string>
 }
 
+const DONE_KEY = 'prep-done'
+
 const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.round(scale * 10) / 10}` : '')
 
 /**
@@ -31,11 +37,36 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  */
 export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, onPrepTogether, cookLink, madeRecipeIds }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  const queryClient = useQueryClient()
+  const [done, setDone] = useState<string[]>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]')
+      return Array.isArray(stored) ? stored : []
+    } catch {
+      return []
+    }
+  })
   const notices = useMemo(() => {
     const marked = new Set(recipes.filter(recipe => recipe.prep_ahead).map(recipe => recipe.id))
     const startOnly = new Set(recipes.filter(recipe => recipe.prep_ahead && recipe.prep_ahead_kind === 'start').map(recipe => recipe.id))
-    return prepNotices(slots, marked, dayIndex, weekStart, scaleBySlotId, startOnly)
-  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId])
+    return prepNotices(slots, marked, dayIndex, weekStart, scaleBySlotId, startOnly).filter(notice => !done.includes(`${weekStart}:${notice.slotId}`))
+  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done])
+
+  // Something started tonight (a marinade, a soak) is ticked off: it goes from this device's list,
+  // and the household's board says who did it
+  function markDone(slotId: string, meal: string, when: string) {
+    const next = [...done, `${weekStart}:${slotId}`].slice(-60)
+    setDone(next)
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify(next))
+    } catch {
+      // Not saved (private window): it stays hidden until the page is reloaded
+    }
+    postSystemNote(membership?.household_id, session?.user.id, `completed prep: ${meal}, for ${when}`)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
+  }
 
   if (notices.length === 0) return null
   const tonight = notices.filter(notice => notice.tonight)
@@ -49,6 +80,9 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
         <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
           {notice.kind === 'make' ? `made tonight, for ${notice.when}` : `start it tonight (marinate, soak); it is cooked for ${notice.when}`}
         </span>
+        {notice.kind === 'start' && (
+          <button type="button" className="btn btn-sm mt-1" onClick={() => markDone(notice.slotId, notice.meal, notice.when)} aria-label={`${notice.meal} is started`}>Done</button>
+        )}
         {/* Made the evening before: making it is the cook. Only started: a reminder, the cook stays with its day */}
         {notice.kind === 'make' && madeRecipeIds?.has(notice.recipeId) && (
           <span className="block" data-testid="prep-made" style={{ fontSize: 12, color: 'var(--color-primary)' }}>Made today ✓</span>
