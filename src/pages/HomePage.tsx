@@ -648,8 +648,6 @@ export function HomePage() {
             )}
 
             {managedLogSection}
-
-            {closeDaySection}
           </div>
 
           {/* COL 3 — Marginalia: tonight + inventory */}
@@ -747,8 +745,6 @@ export function HomePage() {
 
           {managedLogSection}
 
-          {closeDaySection}
-
           {thawSection}
 
           {tonightSlot && (
@@ -816,6 +812,9 @@ export function HomePage() {
           )}
         </div>
       </div>
+
+      {/* Closing the day: a band across the foot of the page, for both layouts */}
+      {closeDaySection && <div className="mt-8">{closeDaySection}</div>}
 
       {/* Folio — desktop only */}
       <div className="hidden md:block">

@@ -227,7 +227,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                 {lastClosed ? 'Nothing more to take out since the day was closed.' : 'Nothing planned or logged today matches something in the inventory.'}
               </p>
             ) : (
-              <ul data-testid="close-day-lines">
+              <ul data-testid="close-day-lines" className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
                 {lines.map(line => {
                   const choice = choiceFor(line.itemId)
                   const set = (next: Partial<Choice>) => setChoices(current => ({ ...current, [line.itemId]: { ...choice, ...next } }))
@@ -273,7 +273,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                   list="close-day-stock"
                   placeholder="What was used…"
                   aria-label="Something else that was used"
-                  className="flex-1 min-w-[150px]"
+                  className="flex-1 min-w-[150px] max-w-[360px]"
                   style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 13, color: 'var(--ink)' }}
                 />
                 <datalist id="close-day-stock">{[...new Set(stock.map(item => item.food_name))].map(name => <option key={name} value={name} />)}</datalist>
