@@ -303,6 +303,8 @@ export interface FoodLog {
   /** Grams in one logged serving (millilitres for a liquid); null on older entries and planned meals. */
   serving_grams?: number | null
   serving_is_liquid?: boolean | null
+  /** Grams eaten of the recipe ingredients changed by hand, by ingredient name. */
+  ingredient_grams?: Record<string, number> | null
   is_private: boolean
   cost: number | null
   created_at: string

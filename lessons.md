@@ -599,3 +599,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `closeDayLines` multiplied `servings_logged` by the inventory item's serving size without looking at `serving_unit`; the new unit picker changed what the number means and its other readers were not checked.
 **Rule:** When changing what a stored number means (units, scale, per-what), grep every reader of that column first. Anything turning `food_logs.servings_logged` into an amount of food must go through `serving_unit` / `serving_grams` (`unitsForLog` in `src/utils/portionUnits.ts`).
 **Applies to:** `food_logs.servings_logged` readers (`src/utils/closeDay.ts`, any future inventory or cost maths on logs).
+
+### L-089: `useInsertFoodLog` lists its columns one by one
+**Bug:** New `food_logs` columns (`serving_grams`, `serving_is_liquid`, `ingredient_grams`) were added to `InsertFoodLogParams` and passed by callers, but never reached the database on insert. Type check and tests passed; the browser test only read the row back after an update, which does write them.
+**Root cause:** The insert in `src/hooks/useFoodLogs.ts` builds the row field by field instead of spreading the params, so a param it does not name is silently dropped.
+**Rule:** When adding a `food_logs` column, add it to the explicit insert list in `useInsertFoodLog` as well as to the params type and the update mutation, and verify by reading the row back straight after the insert, before any edit.
+**Applies to:** `src/hooks/useFoodLogs.ts`; any hook that maps params to columns by hand.

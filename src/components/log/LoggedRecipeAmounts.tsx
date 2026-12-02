@@ -2,25 +2,45 @@ import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
+import { ingredientKey, loggedRecipeTotals, type IngredientGrams } from '../../utils/loggedRecipe'
+
+/** The recipe a log entry is of, as it is cooked this week (swaps made). */
+export function useLoggedRecipe(recipeId: string | null | undefined, planId: string | undefined) {
+  const { data: recipe } = useRecipe(recipeId ?? '')
+  const { data: ingredients } = useRecipeIngredients(recipeId ?? '')
+  const { data: swaps = [] } = useIngredientSwaps(planId)
+  if (!recipeId || !recipe || !ingredients || ingredients.length === 0 || !(recipe.servings > 0)) return null
+  return {
+    recipeServings: recipe.servings,
+    ingredients: applyIngredientSwaps(ingredients, swaps.filter(swap => swap.recipe_id === recipeId)),
+  }
+}
+
+/** The calories and macros of a logged portion whose ingredients were changed by hand; null when none were. */
+export function changedTotals(logged: ReturnType<typeof useLoggedRecipe>, servings: number, changed: IngredientGrams) {
+  if (!logged || Object.keys(changed).length === 0) return null
+  return loggedRecipeTotals(logged.ingredients, servings / logged.recipeServings, changed)
+}
 
 interface LoggedRecipeAmountsProps {
   recipeId: string
   planId: string | undefined
   /** The servings being logged; the amounts follow it. */
   servings: number
+  /** Ingredients eaten in another amount than the servings give, in grams by name. */
+  changed?: IngredientGrams
+  onChange?: (changed: IngredientGrams) => void
 }
 
 /**
  * What a number of servings of a recipe is in food: each ingredient's share,
- * with this week's swaps. Shown while editing a log entry, so "1.5 servings"
- * can be set against what was actually on the plate.
+ * with this week's swaps. An ingredient's amount can be typed over when that
+ * one thing was eaten differently (half of someone else's toast).
  */
-export function LoggedRecipeAmounts({ recipeId, planId, servings }: LoggedRecipeAmountsProps) {
-  const { data: recipe } = useRecipe(recipeId)
-  const { data: ingredients } = useRecipeIngredients(recipeId)
-  const { data: swaps = [] } = useIngredientSwaps(planId)
-  if (!recipe || !ingredients || ingredients.length === 0 || !(recipe.servings > 0)) return null
-  const eaten = applyIngredientSwaps(ingredients, swaps.filter(swap => swap.recipe_id === recipeId))
+export function LoggedRecipeAmounts({ recipeId, planId, servings, changed = {}, onChange }: LoggedRecipeAmountsProps) {
+  const logged = useLoggedRecipe(recipeId, planId)
+  if (!logged) return null
+  const share = servings / logged.recipeServings
   const tenth = Math.round(servings * 10) / 10
 
   return (
@@ -28,20 +48,51 @@ export function LoggedRecipeAmounts({ recipeId, planId, servings }: LoggedRecipe
       <p className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--butter)', marginBottom: 6 }}>
         {tenth} serving{tenth === 1 ? '' : 's'} is about
       </p>
-      <ul className="text-sm font-sans" style={{ maxHeight: 180, overflowY: 'auto' }}>
-        {eaten.map((ingredient, index) => {
-          const amount = formatIngredientQuantity(ingredient, servings / recipe.servings)
+      <ul className="text-sm font-sans" style={{ maxHeight: 200, overflowY: 'auto' }}>
+        {logged.ingredients.map((ingredient, index) => {
+          const key = ingredientKey(ingredient.ingredient_name)
+          const amount = formatIngredientQuantity(ingredient, share)
+          // Counted in the recipe's own unit (slices, eggs) when it has one, else in grams
+          const counted = ingredient.display_amount != null && ingredient.display_amount > 0 && ingredient.display_unit != null
+          const gramsOfOne = counted ? ingredient.quantity_grams / ingredient.display_amount! : 1
+          const unitText = counted ? (ingredient.display_unit || 'whole') : 'g'
+          const typed = changed[key] != null ? Math.round((changed[key] / gramsOfOne) * 100) / 100 : ''
           return (
-            <li key={ingredient.id ?? index} className="flex items-baseline justify-between gap-3 py-0.5">
-              <span className="text-text">{ingredient.ingredient_name ?? 'Ingredient'}</span>
-              <span className="text-text/60 text-right mono tnum" style={{ fontSize: 12 }}>
+            <li key={ingredient.id ?? index} className="flex items-center justify-between gap-2 py-0.5">
+              <span className="text-text flex-1 min-w-0 truncate">{ingredient.ingredient_name ?? 'Ingredient'}</span>
+              <span className="text-text/60 text-right mono tnum" style={{ fontSize: 12, textDecoration: changed[key] != null ? 'line-through' : undefined }}>
                 {amount.text}{amount.grams ? ` ${amount.grams}` : ''}
               </span>
+              {onChange && (
+                <>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    value={typed}
+                    placeholder="ate"
+                    aria-label={`Amount of ${ingredient.ingredient_name ?? 'ingredient'} eaten`}
+                    onChange={event => {
+                      const next = { ...changed }
+                      const value = parseFloat(event.target.value)
+                      if (event.target.value === '' || isNaN(value) || value < 0) delete next[key]
+                      else next[key] = value * gramsOfOne
+                      onChange(next)
+                    }}
+                    className="mono tnum"
+                    style={{ width: 56, background: 'transparent', border: '1px solid var(--rule-c)', padding: '2px 4px', fontSize: 12, color: 'var(--ink)' }}
+                  />
+                  <span className="mono" style={{ fontSize: 10, width: 34, color: 'var(--ink-dim)' }}>{unitText}</span>
+                </>
+              )}
             </li>
           )
         })}
       </ul>
-      <p className="text-xs text-text/50 font-sans mt-1">The recipe as written serves {recipe.servings}. Change the servings until this matches what was eaten.</p>
+      <p className="text-xs text-text/50 font-sans mt-1">
+        The recipe as written serves {logged.recipeServings}.{onChange ? ' Had more or less of one thing? Type what was eaten beside it; 0 for none.' : ''}
+      </p>
     </div>
   )
 }

@@ -420,6 +420,7 @@ export type Database = {
           micronutrients: Json
           protein_per_serving: number
           serving_grams: number | null
+          ingredient_grams: Json | null
           serving_is_liquid: boolean | null
           serving_unit: string | null
           servings_logged: number
@@ -446,6 +447,7 @@ export type Database = {
           micronutrients?: Json
           protein_per_serving: number
           serving_grams?: number | null
+          ingredient_grams?: Json | null
           serving_is_liquid?: boolean | null
           serving_unit?: string | null
           servings_logged: number
@@ -472,6 +474,7 @@ export type Database = {
           micronutrients?: Json
           protein_per_serving?: number
           serving_grams?: number | null
+          ingredient_grams?: Json | null
           serving_is_liquid?: boolean | null
           serving_unit?: string | null
           servings_logged?: number
