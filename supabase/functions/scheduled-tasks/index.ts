@@ -36,6 +36,49 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
+  // ---- Hourly: the reminder to close the day, at the hour each person chose ----
+  if ((body as { task?: string }).task === "close-day") {
+    const { data: reminders } = await adminClient
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, household_id, close_day_hour, time_zone")
+      .not("close_day_hour", "is", null);
+    let sent = 0;
+    const closedCache = new Map<string, boolean>();
+    for (const sub of reminders ?? []) {
+      // The hour and date where the person is
+      let localHour: number;
+      let localDate: string;
+      try {
+        const parts = new Intl.DateTimeFormat("en-CA", { timeZone: sub.time_zone || "UTC", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+        const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+        localHour = Number(part("hour"));
+        localDate = `${part("year")}-${part("month")}-${part("day")}`;
+      } catch {
+        continue;
+      }
+      if (localHour !== sub.close_day_hour) continue;
+      const key = `${sub.household_id}:${localDate}`;
+      if (!closedCache.has(key)) {
+        const { count } = await adminClient
+          .from("day_closings")
+          .select("id", { count: "exact", head: true })
+          .eq("household_id", sub.household_id)
+          .eq("day", localDate);
+        closedCache.set(key, (count ?? 0) > 0);
+      }
+      if (closedCache.get(key)) continue;
+      const result = await sendPush(adminClient, [sub as PushSubscriptionRow], {
+        title: "Close the day",
+        body: "Take what was eaten today out of the inventory. It takes a minute.",
+        url: "/today",
+      });
+      sent += result.sent;
+    }
+    return new Response(JSON.stringify({ success: true, closeDayPushes: sent }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
   const todayDow = now.getUTCDay();
