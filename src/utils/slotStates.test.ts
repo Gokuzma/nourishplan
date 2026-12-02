@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isOpenSlot, leftoverLink, leftoverSources, leftoversFedBy, slotLabel, type StateSlot } from './slotStates'
+import { isOpenSlot, leftoverLink, leftoverSources, leftoversFedBy, plannerLeftoversOf, slotLabel, type StateSlot } from './slotStates'
 
 function slot(day_index: number, slot_name: string, over: Partial<StateSlot> = {}): StateSlot {
   return {
@@ -85,5 +85,26 @@ describe('slot states', () => {
     ]
     expect(leftoversFedBy(slots, slots[0], '2026-11-29')).toEqual(['Mon lunch', 'Tue lunch'])
     expect(leftoversFedBy(slots, slots[3], '2026-11-29')).toEqual([])
+  })
+})
+
+describe('plannerLeftoversOf', () => {
+  const at = (day_index: number, slot_name: string, meal_id: string | null, fill_source: string | null) => ({ day_index, slot_name, meal_id, fill_source })
+  const week = [
+    at(3, 'Dinner', 'chili', null),
+    at(4, 'Lunch', 'chili', 'leftover'),
+    at(4, 'Dinner', 'chili', 'leftover'),
+    at(5, 'Dinner', 'pasta', 'leftover'),
+    at(2, 'Dinner', 'chili', 'leftover'),
+    at(7, 'Lunch', 'chili', 'leftover'),
+    at(5, 'Lunch', 'chili', null),
+  ]
+
+  it('finds the later leftovers of the meal cooked at a slot', () => {
+    expect(plannerLeftoversOf(week, 3, 'Dinner', 'chili').map(slot => `${slot.day_index} ${slot.slot_name}`)).toEqual(['4 Lunch', '4 Dinner'])
+  })
+
+  it('finds nothing when the slot had no meal', () => {
+    expect(plannerLeftoversOf(week, 3, 'Dinner', null)).toEqual([])
   })
 })
