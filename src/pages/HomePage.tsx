@@ -371,6 +371,7 @@ export function HomePage() {
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
   const [peekPortions, setPeekPortions] = useState<PortionGroup[]>([])
+  const [peekSlot, setPeekSlot] = useState<{ id: string; make_day_before?: boolean } | null>(null)
   const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
     const recipeId = slotRecipeId(slot)
     const name = slot.meals?.name ?? fallback
@@ -383,6 +384,7 @@ export function HomePage() {
           const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart)
           setPeekScale(aheadScales.get(cooked.id))
           setPeekPortions(groups)
+          setPeekSlot(isCookedSlot(cooked) ? { id: cooked.id, make_day_before: cooked.make_day_before } : null)
           setPeekRecipeId(recipeId)
         }}
         aria-label={`View recipe for ${name}`}
@@ -526,6 +528,7 @@ export function HomePage() {
         const cooks = prepSlots.map(slot => cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart))
         setPeekScale(cooks.reduce((sum, cook) => sum + (aheadScales.get(cook.cooked.id) ?? 1), 0))
         setPeekPortions(cooks.flatMap(cook => cook.groups.map((group, index) => (index === 0 ? { ...group, heading: `For ${group.label}` } : group))))
+        setPeekSlot(null)
         setPeekRecipeId(slotRecipeId(prepSlots[0]))
       }}
     />
@@ -593,7 +596,7 @@ export function HomePage() {
             <span className={extra.made_at ? 'line-through' : undefined}>
               <button
                 type="button"
-                onClick={() => { setPeekScale(extra.batches); setPeekPortions([]); setPeekRecipeId(extra.recipe_id) }}
+                onClick={() => { setPeekScale(extra.batches); setPeekPortions([]); setPeekSlot(null); setPeekRecipeId(extra.recipe_id) }}
                 aria-label={`View recipe for ${extra.recipes?.name ?? 'Recipe'}`}
                 style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
               >
@@ -1141,6 +1144,7 @@ export function HomePage() {
           planId={mealPlan?.id}
           cookScale={peekScale}
           portionGroups={peekPortions}
+          slot={peekSlot}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

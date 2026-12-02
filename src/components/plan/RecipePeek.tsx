@@ -7,6 +7,8 @@ import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwa
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
+import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
 
 interface RecipePeekProps {
   recipeId: string
@@ -16,6 +18,8 @@ interface RecipePeekProps {
   cookScale?: number
   /** Who the cook feeds: the meal it is cooked at, then each meal eating its leftovers. */
   portionGroups?: PortionGroup[]
+  /** The planned meal the card was opened from: with it, the meal can be set to be made the day before. */
+  slot?: { id: string; make_day_before?: boolean } | null
   onOpenFull: () => void
   onClose: () => void
 }
@@ -29,7 +33,7 @@ const linkStyle = { background: 'none', border: 0, padding: 0, cursor: 'pointer'
  * recipe itself is not changed. "Open full recipe" goes to the recipe page for
  * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], slot, onOpenFull, onClose }: RecipePeekProps) {
   // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
   const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
   const scaleText = `×${Math.round(scale * 10) / 10}`
@@ -126,6 +130,24 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   const typeWith = (text: string) => {
     setWithText(text)
     setAmountUnit('each')
+  }
+
+  // The meal made the day before it is eaten: kept on its place in the plan
+  const queryClient = useQueryClient()
+  const [dayBefore, setDayBefore] = useState(!!slot?.make_day_before)
+  const [savingDayBefore, setSavingDayBefore] = useState(false)
+  async function saveDayBefore(next: boolean) {
+    if (!slot) return
+    // Shown at once; put back if it could not be saved
+    setDayBefore(next)
+    setSavingDayBefore(true)
+    const { error } = await supabase.from('meal_plan_slots').update({ make_day_before: next }).eq('id', slot.id)
+    setSavingDayBefore(false)
+    if (error) {
+      setDayBefore(!next)
+      return
+    }
+    queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
   }
 
   // What in the house matches what is being typed, to tap: shown by the page itself, as a
@@ -236,6 +258,15 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
                 </p>
               )}
             </div>
+          )}
+          {slot && (
+            <label className="flex items-start gap-2 mb-3 cursor-pointer" data-testid="recipe-peek-day-before">
+              <input type="checkbox" className="mt-1" checked={dayBefore} disabled={savingDayBefore} onChange={event => saveDayBefore(event.target.checked)} />
+              <span className="text-sm font-sans">
+                <span className="text-text">Make it the day before</span>
+                <span className="block text-xs text-text/50">For this meal only. The evening before, the Today page offers to make it; that is its cook, and what it needs from the freezer is asked for a day sooner.</span>
+              </span>
+            </label>
           )}
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
           {planId && scale !== 1 && (

@@ -1059,6 +1059,7 @@ export type Database = {
           is_locked: boolean
           is_override: boolean
           is_placeholder: boolean
+          make_day_before?: boolean
           leftover_of_day: number | null
           leftover_of_slot: string | null
           meal_id: string | null
@@ -1081,6 +1082,7 @@ export type Database = {
           is_locked?: boolean
           is_override?: boolean
           is_placeholder?: boolean
+          make_day_before?: boolean
           leftover_of_day?: number | null
           leftover_of_slot?: string | null
           meal_id?: string | null
@@ -1103,6 +1105,7 @@ export type Database = {
           is_locked?: boolean
           is_override?: boolean
           is_placeholder?: boolean
+          make_day_before?: boolean
           leftover_of_day?: number | null
           leftover_of_slot?: string | null
           meal_id?: string | null

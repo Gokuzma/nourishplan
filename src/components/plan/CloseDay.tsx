@@ -112,7 +112,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   })
   // Cooked that day; or made on one of the two evenings before, for a recipe that is made the night before
   const cookedRecipeIds = cookRows
-    .filter(row => row.log_date === date || recipeServings.some(recipe => recipe.id === row.recipe_id && recipe.prep_ahead && recipe.prep_ahead_kind !== 'start'))
+    .filter(row => row.log_date === date || recipeServings.some(recipe => recipe.id === row.recipe_id && recipe.prep_ahead && recipe.prep_ahead_kind !== 'start') || daySlots.some(slot => slot.make_day_before && slotRecipeId(slot) === row.recipe_id))
     .map(row => row.recipe_id)
   const { data: closings = [] } = useQuery({
     queryKey: ['day-closings', householdId, date],

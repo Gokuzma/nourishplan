@@ -12,6 +12,8 @@ export interface ThawSlot {
   meal_id: string | null
   fill_source: string | null
   leftover_of_day: number | null
+  /** Made the day before it is eaten: its meat is needed a day sooner. */
+  make_day_before?: boolean
   meals: { name: string; meal_items: { item_type: string; item_id: string }[] } | null
 }
 
@@ -76,9 +78,11 @@ export function thawNotices(
   scaleBySlotId?: Map<string, number>,
 ): ThawNotice[] {
   const inStock = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
+  // The day a meal is cooked: its own, or the one before when the plan says so
+  const cookDay = (slot: ThawSlot) => slot.day_index - (slot.make_day_before ? 1 : 0)
   const upcoming = slots
-    .filter(slot => slot.day_index >= fromDayIndex && slot.day_index <= fromDayIndex + THAW_DAYS_AHEAD && isCookedSlot(slot) && !!slotRecipeId(slot))
-    .sort((a, b) => a.day_index - b.day_index)
+    .filter(slot => cookDay(slot) >= fromDayIndex && cookDay(slot) <= fromDayIndex + THAW_DAYS_AHEAD && isCookedSlot(slot) && !!slotRecipeId(slot))
+    .sort((a, b) => cookDay(a) - cookDay(b))
   const notices = new Map<string, ThawNotice>()
   for (const slot of upcoming) {
     const recipeId = slotRecipeId(slot)!

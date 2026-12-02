@@ -12,6 +12,8 @@ export interface PrepSlot {
   meal_id: string | null
   fill_source: string | null
   leftover_of_day: number | null
+  /** This meal is made the day before it is eaten (set on the plan). */
+  make_day_before?: boolean
   meals: { name: string; meal_items: { item_type: string; item_id: string }[] } | null
 }
 
@@ -53,7 +55,7 @@ export function prepNotices(
     .flatMap(slot => {
       const recipeId = slotRecipeId(slot)
       if (!recipeId) return []
-      if (!prepAheadRecipeIds.has(recipeId) && slot.fill_source !== 'make_ahead') return []
+      if (!prepAheadRecipeIds.has(recipeId) && slot.fill_source !== 'make_ahead' && !slot.make_day_before) return []
       return [{
         slotId: slot.id,
         recipeId,
@@ -62,7 +64,7 @@ export function prepNotices(
         dayIndex: slot.day_index,
         scale: scaleBySlotId?.get(slot.id) ?? 1,
         tonight: slot.day_index === fromDayIndex + 1,
-        kind: slot.fill_source !== 'make_ahead' && startOnlyRecipeIds?.has(recipeId) ? 'start' as const : 'make' as const,
+        kind: slot.fill_source !== 'make_ahead' && !slot.make_day_before && startOnlyRecipeIds?.has(recipeId) ? 'start' as const : 'make' as const,
       }]
     })
     .sort((a, b) => a.dayIndex - b.dayIndex)
