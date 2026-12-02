@@ -68,6 +68,8 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
   const steps = recipe?.instructions ?? []
   // Everything the cook makes, in servings: the recipe as written, times how often the plan makes it
   const madeServings = servings * (cookScale != null && cookScale > 0 ? cookScale : 1)
+  // A sandwich: two slices of bread each, one for a child, for everyone the cook feeds
+  const breadSlices = sandwichSlices(recipe?.name, portionGroups.flatMap(group => group.people))
   const spokenFor = portionGroups.reduce((sum, group) => sum + group.people.reduce((groupSum, person) => groupSum + person.servings, 0), 0)
   const spareShare = Math.round((1 - spokenFor / madeServings) * 100)
   // Things counted whole are rounded, so the cook is a little more or less than planned
@@ -80,8 +82,6 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], on
     const whole = scaledIngredient(ingredient, times).display_amount!
     return Math.abs(whole - exact) / exact > 0.03 ? [`${ingredient.ingredient_name ?? 'an ingredient'} (${whole}, where the plan works out to ${Math.round(exact * 10) / 10})`] : []
   })
-  // A sandwich: two slices of bread each, one for a child, for everyone the cook feeds
-  const breadSlices = sandwichSlices(recipe?.name, portionGroups.flatMap(group => group.people))
   const changes = swaps.filter(swap => swap.recipe_id === recipeId)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan

@@ -605,3 +605,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The insert in `src/hooks/useFoodLogs.ts` builds the row field by field instead of spreading the params, so a param it does not name is silently dropped.
 **Rule:** When adding a `food_logs` column, add it to the explicit insert list in `useInsertFoodLog` as well as to the params type and the update mutation, and verify by reading the row back straight after the insert, before any edit.
 **Applies to:** `src/hooks/useFoodLogs.ts`; any hook that maps params to columns by hand.
+
+### L-090: A const used inside an earlier callback crashes at render, and neither tsc nor the unit tests see it
+**Bug:** The recipe card (`RecipePeek`) crashed in production for about an hour for any recipe with a whole-count ingredient: "Cannot access 'breadSlices' before initialization". A `const` was inserted by script a few lines below a `flatMap` callback that reads it.
+**Root cause:** Scripted edits anchor on nearby text, not on declaration order; a use-before-declaration inside a callback type-checks, and no test renders `RecipePeek` with real data. The change was shipped on unit tests alone.
+**Rule:** After any edit to a component's body, open that component once in the browser on the Sim family before pushing, even when the change "is only maths". When adding a `const` to a component, place it above every closure that reads it.
+**Applies to:** `src/components/plan/RecipePeek.tsx` and any component edited by anchor-based scripts.
