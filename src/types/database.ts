@@ -305,6 +305,7 @@ export interface FoodLog {
   /** Grams in one logged serving (millilitres for a liquid); null on older entries and planned meals. */
   serving_grams?: number | null
   serving_is_liquid?: boolean | null
+  item_brand?: string | null
   /** Grams eaten of the recipe ingredients changed by hand, by ingredient name. */
   ingredient_grams?: Record<string, number> | null
   is_private: boolean
@@ -454,6 +455,9 @@ export interface NormalizedFoodResult {
   liquid?: boolean
   /** Known only by the serving (a ready meal kept by count): logged in servings, never by weight. */
   servingOnly?: boolean
+  brand?: string | null
+  /** What the house knows of it, a line each: how much is left and where, what a serving and a piece weigh, where the nutrition came from. */
+  about?: string[]
   dataType?: string
 }
 

@@ -64,7 +64,7 @@ export function ManagedMembersLog({ date, shownMemberId, onLogFor, onEdit }: Man
                 const servings = Math.round(log.servings_logged * 100) / 100
                 return (
                   <div key={log.id} style={{ padding: '4px 0', fontSize: 14 }}>
-                    {log.item_name}
+                    {log.item_name}{log.item_brand ? <span style={{ color: 'var(--ink-soft)' }}> · {log.item_brand}</span> : null}
                     {servings !== 1 && <span style={{ color: 'var(--ink-dim)' }}> × {servings}</span>}
                     {onEdit && (
                       <button type="button" onClick={() => onEdit(log)} aria-label={`Edit ${log.item_name} for ${profile.name}`} style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-dim)', textDecoration: 'underline', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}>

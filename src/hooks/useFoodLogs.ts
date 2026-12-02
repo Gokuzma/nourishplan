@@ -14,6 +14,7 @@ export interface InsertFoodLogParams {
   item_type?: string | null
   item_id?: string | null
   item_name: string
+  item_brand?: string | null
   servings_logged: number
   calories_per_serving: number
   protein_per_serving: number
@@ -90,6 +91,7 @@ export function useInsertFoodLog() {
           item_type: params.item_type ?? null,
           item_id: params.item_id ?? null,
           item_name: params.item_name,
+          item_brand: params.item_brand ?? null,
           servings_logged: params.servings_logged,
           calories_per_serving: params.calories_per_serving,
           protein_per_serving: params.protein_per_serving,

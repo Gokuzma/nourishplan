@@ -65,6 +65,14 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     // Kept by the litre or the millilitre: a serving of it is so many ml
     liquid: item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml',
     servingOnly: knownGrams == null,
+    brand: item.brand,
+    about: [
+      `In your inventory: ${Math.round(Number(item.quantity_remaining) * 100) / 100}${item.unit === 'units' ? '' : ` ${item.unit}`} in the ${item.storage_location}`,
+      ...(knownGrams != null ? [`A serving is ${Math.round(knownGrams * 10) / 10} ${item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml' ? 'ml' : 'g'}`] : []),
+      ...(item.unit === 'units' && item.unit_size ? [`One is ${Math.round(Number(item.unit_size))} ${item.unit_size_unit === 'ml' ? 'ml' : 'g'}`] : []),
+      ...(item.piece_grams ? [`One piece weighs ${Math.round(Number(item.piece_grams) * 10) / 10} g`] : []),
+      item.nutrition_source === 'estimate' ? 'Nutrition is an estimate, not from the label' : item.nutrition_source === 'barcode' ? 'Nutrition read from the barcode' : 'Nutrition as entered by the household',
+    ],
   }
 }
 
@@ -214,7 +222,7 @@ function ResultRow({
         role="button"
         aria-expanded={mode === 'log' ? isExpanded : undefined}
       >
-        <span className="text-sm text-text flex-1 truncate">{food.name}</span>
+        <span className="text-sm text-text flex-1 truncate">{food.name}{food.brand ? <span className="text-text/50"> · {food.brand}</span> : null}</span>
         <SourceBadge source={food.source} />
         {/* Verification badges */}
         {verification?.verified && !verification.warning && (
@@ -457,6 +465,7 @@ export function FoodSearchOverlay({
         item_type: itemType,
         item_id: food.id,
         item_name: food.name,
+        item_brand: food.brand ?? null,
         servings_logged: quantity,
         calories_per_serving: caloriesPerServing,
         protein_per_serving: proteinPerServing,

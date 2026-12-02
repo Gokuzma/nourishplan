@@ -122,7 +122,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
 
   // One ingredient of a recipe meal eaten in another amount than the servings give
   const [changed, setChanged] = useState<IngredientGrams>(log.ingredient_grams ?? {})
-  const logged = useLoggedRecipe(recipeId, planId)
+  const logged = useLoggedRecipe(recipeId, planId, cookScale)
   const eaten = changedTotals(logged, servings, changed)
   // Changes taken back off: the entry returns to the recipe's own values
   const restored = !eaten && log.ingredient_grams && logged ? loggedRecipeTotals(logged.ingredients, servings / logged.recipeServings, {}) : null
@@ -142,7 +142,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
               protein_per_serving: mealTotals.protein / servings,
               fat_per_serving: mealTotals.fat / servings,
               carbs_per_serving: mealTotals.carbs / servings,
-              ingredient_grams: eaten ? changed : null,
+              ingredient_grams: Object.keys(changed).length > 0 ? changed : null,
             }
           : {}),
         ...(unit && loggedUnit && unit.description !== loggedUnit.description
@@ -181,6 +181,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
           <div>
             <div className="kicker mono" style={{ color: 'var(--tomato)', fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Edit entry</div>
             <h2 className="serif" style={{ fontSize: 22, marginTop: 4 }}>{log.item_name}</h2>
+            {log.item_brand && <p style={{ fontSize: 13, color: 'var(--ink-dim)' }}>{log.item_brand}</p>}
             {log.slot_name && <p className="mono" style={{ fontSize: 10, color: 'var(--ink-soft)', letterSpacing: '0.14em', textTransform: 'uppercase', marginTop: 4 }}>{log.slot_name}</p>}
           </div>
           <button onClick={onClose} className="btn btn-ghost btn-sm" aria-label="Close">×</button>
@@ -220,7 +221,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
           )}
         </div>
 
-        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} changed={changed} onChange={setChanged} />}
+        {recipeId && <LoggedRecipeAmounts recipeId={recipeId} planId={planId} servings={servings} cookScale={cookScale} changed={changed} onChange={setChanged} />}
 
         <label className="flex items-center gap-2 mb-5 cursor-pointer">
           <input

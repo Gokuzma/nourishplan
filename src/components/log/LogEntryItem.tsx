@@ -45,7 +45,7 @@ export function LogEntryItem({ log, onEdit, onDelete }: LogEntryItemProps) {
         {/* Main content */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-sm font-medium text-text truncate">{log.item_name}</span>
+            <span className="text-sm font-medium text-text truncate">{log.item_name}{log.item_brand ? <span className="font-normal text-text/50"> · {log.item_brand}</span> : null}</span>
             {log.is_private && (
               <span className="text-text/40 text-xs" aria-label="Private entry">
                 &#128274;

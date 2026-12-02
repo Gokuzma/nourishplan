@@ -409,6 +409,7 @@ export type Database = {
           household_id: string
           id: string
           is_private: boolean
+          item_brand?: string | null
           item_id: string | null
           item_name: string
           item_type: string | null
@@ -436,6 +437,7 @@ export type Database = {
           household_id: string
           id?: string
           is_private?: boolean
+          item_brand?: string | null
           item_id?: string | null
           item_name: string
           item_type?: string | null
@@ -463,6 +465,7 @@ export type Database = {
           household_id?: string
           id?: string
           is_private?: boolean
+          item_brand?: string | null
           item_id?: string | null
           item_name?: string
           item_type?: string | null
