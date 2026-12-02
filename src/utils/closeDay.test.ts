@@ -26,17 +26,18 @@ const ingredient = (recipe_id: string, name: string, quantity_grams: number, ove
 const base = { eatersBySlotId: new Map<string, number>(), cookScaleBySlotId: new Map<string, number>(), ingredients: [], logs: [], cookedRecipeIds: new Set<string>() }
 
 describe('closeDayLines', () => {
-  it('takes a serving of a planned ready meal for each person eating it', () => {
+  it('takes what was logged of a planned ready meal, and lists one nobody logged unticked', () => {
     const inventory = [item('kd', 'Kraft Dinner', 1400, 'g', { serving_grams: 85 }), item('waffles', 'Eggo Waffles', 50, 'units', { servings_per_unit: 0.5 })]
     const lines = closeDayLines({
       ...base,
       slots: [readySlot('s1', 'Dinner', 'Kraft Dinner', 'kd'), readySlot('s2', 'Breakfast', 'Eggo Waffles', 'waffles')],
       eatersBySlotId: new Map([['s1', 3], ['s2', 2]]),
       inventory,
+      logs: [{ meal_id: 'meal-s1', item_name: 'Kraft Dinner', servings_logged: 1 }, { meal_id: 'meal-s1', item_name: 'Kraft Dinner', servings_logged: 0.5 }],
     })
     expect(lines).toEqual([
-      { itemId: 'waffles', itemName: 'Eggo Waffles', unit: 'units', have: 50, amount: 4, why: ['Breakfast: 2 servings'], ticked: true },
-      { itemId: 'kd', itemName: 'Kraft Dinner', unit: 'g', have: 1400, amount: 255, why: ['Dinner: 3 servings'], ticked: true },
+      { itemId: 'waffles', itemName: 'Eggo Waffles', unit: 'units', have: 50, amount: 4, why: ['Breakfast: 2 servings planned, not logged'], ticked: false },
+      { itemId: 'kd', itemName: 'Kraft Dinner', unit: 'g', have: 1400, amount: 128, why: ['Dinner: 1.5 servings'], ticked: true },
     ])
   })
 
