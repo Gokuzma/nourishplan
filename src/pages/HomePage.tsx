@@ -33,7 +33,6 @@ import { MealAmountStepper } from '../components/log/MealAmountStepper'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
 import { sandwichSlices } from '../utils/cookScale'
 import { convertQuantity, unitsForLog } from '../utils/portionUnits'
-import { Wordmark } from '../components/editorial/Wordmark'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { CloseDay } from '../components/plan/CloseDay'
@@ -717,7 +716,7 @@ export function HomePage() {
       <div className="hidden md:block">
         <Nameplate
           left={formatDateLong(todayString())}
-          title={<Wordmark />}
+          title={<>The <span className="amp">Daily</span></>}
           right="Meal planning for the household"
         />
       </div>
