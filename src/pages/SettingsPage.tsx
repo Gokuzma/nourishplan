@@ -141,6 +141,8 @@ export function SettingsPage() {
 
   // Danger Zone state
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  // Deleting the account is tucked away, so it is not hit by accident beside Log Out
+  const [showDangerZone, setShowDangerZone] = useState(false)
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
   const [selectedNewAdmin, setSelectedNewAdmin] = useState<string | null>(null)
   const [deleteStep, setDeleteStep] = useState<'transfer' | 'confirm'>('transfer')
@@ -416,8 +418,16 @@ export function SettingsPage() {
         </div>
       </section>
 
-      {/* Danger Zone */}
-      <section className="mt-10" style={{ borderLeft: '2px solid var(--tomato)', paddingLeft: 14 }}>
+      {/* Danger Zone: kept well away from Log Out, and closed until asked for */}
+      {!showDangerZone && (
+        <div style={{ marginTop: 96, textAlign: 'right' }}>
+          <button type="button" onClick={() => setShowDangerZone(true)} style={{ fontSize: 12, color: 'var(--ink-soft)', textDecoration: 'underline', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}>
+            Account removal…
+          </button>
+        </div>
+      )}
+      {showDangerZone && (
+      <section style={{ marginTop: 96, borderLeft: '2px solid var(--tomato)', paddingLeft: 14 }}>
         <SectionHead no="07" label="Danger Zone" aux="permanent" />
         <Rule />
         <div style={{ padding: '14px 0' }}>
@@ -435,8 +445,10 @@ export function SettingsPage() {
           >
             Delete my account
           </button>
+          <button type="button" className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setShowDangerZone(false)}>Never mind</button>
         </div>
       </section>
+      )}
 
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
