@@ -8,6 +8,7 @@ import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
 import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
 import { stockName } from '../../utils/groceryGeneration'
+import { scaledIngredient } from '../../utils/cookScale'
 import type { RecipeIngredient } from '../../types/database'
 
 interface MarkCookedProps {
@@ -75,7 +76,10 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale }: MarkCook
         const plain = stockName(name)
         const other = plain ? held.find(item => stockName(item.food_name) === plain) : undefined
         return other ? { ...ingredient, ingredient_name: other.food_name } : ingredient
-      }) as RecipeIngredient[]
+      })
+      // Eggs and the like come out whole: the amount is set so that the cook's
+      // multiplying by the scale lands on the whole count
+      .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times).quantity_grams / times })) as RecipeIngredient[]
     const outcome = await runCookCompletion({ recipeId, recipeName: recipe.name, servings: recipe.servings, ingredients: adjusted, scale: times })
     if (!outcome.spendLogged) {
       setFailed(true)
