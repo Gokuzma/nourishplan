@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { thawNotices } from './thaw'
+import { thawAmount, thawNotices } from './thaw'
 
 const slot = (day_index: number, recipeId: string, name: string, over: object = {}) => ({
+  id: `slot-${day_index}-${recipeId}`,
   day_index,
   slot_name: 'Dinner',
   meal_id: `meal-${recipeId}`,
@@ -10,7 +11,7 @@ const slot = (day_index: number, recipeId: string, name: string, over: object = 
   meals: { name, meal_items: [{ item_type: 'recipe', item_id: recipeId }] },
   ...over,
 })
-const ingredient = (recipe_id: string, name: string) => ({ recipe_id, ingredient_type: 'food', ingredient_id: `id-${name}`, ingredient_name: name })
+const ingredient = (recipe_id: string, name: string) => ({ recipe_id, ingredient_type: 'food', ingredient_id: `id-${name}`, ingredient_name: name, quantity_grams: 500 })
 const stock = (id: string, food_name: string, storage_location: string, quantity_remaining = 1) =>
   ({ id, food_id: null, food_name, quantity_remaining, storage_location, removed_at: null })
 
@@ -33,6 +34,16 @@ describe('thawNotices', () => {
     expect(thawNotices(slots, ingredients, thawed, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['drum'])
     const gone = freezer.map(item => (item.id === 'drum' ? { ...item, quantity_remaining: 0 } : item))
     expect(thawNotices(slots, ingredients, gone, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['beef'])
+  })
+
+  it('says how much: the recipe amount times how much is cooked, added up over the meals that need it', () => {
+    const twice = [slot(1, 'r1', 'Tacos'), slot(2, 'r1', 'Tacos')]
+    const [notice] = thawNotices(twice, ingredients, freezer, 1, '2026-11-30', new Map([['slot-1-r1', 1.5]]))
+    expect(notice.grams).toBe(1250)
+    expect(notice.moreMeals).toBe(1)
+    expect(thawAmount(notice.grams)).toBe('1.3 kg')
+    expect(thawAmount(455)).toBe('460 g')
+    expect(thawAmount(0)).toBe('')
   })
 
   it('skips a meal that is leftovers of another', () => {
