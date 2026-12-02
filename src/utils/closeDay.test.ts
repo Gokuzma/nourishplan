@@ -65,6 +65,17 @@ describe('closeDayLines', () => {
     expect(lines).toMatchObject([{ itemName: 'Eggs, Medium', amount: 5, unit: 'units' }])
   })
 
+  it('takes slices off a loaf as a share of the loaf, not as that many loaves', () => {
+    const lines = closeDayLines({
+      ...base,
+      slots: [recipeSlot('s1', 'Toast', 'r1')],
+      // 3 slices, swapped in by count, 171 g in all
+      ingredients: [ingredient('r1', 'Sourdough', 171, { display_amount: 3, display_unit: '' })],
+      inventory: [item('loaf', 'Sourdough', 0.75, 'units', { unit_size: 1150, piece_grams: 57 })],
+    })
+    expect(lines).toMatchObject([{ itemName: 'Sourdough', amount: 0.15, why: ['Toast', '3 pieces, 171 g'], ticked: true }])
+  })
+
   it('leaves a meal cooked through cook mode unticked, and skips leftovers of another meal', () => {
     const inventory = [item('rice', 'Basmati Rice', 1, 'kg')]
     const cooked = closeDayLines({ ...base, slots: [recipeSlot('s1', 'Curry', 'r1')], ingredients: [ingredient('r1', 'Basmati Rice', 300)], inventory, cookedRecipeIds: new Set(['r1']) })
