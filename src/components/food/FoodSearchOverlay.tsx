@@ -47,6 +47,8 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     fat: per100(item.serving_fat_g),
     carbs: per100(item.serving_carbs_g),
     portions: [{ description: 'serving', grams: item.serving_grams! }],
+    // Kept by the litre or the millilitre: a serving of it is so many ml
+    liquid: item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml',
   }
 }
 
@@ -75,12 +77,13 @@ function MacroText({ food }: { food: NormalizedFoodResult }) {
   const serving = food.source === 'custom' ? food.portions?.[0] : undefined
   if (serving && serving.grams > 0) {
     const share = serving.grams / 100
+    const unit = food.liquid ? 'ml' : 'g'
     return (
       <span className="text-xs text-text/50 shrink-0 ml-2 text-right" data-testid="per-serving">
         <span className="font-medium text-text/70">{Math.round(food.calories * share)}</span>
-        <span> kcal a {serving.description} ({Math.round(serving.grams)} g)</span>
+        <span> kcal a {serving.description} ({Math.round(serving.grams)} {unit})</span>
         <span className="hidden sm:inline"> · P {(food.protein * share).toFixed(1)}g · C {(food.carbs * share).toFixed(1)}g · F {(food.fat * share).toFixed(1)}g</span>
-        <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 g</span>
+        <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 {unit}</span>
       </span>
     )
   }
