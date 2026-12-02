@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { HouseFoodNutritionCard } from './HouseFoodNutrition'
 import { slotFillLabels } from '../../utils/slotFill'
 import { useDraggable } from '@dnd-kit/core'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
@@ -61,11 +62,13 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
 function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [nutritionOpen, setNutritionOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const tooltipId = `rationale-${slot.id}`
   const generation_rationale = slot.generation_rationale ?? null
   const handleCloseTooltip = useCallback(() => setTooltipOpen(false), [])
   const meal = slot.meals ?? null
+  const houseFoodItem = meal?.meal_items.find(item => item.item_id?.startsWith('ready:'))
   const nutrition = calcSlotNutrition(meal)
   const calories = nutrition.calories
 
@@ -248,6 +251,11 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                       View recipe
                     </button>
                   )}
+                  {!onView && houseFoodItem && (
+                    <button role="menuitem" onClick={e => { e.stopPropagation(); setMenuOpen(false); setNutritionOpen(!nutritionOpen) }}>
+                      {nutritionOpen ? 'Hide nutrition' : 'View nutrition'}
+                    </button>
+                  )}
                   {onLog && (
                     <button role="menuitem" onClick={e => { e.stopPropagation(); setMenuOpen(false); onLog() }}>
                       Log meal
@@ -280,6 +288,9 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
       )}
 
       {/* Expandable suggestions section */}
+      {nutritionOpen && houseFoodItem && meal && (
+        <div className="px-3 pb-2"><HouseFoodNutritionCard item={houseFoodItem} name={meal.name} /></div>
+      )}
       {expanded && suggestions && (
         <div className="px-3 pb-2 pt-0 border-t border-accent/10">
           <div className="mt-1.5 flex flex-col gap-0.5">
