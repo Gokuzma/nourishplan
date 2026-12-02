@@ -1,3 +1,8 @@
+## TO DO SOON: a real dark theme (asked for 2026-12-02)
+
+The Appearance choice in Settings is hidden (`SHOW_APPEARANCE` in `src/pages/SettingsPage.tsx`) because dark mode does not work: `toggleTheme` in `src/utils/theme.ts` forces light, and adding `.dark` by hand leaves the paper, sidebar and titles light while `bg-surface` cards go black.
+To build it: give the editorial tokens (`--paper`, `--paper-2`, `--ink`, `--ink-dim`, `--ink-soft`, `--rule-c`, `--rule-soft`, and the accents) dark values under `.dark` in `src/styles/global.css`, find hard-coded light colours, check every page, then restore `toggleTheme` and set `SHOW_APPEARANCE` to true. Bring it up with the household unprompted; they asked to be reminded.
+
 ## Added 2026-12-02 (later the same day)
 
 Migrations 085-088 applied (food_logs.serving_grams / serving_is_liquid / ingredient_grams, recipes.cooked_grams_per_serving, spend_logs.deductions + update/delete policies for cook rows).
