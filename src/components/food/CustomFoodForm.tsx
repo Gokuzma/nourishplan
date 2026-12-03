@@ -28,6 +28,7 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
   const updateFood = useUpdateCustomFood()
 
   const [name, setName] = useState(food?.name ?? '')
+  const [brand, setBrand] = useState(food?.brand ?? '')
   const [servingDescription, setServingDescription] = useState(food?.serving_description ?? '')
   const [servingGrams, setServingGrams] = useState(food ? String(food.serving_grams) : '')
   const [calories, setCalories] = useState(food ? String(food.calories_per_100g) : '')
@@ -73,6 +74,7 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
 
     const payload = {
       name: name.trim(),
+      brand: brand.trim() || null,
       serving_description: servingDescription.trim() || null,
       serving_grams: sg,
       calories_per_100g: cal,
@@ -109,6 +111,18 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
           onChange={e => setName(e.target.value)}
           className={inputClass}
           placeholder="e.g. Homemade Granola"
+        />
+      </div>
+
+      <div>
+        <label className={labelClass}>Brand</label>
+        <input
+          type="text"
+          value={brand}
+          onChange={e => setBrand(e.target.value)}
+          className={inputClass}
+          maxLength={80}
+          placeholder="e.g. Starbucks (optional)"
         />
       </div>
 

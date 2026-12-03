@@ -7,6 +7,7 @@ import type { CustomFood } from '../types/database'
 
 interface CreateCustomFoodInput {
   name: string
+  brand?: string | null
   serving_description: string | null
   serving_grams: number
   calories_per_100g: number
@@ -61,12 +62,13 @@ export function useCreateCustomFood() {
 
       const { data, error } = await supabase
         .from('custom_foods')
+        // brand is newer than the generated types
         .insert({
           ...input,
           household_id: householdId,
           created_by: userId,
           micronutrients: input.micronutrients ?? {},
-        })
+        } as never)
         .select()
         .single()
 
@@ -96,7 +98,7 @@ export function useUpdateCustomFood() {
     }): Promise<CustomFood> => {
       const { data, error } = await supabase
         .from('custom_foods')
-        .update(updates)
+        .update(updates as never)
         .eq('id', id)
         .select()
         .single()

@@ -52,6 +52,8 @@ export interface CustomFood {
   household_id: string
   created_by: string
   name: string
+  /** Who makes it, when it is a bought thing ("Starbucks"). */
+  brand?: string | null
   serving_description: string | null
   serving_grams: number
   calories_per_100g: number

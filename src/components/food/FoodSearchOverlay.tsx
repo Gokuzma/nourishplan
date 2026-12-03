@@ -80,6 +80,7 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
   return {
     id: food.id,
     name: food.name,
+    brand: food.brand ?? undefined,
     source: 'custom',
     calories: food.calories_per_100g,
     protein: food.protein_per_100g,
@@ -503,7 +504,7 @@ export function FoodSearchOverlay({
   }
 
   const filteredCustomFoods = (customFoods ?? []).filter(f =>
-    !query || f.name.toLowerCase().includes(query.toLowerCase())
+    !query || f.name.toLowerCase().includes(query.toLowerCase()) || (f.brand ?? '').toLowerCase().includes(query.toLowerCase())
   )
   // Foods in the house that have a serving's nutrition saved, one of each name
   const inventoryFoods = (inventoryItems ?? [])
