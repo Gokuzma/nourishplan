@@ -23,7 +23,7 @@ interface PrepAheadProps {
   /** Recipes recorded as cooked on the day shown: one made ahead tonight says so. */
   madeRecipeIds?: Set<string>
   /** The cooked mark of a prep: the button to mark it made without cook mode, then when it was cooked and the way to undo that. With a scale, for several days made at once. */
-  renderMade?: (slot: SlotWithMeal, scale?: number) => ReactNode
+  renderMade?: (slot: SlotWithMeal, scale?: number, startConfirming?: boolean) => ReactNode
 }
 
 const DONE_KEY = 'prep-done'
@@ -40,8 +40,10 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   const { session } = useAuth()
   const { data: membership } = useHousehold()
   const queryClient = useQueryClient()
-  // For a recipe prepped for several days: whether tonight's making is for the first of them or all
-  const [making, setMaking] = useState<Record<string, 'one' | 'all'>>({})
+  // For a recipe prepped for several days: which of its two buttons is asking "for one day or all?"
+  const [asking, setAsking] = useState<Record<string, 'make' | 'mark' | undefined>>({})
+  // The amount chosen to mark as cooked, once chosen
+  const [marking, setMarking] = useState<Record<string, number | undefined>>({})
   const [done, setDone] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]')
@@ -121,33 +123,40 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
           </>
         )}
         {together.map(group => {
-          // One recipe on several days: first say how much is being made, then make it or mark it made
+          // One recipe on several days: Make it and Mark as cooked, each asking first whether it is for one day or all
           const first = slots.find(slot => slot.id === group[0].slotId)
           if (!first) return null
+          const id = group[0].recipeId
+          const one = group[0].scale
           const all = group.reduce((sum, notice) => sum + notice.scale, 0)
-          const chosen = making[group[0].recipeId]
-          const scale = chosen === 'one' ? group[0].scale : all
-          const link = cookLink && first.meal_id
-            ? (chosen === 'one' ? cookLink(first, scale) : `${cookLink(first, scale)}&also=${group.slice(1).map(notice => notice.slotId).join(',')}`)
-            : null
-          const pick = (choice: 'one' | 'all') => setMaking(current => ({ ...current, [group[0].recipeId]: choice }))
+          const times = (scale: number) => `×${Math.round(scale * 10) / 10}`
+          const allLabel = group.length === 2 ? 'both' : `all ${group.length}`
+          const ask = (what: 'make' | 'mark') => setAsking(current => ({ ...current, [id]: current[id] === what ? undefined : what }))
+          const canMake = !!cookLink && !!first.meal_id
           return (
-            <div key={group[0].recipeId} className="mt-2" data-testid="prep-together">
-              <div className="flex gap-2 flex-wrap items-center">
-                <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Making {group[0].meal} for</span>
-                <button type="button" className={`btn btn-sm ${chosen === 'one' ? 'btn-primary' : ''}`} aria-pressed={chosen === 'one'} onClick={() => pick('one')}>
-                  just {group[0].when}
-                </button>
-                <button type="button" className={`btn btn-sm ${chosen === 'all' ? 'btn-primary' : ''}`} aria-pressed={chosen === 'all'} onClick={() => pick('all')}>
-                  {group.length === 2 ? 'both' : `all ${group.length}`}
-                </button>
-              </div>
-              {chosen && (
-                <div className="flex gap-2 flex-wrap mt-2">
-                  {link && <Link to={link} className="btn btn-sm no-underline" aria-label={`Make ${group[0].meal}, step by step`}>Make it: ×{Math.round(scale * 10) / 10} →</Link>}
-                  {/* keyed by the choice, so the amount it takes out follows it */}
-                  <span key={chosen}>{renderMade?.(first, scale)}</span>
-                </div>
+            <div key={id} className="mt-2" data-testid="prep-together">
+              {marking[id] != null ? (
+                // The amount is chosen: the usual question before the ingredients leave the inventory
+                renderMade?.(first, marking[id], true)
+              ) : (
+                <>
+                  <div className="flex gap-2 flex-wrap">
+                    {canMake && <button type="button" className="btn btn-sm" aria-expanded={asking[id] === 'make'} onClick={() => ask('make')}>Make it →</button>}
+                    {renderMade && <button type="button" className="btn btn-sm" aria-expanded={asking[id] === 'mark'} onClick={() => ask('mark')}>Mark as cooked</button>}
+                  </div>
+                  {asking[id] === 'make' && canMake && (
+                    <div className="flex gap-2 flex-wrap items-center mt-2" data-testid="prep-make-choice">
+                      <Link to={cookLink!(first, one)} className="btn btn-sm btn-primary no-underline">Make {times(one)}: just {group[0].when}</Link>
+                      <Link to={`${cookLink!(first, all)}&also=${group.slice(1).map(notice => notice.slotId).join(',')}`} className="btn btn-sm btn-primary no-underline">Make {times(all)}: {allLabel}</Link>
+                    </div>
+                  )}
+                  {asking[id] === 'mark' && (
+                    <div className="flex gap-2 flex-wrap items-center mt-2" data-testid="prep-mark-choice">
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setMarking(current => ({ ...current, [id]: one }))}>Made {times(one)}: just {group[0].when}</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setMarking(current => ({ ...current, [id]: all }))}>Made {times(all)}: {allLabel}</button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )
