@@ -77,6 +77,10 @@
   --urgent-ink: var(--on-accent-dark);
   --urgent-stamp: rgba(250, 250, 249, 0.6);
 
+  /* Sand-filled things: chips, the chosen week, initials */
+  --sand-fill: var(--butter);
+  --sand-ink: var(--on-accent-dark);
+
   --accent: var(--tomato);
   --accent-2: var(--chartreuse);
   --grain-opacity: 0.1;
@@ -104,7 +108,7 @@
   --color-paper-hi: #32322e;
   --color-ink: #ccc1a8;
   --color-ink-dim: #aaa395;
-  --color-ink-soft: #7d786d;
+  --color-ink-soft: #918b7e;
   --color-rule: #ccc1a8;
   --color-tomato: #8ea183;
   --color-tomato-deep: #a9bd9c;
@@ -116,7 +120,7 @@
   --paper-hi: #32322e;
   --ink: #ccc1a8;
   --ink-dim: #aaa395;
-  --ink-soft: #7d786d;
+  --ink-soft: #918b7e;
   --rule-c: #ccc1a8;
   --rule-soft: rgba(204, 193, 168, 0.22);
   --rule-softer: rgba(204, 193, 168, 0.10);
@@ -129,6 +133,10 @@
   --urgent-bg: #8a4b2e;
   --urgent-ink: #f3e7d6;
   --urgent-stamp: rgba(0, 0, 0, 0.22);
+
+  /* Sand fills are muted, with light lettering: they mark, they do not shine */
+  --sand-fill: #4f4a41;
+  --sand-ink: var(--ink);
 }
 
 /* Fixed light colours used here and there (white pop-up panels, pale red and amber warning boxes):
@@ -382,7 +390,7 @@
   color: var(--ink);
 }
 .chip-tomato { background: var(--tomato); border-color: var(--tomato); color: var(--on-accent); }
-.chip-butter { background: var(--butter); border-color: var(--butter); color: var(--on-accent-dark); }
+.chip-butter { background: var(--sand-fill); border-color: var(--sand-fill); color: var(--sand-ink); }
 .chip-chart  { background: var(--chartreuse); border-color: var(--chartreuse); color: var(--on-accent-dark); }
 .chip-plum   { background: var(--plum); border-color: var(--plum); color: var(--on-accent); }
 .chip-sky    { background: var(--sky); border-color: var(--sky); color: var(--on-accent-dark); }
@@ -480,8 +488,8 @@
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 600;
-  color: var(--on-accent-dark);
-  background: var(--butter);
+  color: var(--sand-ink);
+  background: var(--sand-fill);
   border-radius: 50%;
 }
 .avatar.plum { background: var(--plum); color: var(--on-accent); }
@@ -866,7 +874,7 @@
   min-height: 34px;
 }
 .seg button:last-child { border-right: 0; }
-.seg button.active { color: var(--on-accent-dark); background: var(--butter); }
+.seg button.active { color: var(--sand-ink); background: var(--sand-fill); }
 
 /* Search bar (food search / grocery jump) */
 .search {
