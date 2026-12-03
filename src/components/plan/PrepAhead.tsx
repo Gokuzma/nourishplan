@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { postSystemNote } from '../../utils/systemNote'
+import { useDoneMarks } from '../../hooks/useDoneMarks'
 import { Link } from 'react-router-dom'
 import { useRecipes } from '../../hooks/useRecipes'
 import { prepNotices } from '../../utils/prepAhead'
@@ -44,6 +45,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   const [asking, setAsking] = useState<Record<string, 'make' | 'mark' | undefined>>({})
   // The amount chosen to mark as cooked, once chosen
   const [marking, setMarking] = useState<Record<string, 'one' | 'all' | undefined>>({})
+  const shared = useDoneMarks('prep:')
   const [done, setDone] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]')
@@ -57,7 +59,9 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
     const startOnly = new Set(recipes.filter(recipe => recipe.prep_ahead && recipe.prep_ahead_kind === 'start').map(recipe => recipe.id))
     return prepNotices(slots, marked, dayIndex, weekStart, scaleBySlotId, startOnly)
       .filter(notice => !done.includes(`${weekStart}:${notice.slotId}`))
-  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done])
+      // Ticked off on anyone's device: done for the household
+      .filter(notice => !shared.keys.includes(`prep:${weekStart}:${notice.slotId}`))
+  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done, shared.keys])
 
   // Something started tonight (a marinade, a soak) is ticked off: it goes from this device's list,
   // and the household's board says who did it
@@ -69,8 +73,12 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
     } catch {
       // Not saved (private window): it stays hidden until the page is reloaded
     }
-    postSystemNote(membership?.household_id, session?.user.id, `completed prep: ${meal}, for ${when}`)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
+    // Said on the board once, by the first to tick it
+    shared.markDone(`prep:${weekStart}:${slotId}`).then(first => {
+      if (!first) return
+      postSystemNote(membership?.household_id, session?.user.id, `completed prep: ${meal}, for ${when}`)
+        .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
+    })
   }
 
   if (notices.length === 0) return null

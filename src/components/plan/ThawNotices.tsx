@@ -9,6 +9,7 @@ import { thawAmount, thawNotices, THAW_DAYS_AHEAD, type ThawIngredient } from '.
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
+import { useDoneMarks } from '../../hooks/useDoneMarks'
 import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useQueryClient } from '@tanstack/react-query'
@@ -27,8 +28,8 @@ interface ThawNoticesProps {
 /**
  * "Take out of the freezer" on the Today page: the frozen meat and fish that
  * the meals of the next two days need, each with how much and the meal it is
- * for. "Done" hides a notice on this device; moving the item to the fridge in
- * the Inventory ends it for everyone.
+ * for. "Done" ends a notice for the whole household; so does moving the item to the fridge in
+ * the Inventory.
  */
 const DONE_KEY = 'thaw-done'
 
@@ -49,6 +50,7 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
   const { data: swaps = [] } = useIngredientSwaps(planId)
   // Notices marked done, as "<week>:<inventory item>:<day of the meal>"
   const [done, setDone] = useState<string[]>(readDone)
+  const shared = useDoneMarks('thaw:')
 
   const recipeIds = useMemo(
     () => [...new Set(
@@ -80,12 +82,17 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
     ))
     return thawNotices(slots, adjusted, inventory, dayIndex, weekStart, scaleBySlotId)
       .filter(notice => !done.includes(`${weekStart}:${notice.item.id}:${notice.dayIndex}`))
-  }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, recipeIds, scaleBySlotId, done])
+      // Ticked off on anyone's device: done for the household
+      .filter(notice => !shared.keys.includes(`thaw:${weekStart}:${notice.item.id}:${notice.dayIndex}`))
+  }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, recipeIds, scaleBySlotId, done, shared.keys])
 
   function markDone(key: string, itemName: string, mealName: string) {
-    // The others see it was taken out, and by whom
-    postSystemNote(membership?.household_id, session?.user.id, `completed thaw: ${itemName}, for ${mealName}`)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
+    // The others see it was taken out, and by whom: said once, by the first to tick it
+    shared.markDone(`thaw:${key}`).then(first => {
+      if (!first) return
+      postSystemNote(membership?.household_id, session?.user.id, `completed thaw: ${itemName}, for ${mealName}`)
+        .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
+    })
     const next = [...done, key].slice(-60)
     setDone(next)
     try {
