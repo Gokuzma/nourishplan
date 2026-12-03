@@ -258,19 +258,18 @@ export function InventoryPage() {
               <span className="n">{counts[tab.value]}</span>
             </button>
           ))}
-          <button
-            type="button"
-            id="tab-foods"
-            role="tab"
-            aria-selected={showFoods}
-            onClick={() => setShowFoods(true)}
-            className={`t ${showFoods ? 'active' : ''}`}
-          >
-            <span>My foods</span>
-            <span className="n">{myFoods.length}</span>
-          </button>
         </div>
         <div className="flex items-center gap-2 flex-wrap no-print pb-2">
+          {/* The household's own foods: not stock, so apart from the Pantry, Fridge and Freezer tabs */}
+          <button
+            type="button"
+            onClick={() => setShowFoods(shown => !shown)}
+            aria-pressed={showFoods}
+            className={`btn btn-sm ${showFoods ? 'btn-primary' : ''}`}
+            data-testid="my-foods-button"
+          >
+            {showFoods ? '← Back to the stock' : `My foods (${myFoods.length})`}
+          </button>
           <button
             type="button"
             onClick={() => { setShowQuickScan(false); setShowScanner(true) }}
