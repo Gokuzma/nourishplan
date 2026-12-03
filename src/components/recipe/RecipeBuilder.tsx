@@ -1056,6 +1056,11 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
                 await supabase.from('recipes').update({ instructions: null }).eq('id', recipe.id)
                 queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(recipe.id) })
                 queryClient.invalidateQueries({ queryKey: queryKeys.recipeSteps.detail(recipe.id) })
+                // Opened from what people said about it: changing the recipe is dealing with that
+                if (editHelper.opening) {
+                  await supabase.from('recipe_ratings').update({ addressed_at: new Date().toISOString() } as never).eq('recipe_id', recipe.id).is('addressed_at' as 'recipe_id', null)
+                  queryClient.invalidateQueries({ queryKey: ['recipe-feedback'] })
+                }
               }}
             />
           )}

@@ -138,6 +138,18 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
     foot.current?.scrollIntoView({ block: 'end' })
   }, [turns, busy])
 
+  // While the helper is open the page behind does not scroll. On an iPhone the keyboard otherwise drags the
+  // page up and can leave its tab bar stranded mid-screen; on closing, the page is put back where it was
+  useEffect(() => {
+    const top = window.scrollY
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = overflow
+      window.scrollTo(0, top)
+    }
+  }, [])
+
   // The household's own foods that could be the new ingredient: saved foods, and stock that carries a label
   function sourcesFor(change: Change): Source[] {
     const found: Source[] = []
@@ -235,11 +247,11 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
       <div
         role="dialog"
         aria-label={`Change ${recipeName}`}
-        className="bg-background w-full sm:max-w-xl max-h-[92vh] flex flex-col font-sans"
+        className="bg-background w-full sm:max-w-xl max-h-[92dvh] flex flex-col font-sans"
         style={{ border: '1px solid var(--rule-c)' }}
         onClick={event => event.stopPropagation()}
         data-testid="recipe-edit-helper"
@@ -327,6 +339,7 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
             aria-label="Message to the recipe helper"
             maxLength={600}
             disabled={busy}
+            onBlur={() => window.setTimeout(() => window.scrollTo(0, window.scrollY), 60)}
             className="flex-1 min-w-0"
             style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '8px 10px', fontSize: 14, color: 'var(--ink)' }}
           />
