@@ -1,0 +1,337 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../../lib/supabase'
+import { queryKeys } from '../../lib/queryKeys'
+import { useHousehold } from '../../hooks/useHousehold'
+import { useInventoryItems } from '../../hooks/useInventory'
+import { useCustomFoods } from '../../hooks/useCustomFoods'
+import type { RecipeIngredient } from '../../types/database'
+
+interface Per100 {
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
+interface Change {
+  op: 'amount' | 'swap' | 'add' | 'remove'
+  ingredient: string
+  name: string
+  grams: number
+  why: string
+  estimate: Per100 | null
+}
+
+interface Turn {
+  role: 'user' | 'assistant'
+  text: string
+  changes?: Change[]
+}
+
+/** Where a new ingredient's nutrition comes from: one of the household's own foods, or the helper's estimate. */
+interface Source {
+  key: string
+  label: string
+  per100: Per100
+  foodId?: string
+}
+
+interface RecipeEditHelperProps {
+  recipeId: string
+  recipeName: string
+  servings: number
+  ingredients: RecipeIngredient[]
+  /** Said first, when the helper is opened from what people thought of the recipe. */
+  opening?: string
+  onClose: () => void
+  /** Told after changes are made to the recipe. */
+  onApplied: () => void
+}
+
+const sameWords = (a: string, b: string) => {
+  const left = a.trim().toLowerCase()
+  const right = b.trim().toLowerCase()
+  return left !== '' && right !== '' && (left === right || left.includes(right) || right.includes(left))
+}
+
+function changeText(change: Change, current: RecipeIngredient | undefined): string {
+  const was = current ? `${Math.round(current.quantity_grams)} g` : ''
+  if (change.op === 'amount') return `${change.ingredient}: ${was} → ${change.grams} g`
+  if (change.op === 'remove') return `Take out ${change.ingredient}`
+  if (change.op === 'swap') return `${change.ingredient} → ${change.name}, ${change.grams} g`
+  return `Add ${change.name}, ${change.grams} g`
+}
+
+/**
+ * A conversation with the recipe helper about one recipe the household
+ * already has. It proposes changes to the ingredients; the ones ticked are
+ * made to this recipe, and nothing else about it is touched. A new ingredient
+ * needs its nutrition: one of the household's own foods when one matches, or
+ * the helper's estimate, used only when chosen and kept on this recipe only.
+ * Portaled to body (L-054).
+ */
+export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, opening, onClose, onApplied }: RecipeEditHelperProps) {
+  const queryClient = useQueryClient()
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const { data: inventory = [] } = useInventoryItems()
+  const { data: customFoods = [] } = useCustomFoods()
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [ticked, setTicked] = useState<number[]>([])
+  const [sources, setSources] = useState<Record<number, string>>({})
+  const [applying, setApplying] = useState(false)
+  const [applied, setApplied] = useState<string | null>(null)
+  const openedWith = useRef(false)
+  const foot = useRef<HTMLDivElement>(null)
+
+  const latest = [...turns].reverse().find(turn => turn.role === 'assistant')
+  const changes = latest?.changes ?? []
+
+  async function send(text: string) {
+    const said = text.trim()
+    if (!said || !householdId || busy) return
+    const next: Turn[] = [...turns, { role: 'user', text: said }]
+    setTurns(next)
+    setDraft('')
+    setBusy(true)
+    setError(null)
+    setApplied(null)
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('recipe-edit', {
+        body: {
+          householdId,
+          recipeName,
+          servings,
+          ingredients: ingredients.map(ing => ({ name: ing.ingredient_name ?? '', grams: ing.quantity_grams })),
+          messages: next.map(turn => ({ role: turn.role, text: turn.text })),
+        },
+      })
+      if (invokeError) throw invokeError
+      if (!data?.success) throw new Error(data?.error || 'The helper failed. Try again.')
+      const proposed = (data.changes ?? []) as Change[]
+      setTurns([...next, { role: 'assistant', text: data.reply || (proposed.length > 0 ? 'Here is what I would change.' : 'I have no change to suggest for that.'), changes: proposed }])
+      setTicked(proposed.map((_, index) => index))
+      setSources({})
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The helper failed. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Opened from feedback: that is said first, once
+  useEffect(() => {
+    if (openedWith.current || !opening || !householdId) return
+    openedWith.current = true
+    send(opening)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opening, householdId])
+
+  useEffect(() => {
+    foot.current?.scrollIntoView({ block: 'end' })
+  }, [turns, busy])
+
+  // The household's own foods that could be the new ingredient: saved foods, and stock that carries a label
+  function sourcesFor(change: Change): Source[] {
+    const found: Source[] = []
+    for (const food of customFoods) {
+      if (sameWords(food.name, change.name)) {
+        found.push({ key: `food:${food.id}`, label: `${food.name} (your saved food)`, foodId: food.id, per100: { calories: food.calories_per_100g, protein: food.protein_per_100g, carbs: food.carbs_per_100g, fat: food.fat_per_100g } })
+      }
+    }
+    for (const item of inventory) {
+      if (item.removed_at !== null || !sameWords(item.food_name, change.name)) continue
+      if (!(Number(item.serving_grams) > 0) || item.serving_calories == null) continue
+      const per = 100 / Number(item.serving_grams)
+      found.push({
+        key: `stock:${item.id}`,
+        label: `${item.food_name}${item.brand ? `, ${item.brand}` : ''} (from its label, in your stock)`,
+        foodId: item.food_id ?? undefined,
+        per100: { calories: Number(item.serving_calories) * per, protein: Number(item.serving_protein_g ?? 0) * per, carbs: Number(item.serving_carbs_g ?? 0) * per, fat: Number(item.serving_fat_g ?? 0) * per },
+      })
+    }
+    if (change.estimate) found.push({ key: 'estimate', label: `The helper's estimate, for this recipe only (${Math.round(change.estimate.calories)} kcal per 100 g)`, per100: change.estimate })
+    return found.slice(0, 6)
+  }
+
+  const needsSource = (change: Change) => change.op === 'swap' || change.op === 'add'
+  const chosen = ticked.filter(index => changes[index])
+  const missingSource = chosen.some(index => needsSource(changes[index]) && !sources[index])
+
+  async function apply() {
+    if (chosen.length === 0 || missingSource || applying) return
+    setApplying(true)
+    setError(null)
+    let failed = false
+    let made = 0
+    const byName = (name: string) => ingredients.find(ing => (ing.ingredient_name ?? '').trim().toLowerCase() === name.trim().toLowerCase())
+    let order = Math.max(0, ...ingredients.map(ing => ing.sort_order ?? 0))
+    for (const index of chosen) {
+      const change = changes[index]
+      const current = change.op === 'add' ? undefined : byName(change.ingredient)
+      const source = needsSource(change) ? sourcesFor(change).find(candidate => candidate.key === sources[index]) : undefined
+      const nutrition = source ? {
+        calories_per_100g: Math.round(source.per100.calories * 10) / 10,
+        protein_per_100g: Math.round(source.per100.protein * 10) / 10,
+        carbs_per_100g: Math.round(source.per100.carbs * 10) / 10,
+        fat_per_100g: Math.round(source.per100.fat * 10) / 10,
+        micronutrients: null,
+      } : null
+      let result: { error: unknown } = { error: null }
+      if (change.op === 'amount' && current) {
+        // The amount as the recipe words it ("2 tbsp") keeps its proportion to the weight
+        const ratio = current.quantity_grams > 0 ? change.grams / current.quantity_grams : 1
+        result = await supabase.from('recipe_ingredients').update({
+          quantity_grams: change.grams,
+          display_amount: current.display_amount != null ? Math.round(current.display_amount * ratio * 100) / 100 : current.display_amount ?? null,
+        }).eq('id', current.id)
+      } else if (change.op === 'remove' && current) {
+        result = await supabase.from('recipe_ingredients').delete().eq('id', current.id)
+      } else if (change.op === 'swap' && current && nutrition) {
+        result = await supabase.from('recipe_ingredients').update({
+          ingredient_name: change.name,
+          ingredient_id: source?.foodId ?? crypto.randomUUID(),
+          quantity_grams: change.grams,
+          display_amount: change.grams,
+          display_unit: 'g',
+          ...nutrition,
+        }).eq('id', current.id)
+      } else if (change.op === 'add' && nutrition) {
+        order += 1
+        result = await supabase.from('recipe_ingredients').insert({
+          recipe_id: recipeId,
+          ingredient_type: 'food',
+          ingredient_id: source?.foodId ?? crypto.randomUUID(),
+          ingredient_name: change.name,
+          quantity_grams: change.grams,
+          weight_state: 'raw',
+          sort_order: order,
+          display_amount: change.grams,
+          display_unit: 'g',
+          ...nutrition,
+        })
+      } else {
+        continue
+      }
+      if (result.error) failed = true
+      else made += 1
+    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.recipes.ingredients(recipeId) })
+    queryClient.invalidateQueries({ queryKey: ['recipes'] })
+    setApplying(false)
+    if (failed) setError('Some of the changes could not be saved. Check the recipe, then try the rest again.')
+    if (made > 0) {
+      setApplied(`${made} change${made === 1 ? '' : 's'} made to ${recipeName}.`)
+      setTicked([])
+      onApplied()
+    }
+  }
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-label={`Change ${recipeName}`}
+        className="bg-background w-full sm:max-w-xl max-h-[92vh] flex flex-col font-sans"
+        style={{ border: '1px solid var(--rule-c)' }}
+        onClick={event => event.stopPropagation()}
+        data-testid="recipe-edit-helper"
+      >
+        <div className="flex items-start justify-between gap-3 p-4" style={{ borderBottom: '1px solid var(--rule-soft)' }}>
+          <div className="min-w-0">
+            <div className="eyebrow">Recipe helper</div>
+            <h3 className="serif" style={{ fontSize: 20, lineHeight: 1.1 }}>Change {recipeName}</h3>
+            <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>It suggests; you tick what to keep. Only what you tick is changed, in this recipe.</p>
+          </div>
+          <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 p-4 flex flex-col gap-3">
+          {turns.length === 0 && !busy && (
+            <p className="serif-italic" style={{ fontSize: 14, color: 'var(--ink-dim)' }}>Say what you would change: “make it creamier”, “less garlic”, “we used Old Bay and liked it”.</p>
+          )}
+          {turns.map((turn, index) => (
+            <div key={index} style={turn.role === 'user' ? { alignSelf: 'flex-end', maxWidth: '85%', background: 'var(--paper-2)', padding: '8px 12px' } : { maxWidth: '95%' }}>
+              <p style={{ fontSize: 14, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{turn.text}</p>
+            </div>
+          ))}
+          {busy && <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>Thinking it over…</p>}
+
+          {changes.length > 0 && !busy && (
+            <div data-testid="recipe-edit-changes" style={{ borderLeft: '2px solid var(--rule-soft)', paddingLeft: 12 }}>
+              <div className="eyebrow">Suggested changes</div>
+              <ul>
+                {changes.map((change, index) => {
+                  const options = needsSource(change) ? sourcesFor(change) : []
+                  const isTicked = ticked.includes(index)
+                  return (
+                    <li key={index} style={{ padding: '6px 0' }}>
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={isTicked}
+                          disabled={applying}
+                          onChange={() => setTicked(current => (current.includes(index) ? current.filter(other => other !== index) : [...current, index]))}
+                        />
+                        <span>
+                          <span className="serif" style={{ fontSize: 14 }}>{changeText(change, ingredients.find(ing => (ing.ingredient_name ?? '').trim().toLowerCase() === change.ingredient.trim().toLowerCase()))}</span>
+                          <span className="block" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>{change.why}</span>
+                        </span>
+                      </label>
+                      {isTicked && needsSource(change) && (
+                        <div className="mt-1 ml-6" style={{ fontSize: 12 }} data-testid="recipe-edit-source">
+                          <p style={{ color: 'var(--ink-dim)' }}>Nutrition for {change.name}: where should it come from?</p>
+                          {options.map(option => (
+                            <label key={option.key} className="flex items-start gap-2 cursor-pointer" style={{ padding: '2px 0' }}>
+                              <input type="radio" name={`source-${index}`} className="mt-0.5" checked={sources[index] === option.key} onChange={() => setSources(current => ({ ...current, [index]: option.key }))} />
+                              <span>{option.label}</span>
+                            </label>
+                          ))}
+                          {options.length === 0 && <p style={{ color: 'var(--tomato)' }}>Nothing to take it from. Untick this one and add the ingredient on the recipe yourself.</p>}
+                          {sources[index] === 'estimate' && <p style={{ color: 'var(--ink-soft)' }}>The estimate is kept on this ingredient of this recipe. It is not saved as {change.name}'s nutrition anywhere else.</p>}
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+              <button type="button" className="btn btn-primary btn-sm mt-1" disabled={chosen.length === 0 || missingSource || applying} onClick={apply}>
+                {applying ? 'Changing the recipe…' : `Change the recipe (${chosen.length})`}
+              </button>
+              {missingSource && <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 4 }}>Choose where the nutrition comes from for each new ingredient first.</p>}
+            </div>
+          )}
+          {applied && <p role="status" style={{ fontSize: 13, color: 'var(--color-primary)' }} data-testid="recipe-edit-applied">{applied} The steps are being rewritten to match.</p>}
+          {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+          <div ref={foot} />
+        </div>
+
+        <form
+          className="flex gap-2 p-3"
+          style={{ borderTop: '1px solid var(--rule-soft)' }}
+          onSubmit={event => { event.preventDefault(); send(draft) }}
+        >
+          <input
+            type="text"
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+            placeholder="What would you change?"
+            aria-label="Message to the recipe helper"
+            maxLength={600}
+            disabled={busy}
+            className="flex-1 min-w-0"
+            style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '8px 10px', fontSize: 14, color: 'var(--ink)' }}
+          />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy || draft.trim() === ''}>Send</button>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  )
+}

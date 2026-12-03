@@ -248,6 +248,8 @@ export function CookModePage() {
         .map(ingredient => ({ name: ingredient.ingredient_name ?? 'Ingredient', amount: formatIngredientQuantity(scaledIngredient(ingredient, cookScale)) }))
     : []
 
+  // The recipe's ingredients by name: a count of one of them in a step is scaled with the cook
+  const stepIngredientNames = (cookingIngredients ?? []).map(ingredient => ingredient.ingredient_name ?? '').filter(Boolean)
   // This week's swaps and leave-outs, to say on the steps that name the ingredient
   const stepSwaps = weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps && swap.action !== 'add')
 
@@ -693,7 +695,7 @@ export function CookModePage() {
 
       {Math.abs(cookScale - 1) >= 0.05 && liveSteps.length > 0 && (
         <p className="text-xs text-text/50 font-sans px-1" data-testid="cook-scale-warning">
-          Measured amounts in the steps are scaled to this cook (×{Number(cookScale.toFixed(1))}). Counts with no measure, like "2 eggs", are as the recipe wrote them: go by the ingredient list above for those.
+          Amounts in the steps are scaled to this cook (×{Number(cookScale.toFixed(1))}) and rounded for reading. The ingredient list above has the exact amounts.
         </p>
       )}
 
@@ -706,7 +708,7 @@ export function CookModePage() {
                 {liveSteps.map((step, index) => (
                   <li key={step.id} className="bg-secondary rounded-[--radius-card] px-4 py-3 flex items-start gap-3">
                     <span className="w-6 h-6 rounded-full border border-text/20 text-text/60 flex items-center justify-center text-xs shrink-0">{index + 1}</span>
-                    <span className="text-sm text-text/80 font-sans">{scaleStepText(step.text, cookScale)}{step.duration_minutes > 0 ? ` (${step.duration_minutes} min)` : ''}</span>
+                    <span className="text-sm text-text/80 font-sans">{scaleStepText(step.text, cookScale, stepIngredientNames)}{step.duration_minutes > 0 ? ` (${step.duration_minutes} min)` : ''}</span>
                   </li>
                 ))}
               </ol>
@@ -788,7 +790,7 @@ export function CookModePage() {
                       : 'text-sm text-text/60'
                 }`}
               >
-                {scaleStepText(step.text, cookScale)}
+                {scaleStepText(step.text, cookScale, stepIngredientNames)}
               </p>
               {!isCompleted && stepChanges.map(swap => (
                 <p key={swap.id} className="text-xs text-primary font-sans mt-1" data-testid="cook-step-change">

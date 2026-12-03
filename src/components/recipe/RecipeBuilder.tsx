@@ -41,6 +41,9 @@ import { RecipePrepAheadToggle } from './RecipePrepAheadToggle'
 import { useRecipeSteps, useRegenerateRecipeSteps } from '../../hooks/useRecipeSteps'
 import { CookEntryPointOnRecipeDetail } from '../cook/CookEntryPointOnRecipeDetail'
 import { AddToPlanButton } from './AddToPlanButton'
+import { RecipeEditHelper } from './RecipeEditHelper'
+import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '../../lib/queryKeys'
 
 // Default yield factor when ingredient category is unknown (general cooking loss ~15%)
 const DEFAULT_YIELD_FACTOR = YIELD_FACTORS['vegetables'] // 0.85
@@ -358,6 +361,7 @@ function RecipePicker({ currentRecipeId, recipes, onSelect, cycleError }: Recipe
  */
 export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   useIngredientUnitBackfill()
+  const queryClient = useQueryClient()
   const { data: recipe, isPending: recipePending } = useRecipe(recipeId)
   const { data: ingredients, isPending: ingredientsPending } = useRecipeIngredients(recipeId)
   const { data: allRecipes } = useRecipes()
@@ -377,6 +381,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   // A recipe saved without steps (imported, or made by the planner) has them
   // written the first time it is opened: once, so a failure does not loop
   const stepsAskedFor = useRef<string | null>(null)
+  const [editHelper, setEditHelper] = useState<{ opening?: string } | null>(null)
   useEffect(() => {
     if (!recipe || recipe.instructions !== null || !ingredients || ingredients.length === 0) return
     if (stepsAskedFor.current === recipe.id) return
@@ -1036,9 +1041,28 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             </div>
           )}
 
+          {/* The helper that changes this recipe: what it changes is made here, and the steps are rewritten to match */}
+          {recipe && editHelper && (
+            <RecipeEditHelper
+              recipeId={recipe.id}
+              recipeName={recipe.name}
+              servings={recipe.servings}
+              ingredients={ingredients ?? []}
+              opening={editHelper.opening}
+              onClose={() => setEditHelper(null)}
+              onApplied={async () => {
+                // With no steps the page writes them again, from the ingredients as they now are
+                stepsAskedFor.current = null
+                await supabase.from('recipes').update({ instructions: null }).eq('id', recipe.id)
+                queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(recipe.id) })
+                queryClient.invalidateQueries({ queryKey: queryKeys.recipeSteps.detail(recipe.id) })
+              }}
+            />
+          )}
+
           {/* Ways to cook it with what is in the house, or for less */}
           {recipe && (ingredients ?? []).length > 0 && (
-            <RecipeSuggestions recipeId={recipe.id} recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} mealTypes={recipe.meal_types} />
+            <RecipeSuggestions recipeId={recipe.id} onChangeWithHelper={opening => setEditHelper({ opening })} recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} mealTypes={recipe.meal_types} />
           )}
 
           {/* Cook this recipe entry point, and putting it on this week's plan */}
