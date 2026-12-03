@@ -345,34 +345,37 @@ export function HomePage() {
   // Recipes recorded as cooked on the day (Mark as cooked, or cook mode): those meals are done
   const { data: cookRows = [] } = useQuery({
     queryKey: ['cooked-on', householdId, selectedDate, 'recent'],
-    queryFn: async (): Promise<{ recipe_id: string; log_date: string }[]> => {
+    queryFn: async (): Promise<{ recipe_id: string; log_date: string; slot_ids: string[] | null }[]> => {
       const from = new Date(selectedDate + 'T00:00:00Z')
       from.setUTCDate(from.getUTCDate() - 2)
       const { data, error } = await supabase
         .from('spend_logs')
-        .select('recipe_id, log_date')
+        .select('recipe_id, log_date, slot_ids' as 'recipe_id, log_date')
         .eq('household_id', householdId!)
         .gte('log_date', from.toISOString().slice(0, 10))
         .lte('log_date', selectedDate)
         .eq('source', 'cook')
         .not('recipe_id', 'is', null)
       if (error) throw error
-      return (data ?? []).map(row => ({ recipe_id: row.recipe_id!, log_date: row.log_date }))
+      return (data ?? []).map(row => ({ recipe_id: row.recipe_id!, log_date: row.log_date, slot_ids: (row as { slot_ids?: string[] | null }).slot_ids ?? null }))
     },
     enabled: !!householdId,
   })
   const { data: allRecipes = [] } = useRecipes()
   // The date a recipe was cooked for the day shown: that day, or one of the two evenings
   // before when it is made ahead (the recipe says so, or the plan does for that meal or side)
-  const cookedDate = (recipeId: string, madeAhead: boolean): string | null => {
-    if (cookRows.some(row => row.recipe_id === recipeId && row.log_date === selectedDate)) return selectedDate
+  // A cook that names the planned meals it was for counts only for those; one that names none counts for any
+  const cookFor = (row: (typeof cookRows)[number], recipeId: string, slotId?: string) =>
+    row.recipe_id === recipeId && (!slotId || !row.slot_ids?.length || row.slot_ids.includes(slotId))
+  const cookedDate = (recipeId: string, madeAhead: boolean, slotId?: string): string | null => {
+    if (cookRows.some(row => cookFor(row, recipeId, slotId) && row.log_date === selectedDate)) return selectedDate
     if (!madeAhead) return null
-    return cookRows.filter(row => row.recipe_id === recipeId).map(row => row.log_date).sort().at(-1) ?? null
+    return cookRows.filter(row => cookFor(row, recipeId, slotId)).map(row => row.log_date).sort().at(-1) ?? null
   }
   const recipeMadeAhead = (recipeId: string) => allRecipes.some(recipe => recipe.id === recipeId && recipe.prep_ahead && recipe.prep_ahead_kind !== 'start')
   const cookedOn = (slot: (typeof allSlots)[number]): string | null => {
     const recipeId = slotRecipeId(slot)
-    return recipeId && isCookedSlot(slot) ? cookedDate(recipeId, !!slot.make_day_before || recipeMadeAhead(recipeId)) : null
+    return recipeId && isCookedSlot(slot) ? cookedDate(recipeId, !!slot.make_day_before || recipeMadeAhead(recipeId), slot.id) : null
   }
   const isCookedAlready = (slot: (typeof allSlots)[number]) => cookedOn(slot) !== null
   const weekdayOf = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
@@ -472,6 +475,7 @@ export function HomePage() {
         date={selectedDate}
         scale={cookScaleBySlotId.get(slot.id)}
         breadSlices={breadSlicesOf(slot)}
+        slotIds={[slot.id]}
       />
     )
   }
@@ -480,8 +484,6 @@ export function HomePage() {
   // Still to cook first; what is cooked already goes to the end, set apart
   const stillToCook = otherCookSlots.filter(slot => !isCookedAlready(slot))
   const cookedAlready = otherCookSlots.filter(isCookedAlready)
-  // Made today for one of the next two days (overnight oats, a dish made the day before): cooked already too
-  const madeTodayIds = new Set(cookRows.filter(row => row.log_date === selectedDate).map(row => row.recipe_id))
   // Everything of tonight's is cooked: what comes tomorrow is the thing to read first
   // (a meal whose hour has gone by without being cooked does not hold it back)
   const tonightAllCooked = selectedDate === todayString() && !tonightSlot && cookedAlready.length > 0
@@ -560,9 +562,9 @@ export function HomePage() {
   const prepSection = (
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
       cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
-      madeRecipeIds={madeTodayIds}
-      renderMade={(slot, scale, startConfirming) => (selectedDate === todayString() && slotRecipeId(slot)
-        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} startConfirming={startConfirming} />
+      isMadeFor={(slotId, recipeId) => cookRows.some(row => row.log_date === selectedDate && cookFor(row, recipeId, slotId))}
+      renderMade={(slot, scale, startConfirming, slotIds) => (selectedDate === todayString() && slotRecipeId(slot)
+        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} startConfirming={startConfirming} slotIds={slotIds} />
         : null)}
     />
   )

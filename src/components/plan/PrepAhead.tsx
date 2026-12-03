@@ -20,10 +20,10 @@ interface PrepAheadProps {
   renderMeal: (slot: SlotWithMeal) => ReactNode
   /** The address of cook mode for a meal made this many times over: prepping is cooking it. */
   cookLink?: (slot: SlotWithMeal, scale: number) => string
-  /** Recipes recorded as cooked on the day shown: one made ahead tonight says so. */
-  madeRecipeIds?: Set<string>
+  /** Whether a planned meal's recipe is recorded as cooked for it on the day shown. */
+  isMadeFor?: (slotId: string, recipeId: string) => boolean
   /** The cooked mark of a prep: the button to mark it made without cook mode, then when it was cooked and the way to undo that. With a scale, for several days made at once. */
-  renderMade?: (slot: SlotWithMeal, scale?: number, startConfirming?: boolean) => ReactNode
+  renderMade?: (slot: SlotWithMeal, scale?: number, startConfirming?: boolean, slotIds?: string[]) => ReactNode
 }
 
 const DONE_KEY = 'prep-done'
@@ -35,7 +35,7 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  * the night before (overnight oats), and the day after's, which can be done
  * in the same go. A recipe is marked on its own page ("Prep the night before").
  */
-export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, madeRecipeIds, renderMade }: PrepAheadProps) {
+export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, isMadeFor, renderMade }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -43,7 +43,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   // For a recipe prepped for several days: which of its two buttons is asking "for one day or all?"
   const [asking, setAsking] = useState<Record<string, 'make' | 'mark' | undefined>>({})
   // The amount chosen to mark as cooked, once chosen
-  const [marking, setMarking] = useState<Record<string, number | undefined>>({})
+  const [marking, setMarking] = useState<Record<string, 'one' | 'all' | undefined>>({})
   const [done, setDone] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(DONE_KEY) ?? '[]')
@@ -75,7 +75,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
 
   if (notices.length === 0) return null
   // Made already tonight: kept here, set apart at the foot of the section
-  const isMade = (notice: (typeof notices)[number]) => notice.kind === 'make' && !!madeRecipeIds?.has(notice.recipeId)
+  const isMade = (notice: (typeof notices)[number]) => notice.kind === 'make' && !!isMadeFor?.(notice.slotId, notice.recipeId)
   const made = notices.filter(isMade)
   const toDo = notices.filter(notice => !isMade(notice))
   const tonight = toDo.filter(notice => notice.tonight)
@@ -103,7 +103,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
           <Link to={cookLink(slot, notice.scale)} className="btn btn-sm no-underline mt-1" style={{ display: 'inline-flex' }} aria-label={`Make ${notice.meal} for ${notice.when}`}>Make it →</Link>
         )}
         {/* Made without cook mode: marked here. One made for several days is marked once, below, for all of them */}
-        {notice.kind === 'make' && slot && !madeTogether.has(notice.slotId) && renderMade?.(slot)}
+        {notice.kind === 'make' && slot && !madeTogether.has(notice.slotId) && renderMade?.(slot, undefined, false, [slot.id])}
       </div>
     )
   }
@@ -137,7 +137,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
             <div key={id} className="mt-2" data-testid="prep-together">
               {marking[id] != null ? (
                 // The amount is chosen: the usual question before the ingredients leave the inventory
-                renderMade?.(first, marking[id], true)
+                renderMade?.(first, marking[id] === 'one' ? one : all, true, marking[id] === 'one' ? [first.id] : group.map(notice => notice.slotId))
               ) : (
                 <>
                   <div className="flex gap-2 flex-wrap">
@@ -152,8 +152,8 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
                   )}
                   {asking[id] === 'mark' && (
                     <div className="flex gap-2 flex-wrap items-center mt-2" data-testid="prep-mark-choice">
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setMarking(current => ({ ...current, [id]: one }))}>Made {times(one)}: just {group[0].when}</button>
-                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setMarking(current => ({ ...current, [id]: all }))}>Made {times(all)}: {allLabel}</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setMarking(current => ({ ...current, [id]: 'one' }))}>Made {times(one)}: just {group[0].when}</button>
+                      <button type="button" className="btn btn-sm btn-primary" onClick={() => setMarking(current => ({ ...current, [id]: 'all' }))}>Made {times(all)}: {allLabel}</button>
                     </div>
                   )}
                 </>
@@ -173,7 +173,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
                     <span style={{ textDecoration: 'line-through' }}>{slot ? renderMeal(slot) : notice.meal}</span>
                     <span style={{ fontSize: 12, marginLeft: 6 }}>for {notice.when}</span>
                   </span>
-                  {slot && renderMade?.(slot)}
+                  {slot && renderMade?.(slot, undefined, false, [slot.id])}
                 </div>
               )
             })}

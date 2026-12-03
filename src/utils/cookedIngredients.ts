@@ -43,10 +43,13 @@ export function ingredientsAsCooked(input: {
  * item and how much it lost, read back from the inventory itself. With it the
  * cook can be undone, and the day shows the meal as cooked.
  */
-export async function recordCookDeductions(input: { householdId: string; date: string; recipeId: string; deductionResult: DeductionResult | null }): Promise<void> {
+export async function recordCookDeductions(input: { householdId: string; date: string; recipeId: string; deductionResult: DeductionResult | null; slotIds?: string[] }): Promise<void> {
   const before = new Map((input.deductionResult?.deductions ?? []).map(deduction => [deduction.item.id, deduction.item]))
-  if (before.size === 0) return
-  const { data: now } = await supabase.from('inventory_items').select('id, quantity_remaining').in('id', [...before.keys()])
+  const slotIds = (input.slotIds ?? []).filter(Boolean)
+  if (before.size === 0 && slotIds.length === 0) return
+  const { data: now } = before.size > 0
+    ? await supabase.from('inventory_items').select('id, quantity_remaining').in('id', [...before.keys()])
+    : { data: [] as { id: string; quantity_remaining: number }[] }
   const deductions = (now ?? []).flatMap(item => {
     const was = before.get(item.id)!
     const taken = Math.round((Number(was.quantity_remaining) - Number(item.quantity_remaining)) * 100) / 100
@@ -61,5 +64,7 @@ export async function recordCookDeductions(input: { householdId: string; date: s
     .eq('recipe_id', input.recipeId)
     .order('created_at', { ascending: false })
     .limit(1)
-  if (rows?.[0]) await supabase.from('spend_logs').update({ deductions }).eq('id', rows[0].id)
+  // The planned meals it was made for (the column is newer than the generated types)
+  const patch = { ...(before.size > 0 ? { deductions } : {}), ...(slotIds.length > 0 ? { slot_ids: slotIds } : {}) }
+  if (rows?.[0]) await supabase.from('spend_logs').update(patch as never).eq('id', rows[0].id)
 }

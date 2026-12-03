@@ -14,6 +14,8 @@ interface CookedRow {
   id: string
   recipe_id: string | null
   deductions: { item_id: string; name: string; unit: string; taken: number }[] | null
+  /** The planned meals the cook was made for; null when it names none. */
+  slot_ids?: string[] | null
 }
 
 interface MarkCookedProps {
@@ -31,6 +33,8 @@ interface MarkCookedProps {
   onUndone?: () => void
   /** Opens on the question ("takes the ingredients out…"), when the button was already tapped elsewhere. */
   startConfirming?: boolean
+  /** The planned meals this cook is for: kept on its row, so another day's batch of the same recipe is still asked for. */
+  slotIds?: string[]
 }
 
 /**
@@ -40,7 +44,7 @@ interface MarkCookedProps {
  * leftovers take nothing more out, and "Close the day" leaves a meal marked
  * here unticked.
  */
-export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, onCooked, onUndone, startConfirming = false }: MarkCookedProps) {
+export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, onCooked, onUndone, startConfirming = false, slotIds }: MarkCookedProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -61,7 +65,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
     queryFn: async (): Promise<CookedRow[]> => {
       const { data, error } = await supabase
         .from('spend_logs')
-        .select('id, recipe_id, deductions')
+        .select('id, recipe_id, deductions, slot_ids' as 'id, recipe_id, deductions')
         .eq('household_id', householdId!)
         .eq('log_date', date)
         .eq('source', 'cook')
@@ -71,7 +75,9 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
     },
     enabled: !!householdId,
   })
-  const cookedRows = cookedToday.filter(row => row.recipe_id === recipeId)
+  // A cook that names the planned meals it was for counts only for those; one that names none counts for any
+  const cookedRows = cookedToday.filter(row => row.recipe_id === recipeId
+    && (!slotIds?.length || !row.slot_ids?.length || row.slot_ids.some(id => slotIds.includes(id))))
   const alreadyCooked = cookedRows.length > 0
   const [undoing, setUndoing] = useState(false)
   const [undone, setUndone] = useState<string | null>(null)
@@ -95,7 +101,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
       queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(recipeId) })
     }
     // What each item lost is kept on the cook's row, so it can be undone
-    if (householdId) await recordCookDeductions({ householdId, date, recipeId, deductionResult: outcome.deductionResult })
+    if (householdId) await recordCookDeductions({ householdId, date, recipeId, deductionResult: outcome.deductionResult, slotIds })
     const takenOut = outcome.deductionResult?.deductions.length ?? 0
     const notFound = outcome.deductionResult?.missing ?? []
     setResult(
@@ -185,7 +191,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
             <span>g</span>
           </label>
           <div className="flex gap-2 mt-1">
-            <button type="button" className="btn btn-primary btn-sm" disabled={isPending} onClick={cook}>{isPending ? 'Recording…' : 'Yes, cooked'}</button>
+            <button type="button" className="btn btn-primary btn-sm" disabled={isPending || !recipe || !ingredients} onClick={cook}>{isPending ? 'Recording…' : 'Yes, cooked'}</button>
             <button type="button" className="btn btn-sm" disabled={isPending} onClick={() => setConfirming(false)}>Not yet</button>
           </div>
           {failed && <p role="alert" className="mt-1 text-xs text-red-600">That could not be recorded. Try again.</p>}
