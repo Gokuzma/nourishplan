@@ -50,6 +50,7 @@ import { WaterLogger } from '../components/log/WaterLogger'
 import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
 import { useSlotSides } from '../hooks/useSlotSides'
 import { useRecipes } from '../hooks/useRecipes'
+import { PlainExtraTitle } from '../components/plan/AlsoMaking'
 
 function todayString(): string {
   const now = new Date()
@@ -687,7 +688,7 @@ export function HomePage() {
             {/* A plain thing to make (a veggie tray) has only its words and its tick; a recipe has the rest */}
             {(() => {
               const recipeId = extra.recipe_id
-              if (!recipeId) return <span className={extra.made_at ? 'line-through' : undefined} data-testid="also-making-note">{extra.title ?? 'Something to make'}</span>
+              if (!recipeId) return <PlainExtraTitle entry={extra} />
               return (
                 <>
                   <span className={extra.made_at ? 'line-through' : undefined}>

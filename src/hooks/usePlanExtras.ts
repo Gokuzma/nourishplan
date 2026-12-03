@@ -85,9 +85,9 @@ export function useUpdatePlanExtra() {
   return useMutation({
     mutationFn: async ({ id, updates }: {
       id: string
-      updates: { batches?: number; note?: string | null; made_at?: string | null }
+      updates: { batches?: number; note?: string | null; made_at?: string | null; title?: string }
     }) => {
-      const { error } = await supabase.from('plan_extras').update(updates).eq('id', id)
+      const { error } = await supabase.from('plan_extras').update(updates as never).eq('id', id)
       if (error) throw error
     },
     onSuccess: () => {
