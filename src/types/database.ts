@@ -54,6 +54,8 @@ export interface CustomFood {
   name: string
   /** Who makes it, when it is a bought thing ("Starbucks"). */
   brand?: string | null
+  /** A liquid: its serving and its "per 100" figures are in millilitres. */
+  is_liquid?: boolean
   serving_description: string | null
   serving_grams: number
   calories_per_100g: number

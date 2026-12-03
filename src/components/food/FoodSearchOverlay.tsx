@@ -81,6 +81,7 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
     id: food.id,
     name: food.name,
     brand: food.brand ?? undefined,
+    liquid: !!food.is_liquid,
     source: 'custom',
     calories: food.calories_per_100g,
     protein: food.protein_per_100g,

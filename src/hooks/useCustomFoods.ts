@@ -8,6 +8,7 @@ import type { CustomFood } from '../types/database'
 interface CreateCustomFoodInput {
   name: string
   brand?: string | null
+  is_liquid?: boolean
   serving_description: string | null
   serving_grams: number
   calories_per_100g: number

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../hooks/useHousehold'
@@ -261,7 +261,24 @@ export function HomePage() {
 
   const householdId = membership?.household_id
 
-  const [selectedDate, setSelectedDate] = useState(todayString)
+  // The day being looked at is kept over a refresh, for the rest of the day it was chosen on:
+  // the next morning the page opens on today again
+  const [selectedDate, setSelectedDate] = useState(() => {
+    try {
+      const kept = JSON.parse(sessionStorage.getItem('today-day') ?? 'null') as { date?: string; chosenOn?: string } | null
+      if (kept?.chosenOn === todayString() && typeof kept.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(kept.date)) return kept.date
+    } catch {
+      // nothing kept
+    }
+    return todayString()
+  })
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('today-day', JSON.stringify({ date: selectedDate, chosenOn: todayString() }))
+    } catch {
+      // not kept (private window)
+    }
+  }, [selectedDate])
   const [selectedMemberId, setSelectedMemberId] = useState<string>(session?.user.id ?? '')
   const [selectedMemberType, setSelectedMemberType] = useState<'user' | 'profile'>('user')
 
