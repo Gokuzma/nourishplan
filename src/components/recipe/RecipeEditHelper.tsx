@@ -86,6 +86,8 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
   const [sources, setSources] = useState<Record<number, string>>({})
   const [applying, setApplying] = useState(false)
   const [applied, setApplied] = useState<string | null>(null)
+  // The last look: the updated recipe is on show, waiting to be confirmed
+  const [reviewing, setReviewing] = useState(false)
   const openedWith = useRef(false)
   const foot = useRef<HTMLDivElement>(null)
 
@@ -118,6 +120,7 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
       const proposed = (data.changes ?? []) as Change[]
       setTurns([...next, { role: 'assistant', text: data.reply || (proposed.length > 0 ? 'Here is what I would change.' : 'I have no change to suggest for that.'), changes: proposed }])
       setTicked(proposed.map((_, index) => index))
+      setReviewing(false)
       setSources({})
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The helper failed. Try again.')
@@ -176,6 +179,31 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
   const needsSource = (change: Change) => change.op === 'swap' || change.op === 'add'
   const chosen = ticked.filter(index => changes[index])
   const missingSource = chosen.some(index => needsSource(changes[index]) && !sources[index])
+
+  // The recipe as it would be with the ticked changes made: shown for a last look before anything is changed
+  const sameName = (a: string | null | undefined, b: string) => (a ?? '').trim().toLowerCase() === b.trim().toLowerCase()
+  const kcalOf = (grams: number, per100: number | null | undefined) => (grams * Number(per100 ?? 0)) / 100
+  function preview() {
+    const picked = chosen.map(index => ({ change: changes[index], source: needsSource(changes[index]) ? sourcesFor(changes[index]).find(candidate => candidate.key === sources[index]) : undefined }))
+    const rows: { name: string; grams: number; note: string; gone?: boolean; kcal: number }[] = ingredients.map(ing => {
+      const hit = picked.find(entry => entry.change.op !== 'add' && sameName(ing.ingredient_name, entry.change.ingredient))
+      const name = ing.ingredient_name ?? 'Ingredient'
+      const was = Math.round(ing.quantity_grams)
+      if (!hit) return { name, grams: ing.quantity_grams, note: '', kcal: kcalOf(ing.quantity_grams, ing.calories_per_100g) }
+      if (hit.change.op === 'remove') return { name, grams: 0, note: 'taken out', gone: true, kcal: 0 }
+      if (hit.change.op === 'amount') return { name, grams: hit.change.grams, note: `was ${was} g`, kcal: kcalOf(hit.change.grams, ing.calories_per_100g) }
+      return { name: hit.change.name, grams: hit.change.grams, note: `in place of ${name}`, kcal: kcalOf(hit.change.grams, hit.source?.per100.calories) }
+    })
+    for (const entry of picked) {
+      if (entry.change.op === 'add') rows.push({ name: entry.change.name, grams: entry.change.grams, note: 'new', kcal: kcalOf(entry.change.grams, entry.source?.per100.calories) })
+    }
+    const perServing = (total: number) => Math.round(total / (servings > 0 ? servings : 1))
+    return {
+      rows,
+      before: perServing(ingredients.reduce((sum, ing) => sum + kcalOf(ing.quantity_grams, ing.calories_per_100g), 0)),
+      after: perServing(rows.reduce((sum, row) => sum + row.kcal, 0)),
+    }
+  }
 
   async function apply() {
     if (chosen.length === 0 || missingSource || applying) return
@@ -291,7 +319,7 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
                           className="mt-1"
                           checked={isTicked}
                           disabled={applying}
-                          onChange={() => setTicked(current => (current.includes(index) ? current.filter(other => other !== index) : [...current, index]))}
+                          onChange={() => { setReviewing(false); setTicked(current => (current.includes(index) ? current.filter(other => other !== index) : [...current, index])) }}
                         />
                         <span>
                           <span className="serif" style={{ fontSize: 14 }}>{changeText(change, ingredients.find(ing => (ing.ingredient_name ?? '').trim().toLowerCase() === change.ingredient.trim().toLowerCase()))}</span>
@@ -303,7 +331,7 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
                           <p style={{ color: 'var(--ink-dim)' }}>Nutrition for {change.name}: where should it come from?</p>
                           {options.map(option => (
                             <label key={option.key} className="flex items-start gap-2 cursor-pointer" style={{ padding: '2px 0' }}>
-                              <input type="radio" name={`source-${index}`} className="mt-0.5" checked={sources[index] === option.key} onChange={() => setSources(current => ({ ...current, [index]: option.key }))} />
+                              <input type="radio" name={`source-${index}`} className="mt-0.5" checked={sources[index] === option.key} onChange={() => { setReviewing(false); setSources(current => ({ ...current, [index]: option.key })) }} />
                               <span>{option.label}</span>
                             </label>
                           ))}
@@ -315,9 +343,38 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
                   )
                 })}
               </ul>
-              <button type="button" className="btn btn-primary btn-sm mt-1" disabled={chosen.length === 0 || missingSource || applying} onClick={apply}>
-                {applying ? 'Changing the recipe…' : `Change the recipe (${chosen.length})`}
-              </button>
+              {!reviewing && (
+                <button type="button" className="btn btn-primary btn-sm mt-1" disabled={chosen.length === 0 || missingSource || applying} onClick={() => setReviewing(true)}>
+                  Show the updated recipe ({chosen.length})
+                </button>
+              )}
+              {reviewing && chosen.length > 0 && !missingSource && (() => {
+                const look = preview()
+                return (
+                  <div className="mt-2" data-testid="recipe-edit-preview" style={{ border: '1px solid var(--rule-c)', padding: '10px 12px', background: 'var(--paper-2)' }}>
+                    <div className="eyebrow">The recipe as it would be</div>
+                    <p className="serif" style={{ fontSize: 16 }}>{recipeName}</p>
+                    <ul style={{ fontSize: 13, marginTop: 4 }}>
+                      {look.rows.map((row, index) => (
+                        <li key={index} className="flex items-baseline justify-between gap-3" style={{ padding: '2px 0' }}>
+                          <span style={{ textDecoration: row.gone ? 'line-through' : undefined, fontWeight: row.note && !row.gone ? 600 : undefined, color: row.gone ? 'var(--ink-soft)' : undefined }}>{row.name}</span>
+                          <span className="text-right" style={{ color: 'var(--ink-dim)' }}>
+                            {!row.gone && `${Math.round(row.grams * 10) / 10} g`}
+                            {row.note && <span style={{ color: 'var(--color-primary)', marginLeft: 6 }}>{row.note}</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p style={{ fontSize: 12, color: 'var(--ink-dim)', marginTop: 6 }}>A serving: {look.before} kcal now, {look.after} kcal after the changes.</p>
+                    <div className="flex gap-2 flex-wrap mt-2">
+                      <button type="button" className="btn btn-primary btn-sm" disabled={applying} onClick={async () => { await apply(); setReviewing(false) }}>
+                        {applying ? 'Changing the recipe…' : 'Confirm: change the recipe'}
+                      </button>
+                      <button type="button" className="btn btn-sm" disabled={applying} onClick={() => setReviewing(false)}>Not yet</button>
+                    </div>
+                  </div>
+                )
+              })()}
               {missingSource && <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 4 }}>Choose where the nutrition comes from for each new ingredient first.</p>}
             </div>
           )}
