@@ -218,9 +218,17 @@ export function GroceryPage() {
     generateMutation.mutate()
   }
 
+  // Before the ticked items are recorded as bought: a look at them, to say which go into the inventory.
+  // All of them count as spent; only the ones left ticked there are added to the inventory
+  const [reviewingBought, setReviewingBought] = useState(false)
+  const [keepOut, setKeepOut] = useState<string[]>([])
+  const boughtNow = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added')
+  const boughtTotal = boughtNow.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0)
+
   async function handleAddToPantry() {
     const purchased = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added')
     if (purchased.length === 0) return
+    setReviewingBought(false)
     setPantryStatus('adding')
     const validUnits: InventoryUnit[] = ['g', 'kg', 'ml', 'L', 'units']
     // Merge into an existing pantry row of the same food instead of stacking
@@ -232,6 +240,8 @@ export function GroceryPage() {
     for (const item of purchased) {
       // Dish soap and the like are bought with the groceries but are not food
       if (isNonFoodCategory(item.category)) continue
+      // Bought and counted as spent, but not wanted in the inventory
+      if (keepOut.includes(item.id)) continue
       const unit = validUnits.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units'
       const quantity = item.quantity ?? 1
       const sizeFromPrice = foodPrices.find(price => price.food_name.toLowerCase() === item.food_name.toLowerCase() && price.grams_per_unit != null)
@@ -297,6 +307,7 @@ export function GroceryPage() {
       .update({ notes: 'pantry-added' })
       .in('id', purchased.map(i => i.id))
     queryClient.invalidateQueries({ queryKey: ['grocery-items', list?.id] })
+    setKeepOut([])
     setPantryStatus('done')
   }
 
@@ -468,22 +479,57 @@ export function GroceryPage() {
                 </div>
               )}
 
+              {/* The ticked items, before they are recorded: all are spent, and each can be kept out of the inventory */}
+              {reviewingBought && boughtNow.length > 0 && (
+                <div className="mt-3" data-testid="bought-review" style={{ border: '1px solid var(--rule-c)', padding: '10px 12px' }}>
+                  <div className="eyebrow">Recording {boughtNow.length} as bought</div>
+                  <p style={{ fontSize: 13, marginTop: 2 }}>
+                    <strong>{formatCost(boughtTotal)}</strong> comes off the week's budget for all of them. Untick anything that should not go into the inventory.
+                  </p>
+                  <ul style={{ marginTop: 6, maxHeight: 260, overflowY: 'auto' }}>
+                    {boughtNow.map(item => {
+                      const nonFood = isNonFoodCategory(item.category)
+                      return (
+                        <li key={item.id} style={{ padding: '3px 0', fontSize: 13 }}>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!nonFood && !keepOut.includes(item.id)}
+                              disabled={nonFood}
+                              onChange={() => setKeepOut(current => (current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]))}
+                              aria-label={`Put ${item.food_name} into the inventory`}
+                            />
+                            <span className="flex-1 min-w-0">{item.food_name}{nonFood ? ' (not food: never added)' : ''}</span>
+                            <span className="tnum" style={{ color: 'var(--ink-dim)' }}>{item.estimated_cost != null ? formatCost(item.estimated_cost) : '—'}</span>
+                          </label>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <div className="flex gap-2 flex-wrap mt-2">
+                    <button type="button" className="btn btn-sm" onClick={() => setKeepOut(boughtNow.map(item => item.id))}>None into the inventory</button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddToPantry}>Record as bought</button>
+                    <button type="button" className="btn btn-sm" onClick={() => setReviewingBought(false)}>Not yet</button>
+                  </div>
+                </div>
+              )}
+
               {/* Regenerate button (top right) */}
               {!showRegenerateConfirm && (
                 <div className="flex justify-end gap-2 mt-3">
                   {pendingPantryCount > 0 && (
                     <button
                       type="button"
-                      onClick={handleAddToPantry}
-                      disabled={pantryStatus === 'adding'}
+                      onClick={() => setReviewingBought(true)}
+                      disabled={pantryStatus === 'adding' || reviewingBought}
                       className="btn btn-sm"
                     >
-                      {pantryStatus === 'adding' ? 'Adding…' : `Add ${pendingPantryCount} purchased to inventory`}
+                      {pantryStatus === 'adding' ? 'Recording…' : `Record ${pendingPantryCount} as bought…`}
                     </button>
                   )}
                   {pantryStatus === 'done' && pendingPantryCount === 0 && (
                     <span className="mono self-center" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
-                      Added to inventory ✓
+                      Recorded as bought ✓
                     </span>
                   )}
                   <button
