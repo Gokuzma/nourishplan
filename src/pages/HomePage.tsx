@@ -680,39 +680,48 @@ export function HomePage() {
                 type="checkbox"
                 checked={!!extra.made_at}
                 onChange={e => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: e.target.checked ? new Date().toISOString() : null } })}
-                aria-label={`${extra.recipes?.name ?? 'Recipe'} made`}
+                aria-label={`${extra.recipes?.name ?? extra.title ?? 'Recipe'} made`}
               />
               Made
             </label>
-            <span className={extra.made_at ? 'line-through' : undefined}>
-              <button
-                type="button"
-                onClick={() => { setPeekScale(extra.batches); setPeekPortions([]); setPeekSlot(null); setPeekRecipeId(extra.recipe_id) }}
-                aria-label={`View recipe for ${extra.recipes?.name ?? 'Recipe'}`}
-                style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
-              >
-                {extra.recipes?.name ?? 'Recipe'}
-              </button>{' '}
-              <span className="tnum">×{Number(extra.batches.toFixed(2))}</span>
-              {extra.note ? ` · ${extra.note}` : ''}
-            </span>
-            {!extra.made_at && (
-              <Link to={`/cook/${extra.recipe_id}?source=recipe&scale=${extra.batches}&extraId=${extra.id}`} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${extra.recipes?.name ?? 'recipe'}`}>Cook →</Link>
-            )}
-            {/* Today: takes the ingredients for all its batches out of the inventory, as for a meal */}
-            {selectedDate === todayString() && (
-              <div style={{ flexBasis: '100%' }}>
-                <MarkCooked
-                  recipeId={extra.recipe_id}
-                  mealName={extra.recipes?.name ?? 'this recipe'}
-                  planId={mealPlan?.id}
-                  date={selectedDate}
-                  scale={extra.batches}
-                  onCooked={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: new Date().toISOString() } })}
-                  onUndone={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: null } })}
-                />
-              </div>
-            )}
+            {/* A plain thing to make (a veggie tray) has only its words and its tick; a recipe has the rest */}
+            {(() => {
+              const recipeId = extra.recipe_id
+              if (!recipeId) return <span className={extra.made_at ? 'line-through' : undefined} data-testid="also-making-note">{extra.title ?? 'Something to make'}</span>
+              return (
+                <>
+                  <span className={extra.made_at ? 'line-through' : undefined}>
+                    <button
+                      type="button"
+                      onClick={() => { setPeekScale(extra.batches); setPeekPortions([]); setPeekSlot(null); setPeekRecipeId(recipeId) }}
+                      aria-label={`View recipe for ${extra.recipes?.name ?? 'Recipe'}`}
+                      style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
+                    >
+                      {extra.recipes?.name ?? 'Recipe'}
+                    </button>{' '}
+                    <span className="tnum">×{Number(extra.batches.toFixed(2))}</span>
+                    {extra.note ? ` · ${extra.note}` : ''}
+                  </span>
+                  {!extra.made_at && (
+                    <Link to={`/cook/${recipeId}?source=recipe&scale=${extra.batches}&extraId=${extra.id}`} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${extra.recipes?.name ?? 'recipe'}`}>Cook →</Link>
+                  )}
+                  {/* Today: takes the ingredients for all its batches out of the inventory, as for a meal */}
+                  {selectedDate === todayString() && (
+                    <div style={{ flexBasis: '100%' }}>
+                      <MarkCooked
+                        recipeId={recipeId}
+                        mealName={extra.recipes?.name ?? 'this recipe'}
+                        planId={mealPlan?.id}
+                        date={selectedDate}
+                        scale={extra.batches}
+                        onCooked={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: new Date().toISOString() } })}
+                        onUndone={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: null } })}
+                      />
+                    </div>
+                  )}
+                </>
+              )
+            })()}
           </div>
         ))}
         {sidesToCook.map(({ side, recipeId, scale, forMeal, cooked }) => (

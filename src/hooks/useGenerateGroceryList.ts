@@ -80,6 +80,8 @@ export function useGenerateGroceryList() {
           .select('id, recipe_id, batches')
           .eq('plan_id', mealPlan.id)
           .is('made_at', null)
+          // A plain thing to make has no recipe: there is nothing to buy for it
+          .not('recipe_id', 'is', null)
         if (extrasError) throw extrasError
         for (const extra of extrasData ?? []) recipeIds.add(extra.recipe_id)
 
