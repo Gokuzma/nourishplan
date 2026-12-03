@@ -455,13 +455,6 @@ export function GroceryPage() {
           <div className="md:grid md:gap-8" style={{ gridTemplateColumns: '2.2fr 1fr' }}>
             {/* LEFT — aisles */}
             <div>
-              {/* Everything at once: for a list that was all bought, or to start it over */}
-              {needToBuy.length > 0 && (
-                <label className="flex items-center gap-2 py-2 cursor-pointer no-print" style={{ fontSize: 13 }} data-testid="check-all">
-                  <input type="checkbox" checked={allChecked} disabled={checkingAll} onChange={handleCheckAll} />
-                  <span>{allChecked ? 'Uncheck all' : `Check all (${needToBuy.length - checkedCount} left)`}</span>
-                </label>
-              )}
               {/* Aisle jump bar */}
               {categories.length > 0 && (
                 <div
@@ -516,7 +509,31 @@ export function GroceryPage() {
 
               {/* Regenerate button (top right) */}
               {!showRegenerateConfirm && (
-                <div className="flex justify-end gap-2 mt-3">
+                <div className="flex justify-end items-center gap-2 flex-wrap mt-3">
+                  {/* Everything at once, at the left of the row: the same box as beside each item, in the buttons' lettering */}
+                  {needToBuy.length > 0 && (
+                    <span className="flex items-center gap-2 no-print" style={{ marginRight: 'auto' }} data-testid="check-all">
+                      <button
+                        type="button"
+                        className={`check ${allChecked ? 'on' : ''}`}
+                        onClick={handleCheckAll}
+                        disabled={checkingAll}
+                        aria-pressed={allChecked}
+                        aria-label={allChecked ? 'Uncheck all' : 'Check all'}
+                      >
+                        {allChecked && <Icon name="check" size={14} />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCheckAll}
+                        disabled={checkingAll}
+                        className="mono"
+                        style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', fontWeight: 500, color: 'var(--ink)' }}
+                      >
+                        {allChecked ? 'Uncheck all' : 'Check all'}
+                      </button>
+                    </span>
+                  )}
                   {pendingPantryCount > 0 && (
                     <button
                       type="button"
