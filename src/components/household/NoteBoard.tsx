@@ -64,8 +64,6 @@ export function NewNotesFlag() {
   const fresh = notes.filter(note => note.written_by !== session.user.id && note.created_at > seenAt).reverse()
   if (fresh.length === 0) return null
   const position = turn % fresh.length
-  const shown = fresh[position]
-  const author = members.find(member => member.user_id === shown.written_by)?.profiles?.display_name ?? 'Someone'
   const dismiss = () => {
     const now = new Date().toISOString()
     try { localStorage.setItem(SEEN_KEY, now) } catch { /* shown again next time */ }
@@ -74,14 +72,26 @@ export function NewNotesFlag() {
   }
   return (
     <div data-testid="new-notes-flag" role="status" className="flex items-center justify-between gap-3" style={{ margin: '10px 0', padding: '8px 12px', border: '1px solid var(--rule-c)', borderLeft: '3px solid var(--tomato)' }}>
-      {/* Tapping the note moves on to the next without waiting */}
-      <div style={{ overflow: 'hidden', minWidth: 0, flex: 1 }}>
-      <p key={shown.id} className={fresh.length > 1 ? 'note-roll' : undefined} style={{ fontSize: 14, overflowWrap: 'anywhere', cursor: fresh.length > 1 ? 'pointer' : undefined }} onClick={() => fresh.length > 1 && setTurn(current => current + 1)}>
-        <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--tomato)', marginRight: 8 }}>
-          {fresh.length > 1 ? `${position + 1} of ${fresh.length} · ` : ''}{shown.is_system ? 'Done' : `Note from ${author}`}
-        </span>
-        {shown.is_system ? `${author} ` : ''}{shown.body.length > 140 ? `${shown.body.slice(0, 140)}…` : shown.body}
-      </p>
+      {/* Every new note is laid out in the same spot, only the one whose turn it is showing: the box is
+          as tall as the longest of them, so the page does not move as they change. Tapping moves on. */}
+      <div style={{ overflow: 'hidden', minWidth: 0, flex: 1, display: 'grid', alignItems: 'center' }} onClick={() => fresh.length > 1 && setTurn(current => current + 1)}>
+        {fresh.map((note, index) => {
+          const noteAuthor = members.find(member => member.user_id === note.written_by)?.profiles?.display_name ?? 'Someone'
+          const isShown = index === position
+          return (
+            <p
+              key={isShown ? `${note.id}:shown` : note.id}
+              aria-hidden={!isShown}
+              className={isShown && fresh.length > 1 ? 'note-roll' : undefined}
+              style={{ gridArea: '1 / 1', fontSize: 14, overflowWrap: 'anywhere', visibility: isShown ? 'visible' : 'hidden', cursor: fresh.length > 1 ? 'pointer' : undefined }}
+            >
+              <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--tomato)', marginRight: 8 }}>
+                {fresh.length > 1 ? `${index + 1} of ${fresh.length} · ` : ''}{note.is_system ? 'Done' : `Note from ${noteAuthor}`}
+              </span>
+              {note.is_system ? `${noteAuthor} ` : ''}{note.body.length > 140 ? `${note.body.slice(0, 140)}…` : note.body}
+            </p>
+          )
+        })}
       </div>
       <button type="button" className="btn btn-sm" onClick={dismiss} style={{ flexShrink: 0 }}>Got it</button>
     </div>
