@@ -31,6 +31,11 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
   const [brand, setBrand] = useState(food?.brand ?? '')
   const [servingDescription, setServingDescription] = useState(food?.serving_description ?? '')
   const [servingGrams, setServingGrams] = useState(food ? String(food.serving_grams) : '')
+  // A drink is measured in millilitres; everything else by weight
+  const [isLiquid, setIsLiquid] = useState(!!food?.is_liquid)
+  // What the nutrition typed below is for: 100 g (or ml), or one serving as a label gives it
+  const [basis, setBasis] = useState<'100' | 'serving'>('100')
+  const unit = isLiquid ? 'ml' : 'g'
   const [calories, setCalories] = useState(food ? String(food.calories_per_100g) : '')
   const [protein, setProtein] = useState(food ? String(food.protein_per_100g) : '')
   const [fat, setFat] = useState(food ? String(food.fat_per_100g) : '')
@@ -56,7 +61,7 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
 
     if (!name.trim()) { setError('Name is required.'); return }
     const sg = numericField(servingGrams)
-    if (sg === null || sg <= 0) { setError('Serving grams must be greater than 0.'); return }
+    if (sg === null || sg <= 0) { setError('Serving size must be greater than 0.'); return }
     const cal = numericField(calories)
     if (cal === null || cal < 0) { setError('Calories must be 0 or greater.'); return }
     const prot = numericField(protein)
@@ -66,9 +71,12 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
     const carbVal = numericField(carbs)
     if (carbVal === null || carbVal < 0) { setError('Carbs must be 0 or greater.'); return }
 
+    // Figures typed for one serving are kept per 100, as every food is
+    const factor = basis === 'serving' ? 100 / sg : 1
+    const per100 = (value: number | null) => (value === null ? null : Math.round(value * factor * 100) / 100)
     const micronutrients: Record<string, number> = {}
     for (const field of MICRO_FIELDS) {
-      const val = numericField(microInputs[field.key] ?? '')
+      const val = per100(numericField(microInputs[field.key] ?? ''))
       if (val !== null) micronutrients[field.key] = val
     }
 
@@ -77,13 +85,14 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
       brand: brand.trim() || null,
       serving_description: servingDescription.trim() || null,
       serving_grams: sg,
-      calories_per_100g: cal,
-      protein_per_100g: prot,
-      fat_per_100g: fatVal,
-      carbs_per_100g: carbVal,
-      fiber_per_100g: numericField(fiber),
-      sugar_per_100g: numericField(sugar),
-      sodium_per_100g: numericField(sodium),
+      is_liquid: isLiquid,
+      calories_per_100g: per100(cal)!,
+      protein_per_100g: per100(prot)!,
+      fat_per_100g: per100(fatVal)!,
+      carbs_per_100g: per100(carbVal)!,
+      fiber_per_100g: per100(numericField(fiber)),
+      sugar_per_100g: per100(numericField(sugar)),
+      sodium_per_100g: per100(numericField(sodium)),
       micronutrients,
     }
 
@@ -138,20 +147,43 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
           />
         </div>
         <div>
-          <label className={labelClass}>Serving size (g) *</label>
-          <input
-            type="number"
-            value={servingGrams}
-            onChange={e => setServingGrams(e.target.value)}
-            className={inputClass}
-            placeholder="grams"
-            min="0.1"
-            step="0.1"
-          />
+          <label className={labelClass}>Serving size *</label>
+          <div className="flex gap-2">
+            <input
+              type="number"
+              value={servingGrams}
+              onChange={e => setServingGrams(e.target.value)}
+              className={inputClass}
+              placeholder={isLiquid ? 'millilitres' : 'grams'}
+              aria-label={`Serving size in ${isLiquid ? 'millilitres' : 'grams'}`}
+              min="0.1"
+              step="0.1"
+            />
+            <select
+              value={unit}
+              onChange={e => setIsLiquid(e.target.value === 'ml')}
+              aria-label="Serving size unit"
+              className="rounded-[--radius-card] border border-accent/30 bg-surface px-2 py-2 text-sm text-text"
+            >
+              <option value="g">g</option>
+              <option value="ml">ml</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <p className="text-xs text-text/50 font-medium uppercase tracking-wide -mb-2">Per 100g</p>
+      <div className="flex items-center gap-2 flex-wrap -mb-2">
+        <span className="text-xs text-text/50 font-medium uppercase tracking-wide">Nutrition per</span>
+        <select
+          value={basis}
+          onChange={e => setBasis(e.target.value as '100' | 'serving')}
+          aria-label="What the nutrition below is for"
+          className="rounded-[--radius-card] border border-accent/30 bg-surface px-2 py-1 text-sm text-text"
+        >
+          <option value="100">100 {unit}</option>
+          <option value="serving">one serving, as on the label</option>
+        </select>
+      </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
