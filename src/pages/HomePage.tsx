@@ -534,9 +534,12 @@ export function HomePage() {
             <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginRight: 6 }}>{slot.slot_name}</span>
             {mealTitle(slot)}
           </span>
-          <Link to={cookLinkFor(slot)} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${slot.meals?.name}`}>Cook →</Link>
+          {/* Who eats it and how much to make, then the two ways to say it is cooked, side by side */}
           <div style={{ flexBasis: '100%' }}>{whoAndHowMuch(slot)}</div>
-          {markCookedFor(slot)}
+          <div className="flex items-start gap-2 flex-wrap" style={{ flexBasis: '100%' }}>
+            <Link to={cookLinkFor(slot)} className="btn btn-sm no-underline shrink-0" style={{ marginTop: 6 }} aria-label={`Cook ${slot.meals?.name}`}>Cook →</Link>
+            {markCookedFor(slot)}
+          </div>
         </div>
       ))}
       {cookedAlready.length > 0 && (
@@ -705,7 +708,7 @@ export function HomePage() {
             {/* A plain thing to make (a veggie tray) has only its words and its tick; a recipe has the rest */}
             {(() => {
               const recipeId = extra.recipe_id
-              if (!recipeId) return <PlainExtraTitle entry={extra} />
+              if (!recipeId) return <PlainExtraTitle entry={extra} icons />
               return (
                 <>
                   <span className={extra.made_at ? 'line-through' : undefined}>
@@ -1083,12 +1086,14 @@ export function HomePage() {
                     </div>
                   )}
                   {whoAndHowMuch(tonightSlot)}
-                  {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && !leftoversOf(tonightSlot) && (
-                    <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
-                      Cook this →
-                    </Link>
-                  )}
-                  {markCookedFor(tonightSlot)}
+                  <div className="flex items-start gap-2 flex-wrap mt-3">
+                    {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && !leftoversOf(tonightSlot) && (
+                      <Link to={tonightCookLink} className="btn btn-primary btn-sm inline-flex no-underline" style={{ marginTop: 6 }}>
+                        Cook this →
+                      </Link>
+                    )}
+                    {markCookedFor(tonightSlot)}
+                  </div>
                 </div>
                 {otherCooking}
               </>
@@ -1174,12 +1179,14 @@ export function HomePage() {
                   {mealTitle(tonightSlot, isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                 </div>
                 {whoAndHowMuch(tonightSlot)}
-                {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && !leftoversOf(tonightSlot) && (
-                  <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
-                    Cook this →
-                  </Link>
-                )}
-                {markCookedFor(tonightSlot)}
+                <div className="flex items-start gap-2 flex-wrap mt-3">
+                  {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && !leftoversOf(tonightSlot) && (
+                    <Link to={tonightCookLink} className="btn btn-primary btn-sm inline-flex no-underline" style={{ marginTop: 6 }}>
+                      Cook this →
+                    </Link>
+                  )}
+                  {markCookedFor(tonightSlot)}
+                </div>
               </div>
               {otherCooking}
             </>
