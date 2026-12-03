@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useWeeklySpend } from '../../hooks/useWeeklySpend'
 import { formatCost } from '../../utils/cost'
@@ -54,6 +54,38 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
   const grocerySpend = spendData?.grocerySpend ?? 0
   const cookSpend = spendData?.cookSpend ?? 0
   const { data: onList = 0 } = useListCommitted(householdId, weekStart)
+
+  // The week's shopping entries, to look over and to take one off when it was recorded by mistake
+  const queryClient = useQueryClient()
+  const [showBought, setShowBought] = useState(false)
+  const [removing, setRemoving] = useState<string | null>(null)
+  const [removeFailed, setRemoveFailed] = useState(false)
+  const { data: bought = [] } = useQuery({
+    queryKey: ['spend-entries', householdId, weekStart, 'grocery'],
+    queryFn: async (): Promise<{ id: string; amount: number; created_at: string }[]> => {
+      const { data, error } = await supabase
+        .from('spend_logs')
+        .select('id, amount, created_at')
+        .eq('household_id', householdId!)
+        .eq('week_start', weekStart)
+        .eq('source', 'grocery')
+        .order('created_at', { ascending: false })
+      if (error) throw error
+      return (data ?? []).map(row => ({ id: row.id, amount: Number(row.amount), created_at: row.created_at }))
+    },
+    enabled: !!householdId && showBought,
+  })
+  async function takeOff(id: string) {
+    setRemoveFailed(false)
+    const { data, error } = await supabase.from('spend_logs').delete().eq('id', id).select('id')
+    setRemoving(null)
+    if (error || (data ?? []).length === 0) {
+      setRemoveFailed(true)
+      return
+    }
+    queryClient.invalidateQueries({ queryKey: ['spend-entries', householdId] })
+    queryClient.invalidateQueries({ queryKey: ['weekly-spend'] })
+  }
 
   function handleEditStart() {
     setEditValue(weeklyBudget != null ? String(weeklyBudget) : '')
@@ -145,6 +177,37 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
           <div className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4 }}>
             includes estimates
           </div>
+        )}
+        {grocerySpend > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowBought(shown => !shown)}
+            aria-expanded={showBought}
+            className="mono"
+            style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4, background: 'none', border: 0, padding: 0, textDecoration: 'underline', cursor: 'pointer', display: 'block' }}
+          >
+            {showBought ? 'Hide what was bought' : 'What was bought'}
+          </button>
+        )}
+        {showBought && (
+          <ul data-testid="spend-entries" style={{ fontSize: 12, marginTop: 4 }}>
+            {bought.map(entry => (
+              <li key={entry.id} className="flex items-center gap-2 flex-wrap" style={{ padding: '3px 0' }}>
+                <span className="tnum">{formatCost(entry.amount)}</span>
+                <span style={{ color: 'var(--ink-dim)' }}>{new Date(entry.created_at).toLocaleString('en-CA', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+                {removing === entry.id ? (
+                  <>
+                    <button type="button" className="btn btn-sm" onClick={() => takeOff(entry.id)}>Yes, take it off</button>
+                    <button type="button" className="btn btn-sm" onClick={() => setRemoving(null)}>Keep it</button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setRemoving(entry.id)} aria-label={`Take ${formatCost(entry.amount)} off what was spent`} style={{ background: 'none', border: 0, padding: 0, textDecoration: 'underline', cursor: 'pointer', color: 'var(--ink-dim)' }}>take off</button>
+                )}
+              </li>
+            ))}
+            {bought.length === 0 && <li style={{ color: 'var(--ink-dim)' }}>Nothing recorded as bought this week.</li>}
+            {removeFailed && <li role="alert" style={{ color: 'var(--tomato)' }}>Could not take it off. Try again.</li>}
+          </ul>
         )}
         {grocerySpend > 0 && cookSpend > 0 && (
           <div className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4 }}>
