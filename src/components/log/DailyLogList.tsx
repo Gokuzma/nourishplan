@@ -106,7 +106,7 @@ export function DailyLogList({
               {onSkip && skipping === slot.id && (
                 <div className="flex items-center gap-2 flex-wrap px-3 pb-3 text-xs" data-testid="skip-choice">
                   <span className="text-text/60">Not eaten?</span>
-                  <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, false) }}>Just this journal</button>
+                  <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, false) }}>Just this log</button>
                   <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, true) }}>Nobody had it</button>
                   <button type="button" className="underline text-text/50" onClick={() => setSkipping(null)}>Cancel</button>
                 </div>

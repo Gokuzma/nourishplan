@@ -22,6 +22,8 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
   // The hours (0-23, local) of the reminders this person chose; null for none
   const [hours, setHours] = useState<Record<ReminderField, number | null>>({ morning_hour: null, evening_hour: null, close_day_hour: null })
   const [hourSaved, setHourSaved] = useState(false)
+  // Told when someone else, or the app, leaves a note on the board
+  const [notesOn, setNotesOn] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -37,12 +39,13 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
   useEffect(() => {
     if (status !== 'subscribed') return
     let cancelled = false
-    supabase.from('push_subscriptions').select('morning_hour, evening_hour, close_day_hour').eq('user_id', userId)
+    supabase.from('push_subscriptions').select('morning_hour, evening_hour, close_day_hour, notes_on' as 'morning_hour, evening_hour, close_day_hour').eq('user_id', userId)
       .then(({ data }) => {
         if (cancelled) return
         // Any device's choice stands for all of them
         const chosen = (field: ReminderField) => (data ?? []).map(row => row[field]).find(hour => hour != null) ?? null
         setHours({ morning_hour: chosen('morning_hour'), evening_hour: chosen('evening_hour'), close_day_hour: chosen('close_day_hour') })
+        setNotesOn((data ?? []).some(row => (row as { notes_on?: boolean }).notes_on === true))
       })
     return () => { cancelled = true }
   }, [status, userId])
@@ -57,6 +60,15 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
       .update({ [field]: hour, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone })
       .eq('user_id', userId)
     if (saveError) setError('Could not save the reminder time.')
+    else setHourSaved(true)
+  }
+
+  async function handleNotes(on: boolean) {
+    setNotesOn(on)
+    setHourSaved(false)
+    setError(null)
+    const { error: saveError } = await supabase.from('push_subscriptions').update({ notes_on: on } as never).eq('user_id', userId)
+    if (saveError) setError('Could not save that choice.')
     else setHourSaved(true)
   }
 
@@ -126,9 +138,13 @@ export function NotificationsSection({ userId, householdId }: NotificationsSecti
             </select>
           </label>
         ))}
+        <label className="flex items-center gap-2 mt-3" style={{ fontSize: 13 }}>
+          <input type="checkbox" checked={notesOn} onChange={event => handleNotes(event.target.checked)} />
+          <span>Tell me when someone leaves a note, or the app does (a thaw or prep ticked off, a recipe deleted)</span>
+        </label>
         {hourSaved && <p className="mono mt-2" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>Saved</p>}
         <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
-          Sent on the hour, to your devices with notifications on. The morning one is skipped on a day with nothing planned, the evening one when there is nothing to prep or thaw, and closing the day once it is closed.
+          Sent on the hour, to your devices with notifications on. The morning one is skipped on a day with nothing planned, the evening one when there is nothing to prep or thaw, and closing the day once it is closed. A note reaches you within a couple of minutes; your own notes are not sent to you.
         </p>
         </>
       ) : (
