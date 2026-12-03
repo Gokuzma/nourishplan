@@ -972,3 +972,13 @@
 @media (min-width: 768px) {
   body.side-panel-open { padding-right: 380px; }
 }
+
+/* The new-notes flag: each note rolls up into place as its turn comes */
+@keyframes note-roll {
+  from { transform: translateY(110%); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.note-roll { animation: note-roll 0.45s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .note-roll { animation: none; }
+}

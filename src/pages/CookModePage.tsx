@@ -41,6 +41,7 @@ import { scaledIngredient } from '../utils/cookScale'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
+import { scaleStepText } from '../utils/scaleStepText'
 import { CookTakeOut, type TakeOutRow } from '../components/cook/CookTakeOut'
 import { CookCornerTimer } from '../components/cook/CookCornerTimer'
 import { RecipePeek } from '../components/plan/RecipePeek'
@@ -692,7 +693,7 @@ export function CookModePage() {
 
       {Math.abs(cookScale - 1) >= 0.05 && liveSteps.length > 0 && (
         <p className="text-xs text-text/50 font-sans px-1" data-testid="cook-scale-warning">
-          The steps give amounts for the recipe made once. This cook is ×{Number(cookScale.toFixed(1))}: go by the ingredient list above.
+          Measured amounts in the steps are scaled to this cook (×{Number(cookScale.toFixed(1))}). Counts with no measure, like "2 eggs", are as the recipe wrote them: go by the ingredient list above for those.
         </p>
       )}
 
@@ -705,7 +706,7 @@ export function CookModePage() {
                 {liveSteps.map((step, index) => (
                   <li key={step.id} className="bg-secondary rounded-[--radius-card] px-4 py-3 flex items-start gap-3">
                     <span className="w-6 h-6 rounded-full border border-text/20 text-text/60 flex items-center justify-center text-xs shrink-0">{index + 1}</span>
-                    <span className="text-sm text-text/80 font-sans">{step.text}{step.duration_minutes > 0 ? ` (${step.duration_minutes} min)` : ''}</span>
+                    <span className="text-sm text-text/80 font-sans">{scaleStepText(step.text, cookScale)}{step.duration_minutes > 0 ? ` (${step.duration_minutes} min)` : ''}</span>
                   </li>
                 ))}
               </ol>
@@ -787,7 +788,7 @@ export function CookModePage() {
                       : 'text-sm text-text/60'
                 }`}
               >
-                {step.text}
+                {scaleStepText(step.text, cookScale)}
               </p>
               {!isCompleted && stepChanges.map(swap => (
                 <p key={swap.id} className="text-xs text-primary font-sans mt-1" data-testid="cook-step-change">
