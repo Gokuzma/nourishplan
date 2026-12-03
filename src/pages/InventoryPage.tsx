@@ -166,8 +166,8 @@ export function InventoryPage() {
         <div
           style={{
             padding: '14px 16px',
-            background: 'var(--sky)',
-            color: 'var(--on-accent-dark)',
+            background: 'var(--urgent-bg)',
+            color: 'var(--urgent-ink)',
             display: 'flex',
             alignItems: 'center',
             gap: 16,
@@ -179,7 +179,7 @@ export function InventoryPage() {
         >
           <span
             className="stamp"
-            style={{ color: 'var(--on-accent-dark)', borderColor: 'var(--on-accent-dark)', background: 'rgba(250, 250, 249, 0.6)' }}
+            style={{ color: 'var(--urgent-ink)', borderColor: 'var(--urgent-ink)', background: 'var(--urgent-stamp)' }}
           >
             Use soon!
           </span>
