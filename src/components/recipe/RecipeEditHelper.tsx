@@ -109,6 +109,8 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
           servings,
           ingredients: ingredients.map(ing => ({ name: ing.ingredient_name ?? '', grams: ing.quantity_grams })),
           messages: next.map(turn => ({ role: turn.role, text: turn.text })),
+          // What is in the house: it suggests from there first. Snacks eaten as they are and leftovers are not ingredients
+          inventory: [...new Set(inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.eat_as_is && !item.is_leftover).map(item => item.food_name))],
         },
       })
       if (invokeError) throw invokeError
