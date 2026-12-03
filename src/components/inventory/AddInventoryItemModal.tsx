@@ -4,6 +4,7 @@ import type { InventoryItem, StorageLocation, InventoryUnit } from '../../types/
 import type { BarcodeProduct } from '../../utils/barcodeLookup'
 import { barcodeServingNutrition } from '../../utils/barcodeLookup'
 import { useAddInventoryItem, useUpdateInventoryItem, useInventoryItems } from '../../hooks/useInventory'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface AddInventoryItemModalProps {
   isOpen: boolean
@@ -302,6 +303,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       {/* Panel */}
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
         <div className="bg-surface rounded-t-2xl sm:rounded-2xl w-full sm:max-w-md max-h-[85vh] overflow-y-auto p-6 relative">
+          <ModalCloseButton onClose={onClose} />
           <h2 className="text-lg font-bold text-text mb-4">
             {editItem ? 'Edit Item' : 'Add to Inventory'}
           </h2>

@@ -13,6 +13,7 @@ import { SLOT_NAMES, STATUS_LABELS, STATUS_ORDER } from '../../utils/schedule'
 const CHILD_STATUSES: ScheduleStatus[] = ['prep', 'away']
 import { dayOfWeekFor } from '../../utils/mealPlan'
 import type { ScheduleStatus } from '../../types/database'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface DayScheduleModalProps {
   householdId: string
@@ -137,6 +138,7 @@ export function DayScheduleModal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
       <div className="w-full max-w-lg rounded-[--radius-card] border border-accent/30 bg-surface p-6 shadow-lg max-h-[85vh] overflow-y-auto">
+        <ModalCloseButton onClose={onClose} />
         <h3 className="text-base font-bold text-primary mb-1">
           Who&apos;s around — {dayTitle(weekStart, dayIndex)}
         </h3>

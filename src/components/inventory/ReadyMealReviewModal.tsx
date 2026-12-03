@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface ReadyMealReviewModalProps {
   isOpen: boolean
@@ -98,6 +99,7 @@ export function ReadyMealReviewModal({ isOpen, onClose }: ReadyMealReviewModalPr
       <div className="fixed inset-0 bg-black/40 z-50" onClick={onClose} aria-hidden="true" />
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
         <div className="bg-surface rounded-t-2xl sm:rounded-2xl w-full sm:max-w-lg max-h-[85vh] overflow-y-auto p-6 relative" role="dialog" aria-label="Find ready meals">
+          <ModalCloseButton onClose={onClose} />
           <h2 className="text-lg font-bold text-text mb-1">Find ready meals</h2>
           <p className="text-sm text-text/60 mb-3">
             Ready meals are food you eat as is or just heat — the planner can put them in meals where nobody is cooking. Calories are estimates per serving.

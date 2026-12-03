@@ -5,6 +5,7 @@ import { useCreateSpendLog } from '../../hooks/useSpendLog'
 import { prepareReceiptImage, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { supabase } from '../../lib/supabase'
 import { Icon } from '../Icon'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface BulkAddInventoryModalProps {
   isOpen: boolean
@@ -268,6 +269,7 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       <div className="fixed inset-0 bg-black/40 z-50" onClick={onClose} aria-hidden="true" />
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
         <div className="bg-surface rounded-t-2xl sm:rounded-2xl w-full sm:max-w-lg max-h-[85vh] overflow-y-auto p-6 relative">
+          <ModalCloseButton onClose={onClose} />
           <h2 className="text-lg font-bold text-text mb-1">
             {step === 'input' ? 'Bulk add to inventory' : `Review ${items.length} item${items.length === 1 ? '' : 's'}`}
           </h2>

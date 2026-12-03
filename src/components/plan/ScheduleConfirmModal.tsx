@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { InventoryFocusSlider } from './InventoryFocusSlider'
 import type { InventoryFocus } from '../../../supabase/functions/_shared/planFocus'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 export interface GenerateOptions {
   inventoryFocus: InventoryFocus
@@ -70,6 +71,7 @@ export function ScheduleConfirmModal({
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm px-4">
       <div className="w-full max-w-lg rounded-[--radius-card] border border-accent/30 bg-surface p-6 shadow-lg max-h-[85vh] overflow-y-auto">
+        <ModalCloseButton onClose={onClose} />
         <h3 className="text-base font-bold text-primary mb-1">Is this week&apos;s schedule right?</h3>
         <p className="text-sm text-text/60 mb-4">
           The plan is built around who is eating where. Change any day that is different this week;
