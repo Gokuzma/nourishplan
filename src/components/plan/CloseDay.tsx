@@ -270,9 +270,16 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
               </p>
             ) : (
               <div data-testid="close-day-lines">
-              {groups.map(group => (
-              <div key={group.heading} style={{ marginBottom: 10 }}>
-              <div className="eyebrow" style={{ marginTop: 6, marginBottom: 2 }}>{group.heading}</div>
+              {groups.map(group => {
+              // A meal whose amounts are all worked out is folded away: still there to open and change.
+              // One with an amount to fill in, and what was added by hand, stays open
+              const settled = group.heading !== CLOSE_DAY_GROUPS.alsoUsed && group.lines.every(line => line.amount > 0)
+              return (
+              <details key={group.heading} open={!settled} style={{ marginBottom: 10 }} data-testid="close-day-group">
+              <summary className="eyebrow" style={{ marginTop: 6, marginBottom: 2, cursor: 'pointer' }}>
+                {group.heading}
+                <span style={{ color: 'var(--ink-soft)', marginLeft: 8 }}>{group.lines.length} item{group.lines.length === 1 ? '' : 's'}{settled ? ' · all worked out' : ''}</span>
+              </summary>
               <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
                 {group.lines.map(line => {
                   const choice = choiceFor(line.key)
@@ -307,8 +314,8 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                   )
                 })}
               </ul>
-              </div>
-              ))}
+              </details>
+              )})}
               </div>
             )}
             <div className="mt-3" data-testid="close-day-also-used">
