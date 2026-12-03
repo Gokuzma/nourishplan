@@ -116,7 +116,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
           {cookLink && (() => {
             const first = slots.find(slot => slot.id === group[0].slotId)
             return first?.meal_id
-              ? <Link to={cookLink(first, group.reduce((sum, notice) => sum + notice.scale, 0))} className="btn btn-sm no-underline" aria-label={`Make ${group[0].meal} for all of them, step by step`}>Make {group.length === 2 ? 'both' : `all ${group.length}`} together: ×{Math.round(group.reduce((sum, notice) => sum + notice.scale, 0) * 10) / 10} →</Link>
+              ? <Link to={`${cookLink(first, group.reduce((sum, notice) => sum + notice.scale, 0))}&also=${group.slice(1).map(notice => notice.slotId).join(',')}`} className="btn btn-sm no-underline" aria-label={`Make ${group[0].meal} for all of them, step by step`}>Make {group.length === 2 ? 'both' : `all ${group.length}`} together: ×{Math.round(group.reduce((sum, notice) => sum + notice.scale, 0) * 10) / 10} →</Link>
               : null
           })()}
           </div>
