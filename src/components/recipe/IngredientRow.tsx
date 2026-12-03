@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { RecipeIngredient, MacroSummary } from '../../types/database'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
+import { SuggestInput } from '../SuggestInput'
+import { useFoodPrices } from '../../hooks/useFoodPrices'
 
 interface IngredientRowProps {
   ingredient: RecipeIngredient
@@ -36,6 +38,9 @@ export function IngredientRow({
   const [priceQuantity, setPriceQuantity] = useState('100')
   const [priceUnit, setPriceUnit] = useState<'g' | 'kg' | 'ml' | 'l'>('g')
   const [priceStore, setPriceStore] = useState('')
+  // Stores the household has priced things at, to pick from
+  const { data: knownPrices } = useFoodPrices()
+  const storeOptions = [...new Set((knownPrices ?? []).map(price => price.store).filter((store): store is string => !!store))]
 
   function handleSavePrice() {
     const amount = parseFloat(priceAmount)
@@ -163,13 +168,13 @@ export function IngredientRow({
               <option value="ml">ml</option>
               <option value="l">l</option>
             </select>
-            <input
-              type="text"
+            <SuggestInput
               placeholder="Store (optional)"
               value={priceStore}
-              onChange={e => setPriceStore(e.target.value)}
-              list="stores-datalist"
-              className="flex-1 min-w-24 rounded border border-accent/30 bg-surface px-2 py-1 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary/40"
+              onValueChange={setPriceStore}
+              options={storeOptions}
+              wrapperClassName="flex-1 min-w-24"
+              className="w-full rounded border border-accent/30 bg-surface px-2 py-1 text-xs text-text focus:outline-none focus:ring-1 focus:ring-primary/40"
               aria-label="Store"
             />
           </div>

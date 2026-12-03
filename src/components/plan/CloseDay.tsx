@@ -11,6 +11,7 @@ import { CLOSE_DAY_GROUPS, closeDayLines, type CloseDayIngredient, type CloseDay
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
+import { SuggestInput } from '../SuggestInput'
 
 interface CloseDayProps {
   /** The day shown on the page (YYYY-MM-DD) and its meals. */
@@ -326,18 +327,17 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
             <div className="mt-3" data-testid="close-day-also-used">
               <p style={{ fontSize: 12, color: 'var(--ink-soft)' }}>Something else got used that nobody logged? Add it here: it comes out of the inventory without going on anyone's journal.</p>
               <div className="flex items-center gap-2 flex-wrap mt-1">
-                <input
-                  type="text"
+                <SuggestInput
                   value={alsoUsedText}
-                  onChange={event => setAlsoUsedText(event.target.value)}
+                  onValueChange={setAlsoUsedText}
+                  options={stock.map(item => item.food_name)}
                   onKeyDown={event => { if (event.key === 'Enter') addAlsoUsed() }}
-                  list="close-day-stock"
                   placeholder="What was used…"
                   aria-label="Something else that was used"
-                  className="flex-1 min-w-[150px] max-w-[360px]"
+                  wrapperClassName="flex-1 min-w-[150px] max-w-[360px]"
+                  className="w-full"
                   style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 13, color: 'var(--ink)' }}
                 />
-                <datalist id="close-day-stock">{[...new Set(stock.map(item => item.food_name))].map(name => <option key={name} value={name} />)}</datalist>
                 <button type="button" className="btn btn-sm" disabled={alsoUsedText.trim() === ''} onClick={addAlsoUsed}>Add to the list</button>
               </div>
             </div>

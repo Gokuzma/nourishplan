@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { formatCost } from '../../utils/cost'
+import { SuggestInput } from '../SuggestInput'
 
 export type ChargeKind = 'fees' | 'tax' | 'discount'
 
@@ -157,8 +158,7 @@ export function ListCharges({ listId, charges, knownStores }: ListChargesProps) 
             </label>
             <label className="block">
               <span className="eyebrow">Store</span>
-              <input type="text" value={store} onChange={e => setStore(e.target.value)} list="charge-stores" maxLength={60} placeholder="e.g. Costco Instacart" aria-label="Store" className="w-full mt-1" style={fieldStyle} />
-              <datalist id="charge-stores">{knownStores.map(name => <option key={name} value={name} />)}</datalist>
+              <SuggestInput value={store} onValueChange={setStore} options={knownStores} maxLength={60} placeholder="e.g. Costco Instacart" aria-label="Store" className="w-full mt-1" style={fieldStyle} />
             </label>
             <label className="block">
               <span className="eyebrow">Note</span>

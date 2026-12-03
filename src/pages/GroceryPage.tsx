@@ -31,6 +31,7 @@ import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../compone
 import { Icon } from '../components/Icon'
 import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/database'
 import { localToday } from '../utils/localDate'
+import { SuggestInput } from '../components/SuggestInput'
 
 interface UndoToast {
   itemId: string
@@ -1029,19 +1030,15 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
         {item.is_manual && (
           <label className="block">
             <span className="eyebrow">Store</span>
-            <input
-              type="text"
+            <SuggestInput
               value={store}
-              onChange={e => setStore(e.target.value)}
-              list="grocery-known-stores"
+              onValueChange={setStore}
+              options={knownStores}
               placeholder="e.g. Costco"
               maxLength={40}
               className="w-full mt-1"
               style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '6px 8px', fontSize: 14, color: 'var(--ink)' }}
             />
-            <datalist id="grocery-known-stores">
-              {knownStores.map(name => <option key={name} value={name} />)}
-            </datalist>
           </label>
         )}
         {item.is_manual && !isNonFoodCategory(category) && isCountUnit(unit) && (

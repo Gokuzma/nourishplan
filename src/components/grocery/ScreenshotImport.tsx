@@ -5,6 +5,7 @@ import { useAddManualGroceryItem } from '../../hooks/useAddManualGroceryItem'
 import { useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../../hooks/useFoodPrices'
 import { categorizeFoodName, isNonFoodCategory } from '../../utils/groceryGeneration'
 import { SIZE_UNITS, missingForSavedFood, savedFoodPrice, sizeOfOne, type SizeUnit } from '../../utils/savedFood'
+import { SuggestInput } from '../SuggestInput'
 
 interface ScreenshotImportProps {
   listId?: string
@@ -174,8 +175,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
           </p>
           <label className="block mt-2">
             <span className="eyebrow">Store for all of these</span>
-            <input type="text" value={store} onChange={e => setStore(e.target.value)} list="screenshot-stores" maxLength={60} placeholder="e.g. Costco Instacart" aria-label="Store" className="w-full mt-1" style={fieldStyle} />
-            <datalist id="screenshot-stores">{knownStores.map(name => <option key={name} value={name} />)}</datalist>
+            <SuggestInput value={store} onValueChange={setStore} options={knownStores} maxLength={60} placeholder="e.g. Costco Instacart" aria-label="Store" className="w-full mt-1" style={fieldStyle} />
           </label>
           <ul className="mt-2">
             {rows.map((row, index) => {
