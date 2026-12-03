@@ -1,3 +1,16 @@
+## START HERE: 2026-12-03, just after midnight (2026-12-03) Eastern (all on `main`, pushed, live; migrations through 108 applied)
+
+Later the same night, after the section below:
+- **Dark theme shipped**: `.dark` token set in `src/styles/global.css` (outside any layer, or `:root` wins), chosen in settings (Light / Dark / System), stored under `theme-choice`, applied before first paint in `index.html`. Everyone starts on light. The temporary dark-test login was deleted.
+- **Local test copy**: `npx vite --port 5199 --strictPort --host` serves the app on the home network for trying changes with no deployment. Google sign-in bounces to the live site from a LAN address (redirect allow-list); email and password sign-in works.
+- **Prep**: a cook's row names the planned meals it was for (`spend_logs.slot_ids`); a recipe prepped for two days has Make it and Mark as cooked, each asking one day or all. `household_done_marks` makes thaw and prep ticks shared, with one note.
+- **Notifications**: `push_subscriptions.notes_on`; cron `nourishplan-notes` every 2 minutes (task "notes" in `scheduled-tasks`, `household_notes.pushed_at`). The reminder jobs now pass `timeout_milliseconds := 60000` (L-096). A new device copies the person's reminder times.
+- **Ratings and feedback**: rating card on local date, both layouts, top of Today (L-095); three stars or fewer asks for feedback; made-ahead meals are rated the day they are eaten and logged. The recipe page lists open feedback; `RecipeEditHelper` + edge function `recipe-edit` talk about one recipe and change it in place (ticked changes only; a new ingredient's nutrition comes from the household's own food or, only when chosen, the helper's estimate kept on that row). The Cookbook shows a count of recipes to fix. `recipe_ratings.feedback`, `delete_requested`, `addressed_at`.
+- **System notes** now also: asked to delete recipe, deleted recipe, closed the day (asked for explicitly). They leave the board after three days; people's notes stay.
+- **Today**: loading placeholders, not-eaten planned meals (`plan_slot_skips`), Tomorrow first once tonight is cooked, journal renamed log, notes flag is a ticker, Close the day folds settled meals.
+- **Cook mode**: step text scales measured amounts and counts of the recipe's ingredients (`src/utils/scaleStepText.ts`).
+- Deployment limit was hit three times tonight; refused pushes were followed by one timed empty-commit redeploy each (L-087). Feedback log: only the budget-app link idea is open, left for another day.
+
 ## START HERE: 2026-12-02, late evening (work moved to the Mac; all on `main`, pushed, live; migrations through 103 applied)
 
 Everything is committed and pushed; nothing of the session's is left only on the Windows machine. Not in git, to set up on the Mac: `.env.local`, the assistant's memory folder, and a dev server (`npx vite --port 5199 --strictPort`, signed in as the sim household). On Windows, `CLAUDE.md` carries the owner's own uncommitted edit and there is an untracked edits folder of his: both stay there, never commit them.
