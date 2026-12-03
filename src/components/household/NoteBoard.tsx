@@ -17,6 +17,9 @@ interface Note {
 type LooseClient = { from: (table: string) => ReturnType<typeof supabase.from> }
 
 /** The household's notes, newest first; looked at again every minute for what someone else wrote. */
+/** How long one of the app's own notes stays on the board. */
+const SYSTEM_NOTE_DAYS = 3
+
 function useHouseholdNotes(householdId: string | undefined) {
   return useQuery({
     queryKey: ['household-notes', householdId],
@@ -30,7 +33,10 @@ function useHouseholdNotes(householdId: string | undefined) {
         .order('created_at', { ascending: false })
         .limit(30)
       if (error) throw error
-      return (data ?? []) as unknown as Note[]
+      // The app's own notes (a thaw ticked off, a day closed) are news for a few days, then drop off
+      // the board by themselves. Notes people write stay until someone clears them.
+      const keepSince = new Date(Date.now() - SYSTEM_NOTE_DAYS * 86400000).toISOString()
+      return ((data ?? []) as unknown as Note[]).filter(note => !note.is_system || note.created_at >= keepSince)
     },
     enabled: !!householdId,
   })
