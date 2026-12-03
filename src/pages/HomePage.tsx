@@ -723,12 +723,12 @@ export function HomePage() {
                     <span className="tnum">×{Number(extra.batches.toFixed(2))}</span>
                     {extra.note ? ` · ${extra.note}` : ''}
                   </span>
-                  {!extra.made_at && (
-                    <Link to={`/cook/${recipeId}?source=recipe&scale=${extra.batches}&extraId=${extra.id}`} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${extra.recipes?.name ?? 'recipe'}`}>Cook →</Link>
-                  )}
-                  {/* Today: takes the ingredients for all its batches out of the inventory, as for a meal */}
-                  {selectedDate === todayString() && (
-                    <div style={{ flexBasis: '100%' }}>
+                  {/* Cooking it step by step, or marking it made (today: that takes its batches out of the inventory): side by side */}
+                  <div className="flex items-start gap-2 flex-wrap" style={{ flexBasis: '100%' }}>
+                    {!extra.made_at && (
+                    <Link to={`/cook/${recipeId}?source=recipe&scale=${extra.batches}&extraId=${extra.id}`} className="btn btn-sm no-underline shrink-0" style={{ marginTop: 6 }} aria-label={`Cook ${extra.recipes?.name ?? 'recipe'}`}>Cook →</Link>
+                    )}
+                    {selectedDate === todayString() && (
                       <MarkCooked
                         recipeId={recipeId}
                         mealName={extra.recipes?.name ?? 'this recipe'}
@@ -738,8 +738,8 @@ export function HomePage() {
                         onCooked={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: new Date().toISOString() } })}
                         onUndone={() => updatePlanExtra.mutate({ id: extra.id, updates: { made_at: null } })}
                       />
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </>
               )
             })()}
@@ -759,14 +759,14 @@ export function HomePage() {
               {Math.abs(scale - 1) >= 0.05 && <span className="tnum">×{Math.round(scale * 10) / 10}</span>}
               {` · side for ${forMeal}`}
             </span>
-            {!cooked && (
-              <Link to={`/cook/${recipeId}?source=recipe&scale=${scale.toFixed(2)}`} className="btn btn-sm no-underline shrink-0" aria-label={`Cook ${side.description}`}>Cook →</Link>
-            )}
-            {selectedDate === todayString() && (
-              <div style={{ flexBasis: '100%' }}>
+            <div className="flex items-start gap-2 flex-wrap" style={{ flexBasis: '100%' }}>
+              {!cooked && (
+                <Link to={`/cook/${recipeId}?source=recipe&scale=${scale.toFixed(2)}`} className="btn btn-sm no-underline shrink-0" style={{ marginTop: 6 }} aria-label={`Cook ${side.description}`}>Cook →</Link>
+              )}
+              {selectedDate === todayString() && (
                 <MarkCooked recipeId={recipeId} mealName={side.description} planId={mealPlan?.id} date={selectedDate} scale={scale} />
-              </div>
-            )}
+              )}
+            </div>
           </div>
         ))}
       </div>
