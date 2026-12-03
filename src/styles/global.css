@@ -82,25 +82,46 @@
   --font-display: "Outfit", system-ui, sans-serif;
 }
 
-/* Dark mode overrides applied when .dark class is on <html> */
+/* Dark mode: applied when .dark is on <html>. Outside any layer, or the :root values above win */
+.dark {
+  color-scheme: dark;
+
+  /* Surfaces: the page darkest, cards and panels a step lighter, the sidebar set back */
+  --color-background: #1b1b19;
+  --color-surface: #252522;
+  --color-secondary: #252522;
+  --color-text: #ece5d5;
+  --color-primary: #8ea183;
+  --color-accent: #dc9285;
+
+  --color-paper: #1b1b19;
+  --color-paper-2: #252522;
+  --color-paper-hi: #32322e;
+  --color-ink: #ece5d5;
+  --color-ink-dim: #aaa395;
+  --color-ink-soft: #7d786d;
+  --color-rule: #ece5d5;
+  --color-tomato: #8ea183;
+  --color-tomato-deep: #a9bd9c;
+  --color-leaf: #94ab91;
+
+  --paper: #1b1b19;
+  --paper-2: #252522;
+  --sidebar: #141412;
+  --paper-hi: #32322e;
+  --ink: #ece5d5;
+  --ink-dim: #aaa395;
+  --ink-soft: #7d786d;
+  --rule-c: #ece5d5;
+  --rule-soft: rgba(236, 229, 213, 0.22);
+  --rule-softer: rgba(236, 229, 213, 0.10);
+
+  --tomato: #8ea183;
+  --tomato-deep: #a9bd9c;
+  --leaf: #94ab91;
+}
+
 @layer base {
-  .dark {
-    --color-text: #ece5d5;
-    --color-background: #1d1d1b;
-    --color-surface: #141412;
-
-    --paper: #1d1d1b;
-    --paper-2: #141412;
-    --sidebar: #141412;
-    --paper-hi: #252522;
-    --ink: #ece5d5;
-    --ink-dim: #9e988a;
-    --ink-soft: #6b6860;
-    --rule-c: #ece5d5;
-    --rule-soft: rgba(236, 229, 213, 0.22);
-    --rule-softer: rgba(236, 229, 213, 0.10);
-  }
-
   html, body {
     background: var(--paper);
     color: var(--ink);
