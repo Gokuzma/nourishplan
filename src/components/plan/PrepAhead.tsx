@@ -22,6 +22,8 @@ interface PrepAheadProps {
   cookLink?: (slot: SlotWithMeal, scale: number) => string
   /** Recipes recorded as cooked on the day shown: one made ahead tonight says so. */
   madeRecipeIds?: Set<string>
+  /** Drawn under a prep made already: when it was cooked, and the way to undo that. */
+  renderMade?: (slot: SlotWithMeal) => ReactNode
 }
 
 const DONE_KEY = 'prep-done'
@@ -33,7 +35,7 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  * the night before (overnight oats), and the day after's, which can be done
  * in the same go. A recipe is marked on its own page ("Prep the night before").
  */
-export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, madeRecipeIds }: PrepAheadProps) {
+export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, madeRecipeIds, renderMade }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -51,9 +53,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
     const startOnly = new Set(recipes.filter(recipe => recipe.prep_ahead && recipe.prep_ahead_kind === 'start').map(recipe => recipe.id))
     return prepNotices(slots, marked, dayIndex, weekStart, scaleBySlotId, startOnly)
       .filter(notice => !done.includes(`${weekStart}:${notice.slotId}`))
-      // Made already: it is listed with what is cooked, not with what is still to prep
-      .filter(notice => !(notice.kind === 'make' && madeRecipeIds?.has(notice.recipeId)))
-  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done, madeRecipeIds])
+  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done])
 
   // Something started tonight (a marinade, a soak) is ticked off: it goes from this device's list,
   // and the household's board says who did it
@@ -70,8 +70,12 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   }
 
   if (notices.length === 0) return null
-  const tonight = notices.filter(notice => notice.tonight)
-  const alsoNow = notices.filter(notice => !notice.tonight)
+  // Made already tonight: kept here, set apart at the foot of the section
+  const isMade = (notice: (typeof notices)[number]) => notice.kind === 'make' && !!madeRecipeIds?.has(notice.recipeId)
+  const made = notices.filter(isMade)
+  const toDo = notices.filter(notice => !isMade(notice))
+  const tonight = toDo.filter(notice => notice.tonight)
+  const alsoNow = toDo.filter(notice => !notice.tonight)
   const row = (notice: (typeof notices)[number]) => {
     const slot = slots.find(candidate => candidate.id === notice.slotId)
     return (
@@ -93,13 +97,13 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   }
 
   // The same recipe on more than one of these days: it can be prepped once, for all of them
-  const together = [...new Set(notices.map(notice => notice.recipeId))]
-    .map(recipeId => notices.filter(notice => notice.recipeId === recipeId && notice.kind === 'make'))
+  const together = [...new Set(toDo.map(notice => notice.recipeId))]
+    .map(recipeId => toDo.filter(notice => notice.recipeId === recipeId && notice.kind === 'make'))
     .filter(group => group.length > 1)
 
   return (
     <div data-testid="prep-ahead">
-      <SectionHead label={isToday ? 'Prep tonight' : 'Prep the night before'} aux={`${notices.length}`} />
+      <SectionHead label={isToday ? 'Prep tonight' : 'Prep the night before'} aux={`${toDo.length}`} />
       <Rule />
       <div className="py-2">
         {tonight.map(row)}
@@ -121,6 +125,24 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
           })()}
           </div>
         ))}
+        {made.length > 0 && (
+          <div data-testid="prep-cooked-already" style={{ marginTop: toDo.length > 0 ? 10 : 0, paddingTop: toDo.length > 0 ? 8 : 0, borderTop: toDo.length > 0 ? '1px dashed var(--rule-soft)' : undefined }}>
+            <div className="eyebrow" style={{ marginBottom: 4 }}>Cooked already</div>
+            {made.map(notice => {
+              const slot = slots.find(candidate => candidate.id === notice.slotId)
+              return (
+                <div key={notice.slotId} style={{ padding: '4px 0' }}>
+                  <span style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
+                    <span aria-hidden="true" style={{ color: 'var(--sage, var(--ink-dim))', marginRight: 6 }}>✓</span>
+                    <span style={{ textDecoration: 'line-through' }}>{slot ? renderMeal(slot) : notice.meal}</span>
+                    <span style={{ fontSize: 12, marginLeft: 6 }}>for {notice.when}</span>
+                  </span>
+                  {slot && renderMade?.(slot)}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </div>
     </div>
   )
