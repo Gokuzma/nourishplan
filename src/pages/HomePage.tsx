@@ -561,8 +561,8 @@ export function HomePage() {
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
       cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
       madeRecipeIds={madeTodayIds}
-      renderMade={(slot, scale) => (selectedDate === todayString() && slotRecipeId(slot)
-        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} />
+      renderMade={(slot, scale, startConfirming) => (selectedDate === todayString() && slotRecipeId(slot)
+        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} startConfirming={startConfirming} />
         : null)}
     />
   )

@@ -29,6 +29,8 @@ interface MarkCookedProps {
   /** Told when the cook is recorded, and when it is taken back. */
   onCooked?: () => void
   onUndone?: () => void
+  /** Opens on the question ("takes the ingredients out…"), when the button was already tapped elsewhere. */
+  startConfirming?: boolean
 }
 
 /**
@@ -38,7 +40,7 @@ interface MarkCookedProps {
  * leftovers take nothing more out, and "Close the day" leaves a meal marked
  * here unticked.
  */
-export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, onCooked, onUndone }: MarkCookedProps) {
+export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, onCooked, onUndone, startConfirming = false }: MarkCookedProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -47,7 +49,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
   const { data: inventory = [] } = useInventoryItems()
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const { runCookCompletion, isPending } = useCookCompletion()
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(startConfirming)
   const [result, setResult] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [cookedWeight, setCookedWeight] = useState('')
