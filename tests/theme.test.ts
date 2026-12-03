@@ -48,22 +48,20 @@ describe('theme', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
-  it('toggleTheme persists the preference but always renders light', async () => {
-    // Cookbook palette is the canonical look — auto-dark was removed because
-    // it produced inconsistent rendering across pages. toggleTheme still
-    // accepts the preference (so SettingsPage UI compiles) but always
-    // strips the .dark class.
-    const { toggleTheme } = await import('../src/utils/theme')
+  it('toggleTheme keeps the choice and puts it on the page', async () => {
+    const { toggleTheme, storedTheme, THEME_KEY } = await import('../src/utils/theme')
 
-    document.documentElement.classList.remove('dark')
-    localStorage.removeItem('theme')
+    // Light until someone chooses, whatever the old key holds
+    localStorage.setItem('theme', 'dark')
+    expect(storedTheme()).toBe('light')
 
     toggleTheme('dark')
-    expect(localStorage.getItem('theme')).toBe('dark')
-    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(localStorage.getItem(THEME_KEY)).toBe('dark')
+    expect(storedTheme()).toBe('dark')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
 
     toggleTheme('light')
-    expect(localStorage.getItem('theme')).toBe('light')
+    expect(localStorage.getItem(THEME_KEY)).toBe('light')
     expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 })

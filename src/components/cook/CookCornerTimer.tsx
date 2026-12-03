@@ -87,7 +87,7 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
   }
 
   return (
-    <div className="fixed left-3 z-40 font-sans flex flex-col items-start gap-2" style={{ bottom: 84 }} data-testid="cook-corner-timer">
+    <div className="fixed right-3 z-40 font-sans flex flex-col items-end gap-2" style={{ bottom: 140 }} data-testid="cook-corner-timer">
       {timers.map(timer => (
         <div key={timer.id} className="bg-primary text-white rounded-[--radius-card] shadow-lg px-3 py-2 flex items-center gap-3" data-testid="cook-timer">
           <div className="min-w-0">
