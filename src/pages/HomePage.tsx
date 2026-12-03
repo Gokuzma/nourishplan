@@ -7,7 +7,7 @@ import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { usePlanExtras, useUpdatePlanExtra } from '../hooks/usePlanExtras'
-import { isCookedSlot, isOpenSlot, slotRecipeId } from '../utils/slotStates'
+import { isCookedSlot, isOpenSlot, slotLabel, slotRecipeId } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
@@ -471,7 +471,14 @@ export function HomePage() {
   // Still to cook first; what is cooked already goes to the end, set apart
   const stillToCook = otherCookSlots.filter(slot => !isCookedAlready(slot))
   const cookedAlready = otherCookSlots.filter(isCookedAlready)
-  const otherCooking = otherCookSlots.length > 0 && (
+  // Made today for one of the next two days (overnight oats, a dish made the day before): cooked already too
+  const madeTodayIds = new Set(cookRows.filter(row => row.log_date === selectedDate).map(row => row.recipe_id))
+  const madeAheadSlots = aheadSlots.filter(slot => {
+    const recipeId = slotRecipeId(slot)
+    return slot.day_index > dayIndex && slot.day_index <= dayIndex + 2 && !!recipeId && isCookedSlot(slot)
+      && madeTodayIds.has(recipeId) && (!!slot.make_day_before || recipeMadeAhead(recipeId))
+  })
+  const otherCooking = (otherCookSlots.length > 0 || madeAheadSlots.length > 0) && (
     <div className="py-2" data-testid="other-cooking">
       {stillToCook.length > 0 && <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>}
       {stillToCook.map(slot => (
@@ -485,7 +492,7 @@ export function HomePage() {
           {markCookedFor(slot)}
         </div>
       ))}
-      {cookedAlready.length > 0 && (
+      {(cookedAlready.length > 0 || madeAheadSlots.length > 0) && (
         <div data-testid="cooked-already" style={{ marginTop: stillToCook.length > 0 ? 10 : 0, paddingTop: stillToCook.length > 0 ? 8 : 0, borderTop: stillToCook.length > 0 ? '1px dashed var(--rule-soft)' : undefined }}>
           <div className="eyebrow" style={{ marginBottom: 4 }}>Cooked already</div>
           {cookedAlready.map(slot => (
@@ -496,6 +503,18 @@ export function HomePage() {
                 <span style={{ textDecoration: 'line-through' }}>{mealTitle(slot)}</span>
               </span>
               {markCookedFor(slot)}
+            </div>
+          ))}
+          {madeAheadSlots.map(slot => (
+            <div key={slot.id} style={{ padding: '4px 0' }} data-testid="made-ahead">
+              <span style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
+                <span aria-hidden="true" style={{ color: 'var(--sage, var(--ink-dim))', marginRight: 6 }}>✓</span>
+                <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', marginRight: 6 }}>for {slotLabel(weekStart, slot.day_index, slot.slot_name)}</span>
+                <span style={{ textDecoration: 'line-through' }}>{mealTitle(slot)}</span>
+              </span>
+              {selectedDate === todayString() && (
+                <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={aheadScales.get(slot.id)} />
+              )}
             </div>
           ))}
         </div>
@@ -545,15 +564,7 @@ export function HomePage() {
   const prepSection = (
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
       cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
-      madeRecipeIds={new Set(cookRows.filter(row => row.log_date === selectedDate).map(row => row.recipe_id))}
-      onPrepTogether={prepSlots => {
-        // One card for all of them: the amounts added up, and who gets how much at each meal
-        const cooks = prepSlots.map(slot => cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart))
-        setPeekScale(cooks.reduce((sum, cook) => sum + (aheadScales.get(cook.cooked.id) ?? 1), 0))
-        setPeekPortions(cooks.flatMap(cook => cook.groups.map((group, index) => (index === 0 ? { ...group, heading: `For ${group.label}` } : group))))
-        setPeekSlot(null)
-        setPeekRecipeId(slotRecipeId(prepSlots[0]))
-      }}
+      madeRecipeIds={madeTodayIds}
     />
   )
 
