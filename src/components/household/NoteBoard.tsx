@@ -75,12 +75,14 @@ export function NewNotesFlag() {
   return (
     <div data-testid="new-notes-flag" role="status" className="flex items-center justify-between gap-3" style={{ margin: '10px 0', padding: '8px 12px', border: '1px solid var(--rule-c)', borderLeft: '3px solid var(--tomato)' }}>
       {/* Tapping the note moves on to the next without waiting */}
-      <p style={{ fontSize: 14, overflowWrap: 'anywhere', cursor: fresh.length > 1 ? 'pointer' : undefined }} onClick={() => fresh.length > 1 && setTurn(current => current + 1)}>
+      <div style={{ overflow: 'hidden', minWidth: 0, flex: 1 }}>
+      <p key={shown.id} className={fresh.length > 1 ? 'note-roll' : undefined} style={{ fontSize: 14, overflowWrap: 'anywhere', cursor: fresh.length > 1 ? 'pointer' : undefined }} onClick={() => fresh.length > 1 && setTurn(current => current + 1)}>
         <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--tomato)', marginRight: 8 }}>
           {fresh.length > 1 ? `${position + 1} of ${fresh.length} · ` : ''}{shown.is_system ? 'Done' : `Note from ${author}`}
         </span>
         {shown.is_system ? `${author} ` : ''}{shown.body.length > 140 ? `${shown.body.slice(0, 140)}…` : shown.body}
       </p>
+      </div>
       <button type="button" className="btn btn-sm" onClick={dismiss} style={{ flexShrink: 0 }}>Got it</button>
     </div>
   )

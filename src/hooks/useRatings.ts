@@ -11,18 +11,47 @@ export function useUnratedCookedMeals(
   return useQuery({
     queryKey: ['unrated-cooked', householdId, userId, today] as const,
     queryFn: async (): Promise<{ recipeId: string; recipeName: string }[]> => {
+      // Cooks of today and the two days before: something made ahead is asked about on the day it is eaten
+      const from = new Date(today! + 'T00:00:00Z')
+      from.setUTCDate(from.getUTCDate() - 2)
       const { data: spendLogs, error: spendError } = await supabase
         .from('spend_logs')
-        .select('recipe_id')
+        .select('recipe_id, log_date, slot_ids' as 'recipe_id, log_date')
         .eq('household_id', householdId!)
-        .eq('log_date', today!)
+        .gte('log_date', from.toISOString().slice(0, 10))
+        .lte('log_date', today!)
         .eq('source', 'cook')
         .not('recipe_id', 'is', null)
 
       if (spendError) throw spendError
-      if (!spendLogs || spendLogs.length === 0) return []
+      const cooks = (spendLogs ?? []) as unknown as { recipe_id: string; log_date: string; slot_ids: string[] | null }[]
+      if (cooks.length === 0) return []
 
-      const recipeIds = [...new Set(spendLogs.map(l => l.recipe_id as string))]
+      // The day each planned meal a cook was for falls on, and what has been logged today
+      const slotIds = [...new Set(cooks.flatMap(cook => cook.slot_ids ?? []))]
+      const slotDay = new Map<string, { date: string; mealId: string | null }>()
+      if (slotIds.length > 0) {
+        const { data: slots } = await supabase.from('meal_plan_slots').select('id, day_index, meal_id, meal_plans(week_start)').in('id', slotIds)
+        for (const slot of (slots ?? []) as unknown as { id: string; day_index: number; meal_id: string | null; meal_plans: { week_start: string } | null }[]) {
+          if (!slot.meal_plans) continue
+          const day = new Date(slot.meal_plans.week_start + 'T00:00:00Z')
+          day.setUTCDate(day.getUTCDate() + slot.day_index)
+          slotDay.set(slot.id, { date: day.toISOString().slice(0, 10), mealId: slot.meal_id })
+        }
+      }
+      const { data: loggedToday } = await supabase.from('food_logs').select('meal_id').eq('household_id', householdId!).eq('log_date', today!).not('meal_id', 'is', null)
+      const loggedMealIds = new Set((loggedToday ?? []).map(log => log.meal_id as string))
+
+      // Cooked and eaten today: asked straight away. Made ahead: asked on its day, once it is logged.
+      // A cook that names no planned meal is asked about on the day it was cooked.
+      const due = cooks.filter(cook => {
+        const days = (cook.slot_ids ?? []).map(id => slotDay.get(id)).filter((day): day is { date: string; mealId: string | null } => !!day)
+        if (days.length === 0) return cook.log_date === today
+        return days.some(day => day.date === today && (cook.log_date === today || (day.mealId !== null && loggedMealIds.has(day.mealId))))
+      })
+      if (due.length === 0) return []
+
+      const recipeIds = [...new Set(due.map(cook => cook.recipe_id))]
 
       const { data: existingRatings, error: ratingsError } = await supabase
         .from('recipe_ratings')
