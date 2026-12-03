@@ -18,6 +18,8 @@ interface EditRequest {
   servings: number;
   ingredients: { name: string; grams: number }[];
   messages: { role: "user" | "assistant"; text: string }[];
+  // What the household has at home, by name
+  inventory?: string[];
 }
 
 interface Change {
@@ -31,6 +33,7 @@ interface Change {
 
 const MAX_INGREDIENTS = 60;
 const MAX_MESSAGES = 20;
+const MAX_INVENTORY = 200;
 
 // Text typed by the household goes to the model as data: one line, no control
 // characters, capped in length.
@@ -38,7 +41,7 @@ function clean(value: unknown, max: number): string {
   return String(value ?? "").replace(/[\x00-\x1F\x7F]/g, " ").trim().slice(0, max);
 }
 
-const SYSTEM_PROMPT = `You help a household change one recipe they already have. You are given the recipe's name, servings and ingredients (grams for the whole recipe), and the conversation so far. The household's latest message says what they want different, often what they thought after eating it.
+const SYSTEM_PROMPT = `You help a household change one recipe they already have. You are given the recipe's name, servings and ingredients (grams for the whole recipe), the food the household has at home ("inventory"), and the conversation so far. The household's latest message says what they want different, often what they thought after eating it.
 
 Answer what they asked and propose ingredient changes that would do it. Keep to what they said: do not redesign the dish, and do not change ingredients they did not mention unless the change they asked for needs it. If they ask a question, answer it; changes are optional.
 
@@ -51,6 +54,7 @@ Each change is one of:
 For "swap" and "add", give "estimate": your best estimate of the new food's nutrition per 100 g ({"calories", "protein", "carbs", "fat"}, numbers). The household is told it is an estimate and decides whether to use it.
 
 Rules:
+0. For a swap or an addition, look in the inventory first. When something there would do the job, suggest that, and write its name exactly as the inventory has it; say in "why" that it is already in the house. Only suggest something they do not have when nothing at home fits, or when they asked for it by name.
 1. "why" is one short plain sentence saying what the change does to the dish.
 2. At most 6 changes. Fewer is fine. None is fine.
 3. "reply" is what you say to the household: short, plain, no lists of the changes (they are shown separately).
@@ -108,7 +112,8 @@ serve(async (req) => {
     if (turns.length === 0 || turns[turns.length - 1].role !== "user") {
       return reply({ success: false, error: "The last message must be the household's" });
     }
-    const context = JSON.stringify({ recipe: clean(body.recipeName, 120), servings: number(body.servings) || 1, ingredients });
+    const inventory = (body.inventory ?? []).slice(0, MAX_INVENTORY).map((name) => clean(name, 60)).filter(Boolean);
+    const context = JSON.stringify({ recipe: clean(body.recipeName, 120), servings: number(body.servings) || 1, ingredients, inventory });
     const messages = turns.map((turn, index) => ({
       role: turn.role,
       content: index === 0 ? `Recipe: ${context}\n\nHousehold: ${turn.text}` : turn.text,
