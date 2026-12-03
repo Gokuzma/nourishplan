@@ -371,12 +371,13 @@ export function HomePage() {
   const nextUpSlot = selectedDate === todayString()
     ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name] && !isCookedAlready(s))
     : undefined
-  const tonightSlot = nextUpSlot
-    ?? openDinner
+  // With nothing still ahead today, the evening's meal heads the page, unless it is cooked: then it is listed with what is cooked
+  const eveningSlot = openDinner
     ?? daySlots.find(s => /dinner|supper/i.test(s.slot_name))
     ?? daySlots.find(s => /lunch/i.test(s.slot_name))
     ?? daySlots[0]
     ?? null
+  const tonightSlot = nextUpSlot ?? (eveningSlot && isCookedAlready(eveningSlot) ? null : eveningSlot)
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
   const { cookScaleBySlotId: nextWeekScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
@@ -1019,6 +1020,13 @@ export function HomePage() {
                 {otherCooking}
               </>
             )}
+            {!tonightSlot && otherCooking && (
+              <>
+                <SectionHead label={eveningLabel} aux="COOKED" />
+                <Rule />
+                {otherCooking}
+              </>
+            )}
 
             {alsoMakingSection}
 
@@ -1098,6 +1106,13 @@ export function HomePage() {
                 )}
                 {markCookedFor(tonightSlot)}
               </div>
+              {otherCooking}
+            </>
+          )}
+          {!tonightSlot && otherCooking && (
+            <>
+              <SectionHead label={eveningLabel} aux="COOKED" />
+              <Rule />
               {otherCooking}
             </>
           )}
