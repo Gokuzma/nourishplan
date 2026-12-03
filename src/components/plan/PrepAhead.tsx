@@ -93,8 +93,9 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
         {notice.kind === 'start' && (
           <button type="button" className="btn btn-sm mt-1" onClick={() => markDone(notice.slotId, notice.meal, notice.when)} aria-label={`${notice.meal} is started`}>Done</button>
         )}
-        {/* Made the evening before: making it is the cook. Only started: a reminder, the cook stays with its day */}
-        {notice.kind === 'make' && slot && cookLink && slot.meal_id && (
+        {/* Made the evening before: making it is the cook. Only started: a reminder, the cook stays with its day.
+            The same recipe on several days has its buttons once, below, for all of them */}
+        {notice.kind === 'make' && slot && cookLink && slot.meal_id && !madeTogether.has(notice.slotId) && (
           <Link to={cookLink(slot, notice.scale)} className="btn btn-sm no-underline mt-1" style={{ display: 'inline-flex' }} aria-label={`Make ${notice.meal} for ${notice.when}`}>Make it →</Link>
         )}
         {/* Made without cook mode: marked here. One made for several days is marked once, below, for all of them */}
