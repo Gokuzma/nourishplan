@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -51,23 +51,35 @@ export function NewNotesFlag() {
   const [seenAt, setSeenAt] = useState(() => {
     try { return localStorage.getItem(SEEN_KEY) ?? '' } catch { return '' }
   })
+  // Several new notes take turns in the flag, a few seconds each
+  const [turn, setTurn] = useState(0)
+  const freshCount = session ? notes.filter(note => note.written_by !== session.user.id && note.created_at > seenAt).length : 0
+  useEffect(() => {
+    if (freshCount < 2) return
+    const id = window.setInterval(() => setTurn(current => current + 1), 5000)
+    return () => window.clearInterval(id)
+  }, [freshCount])
   if (!session) return null
-  const fresh = notes.filter(note => note.written_by !== session.user.id && note.created_at > seenAt)
+  // Oldest first, so they read in the order they were left
+  const fresh = notes.filter(note => note.written_by !== session.user.id && note.created_at > seenAt).reverse()
   if (fresh.length === 0) return null
-  const newest = fresh[0]
-  const author = members.find(member => member.user_id === newest.written_by)?.profiles?.display_name ?? 'Someone'
+  const position = turn % fresh.length
+  const shown = fresh[position]
+  const author = members.find(member => member.user_id === shown.written_by)?.profiles?.display_name ?? 'Someone'
   const dismiss = () => {
     const now = new Date().toISOString()
     try { localStorage.setItem(SEEN_KEY, now) } catch { /* shown again next time */ }
     setSeenAt(now)
+    setTurn(0)
   }
   return (
-    <div data-testid="new-notes-flag" role="status" className="flex items-start justify-between gap-3" style={{ margin: '10px 0', padding: '8px 12px', border: '1px solid var(--rule-c)', borderLeft: '3px solid var(--tomato)' }}>
-      <p style={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+    <div data-testid="new-notes-flag" role="status" className="flex items-center justify-between gap-3" style={{ margin: '10px 0', padding: '8px 12px', border: '1px solid var(--rule-c)', borderLeft: '3px solid var(--tomato)' }}>
+      {/* Tapping the note moves on to the next without waiting */}
+      <p style={{ fontSize: 14, overflowWrap: 'anywhere', cursor: fresh.length > 1 ? 'pointer' : undefined }} onClick={() => fresh.length > 1 && setTurn(current => current + 1)}>
         <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--tomato)', marginRight: 8 }}>
-          {fresh.length > 1 ? `${fresh.length} new notes` : newest.is_system ? 'Done' : `Note from ${author}`}
+          {fresh.length > 1 ? `${position + 1} of ${fresh.length} · ` : ''}{shown.is_system ? 'Done' : `Note from ${author}`}
         </span>
-        {newest.is_system ? `${author} ` : ''}{newest.body.length > 140 ? `${newest.body.slice(0, 140)}…` : newest.body}
+        {shown.is_system ? `${author} ` : ''}{shown.body.length > 140 ? `${shown.body.slice(0, 140)}…` : shown.body}
       </p>
       <button type="button" className="btn btn-sm" onClick={dismiss} style={{ flexShrink: 0 }}>Got it</button>
     </div>
