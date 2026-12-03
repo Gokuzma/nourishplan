@@ -29,6 +29,25 @@ registerSW({
   },
 })
 
+// The dark theme in the making: on the local test copy only, a corner button turns it on
+// for that browser. The published app never runs this (it stays light until the theme is ready)
+if (import.meta.env.DEV) {
+  const KEY = 'dark-test'
+  const apply = () => document.documentElement.classList.toggle('dark', localStorage.getItem(KEY) === 'on')
+  apply()
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.style.cssText = 'position:fixed;top:6px;right:6px;z-index:9999;font:600 11px system-ui;padding:4px 8px;border:1px solid #888;background:#fff;color:#111;opacity:0.85'
+  const label = () => { button.textContent = localStorage.getItem(KEY) === 'on' ? 'Light' : 'Dark' }
+  label()
+  button.addEventListener('click', () => {
+    localStorage.setItem(KEY, localStorage.getItem(KEY) === 'on' ? 'off' : 'on')
+    apply()
+    label()
+  })
+  document.body.appendChild(button)
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
