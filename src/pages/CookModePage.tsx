@@ -44,6 +44,8 @@ import { localToday } from '../utils/localDate'
 import { CookTakeOut, type TakeOutRow } from '../components/cook/CookTakeOut'
 import { CookCornerTimer } from '../components/cook/CookCornerTimer'
 import { RecipePeek } from '../components/plan/RecipePeek'
+import { useNutritionGaps } from '../hooks/useNutritionGaps'
+import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
 import { isWholeCount } from '../utils/cookScale'
 import type { RecipeIngredient } from '../types/database'
 
@@ -151,6 +153,27 @@ export function CookModePage() {
     },
     enabled: !!slotId && !planId,
   })
+  // Who the cook feeds, meal by meal, for portioning and packing: the plan's own numbers
+  const cookPlanId = planId ?? slotPlanId ?? undefined
+  const { data: cookWeekStart } = useQuery({
+    queryKey: ['cook-plan-week', cookPlanId],
+    queryFn: async (): Promise<string | null> => {
+      const { data } = await supabase.from('meal_plans').select('week_start').eq('id', cookPlanId!).maybeSingle()
+      return data?.week_start ?? null
+    },
+    enabled: !!cookPlanId && !!slotId,
+  })
+  const { data: planSlots = [] } = useMealPlanSlots(slotId ? cookPlanId : undefined)
+  const { eatersBySlotId } = useNutritionGaps(slotId ? cookPlanId : undefined, cookWeekStart ?? undefined)
+  // Meals of other days made in the same cook (overnight oats for two mornings)
+  const alsoSlotIds = (searchParams.get('also') ?? '').split(',').filter(Boolean)
+  const portionGroups: PortionGroup[] = cookWeekStart
+    ? [slotId, ...alsoSlotIds]
+        .map(id => planSlots.find(slot => slot.id === id))
+        .filter((slot): slot is (typeof planSlots)[number] => !!slot)
+        .flatMap(slot => cookBreakdown(slot, planSlots, eatersBySlotId, cookWeekStart).groups
+          .map((group, index) => (alsoSlotIds.length > 0 && index === 0 ? { ...group, heading: `For ${group.label}` } : group)))
+    : []
   const { data: weekSwaps = [] } = useIngredientSwaps(planId ?? slotPlanId ?? undefined)
   const { data: stock = [] } = useInventoryItems()
   // Once the cook has started or resumed a session, the page stops deciding what to show
@@ -640,6 +663,30 @@ export function CookModePage() {
               Change an amount or an ingredient
             </button>
           )}
+        </details>
+      )}
+
+      {/* Who gets how much of it, meal by meal: for dishing up and for packing what is kept */}
+      {portionGroups.length > 0 && cookingRecipe && (
+        <details className="bg-surface rounded-[--radius-card] px-4 py-3" data-testid="cook-portions">
+          <summary className="text-sm font-semibold text-text cursor-pointer">Who gets how much</summary>
+          {portionGroups.map((group, index) => (
+            <div key={`${group.heading ?? ''}${group.label}`} className="mt-2">
+              <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
+              <ul className="text-sm font-sans">
+                {group.people.map(person => {
+                  const tenth = Math.round(person.servings * 10) / 10
+                  const share = Math.round((person.servings / ((cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale)) * 100)
+                  return (
+                    <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
+                      <span className="text-text">{person.name}</span>
+                      <span className="text-text/60 text-right">{tenth} serving{tenth === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of what you make</span></span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))}
         </details>
       )}
 

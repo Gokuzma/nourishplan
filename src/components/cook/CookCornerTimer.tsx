@@ -39,6 +39,7 @@ interface CookCornerTimerProps {
 export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
   const [timers, setTimers] = useState<RunningTimer[]>(readStored)
   const [minutes, setMinutes] = useState('')
+  const [name, setName] = useState('')
   const [open, setOpen] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const rungRef = useRef(new Set<number>())
@@ -54,6 +55,7 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
     setNow(Date.now())
     setOpen(false)
     setMinutes('')
+    setName('')
   }
 
   useEffect(() => {
@@ -97,8 +99,8 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
       ))}
       {open ? (
         <form
-          className="bg-surface border border-accent/30 rounded-[--radius-card] shadow-lg px-3 py-2 flex items-center gap-2"
-          onSubmit={event => { event.preventDefault(); start(Number(minutes), '') }}
+          className="bg-surface border border-accent/30 rounded-[--radius-card] shadow-lg px-3 py-2 flex items-center gap-2 flex-wrap max-w-[92vw]"
+          onSubmit={event => { event.preventDefault(); start(Number(minutes), name.trim()) }}
         >
           <input
             type="number"
@@ -112,6 +114,15 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
             className="w-16 border border-accent/30 rounded px-2 py-1 text-sm bg-background text-text"
           />
           <span className="text-xs text-text/60">min</span>
+          <input
+            type="text"
+            value={name}
+            onChange={event => setName(event.target.value)}
+            placeholder="for (optional)"
+            aria-label="What the timer is for"
+            maxLength={40}
+            className="w-36 border border-accent/30 rounded px-2 py-1 text-sm bg-background text-text"
+          />
           <button type="submit" className="bg-primary text-white rounded-[--radius-btn] px-3 py-1 text-sm font-semibold">Start</button>
           <button type="button" onClick={() => setOpen(false)} className="text-xs text-text/50 underline">Cancel</button>
         </form>
