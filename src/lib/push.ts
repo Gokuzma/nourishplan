@@ -62,6 +62,27 @@ export async function subscribeToPush(userId: string, householdId: string): Prom
     await subscription.unsubscribe().catch(() => {})
     throw error
   }
+
+  // A device added later takes the reminder times and choices this person already made
+  // on another (L-096): they are chosen once, for all of a person's devices
+  const { data: rows } = await supabase
+    .from('push_subscriptions')
+    .select('morning_hour, evening_hour, close_day_hour, time_zone, notes_on' as 'morning_hour, evening_hour, close_day_hour, time_zone')
+    .eq('user_id', userId)
+  const all = (rows ?? []) as unknown as Record<string, unknown>[]
+  const chosen = (field: string) => all.map(row => row[field]).find(value => value != null) ?? null
+  if (all.length > 1) {
+    await supabase
+      .from('push_subscriptions')
+      .update({
+        morning_hour: chosen('morning_hour'),
+        evening_hour: chosen('evening_hour'),
+        close_day_hour: chosen('close_day_hour'),
+        time_zone: chosen('time_zone'),
+        notes_on: all.some(row => row.notes_on === true),
+      } as never)
+      .eq('user_id', userId)
+  }
 }
 
 /**

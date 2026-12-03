@@ -641,3 +641,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** One component built its own `todayUTC()` instead of using `localToday()`; it also asked only the person who recorded the cook, and was mounted in the desktop layout only.
 **Rule:** Any date compared with `log_date`, `rated_at` or a plan day comes from `localToday()` / `todayString()`. Never build a date from `getUTC*` or `toISOString().slice(0, 10)` in the app. When a card is added to Today, add it to both the desktop and the mobile layout.
 **Applies to:** `src/components/feedback/RateMealsCard.tsx`, `src/hooks/useRatings.ts`, `src/pages/HomePage.tsx`, any new "today's …" query.
+
+### L-096: A scheduled call to an edge function needs a wait longer than the work, and per-person settings must reach every device
+**Bug:** The close-the-day reminder did not arrive. The hourly job's call to the function gave up after pg_net's default 5 seconds in exactly the hours when there was something to send, and the phone's push subscription had no close-day hour because it was registered after the hour was chosen on another device.
+**Root cause:** `net.http_post` was scheduled with no `timeout_milliseconds` (default 5000), and a quiet hour answers in under a second so the job looked healthy; settings kept per subscription row were only written to the rows that existed when they were chosen.
+**Rule:** Every cron `net.http_post` to a function sets `timeout_milliseconds` (60000). Check `net._http_response` for `timed_out` after adding or changing a job, in an hour that has work. A setting that is one choice per person but stored per device row is copied to a new row when the device is registered.
+**Applies to:** `cron.job` commands (`nourishplan-*`), `supabase/functions/scheduled-tasks`, `src/lib/push.ts`, `src/components/settings/NotificationsSection.tsx`.
