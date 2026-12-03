@@ -76,7 +76,17 @@ export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters:
     case 'calories':
       // Lowest first; recipes with no nutrition data go last
       return matches.sort((a, b) => (macro(a, 'calories') || Infinity) - (macro(b, 'calories') || Infinity) || byName(a, b))
-    default:
-      return matches.sort(byName)
+    default: {
+      // With words searched for, the recipes named for them come first ("garlic" finds the garlic
+      // pasta before every recipe that merely has garlic in it), then those with some of the words
+      // in the name, then the rest; by name within each
+      if (words.length === 0) return matches.sort(byName)
+      const rank = (recipe: T) => {
+        const name = recipe.name.toLowerCase()
+        const inName = words.filter(word => name.includes(word)).length
+        return inName === words.length ? 0 : inName > 0 ? 1 : 2
+      }
+      return matches.sort((a, b) => rank(a) - rank(b) || byName(a, b))
+    }
   }
 }

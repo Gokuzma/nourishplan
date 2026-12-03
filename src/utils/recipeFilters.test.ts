@@ -20,7 +20,11 @@ describe('filterRecipes', () => {
   })
 
   it('searches the name, the notes and the ingredients, needing every word', () => {
-    expect(names(filterRecipes(recipes, { ...NO_FILTERS, search: 'chicken' }, facts))).toEqual(['Anything Bowl', 'Chicken Stir-Fry'])
+    // Named for it first, then the ones that only have it as an ingredient
+    expect(names(filterRecipes(recipes, { ...NO_FILTERS, search: 'chicken' }, facts))).toEqual(['Chicken Stir-Fry', 'Anything Bowl'])
+    // An order the person chose is kept as chosen
+    expect(names(filterRecipes(recipes, { ...NO_FILTERS, search: 'chicken', sort: 'newest' }, facts))).toEqual(['Chicken Stir-Fry', 'Anything Bowl'])
+    expect(names(filterRecipes(recipes, { ...NO_FILTERS, search: 'chicken', sort: 'calories' }, facts))).toEqual(['Chicken Stir-Fry', 'Anything Bowl'])
     expect(names(filterRecipes(recipes, { ...NO_FILTERS, search: 'make ahead' }, facts))).toEqual(['Overnight Oats'])
     expect(names(filterRecipes(recipes, { ...NO_FILTERS, search: 'chicken broccoli' }, facts))).toEqual(['Chicken Stir-Fry'])
   })
