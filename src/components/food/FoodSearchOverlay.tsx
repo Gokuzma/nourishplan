@@ -92,9 +92,16 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
     sugar: food.sugar_per_100g ?? undefined,
     sodium: food.sodium_per_100g ?? undefined,
     micronutrients: food.micronutrients,
-    portions: food.portions && food.portions.length > 0
-      ? food.portions.map(p => ({ description: p.description, grams: p.grams }))
-      : undefined,
+    // Its own serving comes first (a 473 ml latte is logged as one latte, not by the 100 ml):
+    // the figures shown and the amount logged start from it
+    portions: [
+      ...(food.serving_grams > 0 ? [{ description: 'serving', grams: food.serving_grams }] : []),
+      ...(food.portions ?? []).filter(p => p.description !== 'serving').map(p => ({ description: p.description, grams: p.grams })),
+    ],
+    about: [
+      `A serving is ${Math.round(food.serving_grams * 10) / 10} ${food.is_liquid ? 'ml' : 'g'}${food.serving_description ? ` (${food.serving_description})` : ''}`,
+      'Nutrition as you entered it',
+    ],
   }
 }
 
@@ -715,6 +722,12 @@ export function FoodSearchOverlay({
             <CustomFoodForm
               onSave={() => setShowAddForm(false)}
               onCancel={() => setShowAddForm(false)}
+              onSaveAndLog={mode === 'log' ? created => {
+                // One serving of it, as the food gives its serving
+                setShowAddForm(false)
+                const saved = customFoodToNormalized(created)
+                handleLog(saved, 1, unitsForFood(saved.portions, !!saved.liquid)[0])
+              } : undefined}
             />
           </div>
         </div>
