@@ -52,7 +52,7 @@ export function LogMealModal({
 }: LogMealModalProps) {
   const recipeId = meal.meal_items.find(item => item.item_type === 'recipe')?.item_id
   const [servings, setServings] = useState(
-    suggestedServings !== undefined ? Math.round(suggestedServings * 2) / 2 : 1.0
+    suggestedServings !== undefined ? Math.round(suggestedServings * 10) / 10 : 1.0
   )
   const [isPrivate, setIsPrivate] = useState(false)
   // Track whether user has manually adjusted the stepper
@@ -62,7 +62,7 @@ export function LogMealModal({
   // update the stepper only if the user hasn't touched it yet.
   useEffect(() => {
     if (suggestedServings !== undefined && !hasUserEdited.current) {
-      setServings(Math.round(suggestedServings * 2) / 2)
+      setServings(Math.round(suggestedServings * 10) / 10)
     }
   }, [suggestedServings])
 
