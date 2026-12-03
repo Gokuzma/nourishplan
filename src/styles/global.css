@@ -131,6 +131,15 @@
   --urgent-stamp: rgba(0, 0, 0, 0.22);
 }
 
+/* Fixed light colours used here and there (white pop-up panels, pale red and amber warning boxes):
+   their dark counterparts, so a warning is not a bright patch on a dark page */
+.dark .bg-white { background-color: var(--paper-hi); }
+.dark .bg-red-50 { background-color: rgba(220, 96, 84, 0.14); }
+.dark .border-red-200, .dark .border-red-300 { border-color: rgba(220, 96, 84, 0.45); }
+.dark .text-red-500, .dark .text-red-600, .dark .text-red-700 { color: #e58d82; }
+.dark .border-amber-200 { border-color: rgba(224, 176, 96, 0.4); }
+.dark .text-amber-500, .dark .text-amber-700 { color: #e0b46a; }
+
 @layer base {
   html, body {
     background: var(--paper);
