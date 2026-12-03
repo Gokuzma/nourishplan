@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
-import { applyIngredientSwaps } from '../../utils/ingredientSwaps'
+import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
 import { thawAmount, thawNotices, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
 import { SectionHead, Rule } from '../editorial'
@@ -76,10 +76,17 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
 
   const notices = useMemo(() => {
     // Each recipe's ingredients with this week's swaps and leave-outs made
-    const adjusted = recipeIds.flatMap(recipeId => applyIngredientSwaps(
-      ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (ThawIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
-      swaps.filter(swap => swap.recipe_id === recipeId),
-    ))
+    // Something added to the meal for the week (ground beef in the burrito bowls) comes back with no recipe
+    // on it, so each is stamped with the recipe it belongs to: frozen, it needs taking out like the rest.
+    // An amount typed for a whole cook is restated per making, as the notice multiplies by the cook's scale
+    const adjusted = recipeIds.flatMap(recipeId => {
+      const slot = slots.find(candidate => slotRecipeId(candidate) === recipeId)
+      const scale = (slot ? scaleBySlotId?.get(slot.id) : undefined) ?? 1
+      return applyIngredientSwaps(
+        ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (ThawIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
+        swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), scale),
+      ).map(ingredient => ({ ...ingredient, recipe_id: recipeId }))
+    })
     return thawNotices(slots, adjusted, inventory, dayIndex, weekStart, scaleBySlotId)
       .filter(notice => !done.includes(`${weekStart}:${notice.item.id}:${notice.dayIndex}`))
       // Ticked off on anyone's device: done for the household
