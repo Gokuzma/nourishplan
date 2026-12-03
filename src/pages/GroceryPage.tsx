@@ -32,6 +32,7 @@ import { Icon } from '../components/Icon'
 import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/database'
 import { localToday } from '../utils/localDate'
 import { SuggestInput } from '../components/SuggestInput'
+import { useAuth } from '../hooks/useAuth'
 
 interface UndoToast {
   itemId: string
@@ -80,6 +81,7 @@ export function GroceryPage() {
 
   const generateMutation = useGenerateGroceryList()
   const toggleItem = useToggleGroceryItem()
+  const { session } = useAuth()
   const addManualItem = useAddManualGroceryItem()
   const updateItem = useUpdateGroceryItem()
   const deleteItem = useDeleteGroceryItem()
@@ -184,6 +186,23 @@ export function GroceryPage() {
     } else {
       setUndoToast(null)
     }
+  }
+
+  // Ticks every item still to buy, or unticks them all when they are all ticked
+  const allChecked = needToBuy.length > 0 && checkedCount === needToBuy.length
+  const [checkingAll, setCheckingAll] = useState(false)
+  async function handleCheckAll() {
+    if (!list || needToBuy.length === 0 || checkingAll) return
+    const check = !allChecked
+    const ids = needToBuy.filter(item => item.is_checked !== check).map(item => item.id)
+    setCheckingAll(true)
+    await supabase
+      .from('grocery_items')
+      .update({ is_checked: check, checked_by: check ? session?.user.id ?? null : null, checked_at: check ? new Date().toISOString() : null })
+      .in('id', ids)
+    setCheckingAll(false)
+    if (check && pantryStatus === 'done') setPantryStatus('idle')
+    queryClient.invalidateQueries({ queryKey: ['grocery-items', list.id] })
   }
 
   function handleUndo() {
@@ -425,6 +444,13 @@ export function GroceryPage() {
           <div className="md:grid md:gap-8" style={{ gridTemplateColumns: '2.2fr 1fr' }}>
             {/* LEFT — aisles */}
             <div>
+              {/* Everything at once: for a list that was all bought, or to start it over */}
+              {needToBuy.length > 0 && (
+                <label className="flex items-center gap-2 py-2 cursor-pointer no-print" style={{ fontSize: 13 }} data-testid="check-all">
+                  <input type="checkbox" checked={allChecked} disabled={checkingAll} onChange={handleCheckAll} />
+                  <span>{allChecked ? 'Uncheck all' : `Check all (${needToBuy.length - checkedCount} left)`}</span>
+                </label>
+              )}
               {/* Aisle jump bar */}
               {categories.length > 0 && (
                 <div
