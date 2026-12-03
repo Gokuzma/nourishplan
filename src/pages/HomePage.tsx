@@ -998,7 +998,7 @@ export function HomePage() {
                     </div>
                   )}
                   {whoAndHowMuch(tonightSlot)}
-                  {tonightSlot.meal_id && (
+                  {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && (
                     <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                       Cook this →
                     </Link>
@@ -1080,7 +1080,7 @@ export function HomePage() {
                   {mealTitle(tonightSlot, isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                 </div>
                 {whoAndHowMuch(tonightSlot)}
-                {tonightSlot.meal_id && (
+                {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && (
                   <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                     Cook this →
                   </Link>

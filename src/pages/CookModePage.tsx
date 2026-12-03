@@ -42,6 +42,8 @@ import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
 import { CookTakeOut, type TakeOutRow } from '../components/cook/CookTakeOut'
+import { CookCornerTimer } from '../components/cook/CookCornerTimer'
+import { RecipePeek } from '../components/plan/RecipePeek'
 import { isWholeCount } from '../utils/cookScale'
 import type { RecipeIngredient } from '../types/database'
 
@@ -96,8 +98,11 @@ export function CookModePage() {
   const { data: activeSession } = useCookSession(activeSessionId)
 
   // Notification state (D-25, R-03)
-  const [showNotificationPrompt, setShowNotificationPrompt] = useState(false)
   const [timerAlert, setTimerAlert] = useState<{ stepText: string; mealName: string } | null>(null)
+  const [timerRequest, setTimerRequest] = useState<{ minutes: number; label: string } | null>(null)
+  const [showChanges, setShowChanges] = useState(false)
+  // Offered with the first timer set from a step, so its end can be notified
+  const [showNotificationPrompt, setShowNotificationPrompt] = useState(false)
   const notificationPromptShownRef = useRef(false)
 
   const createSession = useCreateCookSession()
@@ -219,6 +224,9 @@ export function CookModePage() {
         .map(ingredient => ({ name: ingredient.ingredient_name ?? 'Ingredient', amount: formatIngredientQuantity(scaledIngredient(ingredient, cookScale)) }))
     : []
 
+  // This week's swaps and leave-outs, to say on the steps that name the ingredient
+  const stepSwaps = weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps && swap.action !== 'add')
+
   const completedSteps = stepOrder.filter(id => stepStates[id]?.completed_at != null).length
   const totalSteps = stepOrder.length
 
@@ -226,58 +234,24 @@ export function CookModePage() {
   const activeStepId = stepOrder.find(id => stepStates[id]?.completed_at == null) ?? null
   const activeStep = activeStepId ? stepsById.get(activeStepId) ?? null : null
 
-  const isLastStep = activeStepId != null && stepOrder[stepOrder.length - 1] === activeStepId
+  // Steps can be ticked in any order: the last one is whichever is left
+  const isLastStep = activeStepId != null && totalSteps - completedSteps === 1
   const allDone = totalSteps > 0 && completedSteps === totalSteps
 
-  // LIMITATION (documented per R-03): When the user closes the app tab while a timer
-  // is running, the service worker cannot fire a setTimeout to trigger showNotification
-  // at the correct time. The timer_started_at is persisted server-side, so when the user
-  // returns, the timer state is recomputed and if expired, the in-app fallback fires
-  // immediately. OS-level timer scheduling would require a background sync API or push
-  // notifications, which are out of scope for this phase.
-
-  // Fire OS notification + mandatory in-app fallback when a passive step timer completes (D-25, R-03)
-  const handleTimerComplete = useCallback(async (stepId: string) => {
-    const step = stepsById.get(stepId)
-    if (!step) return
+  // The cook's own timer has ended: a chime, a notice on the page, and a notification where allowed.
+  // It is rung by the corner timer, once (L-094): nothing here watches the steps' own times
+  const handleTimerComplete = useCallback(async (label: string) => {
     const recipeName = recipeStepsData?.name ?? 'Cook Mode'
-    await fireStepDoneNotification(recipeName, step.text)
-    // ALWAYS fire in-app fallback regardless of notification permission (R-03 MANDATORY)
     playTimerChime()
-    setTimerAlert({ stepText: step.text, mealName: recipeName })
-  }, [stepsById, recipeStepsData])
+    setTimerAlert({ stepText: label || 'Your timer', mealName: recipeName })
+    await fireStepDoneNotification(recipeName, label || 'Your timer')
+  }, [recipeStepsData?.name])
+  const dismissTimerAlert = useCallback(() => setTimerAlert(null), [])
 
-  // Timer effect: track the active step's timer_started_at from persisted session state.
-  // Using useEffect instead of an inline setInterval avoids stale closures over
-  // stepsById/activeSession and auto-clears when activeStepId changes (e.g. collaborator
-  // marks step done remotely).
-  useEffect(() => {
-    const state = activeStepId ? stepStates[activeStepId] : null
-    const timerStartedAt = state?.timer_started_at
-    if (!timerStartedAt || !activeStepId) return
-    const step = stepsById.get(activeStepId)
-    if (!step || step.duration_minutes === 0) return
-    const totalMs = step.duration_minutes * 60 * 1000
-    const startEpoch = new Date(timerStartedAt).getTime()
-    const remaining = totalMs - (Date.now() - startEpoch)
-    if (remaining <= 0) {
-      handleTimerComplete(activeStepId)
-      return
-    }
-    const id = window.setTimeout(() => handleTimerComplete(activeStepId), remaining)
-    return () => window.clearTimeout(id)
-  }, [activeStepId, stepStates, stepsById, handleTimerComplete])
-
-  function derivePrimaryLabel(): 'Mark complete' | 'Start timer' | 'Mark complete now' | 'Finish cook session' | 'Exit cook mode' {
+  function derivePrimaryLabel(): 'Mark complete' | 'Finish cook session' | 'Exit cook mode' {
     if (allDone) return 'Exit cook mode'
     if (!activeStep) return 'Exit cook mode'
-    // A wait (the oven, a simmer) gets a timer; once it runs, the step can be ticked off.
-    // Hands-on work is ticked off when done, however long it is said to take
-    const waiting = !activeStep.is_active && activeStep.duration_minutes > 0
-    const timerRunning = !!(activeStepId && stepStates[activeStepId]?.timer_started_at)
-    if (waiting && !timerRunning) return 'Start timer'
     if (isLastStep) return 'Finish cook session'
-    if (waiting) return 'Mark complete now'
     return 'Mark complete'
   }
 
@@ -292,28 +266,6 @@ export function CookModePage() {
         return  // Deferred nav — receipt dismissal drives navigate(-1) (D-14)
       }
       navigate(-1)
-      return
-    }
-
-    const label = derivePrimaryLabel()
-
-    // "Start timer" — passive step with duration: record timer_started_at and start interval
-    if (label === 'Start timer' && activeStep && activeStep.duration_minutes > 0) {
-      const startedAt = new Date().toISOString()
-      await updateStep.mutateAsync({
-        sessionId: activeSessionId,
-        stepId: activeStepId,
-        patch: { timer_started_at: startedAt },
-      })
-
-      // Notification prompt: show on first passive step timer start (D-25, UI-SPEC line 317)
-      if (!notificationPromptShownRef.current) {
-        setShowNotificationPrompt(true)
-        notificationPromptShownRef.current = true
-      }
-
-      // Timer completion is now handled by the useEffect that tracks
-      // stepStates[activeStepId].timer_started_at — no inline interval needed.
       return
     }
 
@@ -643,7 +595,7 @@ export function CookModePage() {
         <InAppTimerAlert
           stepText={timerAlert.stepText}
           mealName={timerAlert.mealName}
-          onDismiss={() => setTimerAlert(null)}
+          onDismiss={dismissTimerAlert}
         />
       )}
       <CookModeShell
@@ -683,6 +635,11 @@ export function CookModePage() {
               </li>
             ))}
           </ul>
+          {recipeIdForSteps && (planId ?? slotPlanId) && (
+            <button type="button" onClick={() => setShowChanges(true)} className="mt-2 text-sm text-primary underline" data-testid="cook-change">
+              Change an amount or an ingredient
+            </button>
+          )}
         </details>
       )}
 
@@ -735,6 +692,11 @@ export function CookModePage() {
         const isActive = stepId === activeStepId
 
         if (!step) return null
+        const stepChanges = stepSwaps.filter(swap => step.ingredients_used.some(used => {
+          const a = used.trim().toLowerCase()
+          const b = swap.ingredient_name.trim().toLowerCase()
+          return a === b || a.includes(b) || b.includes(a)
+        }))
 
         return (
           <div
@@ -747,7 +709,11 @@ export function CookModePage() {
                   : 'bg-secondary rounded-[--radius-card] px-4 py-3 opacity-60 flex items-start gap-3'
             }
           >
-            <div
+            <button
+              type="button"
+              disabled={isCompleted || !activeSessionId || updateStep.isPending}
+              onClick={() => activeSessionId && updateStep.mutate({ sessionId: activeSessionId, stepId, patch: { completed_at: new Date().toISOString(), completed_by: authSession?.user.id ?? null } })}
+              aria-label={isCompleted ? `Step ${idx + 1} is done` : `Tick off step ${idx + 1}`}
               className={`w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 ${
                 isCompleted
                   ? 'bg-primary/40 text-white'
@@ -763,7 +729,7 @@ export function CookModePage() {
               ) : (
                 idx + 1
               )}
-            </div>
+            </button>
             <div className="flex-1 min-w-0">
               <p
                 className={`font-sans ${
@@ -776,15 +742,25 @@ export function CookModePage() {
               >
                 {step.text}
               </p>
-              {isActive && state?.timer_started_at && step.duration_minutes > 0 && (
-                <p className="text-xs text-primary font-sans mt-1" data-testid="cook-timer-running">
-                  Timer running since {new Date(state.timer_started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}: done at {new Date(new Date(state.timer_started_at).getTime() + step.duration_minutes * 60000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. You will get a chime.
+              {!isCompleted && stepChanges.map(swap => (
+                <p key={swap.id} className="text-xs text-primary font-sans mt-1" data-testid="cook-step-change">
+                  This week: {swap.action === 'omit' ? `${swap.ingredient_name} is left out` : `${swap.with_name} instead of ${swap.ingredient_name}`}
                 </p>
-              )}
-              {step.duration_minutes > 0 && (
-                <span className={`text-xs font-sans ml-auto ${isCompleted ? 'text-text/40' : 'text-text/40'}`}>
-                  {step.duration_minutes} min{isCompleted ? ' · done at ' : ''}
-                </span>
+              ))}
+              {step.duration_minutes > 0 && !isCompleted && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRequest({ minutes: step.duration_minutes, label: step.text })
+                    if (!notificationPromptShownRef.current) {
+                      notificationPromptShownRef.current = true
+                      setShowNotificationPrompt(true)
+                    }
+                  }}
+                  className="block text-xs text-text/50 underline font-sans mt-1"
+                >
+                  {step.duration_minutes} min: set a timer
+                </button>
               )}
               {isCompleted && state?.completed_at && (
                 <span className="text-xs text-text/40 font-sans ml-auto">
@@ -808,6 +784,17 @@ export function CookModePage() {
         )
       })}
     </CookModeShell>
+
+    {activeSession && !allDone && <CookCornerTimer request={timerRequest} onDone={handleTimerComplete} />}
+    {showChanges && recipeIdForSteps && (
+      <RecipePeek
+        recipeId={recipeIdForSteps}
+        planId={planId ?? slotPlanId ?? undefined}
+        cookScale={cookScale}
+        onOpenFull={() => navigate(`/recipes/${recipeIdForSteps}`)}
+        onClose={() => setShowChanges(false)}
+      />
+    )}
 
     {takeOut && (
       <CookTakeOut
