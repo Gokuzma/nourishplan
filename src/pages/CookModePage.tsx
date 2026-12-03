@@ -372,7 +372,7 @@ export function CookModePage() {
       return
     }
     if (cookMembership?.household_id) {
-      await recordCookDeductions({ householdId: cookMembership.household_id, date: localToday(), recipeId, deductionResult: outcome.deductionResult })
+      await recordCookDeductions({ householdId: cookMembership.household_id, date: localToday(), recipeId, deductionResult: outcome.deductionResult, slotIds: slotId ? [slotId, ...alsoSlotIds] : undefined })
       queryClient.invalidateQueries({ queryKey: ['cooked-on', cookMembership.household_id] })
     }
     setTakeOut(null)
