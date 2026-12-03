@@ -217,7 +217,9 @@ export interface PlanExtra {
   plan_id: string
   household_id: string
   day_index: number
-  recipe_id: string
+  /** Null for a plain thing to make, which has a title in its place. */
+  recipe_id: string | null
+  title?: string | null
   /** Times the recipe is made; 1 is the recipe as written. */
   batches: number
   note: string | null

@@ -48,7 +48,7 @@ export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange }
         <div className="text-xs font-semibold text-text">Also making</div>
       )}
       {entries.map(entry => {
-        const name = entry.recipes?.name ?? 'Recipe'
+        const name = entry.recipes?.name ?? entry.title ?? 'Recipe'
         if (editingId === entry.id) {
           return (
             <EntryForm
@@ -75,19 +75,26 @@ export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange }
               />
               Made
             </label>
-            <span className={entry.made_at ? 'line-through' : undefined}>
-              <Link to={`/recipes/${entry.recipe_id}`} className="font-semibold text-text underline">{name}</Link>{' '}
-              <span className="tnum">{batchesLabel(entry.batches)}</span>
-              {entry.note ? ` · ${entry.note}` : ''}
-            </span>
-            {!entry.made_at && (
-              <Link to={`/cook/${entry.recipe_id}?source=recipe&scale=${entry.batches}`} className="text-primary underline">
-                Cook
-              </Link>
+            {entry.recipe_id ? (
+              <>
+                <span className={entry.made_at ? 'line-through' : undefined}>
+                  <Link to={`/recipes/${entry.recipe_id}`} className="font-semibold text-text underline">{name}</Link>{' '}
+                  <span className="tnum">{batchesLabel(entry.batches)}</span>
+                  {entry.note ? ` · ${entry.note}` : ''}
+                </span>
+                {!entry.made_at && (
+                  <Link to={`/cook/${entry.recipe_id}?source=recipe&scale=${entry.batches}`} className="text-primary underline">
+                    Cook
+                  </Link>
+                )}
+                <button type="button" onClick={() => setEditingId(entry.id)} className="text-primary underline">
+                  Edit
+                </button>
+              </>
+            ) : (
+              // A plain thing to make: its words, ticked off when done
+              <span className={`font-semibold text-text ${entry.made_at ? 'line-through' : ''}`} data-testid="also-making-note">{name}</span>
             )}
-            <button type="button" onClick={() => setEditingId(entry.id)} className="text-primary underline">
-              Edit
-            </button>
             <button
               type="button"
               onClick={() => removeExtra.mutate(entry.id)}
@@ -116,6 +123,9 @@ function AddForm({ planId, dayIndex, onDone }: AddFormProps) {
   const addExtra = useAddPlanExtra()
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null)
+  // Something to make with no recipe behind it (a veggie tray): just its words
+  const [plain, setPlain] = useState('')
+  const [savingPlain, setSavingPlain] = useState(false)
 
   if (picked) {
     return (
@@ -160,6 +170,36 @@ function AddForm({ planId, dayIndex, onDone }: AddFormProps) {
           <p className="text-[11px] text-text/50">{matches.length - MAX_RECIPES_SHOWN} more. Type to narrow them down.</p>
         )}
       </div>
+      <form
+        className="flex gap-2 items-center pt-2"
+        style={{ borderTop: '1px dashed var(--rule-soft)' }}
+        onSubmit={async event => {
+          event.preventDefault()
+          const title = plain.trim()
+          if (!title || savingPlain) return
+          setSavingPlain(true)
+          try {
+            await addExtra.mutateAsync({ planId, dayIndex, recipeId: null, title, batches: 1, note: null })
+            onDone()
+          } catch {
+            // Said under the box (addExtra.isError): the words stay to try again
+          } finally {
+            setSavingPlain(false)
+          }
+        }}
+      >
+        <input
+          type="text"
+          value={plain}
+          onChange={e => setPlain(e.target.value)}
+          placeholder="Or just a note, e.g. veggie tray for the recital"
+          aria-label="Something to make, without a recipe"
+          maxLength={120}
+          className={inputClass}
+        />
+        <button type="submit" disabled={plain.trim() === '' || savingPlain} className="text-xs font-semibold text-white bg-primary rounded px-3 py-1.5 disabled:opacity-60 shrink-0">Add</button>
+      </form>
+      {addExtra.isError && <p role="alert" className="text-xs text-red-600">Could not add it. Try again.</p>}
       <div>
         <button type="button" onClick={onDone} className="text-xs text-text/60">Cancel</button>
       </div>

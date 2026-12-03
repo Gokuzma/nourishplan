@@ -8,7 +8,9 @@ export interface PlanExtraWithRecipe {
   id: string
   plan_id: string
   day_index: number
-  recipe_id: string
+  /** The recipe made; null for a plain thing to make, which has a title in its place. */
+  recipe_id: string | null
+  title?: string | null
   batches: number
   note: string | null
   made_at: string | null
@@ -31,11 +33,11 @@ export function usePlanExtras(planId: string | undefined) {
     queryFn: async (): Promise<PlanExtraWithRecipe[]> => {
       const { data, error } = await supabase
         .from('plan_extras')
-        .select('id, plan_id, day_index, recipe_id, batches, note, made_at, recipes(name, servings)')
+        .select('id, plan_id, day_index, recipe_id, title, batches, note, made_at, recipes(name, servings)' as 'id, plan_id, day_index, recipe_id, batches, note, made_at, recipes(name, servings)')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
-      return (data ?? []).map(row => ({ ...row, batches: Number(row.batches) })) as PlanExtraWithRecipe[]
+      return (data ?? []).map(row => ({ ...row, batches: Number(row.batches) })) as unknown as PlanExtraWithRecipe[]
     },
     enabled: !!householdId && !!planId,
   })
@@ -51,7 +53,9 @@ export function useAddPlanExtra() {
     mutationFn: async (params: {
       planId: string
       dayIndex: number
-      recipeId: string
+      /** The recipe to make, or null with a title for a plain thing to make. */
+      recipeId: string | null
+      title?: string | null
       batches: number
       note: string | null
     }) => {
@@ -60,10 +64,11 @@ export function useAddPlanExtra() {
         plan_id: params.planId,
         day_index: params.dayIndex,
         recipe_id: params.recipeId,
+        title: params.recipeId ? null : params.title ?? null,
         batches: params.batches,
         note: params.note,
         created_by: session!.user.id,
-      })
+      } as never)
       if (error) throw error
     },
     onSuccess: () => {
