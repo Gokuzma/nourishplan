@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { supabase } from '../../lib/supabase'
+import { prepareReceiptImage } from '../../utils/receiptImage'
 import { useCreateCustomFood, useUpdateCustomFood } from '../../hooks/useCustomFoods'
 import type { CustomFood } from '../../types/database'
 
@@ -51,6 +53,54 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
   })
   const [showMicros, setShowMicros] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // A picture of the food's nutrition facts (a label, a restaurant's page) read into the boxes below,
+  // as the picture gives them: per serving. What it could not read is left empty to fill in by hand
+  const pictureInput = useRef<HTMLInputElement>(null)
+  const [reading, setReading] = useState(false)
+  const [readNote, setReadNote] = useState<string | null>(null)
+  async function readPicture(files: File[]) {
+    if (files.length === 0) return
+    setError(null)
+    setReadNote(null)
+    setReading(true)
+    try {
+      const images = await Promise.all(files.slice(0, 2).map(prepareReceiptImage))
+      const { data, error: fnError } = await supabase.functions.invoke('read-nutrition-label', { body: { images } })
+      if (fnError) throw fnError
+      if (!data?.success) throw new Error(data?.error || 'Could not read that picture.')
+      const read = data.food as Record<string, string | number | null>
+      const put = (value: string | number | null, set: (text: string) => void) => { if (value !== null && value !== undefined) set(String(value)) }
+      put(read.name, setName)
+      put(read.brand, setBrand)
+      put(read.serving_description, setServingDescription)
+      put(read.serving_size, setServingGrams)
+      if (read.serving_unit === 'ml' || read.serving_unit === 'g') setIsLiquid(read.serving_unit === 'ml')
+      setBasis('serving')
+      put(read.calories, setCalories)
+      put(read.protein_g, setProtein)
+      put(read.fat_g, setFat)
+      put(read.carbs_g, setCarbs)
+      put(read.fiber_g, setFiber)
+      put(read.sugar_g, setSugar)
+      put(read.sodium_mg, setSodium)
+      const missing = [
+        read.serving_size === null ? 'the serving size' : null,
+        read.calories === null ? 'calories' : null,
+        read.protein_g === null ? 'protein' : null,
+        read.fat_g === null ? 'fat' : null,
+        read.carbs_g === null ? 'carbs' : null,
+      ].filter(Boolean)
+      setReadNote(missing.length > 0
+        ? `Read from the picture, per serving. It did not show ${missing.join(', ')}: fill those in. Check the rest before saving.`
+        : 'Read from the picture, per serving. Check it against the picture before saving.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not read that picture.')
+    } finally {
+      setReading(false)
+      if (pictureInput.current) pictureInput.current.value = ''
+    }
+  }
 
   const inputClass = 'w-full rounded-[--radius-card] border border-accent/30 bg-surface px-3 py-2 text-sm text-text placeholder:text-text/40 focus:outline-none focus:ring-2 focus:ring-primary/40'
   const labelClass = 'block text-sm font-medium text-text/70 mb-1'
@@ -112,6 +162,13 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div>
+        <input ref={pictureInput} type="file" accept="image/*" multiple className="hidden" aria-label="Picture of the nutrition facts" onChange={e => readPicture(Array.from(e.target.files ?? []))} />
+        <button type="button" onClick={() => pictureInput.current?.click()} disabled={reading} className="btn btn-sm">
+          {reading ? 'Reading the picture…' : 'Fill in from a screenshot or a label photo'}
+        </button>
+        {readNote && <p className="text-xs text-text/60 mt-1" role="status" data-testid="label-read-note">{readNote}</p>}
+      </div>
       <div>
         <label className={labelClass}>Name *</label>
         <input
