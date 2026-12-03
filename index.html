@@ -70,8 +70,14 @@
     </style>
 
     <script>
-      // Cookbook palette is canonical; force light until a deliberate dark theme exists.
-      document.documentElement.classList.remove('dark');
+      // The appearance chosen in The Fine Print, put on before the first paint (light unless chosen).
+      try {
+        var choice = localStorage.getItem('theme-choice');
+        var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+      } catch (e) {
+        document.documentElement.classList.remove('dark');
+      }
     </script>
   </head>
   <body>

@@ -6,7 +6,7 @@ import { useProfile, useUpdateProfile, uploadAvatar } from '../hooks/useProfile'
 import { useFoodPrices, useDeleteFoodPrice } from '../hooks/useFoodPrices'
 import { formatFoodPriceDetail } from '../utils/cost'
 import { supabase } from '../lib/supabase'
-import { toggleTheme } from '../utils/theme'
+import { storedTheme, toggleTheme } from '../utils/theme'
 import type { ThemePreference } from '../utils/theme'
 import { NotificationsSection } from '../components/settings/NotificationsSection'
 import { MarketPricesSection } from '../components/settings/MarketPricesSection'
@@ -15,10 +15,6 @@ import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
 import { setMicrosShown, useMicrosShown } from '../utils/microsPref'
 import { MyPortionsSection } from '../components/settings/MyPortionsSection'
-
-// The light/dark/system choice is hidden until a real dark theme exists: `toggleTheme`
-// forces light, and a forced `.dark` only darkens some cards (see .planning/SESSION-HANDOFF.md).
-const SHOW_APPEARANCE = false
 
 const fieldStyle: React.CSSProperties = {
   background: 'transparent',
@@ -36,11 +32,7 @@ export function SettingsPage() {
   const updateProfile = useUpdateProfile()
 
   // Theme state
-  const [theme, setTheme] = useState<ThemePreference>(() => {
-    const stored = localStorage.getItem('theme')
-    if (stored === 'dark' || stored === 'light') return stored
-    return 'system'
-  })
+  const [theme, setTheme] = useState<ThemePreference>(storedTheme)
 
   // Profile editing state
   const [displayName, setDisplayName] = useState('')
@@ -88,10 +80,6 @@ export function SettingsPage() {
       setDisplayName(profile.display_name)
     }
   }, [profile?.display_name])
-
-  useEffect(() => {
-    toggleTheme(theme)
-  }, [theme])
 
   function handleThemeChange(value: ThemePreference) {
     setTheme(value)
@@ -382,9 +370,8 @@ export function SettingsPage() {
       )}
 
       {/* Appearance section */}
-      {SHOW_APPEARANCE && (
       <section className="mt-6">
-        <SectionHead no="04" label="Appearance" aux={theme} />
+        <SectionHead label="Appearance" aux={theme} />
         <Rule />
         <div className="flex gap-2" style={{ padding: '14px 0' }}>
           {(['light', 'dark', 'system'] as ThemePreference[]).map((option) => (
@@ -398,7 +385,6 @@ export function SettingsPage() {
           ))}
         </div>
       </section>
-      )}
 
       {/* My portions and water */}
       {session && membership && (
