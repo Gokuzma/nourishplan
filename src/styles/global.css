@@ -95,17 +95,17 @@
   --color-background: #1b1b19;
   --color-surface: #252522;
   --color-secondary: #252522;
-  --color-text: #ece5d5;
+  --color-text: #e9dcc0;
   --color-primary: #8ea183;
   --color-accent: #dc9285;
 
   --color-paper: #1b1b19;
   --color-paper-2: #252522;
   --color-paper-hi: #32322e;
-  --color-ink: #ece5d5;
+  --color-ink: #e9dcc0;
   --color-ink-dim: #aaa395;
   --color-ink-soft: #7d786d;
-  --color-rule: #ece5d5;
+  --color-rule: #e9dcc0;
   --color-tomato: #8ea183;
   --color-tomato-deep: #a9bd9c;
   --color-leaf: #94ab91;
@@ -114,12 +114,12 @@
   --paper-2: #252522;
   --sidebar: #141412;
   --paper-hi: #32322e;
-  --ink: #ece5d5;
+  --ink: #e9dcc0;
   --ink-dim: #aaa395;
   --ink-soft: #7d786d;
-  --rule-c: #ece5d5;
-  --rule-soft: rgba(236, 229, 213, 0.22);
-  --rule-softer: rgba(236, 229, 213, 0.10);
+  --rule-c: #e9dcc0;
+  --rule-soft: rgba(233, 220, 192, 0.22);
+  --rule-softer: rgba(233, 220, 192, 0.10);
 
   --tomato: #8ea183;
   --tomato-deep: #a9bd9c;
