@@ -8,6 +8,8 @@ interface CustomFoodFormProps {
   food?: CustomFood
   onSave: () => void
   onCancel: () => void
+  /** With it, a new food can be saved and logged in one go: told the food once it is saved. */
+  onSaveAndLog?: (food: CustomFood) => void
 }
 
 const MICRO_FIELDS = [
@@ -24,7 +26,9 @@ function numericField(value: string): number | null {
   return isNaN(n) ? null : n
 }
 
-export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) {
+export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomFoodFormProps) {
+  // Set by "Save and log" just before the form is sent, so the one save path serves both buttons
+  const logAfterSave = useRef(false)
   const isEdit = !!food
   const createFood = useCreateCustomFood()
   const updateFood = useUpdateCustomFood()
@@ -108,6 +112,9 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    // Which button sent the form: read once, so a failed check does not leave it set for the next plain save
+    const andLog = logAfterSave.current
+    logAfterSave.current = false
 
     if (!name.trim()) { setError('Name is required.'); return }
     const sg = numericField(servingGrams)
@@ -150,11 +157,16 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
       if (isEdit && food) {
         await updateFood.mutateAsync({ id: food.id, updates: payload })
       } else {
-        await createFood.mutateAsync(payload)
+        const created = await createFood.mutateAsync(payload)
+        if (andLog && onSaveAndLog) {
+          onSaveAndLog(created)
+          return
+        }
       }
       onSave()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save food.')
+      logAfterSave.current = false
     }
   }
 
@@ -338,7 +350,7 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
         <p className="text-sm text-red-500">{error}</p>
       )}
 
-      <div className="flex gap-3 pt-1">
+      <div className="flex gap-3 pt-1 flex-wrap">
         <button
           type="button"
           onClick={onCancel}
@@ -353,6 +365,16 @@ export function CustomFoodForm({ food, onSave, onCancel }: CustomFoodFormProps) 
         >
           {isPending ? 'Saving…' : isEdit ? 'Update Food' : 'Save Food'}
         </button>
+        {!isEdit && onSaveAndLog && (
+          <button
+            type="submit"
+            disabled={isPending}
+            onClick={() => { logAfterSave.current = true }}
+            className="basis-full rounded-[--radius-btn] border border-primary py-2.5 text-sm font-semibold text-primary hover:opacity-90 disabled:opacity-50 transition-opacity"
+          >
+            Save and log one serving
+          </button>
+        )}
       </div>
     </form>
   )
