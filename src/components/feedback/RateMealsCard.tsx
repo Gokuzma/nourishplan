@@ -2,15 +2,10 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useUnratedCookedMeals, useRateMeal } from '../../hooks/useRatings'
-import { MealRatingRow } from './MealRatingRow'
-
-function todayUTC(): string {
-  const now = new Date()
-  const y = now.getUTCFullYear()
-  const m = String(now.getUTCMonth() + 1).padStart(2, '0')
-  const d = String(now.getUTCDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
+import { MealRatingRow, type RatingFollowUp } from './MealRatingRow'
+import { useQueryClient } from '@tanstack/react-query'
+import { postSystemNote } from '../../utils/systemNote'
+import { localToday } from '../../utils/localDate'
 
 export function RateMealsCard() {
   const { session } = useAuth()
@@ -18,10 +13,12 @@ export function RateMealsCard() {
   const householdId = membership?.household_id
   const userId = session?.user.id
 
-  const today = todayUTC()
+  // The household's own day (L-095): cooks and ratings are dated by it
+  const today = localToday()
 
   const { data: unratedMeals = [] } = useUnratedCookedMeals(householdId, userId, today)
   const rateMeal = useRateMeal()
+  const queryClient = useQueryClient()
 
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
   const [fadeOut, setFadeOut] = useState(false)
@@ -41,15 +38,20 @@ export function RateMealsCard() {
     }
   }
 
-  function handleRate(recipeId: string, rating: number) {
+  function handleRate(recipeId: string, rating: number, followUp?: RatingFollowUp) {
     if (!householdId || !userId) return
     const meal = unratedMeals.find(m => m.recipeId === recipeId)
     if (!meal) return
     rateMeal.mutate(
-      { householdId, recipeId, recipeName: meal.recipeName, rating, userId },
+      { householdId, recipeId, recipeName: meal.recipeName, rating, userId, feedback: followUp?.feedback, deleteRequested: followUp?.deleteRequested },
       {
         onSuccess: () => {
           setSavedIds(prev => new Set([...prev, recipeId]))
+          // Asking for a recipe to go is said to the household, with the reason given
+          if (followUp?.deleteRequested) {
+            postSystemNote(householdId, userId, `asked to delete recipe: ${meal.recipeName}${followUp.feedback ? ` (${followUp.feedback.slice(0, 300)})` : ''}`)
+              .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', householdId] }))
+          }
         },
       }
     )

@@ -635,3 +635,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The timer effect depended on a Map and a callback rebuilt on every render, so it re-ran every render; with the time already up it called the completion handler each time, which set state (a fresh alert object) and caused the next render.
 **Rule:** An effect that acts when a deadline has passed must record that it has acted (a ref keyed on the deadline, or clearing the deadline) before it sets any state, and must not depend on values rebuilt every render. Test the already-expired case: load the page with the deadline in the past and count the firings.
 **Applies to:** `src/pages/CookModePage.tsx`, `src/components/cook/CookCornerTimer.tsx`, any countdown, reminder or "expired" effect.
+
+### L-095: "Today" is the household's local day everywhere, never the UTC date
+**Bug:** The "rate tonight's dinner" card never appeared in the evening. It looked for cooks dated with the UTC date, which from early evening local time is already tomorrow, while cooks and ratings are saved under the local date.
+**Root cause:** One component built its own `todayUTC()` instead of using `localToday()`; it also asked only the person who recorded the cook, and was mounted in the desktop layout only.
+**Rule:** Any date compared with `log_date`, `rated_at` or a plan day comes from `localToday()` / `todayString()`. Never build a date from `getUTC*` or `toISOString().slice(0, 10)` in the app. When a card is added to Today, add it to both the desktop and the mobile layout.
+**Applies to:** `src/components/feedback/RateMealsCard.tsx`, `src/hooks/useRatings.ts`, `src/pages/HomePage.tsx`, any new "today's …" query.

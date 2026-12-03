@@ -15,7 +15,6 @@ export function useUnratedCookedMeals(
         .from('spend_logs')
         .select('recipe_id')
         .eq('household_id', householdId!)
-        .eq('logged_by', userId!)
         .eq('log_date', today!)
         .eq('source', 'cook')
         .not('recipe_id', 'is', null)
@@ -60,6 +59,9 @@ export function useRateMeal() {
       recipeName: string
       rating: number
       userId: string
+      /** With a low rating: what could be better, and whether the recipe should go. */
+      feedback?: string
+      deleteRequested?: boolean
     }) => {
       const today = localToday()
       const { error } = await supabase
@@ -71,7 +73,9 @@ export function useRateMeal() {
           rated_by_user_id: params.userId,
           rating: params.rating,
           rated_at: today,
-        })
+          feedback: params.feedback ? params.feedback : null,
+          delete_requested: !!params.deleteRequested,
+        } as never)
       if (error) throw error
     },
     onSuccess: (_data, params) => {

@@ -14,6 +14,8 @@ import { Nameplate, StoryHead, Rule } from '../components/editorial'
 import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
 import { NO_FILTERS, filterRecipes, type RecipeFilters } from '../utils/recipeFilters'
+import { postSystemNote } from '../utils/systemNote'
+import { useQueryClient } from '@tanstack/react-query'
 
 function relativeTime(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime()
@@ -36,6 +38,7 @@ export function RecipesPage() {
   const { data: recipes, isPending } = useRecipes()
   const createRecipe = useCreateRecipe()
   const deleteRecipe = useDeleteRecipe()
+  const queryClient = useQueryClient()
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   // Search, filters and sort order for the list
   // The search, filters and sort are kept for the visit, so coming back from a
@@ -82,7 +85,12 @@ export function RecipesPage() {
 
   async function handleDelete(id: string) {
     try {
+      const name = recipes?.find(recipe => recipe.id === id)?.name
       await deleteRecipe.mutateAsync(id)
+      if (name) {
+        postSystemNote(membership?.household_id, session?.user.id, `deleted recipe: ${name}`)
+          .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', membership?.household_id] }))
+      }
       setDeleteConfirm(null)
     } catch {
       // The confirmation stays open and says so (see below): a failed delete is never silent
