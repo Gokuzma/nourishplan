@@ -13,6 +13,8 @@ import { Nameplate, StoryHead, Folio } from '../components/editorial'
 import { Icon } from '../components/Icon'
 import { categorizeFoodName } from '../utils/groceryGeneration'
 import { SplitItemModal } from '../components/inventory/SplitItemModal'
+import { MyFoodsPanel } from '../components/food/MyFoodsPanel'
+import { useCustomFoods } from '../hooks/useCustomFoods'
 
 // The marks an item carries, then kinds of food worked out from its name the
 // way the grocery list files it
@@ -43,6 +45,9 @@ const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' |
 
 export function InventoryPage() {
   const [activeTab, setActiveTab] = useState<StorageLocation>('pantry')
+  // The household's own foods are a fourth tab: not stock, so the stock's list and tools give way to them
+  const [showFoods, setShowFoods] = useState(false)
+  const { data: myFoods = [] } = useCustomFoods()
   const updateItem = useUpdateInventoryItem()
   const [showAddModal, setShowAddModal] = useState(false)
   const [showBulkAdd, setShowBulkAdd] = useState(false)
@@ -243,16 +248,27 @@ export function InventoryPage() {
               type="button"
               id={`tab-${tab.value}`}
               role="tab"
-              aria-selected={activeTab === tab.value}
+              aria-selected={!showFoods && activeTab === tab.value}
               aria-controls={`panel-${tab.value}`}
-              onClick={() => setActiveTab(tab.value)}
-              className={`t ${activeTab === tab.value ? 'active' : ''}`}
+              onClick={() => { setShowFoods(false); setActiveTab(tab.value) }}
+              className={`t ${!showFoods && activeTab === tab.value ? 'active' : ''}`}
             >
               <Icon name={tab.icon} size={16} />
               <span>{tab.label}</span>
               <span className="n">{counts[tab.value]}</span>
             </button>
           ))}
+          <button
+            type="button"
+            id="tab-foods"
+            role="tab"
+            aria-selected={showFoods}
+            onClick={() => setShowFoods(true)}
+            className={`t ${showFoods ? 'active' : ''}`}
+          >
+            <span>My foods</span>
+            <span className="n">{myFoods.length}</span>
+          </button>
         </div>
         <div className="flex items-center gap-2 flex-wrap no-print pb-2">
           <button
@@ -309,6 +325,9 @@ export function InventoryPage() {
         </div>
       </div>
 
+      {showFoods && <MyFoodsPanel />}
+
+      <div style={{ display: showFoods ? 'none' : undefined }}>
       {/* Section heading: column header row (eyebrows) — desktop only */}
       <div
         className="hidden md:grid mt-4"
@@ -433,6 +452,7 @@ export function InventoryPage() {
             </div>
           </div>
         )}
+      </div>
       </div>
 
       {/* Folio — desktop only */}
