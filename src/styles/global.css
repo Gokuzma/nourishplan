@@ -72,6 +72,11 @@
   --on-accent: #fafaf9;
   --on-accent-dark: #282220;
 
+  /* The "use soon" band on the inventory page */
+  --urgent-bg: var(--sky);
+  --urgent-ink: var(--on-accent-dark);
+  --urgent-stamp: rgba(250, 250, 249, 0.6);
+
   --accent: var(--tomato);
   --accent-2: var(--chartreuse);
   --grain-opacity: 0.1;
@@ -119,6 +124,11 @@
   --tomato: #8ea183;
   --tomato-deep: #a9bd9c;
   --leaf: #94ab91;
+
+  /* Rust, not salmon: the band is a warning, not a light patch on a dark page */
+  --urgent-bg: #8a4b2e;
+  --urgent-ink: #f3e7d6;
+  --urgent-stamp: rgba(0, 0, 0, 0.22);
 }
 
 @layer base {
