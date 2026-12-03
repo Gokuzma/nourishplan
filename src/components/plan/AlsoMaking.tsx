@@ -281,8 +281,10 @@ function EntryForm({ recipeName, initialBatches, initialNote, onSave, onCancel }
  * The words of a plain thing to make (no recipe behind it), struck through
  * once made, with a way to reword it in place. Shown on the plan and on Today.
  */
-export function PlainExtraTitle({ entry, className }: { entry: PlanExtraWithRecipe; className?: string }) {
+export function PlainExtraTitle({ entry, className, icons = false }: { entry: PlanExtraWithRecipe; className?: string; /** A pencil and a garbage can in place of the word Edit (Today, where there is no × to remove it). */ icons?: boolean }) {
   const updateExtra = useUpdatePlanExtra()
+  const removeExtra = useRemovePlanExtra()
+  const [removing, setRemoving] = useState(false)
   const [editing, setEditing] = useState(false)
   const [words, setWords] = useState(entry.title ?? '')
 
@@ -311,7 +313,31 @@ export function PlainExtraTitle({ entry, className }: { entry: PlanExtraWithReci
   return (
     <>
       <span className={`${className ?? ''} ${entry.made_at ? 'line-through' : ''}`} data-testid="also-making-note">{entry.title ?? 'Something to make'}</span>
-      <button type="button" onClick={() => { setWords(entry.title ?? ''); setEditing(true) }} className="text-primary underline text-xs" aria-label={`Edit ${entry.title ?? 'this'}`}>Edit</button>
+      {!icons && (
+        <button type="button" onClick={() => { setWords(entry.title ?? ''); setEditing(true) }} className="text-primary underline text-xs" aria-label={`Edit ${entry.title ?? 'this'}`}>Edit</button>
+      )}
+      {icons && !removing && (
+        <>
+          <button type="button" onClick={() => { setWords(entry.title ?? ''); setEditing(true) }} className="p-1.5 text-text/40 hover:text-text transition-colors shrink-0" aria-label={`Edit ${entry.title ?? 'this'}`}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" /></svg>
+          </button>
+          <button type="button" onClick={() => setRemoving(true)} className="p-1.5 text-text/30 hover:text-red-400 transition-colors shrink-0" aria-label={`Remove ${entry.title ?? 'this'}`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </button>
+        </>
+      )}
+      {icons && removing && (
+        <span className="flex items-center gap-2 text-xs">
+          <span className="text-text/60">Remove it?</span>
+          <button type="button" className="btn btn-sm" disabled={removeExtra.isPending} onClick={() => removeExtra.mutate(entry.id)}>Yes, remove</button>
+          <button type="button" className="btn btn-sm" onClick={() => setRemoving(false)}>Keep it</button>
+        </span>
+      )}
     </>
   )
 }
