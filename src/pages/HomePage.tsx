@@ -461,8 +461,24 @@ export function HomePage() {
   const breadSlicesOf = (slot: (typeof allSlots)[number]) =>
     sandwichSlices(slot.meals?.name, cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart).groups.flatMap(group => group.people))
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
+  // A meal that eats the leftovers of an earlier one: nothing to cook. The day its batch was cooked, when that is on record
+  const leftoversOf = (slot: (typeof allSlots)[number]) => {
+    if (!slot.meal_id || isCookedSlot(slot) || !(slot.fill_source === 'leftover' || slot.leftover_of_day != null)) return null
+    const source = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart).cooked
+    const recipeId = source.id !== slot.id ? slotRecipeId(source) : slotRecipeId(slot)
+    const dates = recipeId ? cookRows.filter(row => cookFor(row, recipeId, source.id !== slot.id ? source.id : undefined)).map(row => row.log_date).sort() : []
+    return { cookedDate: dates.at(-1) ?? null }
+  }
   const markCookedFor = (slot: (typeof allSlots)[number]) => {
     const recipeId = slotRecipeId(slot)
+    const leftovers = leftoversOf(slot)
+    if (leftovers) {
+      return (
+        <p data-testid="cooked-earlier" style={{ fontSize: 12, color: 'var(--ink-dim)', marginTop: 6 }}>
+          {leftovers.cookedDate ? `Leftovers: cooked on ${weekdayOf(leftovers.cookedDate)} ✓` : 'Leftovers: nothing to cook'}
+        </p>
+      )
+    }
     if (!recipeId || !isCookedSlot(slot)) return null
     // Made on an evening before: said so, whichever day is shown
     const cooked = cookedOn(slot)
@@ -584,6 +600,7 @@ export function HomePage() {
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
       cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
       isMadeFor={(slotId, recipeId) => cookRows.some(row => row.log_date === selectedDate && cookFor(row, recipeId, slotId))}
+      madeEarlier={slotId => cookRows.some(row => row.log_date < selectedDate && !!row.slot_ids?.includes(slotId))}
       renderMade={(slot, scale, startConfirming, slotIds) => (selectedDate === todayString() && slotRecipeId(slot)
         ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} startConfirming={startConfirming} slotIds={slotIds} />
         : null)}
@@ -1039,7 +1056,7 @@ export function HomePage() {
                     </div>
                   )}
                   {whoAndHowMuch(tonightSlot)}
-                  {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && (
+                  {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && !leftoversOf(tonightSlot) && (
                     <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                       Cook this →
                     </Link>
@@ -1130,7 +1147,7 @@ export function HomePage() {
                   {mealTitle(tonightSlot, isOpenSlot(tonightSlot) ? 'Decide on the day' : '—')}
                 </div>
                 {whoAndHowMuch(tonightSlot)}
-                {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && (
+                {tonightSlot.meal_id && !isCookedAlready(tonightSlot) && !leftoversOf(tonightSlot) && (
                   <Link to={tonightCookLink} className="btn btn-primary btn-sm mt-3 inline-flex no-underline">
                     Cook this →
                   </Link>

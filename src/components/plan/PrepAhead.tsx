@@ -23,6 +23,8 @@ interface PrepAheadProps {
   cookLink?: (slot: SlotWithMeal, scale: number) => string
   /** Whether a planned meal's recipe is recorded as cooked for it on the day shown. */
   isMadeFor?: (slotId: string, recipeId: string) => boolean
+  /** Whether a planned meal was already made on an earlier day (both mornings' oats made in one go): nothing left to prep. */
+  madeEarlier?: (slotId: string) => boolean
   /** The cooked mark of a prep: the button to mark it made without cook mode, then when it was cooked and the way to undo that. With a scale, for several days made at once. */
   renderMade?: (slot: SlotWithMeal, scale?: number, startConfirming?: boolean, slotIds?: string[]) => ReactNode
 }
@@ -36,7 +38,7 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  * the night before (overnight oats), and the day after's, which can be done
  * in the same go. A recipe is marked on its own page ("Prep the night before").
  */
-export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, isMadeFor, renderMade }: PrepAheadProps) {
+export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, isMadeFor, madeEarlier, renderMade }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -61,7 +63,9 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
       .filter(notice => !done.includes(`${weekStart}:${notice.slotId}`))
       // Ticked off on anyone's device: done for the household
       .filter(notice => !shared.keys.includes(`prep:${weekStart}:${notice.slotId}`))
-  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done, shared.keys])
+      // Made on an earlier day, with another day's batch: it is not asked for again (L-097)
+      .filter(notice => !madeEarlier?.(notice.slotId))
+  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done, shared.keys, madeEarlier])
 
   // Something started tonight (a marinade, a soak) is ticked off: it goes from this device's list,
   // and the household's board says who did it
