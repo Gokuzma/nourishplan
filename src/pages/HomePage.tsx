@@ -35,6 +35,7 @@ import { sandwichSlices } from '../utils/cookScale'
 import { convertQuantity, unitsForLog } from '../utils/portionUnits'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
+import { useSlotSkips, useSkipSlot, useRestoreSlot } from '../hooks/useSlotSkips'
 import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
 import { ManagedMembersLog } from '../components/log/ManagedMembersLog'
@@ -323,7 +324,14 @@ export function HomePage() {
 
   const dayIndex = getDayIndex(selectedDate, weekStart)
   const daySlots = allSlots.filter(s => s.day_index === dayIndex && s.meal_id != null)
-  const unloggedSlots = getUnloggedSlots(daySlots, logs)
+  // Planned meals put away for the day (nobody had the fig bars): off this journal's list, the plan untouched
+  const { data: slotSkips = [] } = useSlotSkips(selectedDate)
+  const skipSlot = useSkipSlot()
+  const restoreSlot = useRestoreSlot()
+  const skipsOf = (slotId: string) => slotSkips.filter(skip => skip.slot_id === slotId && (skip.member_id === null || skip.member_id === selectedMemberId))
+  const notLoggedSlots = getUnloggedSlots(daySlots, logs)
+  const unloggedSlots = notLoggedSlots.filter(slot => skipsOf(slot.id).length === 0)
+  const skippedSlots = notLoggedSlots.filter(slot => skipsOf(slot.id).length > 0)
 
   // Tonight — find dinner-ish slot for selected day, prefer Dinner > Supper > Lunch.
   // A dinner left open to decide on the day is tonight's meal too, with no recipe.
@@ -474,6 +482,10 @@ export function HomePage() {
   const cookedAlready = otherCookSlots.filter(isCookedAlready)
   // Made today for one of the next two days (overnight oats, a dish made the day before): cooked already too
   const madeTodayIds = new Set(cookRows.filter(row => row.log_date === selectedDate).map(row => row.recipe_id))
+  // Everything of tonight's is cooked: what comes tomorrow is the thing to read first
+  // (a meal whose hour has gone by without being cooked does not hold it back)
+  const tonightAllCooked = selectedDate === todayString() && !tonightSlot && cookedAlready.length > 0
+    && stillToCook.every(slot => slot.slot_name in mealOverHours && new Date().getHours() >= mealOverHours[slot.slot_name])
   const otherCooking = otherCookSlots.length > 0 && (
     <div className="py-2" data-testid="other-cooking">
       {stillToCook.length > 0 && <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>}
@@ -549,8 +561,8 @@ export function HomePage() {
     <PrepAhead slots={aheadSlots} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} renderMeal={slot => mealTitle(slot)}
       cookLink={(slot, scale) => `/cook/${slot.meal_id}?slotId=${slot.id}&scale=${scale.toFixed(2)}`}
       madeRecipeIds={madeTodayIds}
-      renderMade={slot => (selectedDate === todayString() && slotRecipeId(slot)
-        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={aheadScales.get(slot.id)} />
+      renderMade={(slot, scale) => (selectedDate === todayString() && slotRecipeId(slot)
+        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} />
         : null)}
     />
   )
@@ -801,6 +813,9 @@ export function HomePage() {
       {/* A note someone else left since this device last looked */}
       <NewNotesFlag />
 
+      {/* How was what was cooked today: asked of everyone, until they answer */}
+      {dayOffset === 0 && <div className="px-4 pt-3"><RateMealsCard /></div>}
+
       {/* Date picker + member selector — controls row */}
       <div className="flex items-center justify-between gap-3 flex-wrap mt-4 mb-2 no-print">
         <div className="flex items-center gap-3">
@@ -960,6 +975,9 @@ export function HomePage() {
               <DailyLogList
                 logs={logs}
                 unloggedSlots={unloggedSlots}
+                skippedSlots={skippedSlots}
+                onSkip={(slot, forEveryone) => skipSlot.mutate({ slotId: slot.id, date: selectedDate, memberId: forEveryone ? null : selectedMemberId ?? null })}
+                onRestore={slot => restoreSlot.mutate(skipsOf(slot.id).map(skip => skip.id))}
                 onLogMeal={slot => setLogMealSlot(slot)}
                 onEditLog={log => setEditLog(log)}
                 onDeleteLog={handleDeleteLog}
@@ -981,6 +999,7 @@ export function HomePage() {
 
             {thawSection}
 
+            {tonightAllCooked && tomorrowSection}
             {tonightSlot && (
               <>
                 <SectionHead label={headlineLabel} aux={tonightSlot.slot_name.toUpperCase()} />
@@ -1016,11 +1035,8 @@ export function HomePage() {
 
             {alsoMakingSection}
 
-            {tomorrowSection}
+            {!tonightAllCooked && tomorrowSection}
 
-            <div className="py-3">
-              <RateMealsCard />
-            </div>
           </div>
         </div>
 
@@ -1063,6 +1079,9 @@ export function HomePage() {
             <DailyLogList
               logs={logs}
               unloggedSlots={unloggedSlots}
+              skippedSlots={skippedSlots}
+              onSkip={(slot, forEveryone) => skipSlot.mutate({ slotId: slot.id, date: selectedDate, memberId: forEveryone ? null : selectedMemberId ?? null })}
+              onRestore={slot => restoreSlot.mutate(skipsOf(slot.id).map(skip => skip.id))}
               onLogMeal={slot => setLogMealSlot(slot)}
               onEditLog={log => setEditLog(log)}
               onDeleteLog={handleDeleteLog}
@@ -1076,6 +1095,7 @@ export function HomePage() {
 
           {thawSection}
 
+          {tonightAllCooked && tomorrowSection}
           {tonightSlot && (
             <>
               <SectionHead label={headlineLabel} aux={tonightSlot.slot_name.toUpperCase()} />
@@ -1105,7 +1125,7 @@ export function HomePage() {
 
           {alsoMakingSection}
 
-          {tomorrowSection}
+          {!tonightAllCooked && tomorrowSection}
 
           <LeftoverNudge />
 

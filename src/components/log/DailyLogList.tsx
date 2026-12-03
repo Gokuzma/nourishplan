@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { LogEntryItem } from './LogEntryItem'
 import type { FoodLog } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -14,6 +15,11 @@ interface DailyLogListProps {
    * the plan does not say.
    */
   plannedPortion?: (slot: SlotWithMeal) => string | null
+  /** Puts a planned meal away for the day: from this journal, or from everyone's when nobody had it. */
+  onSkip?: (slot: SlotWithMeal, forEveryone: boolean) => void
+  /** Planned meals put away for the day, and the way to bring one back. */
+  skippedSlots?: SlotWithMeal[]
+  onRestore?: (slot: SlotWithMeal) => void
 }
 
 /**
@@ -27,12 +33,17 @@ export function DailyLogList({
   onEditLog,
   onDeleteLog,
   plannedPortion,
+  onSkip,
+  skippedSlots = [],
+  onRestore,
 }: DailyLogListProps) {
+  // The planned meal being put away: asked whether it is for this journal or for everyone
+  const [skipping, setSkipping] = useState<string | null>(null)
   const sortedLogs = [...logs].sort(
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
   )
 
-  const hasContent = sortedLogs.length > 0 || unloggedSlots.length > 0
+  const hasContent = sortedLogs.length > 0 || unloggedSlots.length > 0 || skippedSlots.length > 0
 
   if (!hasContent) {
     return (
@@ -61,27 +72,61 @@ export function DailyLogList({
             <p className="text-xs text-text/40 font-medium uppercase tracking-wide mt-2 mb-1">Planned (not logged)</p>
           )}
           {unloggedSlots.map(slot => (
-            <button
-              key={slot.id}
-              onClick={() => onLogMeal(slot)}
-              className="w-full text-left bg-surface rounded-[--radius-card] p-3 border border-dashed border-secondary/60 hover:border-primary/50 transition-colors"
-              aria-label={`Log planned meal: ${slot.meals?.name ?? 'Unknown'} for ${slot.slot_name}`}
-            >
-              <div className="flex items-center justify-between">
-                <div className="min-w-0">
-                  <span className="text-xs text-text/50">{slot.slot_name}</span>
-                  <p className="text-sm text-text/70 font-medium mt-0.5">
-                    {slot.meals?.name ?? 'Meal removed'}
-                  </p>
-                  {plannedPortion?.(slot) && (
-                    <p className="text-xs text-text/50 mt-0.5" data-testid="planned-portion">{plannedPortion(slot)}</p>
-                  )}
-                </div>
-                <span className="shrink-0 ml-3 w-5 h-5 border border-primary/40 text-primary flex items-center justify-center" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M7 1.5v11M1.5 7h11" /></svg></span>
+            <div key={slot.id} className="bg-surface rounded-[--radius-card] border border-dashed border-secondary/60 hover:border-primary/50 transition-colors">
+              <div className="flex items-stretch">
+                <button
+                  onClick={() => onLogMeal(slot)}
+                  className="flex-1 min-w-0 text-left p-3"
+                  aria-label={`Log planned meal: ${slot.meals?.name ?? 'Unknown'} for ${slot.slot_name}`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="min-w-0">
+                      <span className="text-xs text-text/50">{slot.slot_name}</span>
+                      <p className="text-sm text-text/70 font-medium mt-0.5">
+                        {slot.meals?.name ?? 'Meal removed'}
+                      </p>
+                      {plannedPortion?.(slot) && (
+                        <p className="text-xs text-text/50 mt-0.5" data-testid="planned-portion">{plannedPortion(slot)}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 ml-3 w-5 h-5 border border-primary/40 text-primary flex items-center justify-center" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M7 1.5v11M1.5 7h11" /></svg></span>
+                  </div>
+                </button>
+                {onSkip && (
+                  <button
+                    type="button"
+                    onClick={() => setSkipping(skipping === slot.id ? null : slot.id)}
+                    className="shrink-0 px-3 text-text/40 hover:text-text border-l border-dashed border-secondary/60"
+                    aria-label={`Not eaten: put ${slot.meals?.name ?? 'this meal'} away`}
+                  >
+                    <svg width="10" height="10" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M2 2l10 10M12 2L2 12" /></svg>
+                  </button>
+                )}
               </div>
-            </button>
+              {onSkip && skipping === slot.id && (
+                <div className="flex items-center gap-2 flex-wrap px-3 pb-3 text-xs" data-testid="skip-choice">
+                  <span className="text-text/60">Not eaten?</span>
+                  <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, false) }}>Just this journal</button>
+                  <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, true) }}>Nobody had it</button>
+                  <button type="button" className="underline text-text/50" onClick={() => setSkipping(null)}>Cancel</button>
+                </div>
+              )}
+            </div>
           ))}
         </>
+      )}
+
+      {/* Put away for the day: still on the plan, and brought back with a tap */}
+      {skippedSlots.length > 0 && (
+        <div className="text-xs text-text/50 mt-1" data-testid="skipped-slots">
+          <span className="uppercase tracking-wide font-medium text-text/40">Not eaten</span>
+          {skippedSlots.map(slot => (
+            <span key={slot.id} className="block mt-1">
+              <span className="line-through">{slot.slot_name}: {slot.meals?.name ?? 'Meal'}</span>
+              {onRestore && <button type="button" className="underline ml-2" onClick={() => onRestore(slot)}>Bring back</button>}
+            </span>
+          ))}
+        </div>
       )}
     </div>
   )

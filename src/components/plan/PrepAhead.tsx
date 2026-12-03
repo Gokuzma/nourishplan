@@ -22,8 +22,8 @@ interface PrepAheadProps {
   cookLink?: (slot: SlotWithMeal, scale: number) => string
   /** Recipes recorded as cooked on the day shown: one made ahead tonight says so. */
   madeRecipeIds?: Set<string>
-  /** Drawn under a prep made already: when it was cooked, and the way to undo that. */
-  renderMade?: (slot: SlotWithMeal) => ReactNode
+  /** The cooked mark of a prep: the button to mark it made without cook mode, then when it was cooked and the way to undo that. With a scale, for several days made at once. */
+  renderMade?: (slot: SlotWithMeal, scale?: number) => ReactNode
 }
 
 const DONE_KEY = 'prep-done'
@@ -76,6 +76,11 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   const toDo = notices.filter(notice => !isMade(notice))
   const tonight = toDo.filter(notice => notice.tonight)
   const alsoNow = toDo.filter(notice => !notice.tonight)
+  // The same recipe on more than one of these days: it can be prepped once, for all of them
+  const together = [...new Set(toDo.map(notice => notice.recipeId))]
+    .map(recipeId => toDo.filter(notice => notice.recipeId === recipeId && notice.kind === 'make'))
+    .filter(group => group.length > 1)
+  const madeTogether = new Set(together.flat().map(notice => notice.slotId))
   const row = (notice: (typeof notices)[number]) => {
     const slot = slots.find(candidate => candidate.id === notice.slotId)
     return (
@@ -92,14 +97,11 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
         {notice.kind === 'make' && slot && cookLink && slot.meal_id && (
           <Link to={cookLink(slot, notice.scale)} className="btn btn-sm no-underline mt-1" style={{ display: 'inline-flex' }} aria-label={`Make ${notice.meal} for ${notice.when}`}>Make it →</Link>
         )}
+        {/* Made without cook mode: marked here. One made for several days is marked once, below, for all of them */}
+        {notice.kind === 'make' && slot && !madeTogether.has(notice.slotId) && renderMade?.(slot)}
       </div>
     )
   }
-
-  // The same recipe on more than one of these days: it can be prepped once, for all of them
-  const together = [...new Set(toDo.map(notice => notice.recipeId))]
-    .map(recipeId => toDo.filter(notice => notice.recipeId === recipeId && notice.kind === 'make'))
-    .filter(group => group.length > 1)
 
   return (
     <div data-testid="prep-ahead">
@@ -122,6 +124,10 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
             return first?.meal_id
               ? <Link to={`${cookLink(first, group.reduce((sum, notice) => sum + notice.scale, 0))}&also=${group.slice(1).map(notice => notice.slotId).join(',')}`} className="btn btn-sm no-underline" aria-label={`Make ${group[0].meal} for all of them, step by step`}>Make {group.length === 2 ? 'both' : `all ${group.length}`} together: ×{Math.round(group.reduce((sum, notice) => sum + notice.scale, 0) * 10) / 10} →</Link>
               : null
+          })()}
+          {(() => {
+            const first = slots.find(slot => slot.id === group[0].slotId)
+            return first ? renderMade?.(first, group.reduce((sum, notice) => sum + notice.scale, 0)) : null
           })()}
           </div>
         ))}
