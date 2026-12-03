@@ -133,7 +133,7 @@ export function RecipeSuggestions({ recipeId, recipeName, servings, ingredients,
   const raterName = (userId: string | null) => members.find(member => member.user_id === userId)?.profiles?.display_name ?? 'Someone'
   async function markAddressed(ids: string[]) {
     await supabase.from('recipe_ratings').update({ addressed_at: new Date().toISOString() } as never).in('id', ids)
-    queryClient.invalidateQueries({ queryKey: ['recipe-feedback', recipeId] })
+    queryClient.invalidateQueries({ queryKey: ['recipe-feedback'] })
   }
 
   const [mode, setMode] = useState<Mode | null>(null)

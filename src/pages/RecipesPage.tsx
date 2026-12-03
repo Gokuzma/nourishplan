@@ -15,7 +15,8 @@ import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
 import { NO_FILTERS, filterRecipes, type RecipeFilters } from '../utils/recipeFilters'
 import { postSystemNote } from '../utils/systemNote'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
 
 function relativeTime(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime()
@@ -61,7 +62,27 @@ export function RecipesPage() {
   }
   const recipeIds = useMemo(() => (recipes ?? []).map(recipe => recipe.id), [recipes])
   const facts = useRecipeFacts(recipeIds)
-  const shownRecipes = useMemo(() => filterRecipes(recipes ?? [], filters, facts), [recipes, filters, facts])
+  // Recipes with feedback from the table that nobody has dealt with yet (a low rating, or something written)
+  const { data: toFixIds = [] } = useQuery({
+    queryKey: ['recipe-feedback', 'open', membership?.household_id],
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await supabase
+        .from('recipe_ratings')
+        .select('recipe_id, rating, feedback, addressed_at' as 'recipe_id, rating')
+        .eq('household_id', membership!.household_id)
+        .is('addressed_at' as 'recipe_id', null)
+      if (error) throw error
+      const rows = (data ?? []) as unknown as { recipe_id: string; rating: number; feedback: string | null }[]
+      return [...new Set(rows.filter(row => row.feedback || row.rating <= 3).map(row => row.recipe_id))]
+    },
+    enabled: !!membership?.household_id,
+  })
+  const toFix = useMemo(() => new Set(toFixIds.filter(id => (recipes ?? []).some(recipe => recipe.id === id))), [toFixIds, recipes])
+  const [fixOnly, setFixOnly] = useState(false)
+  const shownRecipes = useMemo(() => {
+    const shown = filterRecipes(recipes ?? [], filters, facts)
+    return fixOnly && toFix.size > 0 ? shown.filter(recipe => toFix.has(recipe.id)) : shown
+  }, [recipes, filters, facts, fixOnly, toFix])
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [fillGapsOpen, setFillGapsOpen] = useState(false)
   const [discoverOpen, setDiscoverOpen] = useState(false)
@@ -122,6 +143,19 @@ export function RecipesPage() {
 
       {/* Toolbar */}
       <div className="flex items-center justify-end gap-2 flex-wrap mt-4 mb-2 no-print">
+        {/* Feedback waiting on a recipe: a count to clear, and the way to those recipes */}
+        {toFix.size > 0 && (
+          <button
+            onClick={() => setFixOnly(only => !only)}
+            aria-pressed={fixOnly}
+            className="btn btn-sm"
+            data-testid="recipes-to-fix"
+            style={{ borderColor: 'var(--sky)', color: fixOnly ? 'var(--on-accent-dark)' : 'var(--ink)', background: fixOnly ? 'var(--sky)' : undefined }}
+          >
+            <span aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: fixOnly ? 'var(--on-accent-dark)' : 'var(--sky)', color: fixOnly ? 'var(--sky)' : 'var(--on-accent-dark)', fontSize: 11, fontWeight: 700, marginRight: 6 }}>{toFix.size}</span>
+            {fixOnly ? 'Show all recipes' : `${toFix.size === 1 ? 'Recipe' : 'Recipes'} to fix`}
+          </button>
+        )}
         <button
           onClick={() => setHelperOpen(true)}
           className="btn btn-sm"
@@ -197,6 +231,7 @@ export function RecipesPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="serif text-lg" style={{ letterSpacing: '-0.01em' }}>{recipe.name}</span>
                     {recipe.freezer_friendly === true && <FreezerBadge variant="compact" />}
+                    {toFix.has(recipe.id) && <span className="mono" data-testid="recipe-has-feedback" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '1px 6px', background: 'var(--sky)', color: 'var(--on-accent-dark)' }}>Feedback to work in</span>}
                   </div>
                   {recipe.description && (
                     <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>{recipe.description}</p>
