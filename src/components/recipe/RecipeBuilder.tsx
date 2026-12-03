@@ -44,6 +44,7 @@ import { AddToPlanButton } from './AddToPlanButton'
 import { RecipeEditHelper } from './RecipeEditHelper'
 import { useQueryClient } from '@tanstack/react-query'
 import { queryKeys } from '../../lib/queryKeys'
+import { SuggestInput } from '../SuggestInput'
 
 // Default yield factor when ingredient category is unknown (general cooking loss ~15%)
 const DEFAULT_YIELD_FACTOR = YIELD_FACTORS['vegetables'] // 0.85
@@ -251,19 +252,15 @@ function EditQuantityModal({ ingredient, onConfirm, onCancel }: EditQuantityModa
             </div>
             <div className="flex flex-col gap-1 flex-1">
               <label className="eyebrow" htmlFor="edit-unit">Unit</label>
-              <input
+              <SuggestInput
                 id="edit-unit"
-                type="text"
-                list="ingredient-unit-suggestions"
                 value={unit}
+                options={UNIT_SUGGESTIONS.filter(Boolean)}
                 placeholder="blank = count (2 eggs)"
-                onChange={e => { setUnit(e.target.value); recalcGrams(amount, e.target.value) }}
-                className="px-3 py-2 text-sm"
+                onValueChange={next => { setUnit(next); recalcGrams(amount, next) }}
+                className="w-full px-3 py-2 text-sm"
                 style={{ background: 'transparent', border: '1px solid var(--rule-soft)', color: 'var(--ink)' }}
               />
-              <datalist id="ingredient-unit-suggestions">
-                {UNIT_SUGGESTIONS.filter(Boolean).map(u => <option key={u} value={u} />)}
-              </datalist>
             </div>
           </div>
           <div className="flex flex-col gap-1">
@@ -1092,12 +1089,6 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             )}
           </div>
 
-          {/* Stores datalist for price entry autocomplete */}
-          <datalist id="stores-datalist">
-            {[...new Set((foodPrices ?? []).map(p => p.store).filter(Boolean))].map(store => (
-              <option key={store} value={store} />
-            ))}
-          </datalist>
         </div>
 
         {/* Ingredient list */}

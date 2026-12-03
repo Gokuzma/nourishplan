@@ -5,6 +5,7 @@ import type { BarcodeProduct } from '../../utils/barcodeLookup'
 import { barcodeServingNutrition } from '../../utils/barcodeLookup'
 import { useAddInventoryItem, useUpdateInventoryItem, useInventoryItems } from '../../hooks/useInventory'
 import { ModalCloseButton } from '../ModalCloseButton'
+import { SuggestInput } from '../SuggestInput'
 
 interface AddInventoryItemModalProps {
   isOpen: boolean
@@ -321,19 +322,15 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
               <label className="block text-sm font-medium text-text/70 mb-1" htmlFor="inv-food-name">
                 Item name
               </label>
-              <input
+              <SuggestInput
                 id="inv-food-name"
-                type="text"
                 value={foodName}
-                onChange={e => setFoodName(e.target.value)}
+                onValueChange={setFoodName}
+                options={knownNames}
                 required
-                list="inv-known-names"
                 className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-accent"
                 placeholder="e.g. Chicken breast"
               />
-              <datalist id="inv-known-names">
-                {knownNames.map(n => <option key={n} value={n} />)}
-              </datalist>
             </div>
 
             {/* Quantity + unit */}

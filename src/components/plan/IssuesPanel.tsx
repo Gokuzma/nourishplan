@@ -4,6 +4,7 @@ import { SwapSuggestions } from './SwapSuggestions'
 import type { SlotViolation } from '../../hooks/usePlanViolations'
 import type { MonotonyWarning } from '../../utils/monotonyDetection'
 import type { MissingIngredient } from '../../utils/missingIngredients'
+import { SuggestInput } from '../SuggestInput'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -116,17 +117,16 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
               </div>
               {insteadFor === m.item.id && onUseInstead && (
                 <div className="pl-8 pr-3 pb-2 flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
+                  <SuggestInput
                     value={insteadText}
-                    onChange={event => setInsteadText(event.target.value)}
-                    list="issues-stock-names"
+                    onValueChange={setInsteadText}
+                    options={stockNames}
                     maxLength={200}
                     placeholder="What are you using?"
                     aria-label={`Use instead of ${m.item.food_name}`}
-                    className="flex-1 min-w-[160px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                    wrapperClassName="flex-1 min-w-[160px]"
+                    className="w-full bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                   />
-                  <datalist id="issues-stock-names">{stockNames.map(name => <option key={name} value={name} />)}</datalist>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
