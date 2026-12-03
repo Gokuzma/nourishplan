@@ -629,3 +629,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `servingFields()` in `AddInventoryItemModal` wrote `serving_grams: null` whenever the unit was `units`, and the food search lists only items with a serving weight.
 **Rule:** A form must not null a column it does not show a field for. For counted items the serving weight is size of one / servings in one; keep what was saved when it cannot be worked out. Foods with calories but no serving weight are still loggable, by the serving only (`servingOnly`).
 **Applies to:** `src/components/inventory/AddInventoryItemModal.tsx`, `src/components/food/FoodSearchOverlay.tsx`.
+
+### L-094: An effect that fires on "time is up" must fire once, not on every render
+**Bug:** Cook mode froze on the iPad mid-cook. Once a step's timer had run out and the step was not yet ticked, the page chimed and re-rendered about 20 times a second until it was reloaded.
+**Root cause:** The timer effect depended on a Map and a callback rebuilt on every render, so it re-ran every render; with the time already up it called the completion handler each time, which set state (a fresh alert object) and caused the next render.
+**Rule:** An effect that acts when a deadline has passed must record that it has acted (a ref keyed on the deadline, or clearing the deadline) before it sets any state, and must not depend on values rebuilt every render. Test the already-expired case: load the page with the deadline in the past and count the firings.
+**Applies to:** `src/pages/CookModePage.tsx`, `src/components/cook/CookCornerTimer.tsx`, any countdown, reminder or "expired" effect.
