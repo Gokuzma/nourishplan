@@ -1,3 +1,23 @@
+## START HERE: 2026-12-02, late evening (work moved to the Mac; all on `main`, pushed, live; migrations through 103 applied)
+
+Everything is committed and pushed; nothing of the session's is left only on the Windows machine. Not in git, to set up on the Mac: `.env.local`, the assistant's memory folder, and a dev server (`npx vite --port 5199 --strictPort`, signed in as the sim household). On Windows, `CLAUDE.md` carries the owner's own uncommitted edit and there is an untracked edits folder of his: both stay there, never commit them.
+
+Built this evening:
+- **Cook mode** (L-092, L-094): the automatic step timers are gone (an expired one re-fired every render and froze the page). Steps tick in any order (tap the number); the cook sets timers (`CookCornerTimer`: several at once, named, bottom-left); a step says this week's swap for an ingredient it names; "Change an amount or an ingredient" opens `RecipePeek`; "Who gets how much" folds away under the ingredients (`&also=<slotIds>` for one cook feeding several days); end-of-cook `CookTakeOut` check. Guard tests still require `handleTimerComplete`, `timer_started_at` and the notification banner import in `CookModePage.tsx`; left in place.
+- **Cooking ahead**: recipe `prep_ahead_kind` ('make' | 'start'), `meal_plan_slots.make_day_before`, `slot_sides.make_day_before`; "Cooked on <weekday>" label; a prep made tonight stays in Prep tonight under its own "Cooked already" with Mark as cooked / Undo; one "Make both together" button (the "Prep for both" card was removed on request).
+- **Today**: a cooked dinner no longer heads the page; once tonight is all cooked Tomorrow is listed first; planned meals can be put away as not eaten (`plan_slot_skips`, `useSlotSkips`, member_id null = everyone); log portions are no longer rounded to halves (they match the recipe card).
+- **Ratings** (L-095): the card used the UTC date and only asked the cook; now local date, everyone, both layouts, top of Today. Three stars or fewer asks for feedback and can ask for deletion (`recipe_ratings.feedback`, `delete_requested`).
+- **System notes** on the board (`household_notes.is_system`; a check constraint lists the allowed wordings): completed thaw, completed prep, asked to delete recipe, deleted recipe. Not wanted for cooking or Close the day.
+- **Recipe data**: five recipes had dry rice or noodles with cooked nutrition, corrected; three garlic weights corrected. Four questions are waiting on the household (two rice amounts cooked or dry, one recipe's spices tbsp or tsp, which plain yogurt). Recipe sites refuse automated readers: use the recipe's saved steps.
+- Number boxes ignore the mouse wheel (`src/main.tsx`).
+
+Open:
+- **Dark mode**: a test environment was asked for. Proposed, awaiting a go-ahead: a per-device "try dark mode" switch in The Fine Print on the live app, not a separate site.
+- "Make it" for a made-ahead breakfast: asked to be "like the cook mode"; it already opens cook mode, and a Mark as cooked button was added. Unclear whether that settled it.
+- Written rating feedback is stored but shown nowhere unless deletion is asked for; the end-of-cook receipt's stars save with no follow-up.
+- Feedback log: editing categories and the budget-app link are still open (the owner's call).
+- Deployments: about 86 of 100 in the rolling 24 hours at 21:40 Eastern. Batch pushes (L-087).
+
 ## Added 2026-12-02 (afternoon)
 
 Migrations 089-094 applied. The hosting plan's 100 deployments in 24 hours ran out at about 13:10 local: batch pushes (L-087).
