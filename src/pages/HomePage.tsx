@@ -51,6 +51,7 @@ import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
 import { useSlotSides } from '../hooks/useSlotSides'
 import { useRecipes } from '../hooks/useRecipes'
 import { PlainExtraTitle } from '../components/plan/AlsoMaking'
+import { mealPerServing } from '../utils/planPortions'
 
 function todayString(): string {
   const now = new Date()
@@ -789,9 +790,12 @@ export function HomePage() {
   }
   const plannedPortionText = (slot: SlotWithMeal) => {
     const portion = plannedPortionOf(slot)
-    if (portion === undefined) return null
+    // The calories of that portion, from the meal as planned: what logging it as shown would count
+    const perServing = slot.meals ? mealPerServing(slot.meals).calories : 0
+    const calories = (servings: number) => (perServing > 0 ? ` · ${Math.round(perServing * servings)} kcal` : '')
+    if (portion === undefined) return perServing > 0 ? `1 serving${calories(1)}` : null
     if (portion === null) return 'Not down to eat this meal in the plan'
-    return `${portion.name}'s portion: ${portion.servings} serving${portion.servings === 1 ? '' : 's'}`
+    return `${portion.name}'s portion: ${portion.servings} serving${portion.servings === 1 ? '' : 's'}${calories(portion.servings)}`
   }
 
   // Whose journal is open, when it is not the person's own: what is logged
