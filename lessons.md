@@ -647,3 +647,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `net.http_post` was scheduled with no `timeout_milliseconds` (default 5000), and a quiet hour answers in under a second so the job looked healthy; settings kept per subscription row were only written to the rows that existed when they were chosen.
 **Rule:** Every cron `net.http_post` to a function sets `timeout_milliseconds` (60000). Check `net._http_response` for `timed_out` after adding or changing a job, in an hour that has work. A setting that is one choice per person but stored per device row is copied to a new row when the device is registered.
 **Applies to:** `cron.job` commands (`nourishplan-*`), `supabase/functions/scheduled-tasks`, `src/lib/push.ts`, `src/components/settings/NotificationsSection.tsx`.
+
+### L-097: "Already done" must be asked of every day a thing could have been done on, not only today
+**Bug:** The night after both mornings' overnight oats were made in one go, Prep tonight asked for the second morning's again.
+**Root cause:** The cook was recorded for both planned meals (`spend_logs.slot_ids`), but the prep list only looked at cooks dated the day shown, so yesterday's cook for tomorrow's meal did not count.
+**Rule:** When a record names what it was done for (a slot, an item), a check for "is this done" matches on that name across the days it could have been done, not on today's date. Test a thing done on day 1 for day 3 by looking at day 2.
+**Applies to:** `src/components/plan/PrepAhead.tsx`, `src/pages/HomePage.tsx` (`cookRows`, `isMadeFor`, `madeEarlier`), any made-ahead or batch flow.
