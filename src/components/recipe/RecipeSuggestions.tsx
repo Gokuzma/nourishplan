@@ -15,6 +15,8 @@ interface RecipeSuggestionsProps {
   recipeName: string
   servings: number
   ingredients: { ingredient_id: string; ingredient_name?: string | null; quantity_grams: number }[]
+  /** Opens the helper that changes this recipe itself, with what to say first when it comes from feedback. */
+  onChangeWithHelper?: (opening?: string) => void
   /** Meals the recipe fits; a recipe saved from the suggestions keeps them. */
   mealTypes?: string[]
 }
@@ -87,7 +89,7 @@ function changedRecipeDescription(
  * to make it cheaper. The recipe itself is not changed: ticked suggestions can
  * be saved as a new recipe beside it.
  */
-export function RecipeSuggestions({ recipeId, recipeName, servings, ingredients, mealTypes }: RecipeSuggestionsProps) {
+export function RecipeSuggestions({ recipeId, onChangeWithHelper, recipeName, servings, ingredients, mealTypes }: RecipeSuggestionsProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -244,7 +246,17 @@ export function RecipeSuggestions({ recipeId, recipeName, servings, ingredients,
             ))}
           </ul>
           <div className="flex gap-2 flex-wrap mt-1">
-            {written.length > 0 && <button onClick={() => ask('feedback')} disabled={loading} className="btn btn-sm btn-primary">Work this into the recipe</button>}
+            {written.length > 0 && (
+              <button
+                onClick={() => (onChangeWithHelper
+                  ? onChangeWithHelper(`After eating it we said: ${written.map(row => `"${row.feedback}"`).join(' and ')} Change the recipe to answer that.`)
+                  : ask('feedback'))}
+                disabled={loading}
+                className="btn btn-sm btn-primary"
+              >
+                Work this into the recipe
+              </button>
+            )}
             <button onClick={() => markAddressed(openFeedback.map(row => row.id))} className="btn btn-sm">Mark as dealt with</button>
           </div>
         </div>
@@ -254,6 +266,7 @@ export function RecipeSuggestions({ recipeId, recipeName, servings, ingredients,
         <button onClick={() => ask('have')} disabled={loading} className="btn btn-sm">Use what we have</button>
         <button onClick={() => ask('cheaper')} disabled={loading} className="btn btn-sm">Make it cheaper</button>
         <button onClick={() => ask('protein')} disabled={loading} className="btn btn-sm">Boost protein</button>
+        {onChangeWithHelper && <button onClick={() => onChangeWithHelper()} className="btn btn-sm">Change it with the helper</button>}
       </div>
       {loading && (
         <p className="serif-italic mt-2" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>

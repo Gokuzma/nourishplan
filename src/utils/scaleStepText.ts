@@ -37,14 +37,37 @@ function formatAmount(value: number, unit: string): string {
 
 const PLURALISED = /^(cup|tablespoon|teaspoon|gram|ounce|pound|clove|slice|can|sprig|piece|stick|handful|litre|liter)$/i
 
-/** A step's text with its measured amounts multiplied by `scale`. */
-export function scaleStepText(text: string, scale: number): string {
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * A step's text with its amounts multiplied by `scale`: every measured amount,
+ * and a bare count when it counts one of the recipe's own ingredients ("2 eggs"
+ * when eggs are an ingredient), to the nearest whole one.
+ */
+export function scaleStepText(text: string, scale: number, ingredientNames: string[] = []): string {
   if (!(scale > 0) || Math.abs(scale - 1) < 0.05) return text
-  return text.replace(AMOUNT, (whole, amount: string, gap: string, unit: string) => {
+  let scaled = text.replace(AMOUNT, (whole, amount: string, gap: string, unit: string) => {
     const value = parseAmount(amount.trim())
     if (value === null || value <= 0) return whole
-    const scaled = value * scale
-    const unitText = scaled > 1 && PLURALISED.test(unit) ? `${unit}s` : unit
-    return `${formatAmount(scaled, unit)}${gap}${unitText}`
+    const result = value * scale
+    const unitText = result > 1 && PLURALISED.test(unit) ? `${unit}s` : unit
+    return `${formatAmount(result, unit)}${gap}${unitText}`
   })
+  // "2 eggs", "1 large onion": the ingredient's name, or its last word, with or without an s
+  const words = new Set<string>()
+  for (const name of ingredientNames) {
+    const lower = name.trim().toLowerCase()
+    if (lower.length < 3) continue
+    for (const word of [lower, lower.split(/\s+/).at(-1) ?? '']) {
+      if (word.length < 3) continue
+      words.add(word)
+      words.add(word.endsWith('s') ? word.slice(0, -1) : `${word}s`)
+    }
+  }
+  if (words.size > 0) {
+    const names = [...words].sort((a, b) => b.length - a.length).map(escapeRegExp).join('|')
+    const count = new RegExp(`\\b(\\d+)(\\s+(?:(?:large|small|medium|whole|big|ripe|fresh)\\s+)?)(${names})\\b`, 'gi')
+    scaled = scaled.replace(count, (_whole, amount: string, gap: string, name: string) => `${Math.max(1, Math.round(Number(amount) * scale))}${gap}${name}`)
+  }
+  return scaled
 }

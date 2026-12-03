@@ -16,6 +16,11 @@ describe('scaleStepText', () => {
     expect(scaleStepText('Brown 450 g shrimp with 2.5 g chili.', 2)).toBe('Brown 900 g shrimp with 5 g chili.')
   })
 
+  it('scales a count of an ingredient of the recipe, to whole ones', () => {
+    expect(scaleStepText('Whisk 2 eggs, then add 1 large onion. Bake 20 minutes.', 2.6, ['Eggs', 'Onion'])).toBe('Whisk 5 eggs, then add 3 large onion. Bake 20 minutes.')
+    expect(scaleStepText('Sear 2 chicken breasts for 4 minutes.', 2, ['Chicken breast'])).toBe('Sear 4 chicken breasts for 4 minutes.')
+  })
+
   it('does not touch minutes, temperatures or bare counts', () => {
     expect(scaleStepText('Bake at 400 F for 20 minutes, then add 2 eggs.', 3)).toBe('Bake at 400 F for 20 minutes, then add 2 eggs.')
   })

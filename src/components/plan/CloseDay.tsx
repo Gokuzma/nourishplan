@@ -10,6 +10,7 @@ import { slotRecipeId } from '../../utils/slotStates'
 import { CLOSE_DAY_GROUPS, closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import { postSystemNote } from '../../utils/systemNote'
 
 interface CloseDayProps {
   /** The day shown on the page (YYYY-MM-DD) and its meals. */
@@ -218,6 +219,10 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     setSaving(false)
     setFailed(anyFailed)
     if (!anyFailed) {
+      // The household sees the day is closed, and by whom: every time it is closed
+      const dayText = new Date(date + 'T00:00:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' })
+      postSystemNote(householdId, session?.user.id, `closed the day: ${dayText} (${changed} item${changed === 1 ? '' : 's'} taken out of the inventory)`)
+        .then(() => queryClient.invalidateQueries({ queryKey: ['household-notes', householdId] }))
       setDone(changed)
       setOpen(false)
       setChoices({})
