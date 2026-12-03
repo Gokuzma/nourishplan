@@ -236,7 +236,7 @@ export function InventoryPage() {
 
       {/* TABS + Add */}
       <div className="flex items-end justify-between gap-2 flex-wrap mt-4">
-        <div role="tablist" className="tabs" style={{ flex: 1, minWidth: 280 }}>
+        <div role="tablist" className="tabs" style={{ flex: '1 0 auto' }}>
           {TABS.map(tab => (
             <button
               key={tab.value}
@@ -254,7 +254,7 @@ export function InventoryPage() {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2 no-print pb-2">
+        <div className="flex items-center gap-2 flex-wrap no-print pb-2">
           <button
             type="button"
             onClick={() => { setShowQuickScan(false); setShowScanner(true) }}
