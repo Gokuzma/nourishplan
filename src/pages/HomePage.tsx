@@ -548,7 +548,7 @@ export function HomePage() {
   // The page can show another day: its headings say which
   const dayOffset = Math.round((new Date(selectedDate + 'T00:00:00Z').getTime() - new Date(todayString() + 'T00:00:00Z').getTime()) / 86400000)
   const weekdayName = new Date(selectedDate + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
-  const journalLabel = dayOffset === 0 ? "Today's journal" : dayOffset === 1 ? "Tomorrow's journal" : dayOffset === -1 ? "Yesterday's journal" : `${weekdayName}'s journal`
+  const journalLabel = dayOffset === 0 ? "Today's log" : dayOffset === 1 ? "Tomorrow's log" : dayOffset === -1 ? "Yesterday's log" : `${weekdayName}'s log`
   const eveningLabel = dayOffset === 0 ? 'Tonight' : dayOffset === 1 ? 'Tomorrow night' : dayOffset === -1 ? 'Last night' : `${weekdayName} night`
   // The headline is called for what it is: "Next up" for a breakfast or lunch still to come
   const headlineLabel = dayOffset === 0 && tonightSlot && !/dinner|supper/i.test(tonightSlot.slot_name) ? 'Next up' : eveningLabel
@@ -744,7 +744,7 @@ export function HomePage() {
       style={{ border: '1.5px solid var(--tomato)', padding: '8px 12px', background: 'var(--paper-2)' }}
     >
       <span style={{ fontSize: 14 }}>
-        You are on <strong>{otherJournalName}'s</strong> journal. Anything logged here is logged for {otherJournalName}.
+        You are on <strong>{otherJournalName}'s</strong> log. Anything logged here is logged for {otherJournalName}.
       </span>
       <button type="button" className="btn btn-sm" onClick={() => handleMemberSelect(ownId, 'user')}>Back to mine</button>
     </div>

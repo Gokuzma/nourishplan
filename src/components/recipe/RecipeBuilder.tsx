@@ -1038,7 +1038,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
 
           {/* Ways to cook it with what is in the house, or for less */}
           {recipe && (ingredients ?? []).length > 0 && (
-            <RecipeSuggestions recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} mealTypes={recipe.meal_types} />
+            <RecipeSuggestions recipeId={recipe.id} recipeName={recipe.name} servings={recipe.servings} ingredients={ingredients ?? []} mealTypes={recipe.meal_types} />
           )}
 
           {/* Cook this recipe entry point, and putting it on this week's plan */}

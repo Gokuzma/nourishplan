@@ -4,11 +4,14 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
+import { useHouseholdMembers } from '../../hooks/useHousehold'
 import { useFoodPrices, useReferencePrices, getPriceForIngredient } from '../../hooks/useFoodPrices'
 import { AddToPlanButton } from './AddToPlanButton'
 import { fallbackCostPer100g, typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
 
 interface RecipeSuggestionsProps {
+  /** With it, what the household said after eating the recipe is shown and can be worked in. */
+  recipeId?: string
   recipeName: string
   servings: number
   ingredients: { ingredient_id: string; ingredient_name?: string | null; quantity_grams: number }[]
@@ -22,7 +25,16 @@ interface Suggestion {
   why: string
 }
 
-type Mode = 'have' | 'cheaper' | 'protein'
+type Mode = 'have' | 'cheaper' | 'protein' | 'feedback'
+
+interface RatingRow {
+  id: string
+  rating: number
+  feedback: string | null
+  rated_at: string
+  rated_by_user_id: string | null
+  addressed_at: string | null
+}
 
 const MAX_RECIPE_NAME_LENGTH = 79
 
@@ -75,7 +87,7 @@ function changedRecipeDescription(
  * to make it cheaper. The recipe itself is not changed: ticked suggestions can
  * be saved as a new recipe beside it.
  */
-export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes }: RecipeSuggestionsProps) {
+export function RecipeSuggestions({ recipeId, recipeName, servings, ingredients, mealTypes }: RecipeSuggestionsProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -99,6 +111,30 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
     },
     enabled: !!householdId,
   })
+
+  // What people said about it after eating: low ratings and any written feedback, newest first
+  const { data: members = [] } = useHouseholdMembers()
+  const { data: ratings = [] } = useQuery({
+    queryKey: ['recipe-feedback', recipeId],
+    queryFn: async (): Promise<RatingRow[]> => {
+      const { data, error: readError } = await supabase
+        .from('recipe_ratings')
+        .select('id, rating, feedback, rated_at, rated_by_user_id, addressed_at' as 'id, rating, rated_at, rated_by_user_id')
+        .eq('recipe_id', recipeId!)
+        .order('rated_at', { ascending: false })
+        .limit(30)
+      if (readError) throw readError
+      return (data ?? []) as unknown as RatingRow[]
+    },
+    enabled: !!recipeId,
+  })
+  const openFeedback = ratings.filter(row => !row.addressed_at && (row.feedback || row.rating <= 3))
+  const written = openFeedback.filter(row => row.feedback)
+  const raterName = (userId: string | null) => members.find(member => member.user_id === userId)?.profiles?.display_name ?? 'Someone'
+  async function markAddressed(ids: string[]) {
+    await supabase.from('recipe_ratings').update({ addressed_at: new Date().toISOString() } as never).in('id', ids)
+    queryClient.invalidateQueries({ queryKey: ['recipe-feedback', recipeId] })
+  }
 
   const [mode, setMode] = useState<Mode | null>(null)
   const [loading, setLoading] = useState(false)
@@ -146,6 +182,7 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
           // Snacks eaten as they are (granola bars, cheese strings) are not offered as ingredients
           inventory: [...new Set(inStock.filter(item => !item.eat_as_is).map(item => item.food_name))],
           avoid,
+          ...(chosen === 'feedback' ? { feedback: written.map(row => row.feedback!) } : {}),
         },
       })
       if (invokeError) throw invokeError
@@ -193,6 +230,25 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
 
   return (
     <div data-testid="recipe-suggestions">
+      {openFeedback.length > 0 && (
+        <div className="mb-3" data-testid="recipe-feedback" style={{ borderLeft: '2px solid var(--sky)', paddingLeft: 12 }}>
+          <span className="eyebrow">Feedback after eating it</span>
+          <ul>
+            {openFeedback.map(row => (
+              <li key={row.id} style={{ padding: '4px 0', fontSize: 13 }}>
+                <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }}>
+                  {raterName(row.rated_by_user_id)} · {row.rating} of 5 · {new Date(row.rated_at + 'T00:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
+                </span>
+                {row.feedback && <span className="block" style={{ overflowWrap: 'anywhere' }}>{row.feedback}</span>}
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-2 flex-wrap mt-1">
+            {written.length > 0 && <button onClick={() => ask('feedback')} disabled={loading} className="btn btn-sm btn-primary">Work this into the recipe</button>}
+            <button onClick={() => markAddressed(openFeedback.map(row => row.id))} className="btn btn-sm">Mark as dealt with</button>
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="eyebrow">Suggest changes</span>
         <button onClick={() => ask('have')} disabled={loading} className="btn btn-sm">Use what we have</button>
@@ -201,7 +257,7 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
       </div>
       {loading && (
         <p className="serif-italic mt-2" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-          {mode === 'have' ? 'Looking through your inventory…' : mode === 'protein' ? 'Looking for ways to add protein…' : 'Looking for cheaper ingredients…'}
+          {mode === 'have' ? 'Looking through your inventory…' : mode === 'protein' ? 'Looking for ways to add protein…' : mode === 'feedback' ? 'Working out what would answer the feedback…' : 'Looking for cheaper ingredients…'}
         </p>
       )}
       {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
@@ -209,7 +265,7 @@ export function RecipeSuggestions({ recipeName, servings, ingredients, mealTypes
         <div className="mt-2" style={{ borderLeft: '2px solid var(--rule-soft)', paddingLeft: 12 }}>
           {result.suggestions.length === 0 && !result.note && (
             <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-              {mode === 'have' ? 'Nothing to change: you have what this recipe needs, or nothing at home can stand in.' : mode === 'protein' ? 'Nothing sensible to add.' : 'No cheaper swap worth making.'}
+              {mode === 'have' ? 'Nothing to change: you have what this recipe needs, or nothing at home can stand in.' : mode === 'protein' ? 'Nothing sensible to add.' : mode === 'feedback' ? 'No ingredient change would answer that feedback.' : 'No cheaper swap worth making.'}
             </p>
           )}
           <ul>

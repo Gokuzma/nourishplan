@@ -40,6 +40,45 @@ serve(async (req) => {
   // ---- Hourly: the reminders each person chose an hour for ----
   // The day's plan in the morning, what to prep and thaw in the evening, and
   // closing the day.
+  // Notes left on a household's board since the last run: sent to the others in the
+  // household who asked to be told. Runs every couple of minutes; a note goes out once.
+  if ((body as { task?: string }).task === "notes") {
+    const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const { data: notes } = await adminClient
+      .from("household_notes")
+      .select("id, household_id, written_by, body, is_system")
+      .is("pushed_at", null)
+      .gte("created_at", since)
+      .order("created_at", { ascending: true })
+      .limit(50);
+    let sent = 0;
+    for (const note of notes ?? []) {
+      // Marked first: a note is never sent twice, even if sending fails part way
+      await adminClient.from("household_notes").update({ pushed_at: new Date().toISOString() }).eq("id", note.id);
+      const { data: subscriptions } = await adminClient
+        .from("push_subscriptions")
+        .select("id, endpoint, p256dh, auth, user_id")
+        .eq("household_id", note.household_id)
+        .eq("notes_on", true);
+      // deno-lint-ignore no-explicit-any
+      const others = (subscriptions ?? []).filter((sub: any) => sub.user_id !== note.written_by);
+      if (others.length === 0) continue;
+      let author = "Someone";
+      if (note.written_by) {
+        const { data: profile } = await adminClient.from("profiles").select("display_name").eq("id", note.written_by).maybeSingle();
+        if (profile?.display_name) author = profile.display_name;
+      }
+      const text = String(note.body ?? "").slice(0, 160);
+      const result = await sendPush(adminClient, others, note.is_system
+        ? { title: "NourishPlan", body: `${author} ${text}`, url: "/" }
+        : { title: `Note from ${author}`, body: text, url: "/" });
+      sent += result.sent;
+    }
+    return new Response(JSON.stringify({ success: true, notes: (notes ?? []).length, sent }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if ((body as { task?: string }).task === "close-day") {
     const { data: reminders } = await adminClient
       .from("push_subscriptions")

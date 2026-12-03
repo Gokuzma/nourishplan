@@ -29,6 +29,7 @@ vi.mock('../src/lib/supabase', () => ({
 }))
 
 vi.mock('../src/hooks/useHousehold', () => ({
+  useHouseholdMembers: () => ({ data: [] }),
   useHousehold: vi.fn(() => ({ data: { household_id: 'hh-1' } })),
 }))
 
