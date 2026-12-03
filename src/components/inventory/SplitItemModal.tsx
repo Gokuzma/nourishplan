@@ -6,6 +6,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { queryKeys } from '../../lib/queryKeys'
 import type { InventoryItem } from '../../types/database'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface SplitItemModalProps {
   item: InventoryItem
@@ -110,6 +111,7 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-md max-h-[85vh] flex flex-col">
         <div className="p-4 border-b border-accent/20">
+          <ModalCloseButton onClose={onClose} />
           <h3 className="font-semibold text-text font-sans">Split {item.food_name}</h3>
           <p className="text-xs text-text/60 font-sans mt-1">
             For a pack with different foods in it. Each part becomes its own item; you have {round2(Number(item.quantity_remaining))} {item.unit} to share out.

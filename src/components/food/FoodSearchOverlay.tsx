@@ -11,6 +11,7 @@ import { convertQuantity, unitsForFood, type PortionUnit } from '../../utils/por
 import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
 import type { NormalizedFoodResult, CustomFood, InventoryItem } from '../../types/database'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface FoodSearchOverlayProps {
   mode: 'log' | 'select'
@@ -709,6 +710,7 @@ export function FoodSearchOverlay({
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowAddForm(false)} />
           <div className="relative bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5">
+            <ModalCloseButton onClose={() => setShowAddForm(false)} />
             <h2 className="font-bold text-lg text-primary mb-4">Add Custom Food</h2>
             <CustomFoodForm
               onSave={() => setShowAddForm(false)}
@@ -723,6 +725,7 @@ export function FoodSearchOverlay({
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setEditingFood(null)} />
           <div className="relative bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-5">
+            <ModalCloseButton onClose={() => setEditingFood(null)} />
             <h2 className="font-bold text-lg text-primary mb-4">Edit Food</h2>
             <CustomFoodForm
               food={editingFood}

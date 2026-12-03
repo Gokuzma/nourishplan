@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useImportRecipe } from '../../hooks/useImportRecipe'
+import { ModalCloseButton } from '../ModalCloseButton'
 
 interface ImportRecipeModalProps {
   isOpen: boolean
@@ -63,6 +64,7 @@ export function ImportRecipeModal({ isOpen, onClose, onSuccess }: ImportRecipeMo
           aria-modal="true"
           aria-labelledby="import-recipe-heading"
         >
+          <ModalCloseButton onClose={onClose} disabled={isPending} />
           <h2 id="import-recipe-heading" className="text-lg font-bold text-text mb-4">
             Import Recipe
           </h2>
