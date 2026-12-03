@@ -18,8 +18,6 @@ interface PrepAheadProps {
   scaleBySlotId?: Map<string, number>
   /** Draws a meal's name so it opens its recipe card. */
   renderMeal: (slot: SlotWithMeal) => ReactNode
-  /** Opens one recipe card for several meals of the same recipe prepped in one go: amounts and portions for all of them. */
-  onPrepTogether?: (slots: SlotWithMeal[]) => void
   /** The address of cook mode for a meal made this many times over: prepping is cooking it. */
   cookLink?: (slot: SlotWithMeal, scale: number) => string
   /** Recipes recorded as cooked on the day shown: one made ahead tonight says so. */
@@ -35,7 +33,7 @@ const timesText = (scale: number) => (Math.abs(scale - 1) >= 0.05 ? ` ×${Math.r
  * the night before (overnight oats), and the day after's, which can be done
  * in the same go. A recipe is marked on its own page ("Prep the night before").
  */
-export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, onPrepTogether, cookLink, madeRecipeIds }: PrepAheadProps) {
+export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, renderMeal, cookLink, madeRecipeIds }: PrepAheadProps) {
   const { data: recipes = [] } = useRecipes()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -51,8 +49,11 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
   const notices = useMemo(() => {
     const marked = new Set(recipes.filter(recipe => recipe.prep_ahead).map(recipe => recipe.id))
     const startOnly = new Set(recipes.filter(recipe => recipe.prep_ahead && recipe.prep_ahead_kind === 'start').map(recipe => recipe.id))
-    return prepNotices(slots, marked, dayIndex, weekStart, scaleBySlotId, startOnly).filter(notice => !done.includes(`${weekStart}:${notice.slotId}`))
-  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done])
+    return prepNotices(slots, marked, dayIndex, weekStart, scaleBySlotId, startOnly)
+      .filter(notice => !done.includes(`${weekStart}:${notice.slotId}`))
+      // Made already: it is listed with what is cooked, not with what is still to prep
+      .filter(notice => !(notice.kind === 'make' && madeRecipeIds?.has(notice.recipeId)))
+  }, [recipes, slots, dayIndex, weekStart, scaleBySlotId, done, madeRecipeIds])
 
   // Something started tonight (a marinade, a soak) is ticked off: it goes from this device's list,
   // and the household's board says who did it
@@ -84,10 +85,7 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
           <button type="button" className="btn btn-sm mt-1" onClick={() => markDone(notice.slotId, notice.meal, notice.when)} aria-label={`${notice.meal} is started`}>Done</button>
         )}
         {/* Made the evening before: making it is the cook. Only started: a reminder, the cook stays with its day */}
-        {notice.kind === 'make' && madeRecipeIds?.has(notice.recipeId) && (
-          <span className="block" data-testid="prep-made" style={{ fontSize: 12, color: 'var(--color-primary)' }}>Made today ✓</span>
-        )}
-        {notice.kind === 'make' && !madeRecipeIds?.has(notice.recipeId) && slot && cookLink && slot.meal_id && (
+        {notice.kind === 'make' && slot && cookLink && slot.meal_id && (
           <Link to={cookLink(slot, notice.scale)} className="btn btn-sm no-underline mt-1" style={{ display: 'inline-flex' }} aria-label={`Make ${notice.meal} for ${notice.when}`}>Make it →</Link>
         )}
       </div>
@@ -113,19 +111,12 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
             {alsoNow.map(row)}
           </>
         )}
-        {onPrepTogether && together.map(group => (
+        {together.map(group => (
           <div key={group[0].recipeId} className="flex gap-2 flex-wrap mt-2">
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => onPrepTogether(group.flatMap(notice => slots.filter(slot => slot.id === notice.slotId)))}
-          >
-            Prep {group[0].meal} for {group.length === 2 ? 'both' : `all ${group.length}`}: amounts ×{Math.round(group.reduce((sum, notice) => sum + notice.scale, 0) * 10) / 10}
-          </button>
           {cookLink && (() => {
             const first = slots.find(slot => slot.id === group[0].slotId)
             return first?.meal_id
-              ? <Link to={cookLink(first, group.reduce((sum, notice) => sum + notice.scale, 0))} className="btn btn-sm no-underline" aria-label={`Make ${group[0].meal} for all of them, step by step`}>Make them together →</Link>
+              ? <Link to={cookLink(first, group.reduce((sum, notice) => sum + notice.scale, 0))} className="btn btn-sm no-underline" aria-label={`Make ${group[0].meal} for all of them, step by step`}>Make {group.length === 2 ? 'both' : `all ${group.length}`} together: ×{Math.round(group.reduce((sum, notice) => sum + notice.scale, 0) * 10) / 10} →</Link>
               : null
           })()}
           </div>
