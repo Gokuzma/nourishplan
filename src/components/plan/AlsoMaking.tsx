@@ -93,7 +93,7 @@ export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange }
               </>
             ) : (
               // A plain thing to make: its words, ticked off when done
-              <span className={`font-semibold text-text ${entry.made_at ? 'line-through' : ''}`} data-testid="also-making-note">{name}</span>
+              <PlainExtraTitle entry={entry} className="font-semibold text-text" />
             )}
             <button
               type="button"
@@ -274,5 +274,44 @@ function EntryForm({ recipeName, initialBatches, initialNote, onSave, onCancel }
         One batch is the recipe as written. It is added to the grocery list the next time the list is made, until it is ticked as made.
       </p>
     </div>
+  )
+}
+
+/**
+ * The words of a plain thing to make (no recipe behind it), struck through
+ * once made, with a way to reword it in place. Shown on the plan and on Today.
+ */
+export function PlainExtraTitle({ entry, className }: { entry: PlanExtraWithRecipe; className?: string }) {
+  const updateExtra = useUpdatePlanExtra()
+  const [editing, setEditing] = useState(false)
+  const [words, setWords] = useState(entry.title ?? '')
+
+  if (editing) {
+    return (
+      <form
+        className="flex items-center gap-2 flex-1 min-w-0"
+        onSubmit={async event => {
+          event.preventDefault()
+          const title = words.trim()
+          if (!title) return
+          try {
+            await updateExtra.mutateAsync({ id: entry.id, updates: { title } })
+            setEditing(false)
+          } catch {
+            // The box stays open with the words in it, to try again
+          }
+        }}
+      >
+        <input type="text" value={words} onChange={e => setWords(e.target.value)} maxLength={120} autoFocus aria-label="What to make" className={inputClass} />
+        <button type="submit" disabled={words.trim() === '' || updateExtra.isPending} className="text-xs font-semibold text-white bg-primary rounded px-3 py-1.5 disabled:opacity-60 shrink-0">Save</button>
+        <button type="button" onClick={() => { setWords(entry.title ?? ''); setEditing(false) }} className="text-xs text-text/60 shrink-0">Cancel</button>
+      </form>
+    )
+  }
+  return (
+    <>
+      <span className={`${className ?? ''} ${entry.made_at ? 'line-through' : ''}`} data-testid="also-making-note">{entry.title ?? 'Something to make'}</span>
+      <button type="button" onClick={() => { setWords(entry.title ?? ''); setEditing(true) }} className="text-primary underline text-xs" aria-label={`Edit ${entry.title ?? 'this'}`}>Edit</button>
+    </>
   )
 }
