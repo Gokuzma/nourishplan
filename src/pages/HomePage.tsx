@@ -273,13 +273,16 @@ export function HomePage() {
 
   const weekStart = usePlanWeekStart(selectedDate)
 
-  const { data: allLogs = [] } = useFoodLogs(householdId, selectedDate, selectedMemberId, selectedMemberType)
+  const { data: allLogs = [], isPending: logsLoading } = useFoodLogs(householdId, selectedDate, selectedMemberId, selectedMemberType)
   // Water is kept as a log entry of its own kind: counted by the water row, not listed with the food
   const logs = useMemo(() => allLogs.filter(log => log.item_type !== 'water'), [allLogs])
   const waterLog = allLogs.find(log => log.item_type === 'water')
-  const { data: target = null } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
-  const { data: mealPlan } = useMealPlan(weekStart)
-  const { data: allSlots = [] } = useMealPlanSlots(mealPlan?.id)
+  const { data: target = null, isPending: targetLoading } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
+  const { data: mealPlan, isPending: planLoading } = useMealPlan(weekStart)
+  const { data: allSlots = [], isPending: slotsPending } = useMealPlanSlots(mealPlan?.id)
+  // Still being read: the page shows grey shapes where the log and the meals will be, so nothing pops in
+  const planIsLoading = planLoading || (!!mealPlan?.id && slotsPending)
+  const logIsLoading = logsLoading || planIsLoading
   // The week after, for looking ahead from the last days of this one: its
   // meals join this week's as days 7 to 13, so "tomorrow" on the week's last
   // day is next week's first
@@ -556,6 +559,24 @@ export function HomePage() {
   // What the children were given today, whoever logged it
   const managedLogSection = (
     <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} onEdit={log => setEditLog(log)} />
+  )
+
+  const bone = (height: number, width: string = '100%') => (
+    <div className="animate-pulse" aria-hidden="true" style={{ height, width, background: 'var(--paper-hi)', opacity: 0.7 }} />
+  )
+  const logSkeleton = (
+    <div className="flex flex-col gap-2" role="status" aria-label="Loading the log" data-testid="log-skeleton">
+      {bone(72)}{bone(72)}{bone(72)}
+    </div>
+  )
+  const tonightSkeleton = (
+    <div role="status" aria-label="Loading the plan" data-testid="tonight-skeleton">
+      <SectionHead label={eveningLabel} />
+      <Rule />
+      <div className="py-3 flex flex-col gap-3">
+        {bone(12, '30%')}{bone(28, '80%')}{bone(12, '45%')}{bone(34, '40%')}
+      </div>
+    </div>
   )
 
   // What has to be prepped the night before, for tomorrow and the day after
@@ -887,10 +908,10 @@ export function HomePage() {
           <div>
             <SectionHead
               label="Nutrition"
-              aux={calPct != null ? `${calPct}% to target` : 'no target set'}
+              aux={calPct != null ? `${calPct}% to target` : targetLoading ? '' : 'no target set'}
             />
             <Rule />
-            {calPct == null && selectedMemberId && (
+            {calPct == null && selectedMemberId && !targetLoading && (
               <Link to={`/members/${selectedMemberId}/targets`} className="text-sm no-underline block mt-2" style={{ color: 'var(--tomato)' }}>
                 Set this member&apos;s targets →
               </Link>
@@ -974,7 +995,7 @@ export function HomePage() {
               {logAllButton}
             </div>
             <div className="py-2">
-              <DailyLogList
+              {logIsLoading ? logSkeleton : (<DailyLogList
                 logs={logs}
                 unloggedSlots={unloggedSlots}
                 skippedSlots={skippedSlots}
@@ -984,9 +1005,9 @@ export function HomePage() {
                 onEditLog={log => setEditLog(log)}
                 onDeleteLog={handleDeleteLog}
                 plannedPortion={plannedPortionText}
-              />
+              />)}
             </div>
-            {logs.length === 0 && unloggedSlots.length === 0 && (
+            {!logIsLoading && logs.length === 0 && unloggedSlots.length === 0 && (
               <p className="serif-italic" style={{ fontSize: 14, color: 'var(--ink-soft)', paddingTop: 12 }}>
                 — nothing logged yet —
               </p>
@@ -1001,6 +1022,7 @@ export function HomePage() {
 
             {thawSection}
 
+            {planIsLoading && !tonightSlot && tonightSkeleton}
             {tonightAllCooked && tomorrowSection}
             {tonightSlot && (
               <>
@@ -1049,7 +1071,7 @@ export function HomePage() {
             aux={calPct != null ? `${calPct}% to target` : ''}
           />
           <Rule />
-          {calPct == null && selectedMemberId && (
+          {calPct == null && selectedMemberId && !targetLoading && (
             <Link to={`/members/${selectedMemberId}/targets`} className="text-sm no-underline block mt-2" style={{ color: 'var(--tomato)' }}>
               Set this member&apos;s targets →
             </Link>
@@ -1078,7 +1100,7 @@ export function HomePage() {
             {logAllButton}
           </div>
           <div className="py-2">
-            <DailyLogList
+            {logIsLoading ? logSkeleton : (<DailyLogList
               logs={logs}
               unloggedSlots={unloggedSlots}
               skippedSlots={skippedSlots}
@@ -1088,7 +1110,7 @@ export function HomePage() {
               onEditLog={log => setEditLog(log)}
               onDeleteLog={handleDeleteLog}
               plannedPortion={plannedPortionText}
-            />
+            />)}
           </div>
 
           {managedLogSection}
@@ -1097,6 +1119,7 @@ export function HomePage() {
 
           {thawSection}
 
+          {planIsLoading && !tonightSlot && tonightSkeleton}
           {tonightAllCooked && tomorrowSection}
           {tonightSlot && (
             <>
