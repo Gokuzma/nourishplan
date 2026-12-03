@@ -703,7 +703,7 @@ export function HomePage() {
     const eaters = eatersBySlotId.get(slot.id)
     if (!eaters) return undefined
     const eater = eaters.find(member => member.memberId === selectedMemberId)
-    return eater ? { name: eater.memberName, servings: Math.round(eater.servings * 2) / 2 } : null
+    return eater ? { name: eater.memberName, servings: Math.round(eater.servings * 10) / 10 } : null
   }
   const plannedPortionText = (slot: SlotWithMeal) => {
     const portion = plannedPortionOf(slot)
