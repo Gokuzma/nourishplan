@@ -29,6 +29,7 @@ import { LogMealModal } from '../log/LogMealModal'
 import { DayCard } from './DayCard'
 import { DayPills } from './DayPills'
 import { DesktopPlanGrid } from './DesktopPlanGrid'
+import { WeekList } from './WeekList'
 import { SlotCard } from './SlotCard'
 import { SlotShimmer } from './SlotShimmer'
 import { GeneratePlanButton } from './GeneratePlanButton'
@@ -551,6 +552,22 @@ export function PlanGrid({
   }, [effectiveScheduleSlots, memberNameById])
 
   const [currentDayIndex, setCurrentDayIndex] = useState(0)
+  // On a phone: one day at a time, or the whole week as a list
+  const [phoneView, setPhoneViewState] = useState<'day' | 'week'>(() => {
+    try {
+      return localStorage.getItem('plan-phone-view') === 'week' ? 'week' : 'day'
+    } catch {
+      return 'day'
+    }
+  })
+  function setPhoneView(view: 'day' | 'week') {
+    setPhoneViewState(view)
+    try {
+      localStorage.setItem('plan-phone-view', view)
+    } catch {
+      // Storage refused: the choice lasts this visit
+    }
+  }
   const [dayEditorIndex, setDayEditorIndex] = useState<number | null>(null)
   // The one meal the household asked for alternatives to
   const [alternativeFor, setAlternativeFor] = useState<{ slotId: string; mealId: string; mealName: string } | null>(null)
@@ -1082,6 +1099,19 @@ export function PlanGrid({
       <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         {/* MOBILE — day-pill scrubber + DayCard for the selected day */}
         <div className="md:hidden">
+          <div className="seg mb-2" role="group" aria-label="Show the plan by">
+            <button type="button" className={phoneView === 'day' ? 'active' : ''} aria-pressed={phoneView === 'day'} onClick={() => setPhoneView('day')}>Day</button>
+            <button type="button" className={phoneView === 'week' ? 'active' : ''} aria-pressed={phoneView === 'week'} onClick={() => setPhoneView('week')} data-testid="plan-week-view">Week</button>
+          </div>
+          {phoneView === 'week' ? (
+            <WeekList
+              weekStart={weekStart}
+              todayDateStr={todayString()}
+              slots={displaySlots}
+              onOpenDay={dayIndex => { setCurrentDayIndex(dayIndex); setPhoneView('day') }}
+            />
+          ) : (
+          <>
           <DayPills
             weekStart={weekStart}
             todayDateStr={todayString()}
@@ -1117,6 +1147,8 @@ export function PlanGrid({
               dayCards[currentDayIndex]
             )}
           </div>
+          </>
+          )}
         </div>
 
         {/* DESKTOP — ruled plan grid: a row for each day, a column for each meal */}
