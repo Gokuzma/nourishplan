@@ -22,7 +22,8 @@ const foodKind = (category: string) => (item: InventoryItem) => !item.eat_as_is 
 const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => boolean }[] = [
   // Fresh in from a shop, wherever it was filed: to give each its place and details
   { label: 'Just added', matches: item => Date.now() - new Date(item.created_at).getTime() < 2 * 86400000 },
-  { label: 'No nutrition', matches: item => item.serving_calories == null && !item.is_leftover },
+  // No label at all, or only an estimate or a barcode record: to check against the package
+  { label: 'Needs checking', matches: item => !item.is_leftover && (item.serving_calories == null || item.nutrition_source != null) },
   { label: 'Snacks', matches: item => item.eat_as_is === true },
   { label: 'Ready meals', matches: item => item.is_ready_meal === true },
   { label: 'Use up', matches: item => item.use_up === true },

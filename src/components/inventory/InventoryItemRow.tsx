@@ -85,6 +85,16 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               {item.is_opened && (
                 <span className="text-xs text-text/50">Opened</span>
               )}
+              {!item.is_leftover && (item.serving_calories == null || item.nutrition_source != null) && (
+                <span
+                  className="text-xs px-1.5 py-0.5 rounded-full"
+                  style={{ border: '1px dashed var(--rule-c)', color: 'var(--ink-dim)' }}
+                  title={item.serving_calories == null ? 'No nutrition yet: add it from the package' : 'Nutrition is an estimate or a barcode record: check it against the package'}
+                  data-testid="needs-checking"
+                >
+                  {item.serving_calories == null ? 'No label' : 'Check label'}
+                </span>
+              )}
               {item.is_ready_meal && (
                 <span
                   className="bg-accent/15 text-text text-xs px-1.5 py-0.5 rounded-full"
