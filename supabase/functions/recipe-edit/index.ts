@@ -60,7 +60,7 @@ Each change is one of:
 - "swap": something else in place of an ingredient. "ingredient" is the one replaced, copied exactly; "name" is what goes in; "grams" is how much of it for the whole recipe.
 - "add": something new. "ingredient" is an empty string; "name" is what is added; "grams" is how much for the whole recipe.
 - "remove": an ingredient taken out. "ingredient" is its name copied exactly.
-- "step": a step reworded, to fix or clarify it. "step" is its number; "text" is the whole new wording of that step. Use it when they ask to fix or clarify a step, or when an ingredient change means a step must say something different.
+- "step": a step reworded, to fix or clarify it. "step" is its number; "text" is the new wording of that one step, written as the step itself: the cook's instruction only, as long as the original or a little longer, each thing said once, no explanation (that goes in "why"). Use it when they ask to fix or clarify a step, or when an ingredient change means a step must say something different.
 
 Fields a change does not use are empty: "" for text, 0 for numbers, null for "estimate".
 
@@ -223,7 +223,8 @@ serve(async (req) => {
       const op = raw?.op;
       if (op === "step") {
         const number_ = Math.round(number(raw.step));
-        const text = clean(raw.text, 500);
+        // Bits of the reply's own brackets sometimes end up at the end of the wording
+        const text = clean(raw.text, 500).replace(/[\s"}\]]+$/, "");
         if (number_ >= 1 && number_ <= steps.length && text) {
           changes.push({ op, ingredient: "", name: "", grams: 0, why: clean(raw.why, 240), estimate: null, step: number_, text });
         }
