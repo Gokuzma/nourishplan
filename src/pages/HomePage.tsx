@@ -13,6 +13,7 @@ import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
 import { NutrientBreakdown } from '../components/log/NutrientBreakdown'
 import { LogMealModal } from '../components/log/LogMealModal'
+import { LogRecipePicker } from '../components/log/LogRecipePicker'
 import { PortionStepper } from '../components/log/PortionStepper'
 import { FoodSearchOverlay } from '../components/food/FoodSearchOverlay'
 import {
@@ -286,6 +287,7 @@ export function HomePage() {
   const [logMealSlot, setLogMealSlot] = useState<SlotWithMeal | null>(null)
   const [editLog, setEditLog] = useState<FoodLog | null>(null)
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false)
+  const [recipePickerOpen, setRecipePickerOpen] = useState(false)
   const [showMicroDetail, setShowMicroDetail] = useState(false)
   // Micronutrients are off unless turned on in Settings
   const microsOn = useMicrosShown()
@@ -1043,6 +1045,9 @@ export function HomePage() {
               >
                 + Log food or drink
               </button>
+              <button type="button" onClick={() => setRecipePickerOpen(true)} disabled={!isOnline} className="btn btn-sm" data-testid="log-recipe">
+                + Log a recipe
+              </button>
               {logAllButton}
             </div>
             <div className="py-2">
@@ -1149,6 +1154,9 @@ export function HomePage() {
               style={{ color: 'var(--tomato)', borderColor: 'var(--tomato)', cursor: isOnline ? 'pointer' : 'not-allowed', opacity: isOnline ? 1 : 0.5 }}
             >
               + Log food or drink
+            </button>
+            <button type="button" onClick={() => setRecipePickerOpen(true)} disabled={!isOnline} className="btn btn-sm" data-testid="log-recipe">
+              + Log a recipe
             </button>
             {logAllButton}
           </div>
@@ -1303,6 +1311,16 @@ export function HomePage() {
           planId={mealPlan?.id}
           cookScale={cookScaleOf(allSlots.find(slot => slot.meal_id != null && slot.meal_id === editLog.meal_id))}
           onClose={() => setEditLog(null)}
+        />
+      )}
+
+      {recipePickerOpen && (
+        <LogRecipePicker
+          logDate={selectedDate}
+          memberId={selectedMemberId}
+          memberType={selectedMemberType}
+          planId={mealPlan?.id}
+          onClose={() => setRecipePickerOpen(false)}
         />
       )}
 
