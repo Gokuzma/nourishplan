@@ -14,6 +14,7 @@ import { DailyLogList } from '../components/log/DailyLogList'
 import { NutrientBreakdown } from '../components/log/NutrientBreakdown'
 import { LogMealModal } from '../components/log/LogMealModal'
 import { LogRecipePicker } from '../components/log/LogRecipePicker'
+import { MealPhotoLog } from '../components/log/MealPhotoLog'
 import { nextPlanDue } from '../utils/planReminder'
 import { PortionStepper } from '../components/log/PortionStepper'
 import { FoodSearchOverlay } from '../components/food/FoodSearchOverlay'
@@ -289,6 +290,7 @@ export function HomePage() {
   const [editLog, setEditLog] = useState<FoodLog | null>(null)
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false)
   const [recipePickerOpen, setRecipePickerOpen] = useState(false)
+  const [photoLogOpen, setPhotoLogOpen] = useState(false)
   // A planned meal someone had something else in place of: logged in that meal's name
   const [insteadOfSlot, setInsteadOfSlot] = useState<SlotWithMeal | null>(null)
   const [showMicroDetail, setShowMicroDetail] = useState(false)
@@ -1103,6 +1105,9 @@ export function HomePage() {
               <button type="button" onClick={() => setRecipePickerOpen(true)} disabled={!isOnline} className="btn btn-sm" data-testid="log-recipe">
                 + Log a recipe
               </button>
+              <button type="button" onClick={() => setPhotoLogOpen(true)} disabled={!isOnline} className="btn btn-sm" data-testid="log-photo">
+                + From a photo
+              </button>
               {logAllButton}
             </div>
             <div className="py-2">
@@ -1213,6 +1218,9 @@ export function HomePage() {
             </button>
             <button type="button" onClick={() => setRecipePickerOpen(true)} disabled={!isOnline} className="btn btn-sm" data-testid="log-recipe">
               + Log a recipe
+            </button>
+            <button type="button" onClick={() => setPhotoLogOpen(true)} disabled={!isOnline} className="btn btn-sm" data-testid="log-photo">
+              + From a photo
             </button>
             {logAllButton}
           </div>
@@ -1392,6 +1400,15 @@ export function HomePage() {
         />
       )}
 
+      {photoLogOpen && (
+        <MealPhotoLog
+          logDate={selectedDate}
+          memberId={selectedMemberId}
+          memberType={selectedMemberType}
+          planId={mealPlan?.id}
+          onClose={() => setPhotoLogOpen(false)}
+        />
+      )}
       {searchOverlayOpen && (
         <FoodSearchOverlay
           mode="log"
