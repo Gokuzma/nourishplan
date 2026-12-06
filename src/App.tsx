@@ -18,6 +18,7 @@ import OfflinePage from './pages/OfflinePage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { GuidePage } from './pages/GuidePage'
 import { InventoryPage } from './pages/InventoryPage'
+import { StockCheckPage } from './pages/StockCheckPage'
 import { GroceryPage } from './pages/GroceryPage'
 import { InsightsPage } from './pages/InsightsPage'
 import { CookModePage } from './pages/CookModePage'
@@ -160,6 +161,7 @@ function AppRoutes() {
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/guide" element={<GuidePage />} />
         <Route path="/inventory" element={<InventoryPage />} />
+        <Route path="/inventory/check" element={<StockCheckPage />} />
         <Route path="/grocery" element={<GroceryPage />} />
         <Route path="/insights" element={<InsightsPage />} />
         <Route path="/members/:id/targets" element={<MemberTargetsPage />} />

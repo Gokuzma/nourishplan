@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import type { StorageLocation, InventoryItem, RemovalReason } from '../types/database'
 import type { BarcodeProduct } from '../utils/barcodeLookup'
 import { useInventoryItems, useRemoveInventoryItem, useConsolidateInventory, useDiscardInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
@@ -292,6 +293,9 @@ export function InventoryPage() {
           <button type="button" onClick={() => setShowBulkAdd(true)} className="btn btn-sm">
             Bulk add
           </button>
+          <Link to={`/inventory/check?where=${activeTab}`} className="btn btn-sm" data-testid="stock-check-link" title="Go through one place and say how much of each thing is there">
+            Stock check
+          </Link>
           <label className="btn btn-sm cursor-pointer" title="Take or pick a photo of a grocery receipt">
             Scan receipt
             <input
