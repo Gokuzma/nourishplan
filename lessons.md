@@ -659,3 +659,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `useAddInventoryItem` builds its insert from an explicit list of columns; `piece_grams` was added to the form and to the update path but never to the insert or its params type, and a conditional spread in the caller hid it from the type check.
 **Rule:** When a column is added to a form, add it to every save path (insert and bulk insert, not only update) and to the params type, then save a new record in the browser and read the row back. Same family as L-089.
 **Applies to:** `src/hooks/useInventory.ts` (both inserts), `AddInventoryItemModal.tsx`, any hook with an explicit insert column list.
+
+### L-099: Look for an existing stock row before adding one
+**Bug:** Asked to "add" a bag of No Name spaghetti, I inserted a new 2 kg inventory row, but stock already had an unbranded "Spaghetti" row (1.5 kg) for that same bag, so the pantry showed it twice.
+**Root cause:** I took "add this" literally and inserted without first searching the household's stock for the same food name.
+**Rule:** Before inserting an inventory row (or a price row), query the household's live stock and prices by name (ilike) and brand. If a match exists, update it and ask about the amount instead of inserting.
+**Applies to:** Management API inserts into inventory_items / food_prices during label and price work; any "add this item" request.
