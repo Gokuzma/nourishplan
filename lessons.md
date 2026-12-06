@@ -689,3 +689,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Supabase compares the stored access token's expiry with the page's clock; days ahead, the token is expired and the refresh fails, so the app signs out.
 **Rule:** Do not move the browser clock past the session's expiry to test date logic. Put the date rule in a pure function with a unit test, and check the screen on a real date (or mock the data so today qualifies). If the clock was moved, set it back and sign the Sim user in again.
 **Applies to:** Playwright tests that use `page.clock`, any date-dependent UI (reminders, week boundaries).
+
+### L-104: Writes to a new column get 503 until the API's schema cache reloads
+**Bug:** Right after migration 119 added `households.appliances`, saving it from the app failed with HTTP 503 ("Could not save"), although reading the column worked.
+**Root cause:** PostgREST had not reloaded its schema cache after `db push`, so the PATCH with the new column was refused.
+**Rule:** After a `db push` that adds or changes columns, run `notify pgrst, 'reload schema'` before testing writes; a 503 on a table right after a migration means the cache, not RLS.
+**Applies to:** `supabase/migrations/`, any first test of a new column.
+
+### L-105: A Playwright route mock outlives a script that throws
+**Bug:** A faked `read-meal-photo` reply from an earlier test answered a later "real" test, which looked like a pass.
+**Root cause:** The test script threw before its `page.unroute(...)` line, and the Playwright page keeps routes between scripts.
+**Rule:** Start any test that must hit the real server with `await page.unrouteAll({ behavior: 'ignoreErrors' })`, and confirm with `waitForResponse` on the real URL; put unroute in a `finally`.
+**Applies to:** Playwright MCP scripts that use `page.route`.
