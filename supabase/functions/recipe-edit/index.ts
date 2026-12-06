@@ -51,7 +51,7 @@ function clean(value: unknown, max: number): string {
   return String(value ?? "").replace(/[\x00-\x1F\x7F]/g, " ").trim().slice(0, max);
 }
 
-const SYSTEM_PROMPT = `You help a household change one recipe they already have. You are given the recipe's name, servings, ingredients (grams for the whole recipe) and steps (numbered from 1), the food the household has at home ("inventory"), where the recipe is on their meal plan this week and next ("plan": the day, the meal, how many eat it, the servings each person is given, and how many times the recipe is made for it), and the conversation so far. The household's latest message says what they want different, often what they thought after eating it.
+const SYSTEM_PROMPT = `You help a household change one recipe they already have. You are given the recipe's name, servings, ingredients (grams for the whole recipe) and steps (numbered from 1), the food the household has at home ("inventory"), the appliances in their kitchen ("appliances"; when a step is reworded, use one of them where it suits the step better, e.g. rice in the rice cooker), where the recipe is on their meal plan this week and next ("plan": the day, the meal, how many eat it, the servings each person is given, and how many times the recipe is made for it), and the conversation so far. The household's latest message says what they want different, often what they thought after eating it.
 
 Answer what they asked and propose changes that would do it. Use the plan to answer questions about when it is eaten, who eats it and how much to make; when "plan" is an empty list the recipe is not on the plan, and when there is no "plan" the plan is not known, so say you cannot see it. Keep to what they said: do not redesign the dish, and do not change ingredients they did not mention unless the change they asked for needs it. If they ask a question, answer it; changes are optional.
 
@@ -171,6 +171,9 @@ serve(async (req) => {
       makeTimes: entry?.makeTimes == null ? null : Math.round(number(entry.makeTimes) * 100) / 100,
       portions: (Array.isArray(entry?.portions) ? entry.portions : []).slice(0, 12).map((p) => ({ name: clean(p?.name, 40), servings: Math.round(number(p?.servings) * 10) / 10 })),
     }));
+    // The kitchen's appliances (migration 119), for steps that suit one
+    const { data: kitchen } = await adminClient.from("households").select("appliances").eq("id", body.householdId).maybeSingle();
+    const appliances = (Array.isArray(kitchen?.appliances) ? kitchen.appliances as unknown[] : []).slice(0, 30).map((a) => clean(a, 40)).filter(Boolean);
     const context = JSON.stringify({
       recipe: clean(body.recipeName, 120),
       servings: number(body.servings) || 1,
@@ -178,6 +181,7 @@ serve(async (req) => {
       steps: steps.map((text, index) => ({ number: index + 1, text })),
       inventory,
       plan,
+      appliances,
     });
     const messages = turns.map((turn, index) => ({
       role: turn.role,

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { Household } from '../../types/database'
+import { HouseholdAppliances } from './HouseholdAppliances'
 
 const fieldStyle: React.CSSProperties = {
   background: 'transparent',
@@ -292,6 +293,8 @@ export function HouseholdDetails({ householdId, household, isAdmin, householdSiz
           When you Generate during the day, a meal of today's is left as it is once its time has passed. Earlier days are always left alone.
         </p>
       </div>
+
+      <HouseholdAppliances householdId={householdId} isAdmin={isAdmin} />
     </div>
   )
 }
