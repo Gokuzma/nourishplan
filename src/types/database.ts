@@ -737,6 +737,22 @@ export interface GroceryItem {
   notes: string | null
   /** The recipes of the week it is for; null for an item added by hand. */
   for_recipes?: string[] | null
+  /** The item's label, filled in on The List; carried into stock when bought (migration 117). */
+  brand?: string | null
+  unit_size?: number | null
+  unit_size_unit?: 'g' | 'ml' | null
+  serving_description?: string | null
+  serving_unit?: 'g' | 'ml' | null
+  serving_grams?: number | null
+  servings_per_unit?: number | null
+  serving_calories?: number | null
+  serving_protein_g?: number | null
+  serving_carbs_g?: number | null
+  serving_fat_g?: number | null
+  serving_fiber_g?: number | null
+  serving_sugar_g?: number | null
+  serving_sodium_mg?: number | null
+  serving_micronutrients?: Record<string, number>
   created_at: string
   updated_at: string
 }

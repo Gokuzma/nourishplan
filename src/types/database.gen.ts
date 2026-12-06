@@ -581,6 +581,21 @@ export type Database = {
       }
       grocery_items: {
         Row: {
+          brand: string | null
+          unit_size: number | null
+          unit_size_unit: string | null
+          serving_description: string | null
+          serving_unit: string | null
+          serving_grams: number | null
+          servings_per_unit: number | null
+          serving_calories: number | null
+          serving_protein_g: number | null
+          serving_carbs_g: number | null
+          serving_fat_g: number | null
+          serving_fiber_g: number | null
+          serving_sugar_g: number | null
+          serving_sodium_mg: number | null
+          serving_micronutrients: Json
           category: string
           category_source: string
           checked_at: string | null
@@ -602,6 +617,21 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          brand?: string | null
+          unit_size?: number | null
+          unit_size_unit?: string | null
+          serving_description?: string | null
+          serving_unit?: string | null
+          serving_grams?: number | null
+          servings_per_unit?: number | null
+          serving_calories?: number | null
+          serving_protein_g?: number | null
+          serving_carbs_g?: number | null
+          serving_fat_g?: number | null
+          serving_fiber_g?: number | null
+          serving_sugar_g?: number | null
+          serving_sodium_mg?: number | null
+          serving_micronutrients?: Json
           category?: string
           category_source?: string
           checked_at?: string | null
@@ -623,6 +653,21 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          brand?: string | null
+          unit_size?: number | null
+          unit_size_unit?: string | null
+          serving_description?: string | null
+          serving_unit?: string | null
+          serving_grams?: number | null
+          servings_per_unit?: number | null
+          serving_calories?: number | null
+          serving_protein_g?: number | null
+          serving_carbs_g?: number | null
+          serving_fat_g?: number | null
+          serving_fiber_g?: number | null
+          serving_sugar_g?: number | null
+          serving_sodium_mg?: number | null
+          serving_micronutrients?: Json
           category?: string
           category_source?: string
           checked_at?: string | null
