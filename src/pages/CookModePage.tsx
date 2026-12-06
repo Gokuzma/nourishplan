@@ -252,6 +252,8 @@ export function CookModePage() {
   const stepIngredientNames = (cookingIngredients ?? []).map(ingredient => ingredient.ingredient_name ?? '').filter(Boolean)
   // This week's swaps and leave-outs, to say on the steps that name the ingredient
   const stepSwaps = weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps && swap.action !== 'add')
+  // Added this week: the steps were written without them, so they are named above the steps
+  const stepAdds = weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps && swap.action === 'add')
 
   const completedSteps = stepOrder.filter(id => stepStates[id]?.completed_at != null).length
   const totalSteps = stepOrder.length
@@ -732,6 +734,20 @@ export function CookModePage() {
         <div className="text-center py-12" data-testid="cook-empty-session">
           <p className="text-text/60 font-sans mb-4">This cook was started before the recipe had its steps, or they have been rewritten since.</p>
           <button type="button" onClick={discardEmptySession} className="bg-primary text-white rounded-[--radius-btn] px-6 py-2.5 text-sm font-semibold">Start again from the recipe</button>
+        </div>
+      )}
+
+      {stepAdds.length > 0 && stepOrder.length > 0 && (
+        <div className="mb-3 px-3 py-2 text-sm font-sans" style={{ border: '1.5px dashed var(--rule-c)' }} data-testid="cook-step-adds">
+          <p className="font-semibold text-primary">Added this week, not in the steps</p>
+          <ul className="mt-1">
+            {stepAdds.map(swap => (
+              <li key={swap.id}>
+                {swap.ingredient_name}{swap.with_amount != null ? `, ${Number(swap.with_amount)} ${swap.with_unit ?? ''}`.trimEnd() : ''}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-text/60 mt-1">Put each in at the step where it fits.</p>
         </div>
       )}
 
