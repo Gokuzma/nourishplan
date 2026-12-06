@@ -248,7 +248,16 @@ export function RecipeHelperPanel({ onClose }: RecipeHelperPanelProps) {
         </div>
 
         <div className="px-4 py-3 border-t border-accent/20 flex flex-col gap-2">
-          {sendError && <p role="alert" className="text-xs text-red-600">{sendError}</p>}
+          {sendError && (
+            <div className="flex items-center gap-2 flex-wrap" role="alert">
+              <p className="text-xs text-red-600">{sendError}</p>
+              {draft.trim() && (
+                <button type="button" className="btn btn-sm" disabled={sendChat.isPending} onClick={() => send(draft)} data-testid="recipe-chat-retry">
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex items-end gap-2">
             <textarea
               value={draft}

@@ -63,6 +63,39 @@ Rules:
 Return a JSON object only, no prose and no markdown fences:
 {"reply": "...", "changes": [{"op": "amount", "ingredient": "...", "name": "", "grams": 0, "why": "...", "estimate": null}]}`;
 
+// The answer's shape, enforced by the API: without it the model sometimes
+// answered in plain words and the household was told to try again
+const ESTIMATE_SCHEMA = {
+  type: "object",
+  properties: { calories: { type: "number" }, protein: { type: "number" }, carbs: { type: "number" }, fat: { type: "number" } },
+  required: ["calories", "protein", "carbs", "fat"],
+  additionalProperties: false,
+};
+const ANSWER_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: { type: "string" },
+    changes: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          op: { type: "string", enum: ["amount", "swap", "add", "remove"] },
+          ingredient: { type: "string" },
+          name: { type: "string" },
+          grams: { type: "number" },
+          why: { type: "string" },
+          estimate: { anyOf: [ESTIMATE_SCHEMA, { type: "null" }] },
+        },
+        required: ["op", "ingredient", "name", "grams", "why", "estimate"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["reply", "changes"],
+  additionalProperties: false,
+};
+
 function reply(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 }
@@ -131,6 +164,7 @@ serve(async (req) => {
         model: LARGE_MODEL,
         max_tokens: 1500,
         ...modelParams(LARGE_MODEL),
+        output_config: { format: { type: "json_schema", schema: ANSWER_SCHEMA } },
         system: SYSTEM_PROMPT,
         messages,
       }),
@@ -141,9 +175,15 @@ serve(async (req) => {
     }
 
     const text = replyText(await response.json());
-    const match = text.match(/\{[\s\S]*\}/);
-    if (!match) return reply({ success: false, error: "No answer came back. Try again." });
-    const parsed = JSON.parse(match[0]) as { reply?: string; changes?: Partial<Change>[] };
+    if (!text.trim()) return reply({ success: false, error: "No answer came back. Try again." });
+    // An answer in plain words is still an answer: it is passed on with no changes
+    let parsed: { reply?: string; changes?: Partial<Change>[] };
+    try {
+      parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? "");
+    } catch {
+      console.error(`[recipe-edit] answer was not JSON: ${text.slice(0, 200)}`);
+      parsed = { reply: text, changes: [] };
+    }
 
     // Only changes that make sense for this recipe are passed on
     const changes: Change[] = [];

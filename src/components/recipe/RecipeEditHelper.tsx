@@ -94,10 +94,20 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
   const latest = [...turns].reverse().find(turn => turn.role === 'assistant')
   const changes = latest?.changes ?? []
 
-  async function send(text: string) {
+  // "Try again" sends the conversation as it stands; a new message after one
+  // that got no answer is added to it, so nothing said is lost
+  async function send(text: string, again = false) {
     const said = text.trim()
-    if (!said || !householdId || busy) return
-    const next: Turn[] = [...turns, { role: 'user', text: said }]
+    if ((!said && !again) || !householdId || busy) return
+    const last = turns[turns.length - 1]
+    const unanswered = last?.role === 'user'
+    if (again && !unanswered) return
+    const next: Turn[] = again
+      ? turns
+      : unanswered
+        ? [...turns.slice(0, -1), { role: 'user', text: `${last.text}
+${said}` }]
+        : [...turns, { role: 'user', text: said }]
     setTurns(next)
     setDraft('')
     setBusy(true)
@@ -379,7 +389,16 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
             </div>
           )}
           {applied && <p role="status" style={{ fontSize: 13, color: 'var(--color-primary)' }} data-testid="recipe-edit-applied">{applied} The steps are being rewritten to match.</p>}
-          {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+          {error && (
+            <div className="flex items-center gap-2 flex-wrap" role="alert">
+              <p className="text-xs text-red-600">{error}</p>
+              {turns[turns.length - 1]?.role === 'user' && (
+                <button type="button" className="btn btn-sm" disabled={busy} onClick={() => send('', true)} data-testid="recipe-edit-retry">
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
           <div ref={foot} />
         </div>
 
