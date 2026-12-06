@@ -26,6 +26,8 @@ import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
 import { ListCharges, chargesTotal, useListCharges } from '../components/grocery/ListCharges'
 import { ScreenshotImport } from '../components/grocery/ScreenshotImport'
+import { ProductPicker } from '../components/grocery/ProductPicker'
+import { isPlaceholder } from '../utils/groceryPlaceholder'
 import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
@@ -146,6 +148,7 @@ export function GroceryPage() {
         title: titledNotes.has(`${price.store}|${price.source_note}`) ? productTitle(price.source_note) ?? undefined : undefined,
         group: price.source_note && !isOwnEntryNote(price.source_note) ? `${price.store}|${price.source_note}` : undefined,
         pack: packOf(price),
+        store: price.store ?? undefined,
         detail: [
           price.store,
           price.brand,
@@ -164,6 +167,8 @@ export function GroceryPage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   // The list item whose nutrition is open, and the labels foods had in stock before
   const [labelItemId, setLabelItemId] = useState<string | null>(null)
+  // The placeholder being swapped for a saved product
+  const [pickingItemId, setPickingItemId] = useState<string | null>(null)
   const { data: pastLabels } = usePastLabels()
   // Foods just recorded as bought that went into the stock with no label from
   // the package (none at all, or an estimate), and the stock row being labelled
@@ -741,9 +746,20 @@ export function GroceryPage() {
                                 <Icon name="x" size={14} />
                               </button>
                             </div>
-                            {!isNonFoodCategory(item.category) && (
-                              <div style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
-                                <button
+                            {(isPlaceholder(item) || !isNonFoodCategory(item.category)) && (
+                              <div className="flex gap-3 flex-wrap" style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
+                                {isPlaceholder(item) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPickingItemId(item.id)}
+                                    data-testid="pick-product"
+                                    className="mono"
+                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--tomato)', textDecoration: 'underline' }}
+                                  >
+                                    To pick: choose the product
+                                  </button>
+                                )}
+                                {!isNonFoodCategory(item.category) && <button
                                   type="button"
                                   onClick={() => setLabelItemId(item.id)}
                                   data-testid="grocery-nutrition"
@@ -753,7 +769,7 @@ export function GroceryPage() {
                                   {item.serving_calories != null
                                     ? `Label: ${Math.round(Number(item.serving_calories))} kcal per ${item.serving_description ?? (item.serving_grams != null ? `${Number(item.serving_grams)} ${item.serving_unit ?? 'g'}` : 'serving')}${item.brand ? ` · ${item.brand}` : ''}`
                                     : pastLabels?.has(item.food_name.trim().toLowerCase()) ? '+ Nutrition (from stock)' : '+ Nutrition'}
-                                </button>
+                                </button>}
                               </div>
                             )}
                             {isEditing && (
@@ -1044,6 +1060,40 @@ export function GroceryPage() {
       )}
 
       <AddInventoryItemModal isOpen={!!labelStockItem} editItem={labelStockItem} onClose={() => setLabelStockItem(null)} />
+
+      {(() => {
+        const picking = pickingItemId ? items.find((i: GroceryItem) => i.id === pickingItemId) : null
+        if (!picking) return null
+        return (
+          <ProductPicker
+            name={picking.food_name}
+            products={savedFoodNames}
+            saving={updateItem.isPending}
+            onClose={() => setPickingItemId(null)}
+            onPick={product => {
+              // The placeholder becomes the product: its name, pack, price and store, as if picked when it was added.
+              // A product saved without a pack keeps its name and store; the item opens for the amount and price
+              const pack = product.pack
+              const store = pack?.store ?? product.store ?? null
+              updateItem.mutate(
+                {
+                  id: picking.id,
+                  list_id: picking.list_id,
+                  food_name: product.name,
+                  ...(pack ? { quantity: pack.quantity, unit: pack.unit, estimated_cost: pack.cost } : {}),
+                  notes: store ? `Added by you · ${store}` : 'Added by you',
+                },
+                {
+                  onSuccess: () => {
+                    setPickingItemId(null)
+                    if (!pack) setEditingId(picking.id)
+                  },
+                },
+              )
+            }}
+          />
+        )
+      })()}
 
       {(() => {
         const labelItem = labelItemId ? items.find((i: GroceryItem) => i.id === labelItemId) : null

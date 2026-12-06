@@ -16,6 +16,8 @@ export interface SavedFood {
   title?: string
   /** The pack to put on the list when this entry is picked, with its price. */
   pack?: SavedPack
+  /** The store the price is from. */
+  store?: string
 }
 
 export interface SavedPack {
