@@ -14,6 +14,7 @@ import { DailyLogList } from '../components/log/DailyLogList'
 import { NutrientBreakdown } from '../components/log/NutrientBreakdown'
 import { LogMealModal } from '../components/log/LogMealModal'
 import { LogRecipePicker } from '../components/log/LogRecipePicker'
+import { nextPlanDue } from '../utils/planReminder'
 import { PortionStepper } from '../components/log/PortionStepper'
 import { FoodSearchOverlay } from '../components/food/FoodSearchOverlay'
 import {
@@ -599,6 +600,32 @@ export function HomePage() {
   // The headline is called for what it is: "Next up" for a breakfast or lunch still to come
   const headlineLabel = dayOffset === 0 && tonightSlot && !/dinner|supper/i.test(tonightSlot.slot_name) ? 'Next up' : eveningLabel
 
+  // From the day before this week's plan ends, while next week has none: a
+  // reminder to make it, which opens the Plan on next week
+  const planEnds = plansRead && currentPlan ? nextPlanDue(todayString(), currentWeekStart, !!followingPlan) : null
+  const nextPlanReminder = planEnds && (
+    <div
+      role="status"
+      data-testid="next-plan-reminder"
+      className="flex items-center justify-between gap-3 flex-wrap mt-3"
+      style={{ border: '1.5px solid var(--rule-c)', padding: '8px 12px', background: 'var(--paper-2)' }}
+    >
+      <span style={{ fontSize: 14 }}>
+        This week's plan ends {planEnds}, and next week has no plan yet.
+      </span>
+      <button
+        type="button"
+        className="btn btn-sm btn-primary"
+        onClick={() => {
+          try { localStorage.setItem('plan-chosen-week', followingWeekStart) } catch { /* the Plan opens on this week instead */ }
+          navigate('/plan')
+        }}
+      >
+        Make next week's plan
+      </button>
+    </div>
+  )
+
   // What the children were given today, whoever logged it
   const managedLogSection = (
     <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} onEdit={log => setEditLog(log)} />
@@ -971,6 +998,7 @@ export function HomePage() {
       </div>
 
       {otherJournalNotice}
+      {nextPlanReminder}
 
       {/* 3-column editorial layout (desktop) — single column on mobile */}
       <div
