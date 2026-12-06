@@ -1046,12 +1046,16 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
               recipeName={recipe.name}
               servings={recipe.servings}
               ingredients={ingredients ?? []}
+              steps={recipe.instructions ?? []}
               opening={editHelper.opening}
               onClose={() => setEditHelper(null)}
-              onApplied={async () => {
-                // With no steps the page writes them again, from the ingredients as they now are
-                stepsAskedFor.current = null
-                await supabase.from('recipes').update({ instructions: null }).eq('id', recipe.id)
+              onApplied={async made => {
+                // With no steps the page writes them again, from the ingredients as they now are.
+                // Steps reworded by hand in the same go are kept instead: rewriting would lose them
+                if (made.ingredients && !made.steps) {
+                  stepsAskedFor.current = null
+                  await supabase.from('recipes').update({ instructions: null }).eq('id', recipe.id)
+                }
                 queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(recipe.id) })
                 queryClient.invalidateQueries({ queryKey: queryKeys.recipeSteps.detail(recipe.id) })
                 // Opened from what people said about it: changing the recipe is dealing with that

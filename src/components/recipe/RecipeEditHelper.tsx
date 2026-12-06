@@ -6,7 +6,11 @@ import { queryKeys } from '../../lib/queryKeys'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
-import type { RecipeIngredient } from '../../types/database'
+import type { RecipeIngredient, RecipeStep } from '../../types/database'
+import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../../hooks/useMealPlan'
+import { useNutritionGaps } from '../../hooks/useNutritionGaps'
+import { useUpdateRecipeSteps } from '../../hooks/useRecipeSteps'
+import { slotRecipeId } from '../../utils/slotStates'
 
 interface Per100 {
   calories: number
@@ -16,12 +20,15 @@ interface Per100 {
 }
 
 interface Change {
-  op: 'amount' | 'swap' | 'add' | 'remove'
+  op: 'amount' | 'swap' | 'add' | 'remove' | 'step'
   ingredient: string
   name: string
   grams: number
   why: string
   estimate: Per100 | null
+  /** For a reworded step: its number from 1, and the new wording. Absent from an older helper. */
+  step?: number
+  text?: string
 }
 
 interface Turn {
@@ -46,8 +53,45 @@ interface RecipeEditHelperProps {
   /** Said first, when the helper is opened from what people thought of the recipe. */
   opening?: string
   onClose: () => void
-  /** Told after changes are made to the recipe. */
-  onApplied: () => void
+  /** The recipe's steps as written: the helper can reword one. */
+  steps?: RecipeStep[]
+  /** Told after changes are made to the recipe: whether its ingredients, its steps or both changed. */
+  onApplied: (made: { ingredients: boolean; steps: boolean }) => void
+}
+
+/** Where a recipe is on the plan this week and next, for the helper to answer questions about it. */
+function usePlanFor(recipeId: string) {
+  const weekStart = usePlanWeekStart()
+  const nextStart = (() => {
+    const date = new Date(weekStart + 'T00:00:00Z')
+    date.setUTCDate(date.getUTCDate() + 7)
+    return date.toISOString().slice(0, 10)
+  })()
+  const { data: plan, isFetched: planRead } = useMealPlan(weekStart)
+  const { data: nextPlan, isFetched: nextPlanRead } = useMealPlan(nextStart)
+  const { data: slots = [], isFetched: slotsRead } = useMealPlanSlots(plan?.id)
+  const { data: nextSlots = [], isFetched: nextSlotsRead } = useMealPlanSlots(nextPlan?.id)
+  const thisWeek = useNutritionGaps(plan?.id, weekStart)
+  const nextWeek = useNutritionGaps(nextPlan?.id, nextStart)
+  const entries = (start: string, weekSlots: typeof slots, gaps: typeof thisWeek) => weekSlots
+    .filter(slot => slotRecipeId(slot) === recipeId)
+    .sort((a, b) => a.day_index - b.day_index)
+    .map(slot => {
+      const date = new Date(start + 'T00:00:00Z')
+      date.setUTCDate(date.getUTCDate() + slot.day_index)
+      const eaters = gaps.eatersBySlotId.get(slot.id) ?? []
+      return {
+        day: date.toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }),
+        meal: slot.slot_name,
+        eaters: eaters.length,
+        servings: Math.round(eaters.reduce((sum, eater) => sum + eater.servings, 0) * 10) / 10,
+        makeTimes: gaps.cookScaleBySlotId.has(slot.id) ? Math.round(gaps.cookScaleBySlotId.get(slot.id)! * 100) / 100 : null,
+        portions: eaters.map(eater => ({ name: eater.memberName, servings: Math.round(eater.servings * 10) / 10 })),
+      }
+    })
+  // Not known until both weeks are read: a message sent sooner goes without it
+  const read = planRead && nextPlanRead && (!plan || slotsRead) && (!nextPlan || nextSlotsRead)
+  return read ? [...entries(weekStart, slots, thisWeek), ...entries(nextStart, nextSlots, nextWeek)] : undefined
 }
 
 const sameWords = (a: string, b: string) => {
@@ -61,6 +105,7 @@ function changeText(change: Change, current: RecipeIngredient | undefined): stri
   if (change.op === 'amount') return `${change.ingredient}: ${was} → ${change.grams} g`
   if (change.op === 'remove') return `Take out ${change.ingredient}`
   if (change.op === 'swap') return `${change.ingredient} → ${change.name}, ${change.grams} g`
+  if (change.op === 'step') return `Step ${change.step}: ${change.text}`
   return `Add ${change.name}, ${change.grams} g`
 }
 
@@ -72,7 +117,9 @@ function changeText(change: Change, current: RecipeIngredient | undefined): stri
  * the helper's estimate, used only when chosen and kept on this recipe only.
  * Portaled to body (L-054).
  */
-export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, opening, onClose, onApplied }: RecipeEditHelperProps) {
+export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, steps = [], opening, onClose, onApplied }: RecipeEditHelperProps) {
+  const onPlan = usePlanFor(recipeId)
+  const updateSteps = useUpdateRecipeSteps()
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -123,6 +170,9 @@ ${said}` }]
           messages: next.map(turn => ({ role: turn.role, text: turn.text })),
           // What is in the house: it suggests from there first. Snacks eaten as they are and leftovers are not ingredients
           inventory: [...new Set(inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.eat_as_is && !item.is_leftover).map(item => item.food_name))],
+          // The steps, to fix or clarify one, and where it is on the plan, to answer questions about that
+          steps: steps.map(step => step.text),
+          plan: onPlan,
         },
       })
       if (invokeError) throw invokeError
@@ -221,6 +271,21 @@ ${said}` }]
     setError(null)
     let failed = false
     let made = 0
+    // A reworded step keeps its place, timing and ingredients: only its words change
+    const stepEdits = chosen.map(index => changes[index]).filter(change => change.op === 'step' && change.step != null && change.text && steps[change.step - 1])
+    if (stepEdits.length > 0) {
+      const next = steps.map((step, position) => {
+        const edit = stepEdits.find(change => change.step === position + 1)
+        return edit ? { ...step, text: edit.text! } : step
+      })
+      try {
+        await updateSteps.mutateAsync({ recipeId, steps: next })
+        made += stepEdits.length
+      } catch {
+        failed = true
+      }
+    }
+    const ingredientsBefore = made
     const byName = (name: string) => ingredients.find(ing => (ing.ingredient_name ?? '').trim().toLowerCase() === name.trim().toLowerCase())
     let order = Math.max(0, ...ingredients.map(ing => ing.sort_order ?? 0))
     for (const index of chosen) {
@@ -278,9 +343,11 @@ ${said}` }]
     setApplying(false)
     if (failed) setError('Some of the changes could not be saved. Check the recipe, then try the rest again.')
     if (made > 0) {
-      setApplied(`${made} change${made === 1 ? '' : 's'} made to ${recipeName}.`)
+      // The steps are written again only when ingredients changed and none were reworded by hand
+      const rewriting = made > ingredientsBefore && ingredientsBefore === 0
+      setApplied(`${made} change${made === 1 ? '' : 's'} made to ${recipeName}.${rewriting ? ' The steps are being rewritten to match.' : ''}`)
       setTicked([])
-      onApplied()
+      onApplied({ ingredients: made > ingredientsBefore, steps: ingredientsBefore > 0 })
     }
   }
 
@@ -388,7 +455,7 @@ ${said}` }]
               {missingSource && <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 4 }}>Choose where the nutrition comes from for each new ingredient first.</p>}
             </div>
           )}
-          {applied && <p role="status" style={{ fontSize: 13, color: 'var(--color-primary)' }} data-testid="recipe-edit-applied">{applied} The steps are being rewritten to match.</p>}
+          {applied && <p role="status" style={{ fontSize: 13, color: 'var(--color-primary)' }} data-testid="recipe-edit-applied">{applied}</p>}
           {error && (
             <div className="flex items-center gap-2 flex-wrap" role="alert">
               <p className="text-xs text-red-600">{error}</p>
