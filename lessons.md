@@ -683,3 +683,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Supabase replaced it with `GET /v1/projects/{ref}/analytics/endpoints/logs`, which takes ClickHouse SQL on a single `logs` table. The range can be at most 24 hours.
 **Rule:** Query `FROM logs WHERE source = 'function_edge_logs'` (calls: `log_attributes['request.pathname']`, `['response.status_code']`, `['execution_time_ms']`) or `source = 'function_logs'` (console output in `event_message`), or `postgres_logs` for database errors. Pass `iso_timestamp_start`/`iso_timestamp_end` no more than 24 h apart, and step back a day at a time. Logs older than about a day are gone. A function that returns `{success:false}` with status 200 leaves no trace in the call logs, so reproduce the failure instead.
 **Applies to:** Debugging edge functions or database errors through the Management API.
+
+### L-103: Moving the browser clock forward signs the test session out
+**Bug:** Testing a date-dependent notice with Playwright's `page.clock.install` / `setSystemTime` five days ahead landed on `/auth`; the notice could not be seen.
+**Root cause:** Supabase compares the stored access token's expiry with the page's clock; days ahead, the token is expired and the refresh fails, so the app signs out.
+**Rule:** Do not move the browser clock past the session's expiry to test date logic. Put the date rule in a pure function with a unit test, and check the screen on a real date (or mock the data so today qualifies). If the clock was moved, set it back and sign the Sim user in again.
+**Applies to:** Playwright tests that use `page.clock`, any date-dependent UI (reminders, week boundaries).
