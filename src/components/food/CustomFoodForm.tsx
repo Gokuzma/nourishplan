@@ -12,7 +12,7 @@ interface CustomFoodFormProps {
   onSaveAndLog?: (food: CustomFood) => void
 }
 
-const MICRO_FIELDS = [
+export const MICRO_FIELDS = [
   { key: 'vitamin_d', label: 'Vitamin D' },
   { key: 'calcium', label: 'Calcium' },
   { key: 'iron', label: 'Iron' },
@@ -345,6 +345,34 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
           ))}
         </div>
       )}
+
+      {/* The label as it stands while it is typed: per serving and per 100, whichever way it was entered */}
+      {(() => {
+        const size = numericField(servingGrams)
+        const typedCalories = numericField(calories)
+        if (typedCalories === null || size === null || size <= 0) return null
+        const toServing = basis === 'serving' ? 1 : size / 100
+        const to100 = basis === 'serving' ? 100 / size : 1
+        const line = (factor: number) => [
+          `${Math.round(typedCalories * factor)} kcal`,
+          numericField(protein) !== null ? `P ${Math.round(numericField(protein)! * factor * 10) / 10} g` : null,
+          numericField(carbs) !== null ? `C ${Math.round(numericField(carbs)! * factor * 10) / 10} g` : null,
+          numericField(fat) !== null ? `F ${Math.round(numericField(fat)! * factor * 10) / 10} g` : null,
+        ].filter(Boolean).join(' · ')
+        return (
+          <div data-testid="food-label-preview" style={{ border: '1.5px solid var(--rule-c)', padding: '8px 10px' }}>
+            <p className="font-bold text-sm" style={{ borderBottom: '3px solid var(--rule-c)', paddingBottom: 2, marginBottom: 4 }}>Nutrition Facts</p>
+            <p className="flex justify-between gap-3 text-xs" style={{ padding: '2px 0', borderBottom: '1px solid var(--rule-soft)' }}>
+              <span className="font-medium">Per serving ({size} {unit}){servingDescription.trim() ? `, ${servingDescription.trim()}` : ''}</span>
+              <span className="text-right">{line(toServing)}</span>
+            </p>
+            <p className="flex justify-between gap-3 text-xs" style={{ padding: '2px 0' }}>
+              <span className="font-medium">Per 100 {unit}</span>
+              <span className="text-right">{line(to100)}</span>
+            </p>
+          </div>
+        )
+      })()}
 
       {error && (
         <p className="text-sm text-red-500">{error}</p>

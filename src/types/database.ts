@@ -686,6 +686,11 @@ export interface InventoryItem {
   serving_protein_g: number | null
   serving_carbs_g: number | null
   serving_fat_g: number | null
+  /** The rest of the label for a serving, when it was entered. */
+  serving_fiber_g?: number | null
+  serving_sugar_g?: number | null
+  serving_sodium_mg?: number | null
+  serving_micronutrients?: Record<string, number> | null
   nutrition_source: string | null
   created_at: string
   updated_at: string

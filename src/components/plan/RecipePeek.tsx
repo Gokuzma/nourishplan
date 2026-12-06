@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
-import { useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
+import { useUpdatePlanIngredientAmount, useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
+import type { SwapUnit } from '../../utils/ingredientSwaps'
 
 interface RecipePeekProps {
   recipeId: string
@@ -40,7 +41,9 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const wholeCook = (swap: { with_amount?: number | null; with_unit?: string | null }): string => {
     if (swap.with_amount == null || !swap.with_unit) return ''
     const amount = swap.with_amount * scale
-    return swap.with_unit === 'each' ? `${Math.round(amount * 10) / 10}` : `${Math.round(amount)} ${swap.with_unit}`
+    if (swap.with_unit === 'each') return `${Math.round(amount * 10) / 10}`
+    if (swap.with_unit === 'serving' || swap.with_unit === 'package') return `${Math.round(amount * 100) / 100} ${swap.with_unit}${Math.abs(amount - 1) < 0.005 ? '' : 's'}`
+    return `${Math.round(amount)} ${swap.with_unit}`
   }
   const { data: recipe, isPending: recipeLoading } = useRecipe(recipeId)
   const { data: ingredients = [], isPending: ingredientsLoading } = useRecipeIngredients(recipeId)
@@ -49,6 +52,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const setSwap = useSetIngredientSwap()
   const removeSwap = useRemoveIngredientSwap()
   const addIngredient = useAddPlanIngredient()
+  const updateAddition = useUpdatePlanIngredientAmount()
   // Adding an ingredient for this week: open or not, and what is typed
   const [adding, setAdding] = useState(false)
   // Which amounts the list shows: the whole cook (what to take out and weigh), or the recipe made once
@@ -58,7 +62,9 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const [withText, setWithText] = useState('')
   // How much of it; blank keeps the recipe's weight
   const [amountText, setAmountText] = useState('')
-  const [amountUnit, setAmountUnit] = useState<'each' | 'g' | 'ml'>('each')
+  const [amountUnit, setAmountUnit] = useState<SwapUnit>('each')
+  // Something added this week whose amount is being changed, in the add form
+  const [editingAdditionId, setEditingAdditionId] = useState<string | null>(null)
 
   const servings = recipe?.servings && recipe.servings > 0 ? recipe.servings : 1
   const total = { calories: 0, protein: 0, carbs: 0, fat: 0 }
@@ -100,7 +106,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const perServing = changedServing ?? { calories: total.calories / servings, protein: total.protein / servings, carbs: total.carbs / servings, fat: total.fat / servings }
   const additions = changes.filter(swap => swap.action === 'add')
   const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
-  const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending
+  const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending || updateAddition.isPending
 
   // What one piece of a food weighs: a slice of the loaf, or the whole unit when no piece is given
   const pieceGramsOf = (item: (typeof inventory)[number] | undefined): number | null =>
@@ -115,17 +121,44 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
     const piece = name.match(/\b(egg|tortilla|wrap|bun|bagel|pita|naan|muffin|waffle|sausage|patty|fillet|clove)s?\b/)
     return piece ? (piece[1] === 'patty' ? 'patties' : `${piece[1]}s`) : 'whole ones'
   })()
-  // Only units that come to a real weight are offered: a count only when the
-  // house knows what one weighs ("slices (57 g)"), millilitres for a liquid,
-  // grams for anything else
+  // Only units that come to a real weight are offered, from what the house knows of the food:
+  // one piece of it ("slices (57 g)"), a serving and a package as its label gives them, and
+  // millilitres for a liquid or grams for anything else
   const pieceWeight = pieceGramsOf(chosen)
   const counted = countWord !== 'whole ones'
-  const countOption = pieceWeight != null ? [{ value: 'each' as const, label: `${countWord} (${Math.round(pieceWeight * 10) / 10} g)` }] : []
+  const measureWord = chosenIsLiquid ? 'ml' : 'g'
+  const sizeText = (grams: number) => `${Math.round(grams * 10) / 10} ${measureWord}`
+  const servingWeight = chosen?.serving_grams != null && Number(chosen.serving_grams) > 0 ? Number(chosen.serving_grams) : null
+  const packageWeight = chosen?.unit === 'units' && chosen.unit_size != null && Number(chosen.unit_size) > 0 ? Number(chosen.unit_size) : null
+  const countOption = pieceWeight != null ? [{ value: 'each' as const, label: `${counted ? countWord : 'pieces'} (${sizeText(pieceWeight)})` }] : []
+  const servingOption = servingWeight != null && servingWeight !== pieceWeight ? [{ value: 'serving' as const, label: `servings (${sizeText(servingWeight)})` }] : []
+  const packageOption = packageWeight != null && packageWeight !== pieceWeight ? [{ value: 'package' as const, label: `packages (${sizeText(packageWeight)})` }] : []
   const measure = chosenIsLiquid ? { value: 'ml' as const, label: 'ml' } : { value: 'g' as const, label: 'g' }
-  // A food with a word for one of it (slices, eggs) is counted first; anything else is weighed first
-  const unitOptions: { value: 'each' | 'g' | 'ml'; label: string }[] = counted ? [...countOption, measure] : [measure, ...countOption]
+  // A food with a word for one of it (slices, eggs) is counted first; anything else goes by its serving, then its weight
+  const unitOptions: { value: SwapUnit; label: string }[] = counted
+    ? [...countOption, ...servingOption, ...packageOption, measure]
+    : [...servingOption, measure, ...countOption, ...packageOption]
   // The unit in force: the one picked, or the first offered when the pick is not on offer for this food
   const unitInForce = unitOptions.some(option => option.value === amountUnit) ? amountUnit : unitOptions[0].value
+  // Grams (or ml) in one of a unit, for this food
+  const gramsPerUnit = (unit: SwapUnit): number | null =>
+    unit === 'each' ? pieceWeight : unit === 'serving' ? servingWeight : unit === 'package' ? packageWeight : 1
+  // What is typed, put in plain terms as it is typed: its weight, in servings, and its calories when the label is known
+  const typedValue = Number(amountText)
+  const typedGrams = amountText.trim() !== '' && typedValue > 0 && gramsPerUnit(unitInForce) != null ? typedValue * gramsPerUnit(unitInForce)! : null
+  const amountInWords = (() => {
+    if (typedGrams == null) return ''
+    const parts = [sizeText(typedGrams)]
+    if (servingWeight != null && unitInForce !== 'serving') parts.push(`${Math.round((typedGrams / servingWeight) * 100) / 100} servings`)
+    if (packageWeight != null && unitInForce !== 'package') parts.push(`${Math.round((typedGrams / packageWeight) * 100) / 100} of a package`)
+    if (servingWeight != null && chosen?.serving_calories != null) {
+      const share = typedGrams / servingWeight
+      parts.push(`${Math.round(Number(chosen.serving_calories) * share)} kcal`)
+      if (chosen.serving_protein_g != null) parts.push(`P ${Math.round(Number(chosen.serving_protein_g) * share * 10) / 10} g`)
+    }
+    return parts.join(' · ')
+  })()
+  const amountLine = amountInWords ? <p className="basis-full text-xs text-text/60 font-sans" data-testid="peek-amount-in-words">= {amountInWords}{scale !== 1 ? ' for the whole cook' : ''}</p> : null
   // Picking a food goes back to its first unit; it can still be changed
   const typeWith = (text: string) => {
     setWithText(text)
@@ -175,18 +208,26 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   )
 
   /** The amount typed, for a food by this name: a count is turned into grams when the house knows what one weighs. */
-  function typedAmount(foodName: string): { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale: number } | undefined {
+  function typedAmount(foodName: string): { value: number; unit: SwapUnit; grams: number | null; atScale: number } | undefined {
     const value = Number(amountText)
     if (amountText.trim() === '' || !Number.isFinite(value) || value <= 0) return undefined
-    const held = inventory.find(item => item.food_name.trim().toLowerCase() === foodName.trim().toLowerCase())
-    const sizeOfOne = pieceGramsOf(held)
+    // The units offered are those of the food chosen: its weight of one follows
+    const sameFood = chosen && chosen.food_name.trim().toLowerCase() === foodName.trim().toLowerCase()
+    const weightOfOne = sameFood ? gramsPerUnit(unitInForce) : unitInForce === 'g' || unitInForce === 'ml' ? 1 : null
     // What was typed is for the whole cook: kept as the amount for one making of the recipe
     const perRecipe = value / scale
-    return { value: perRecipe, unit: unitInForce, grams: unitInForce === 'each' ? (sizeOfOne != null ? perRecipe * sizeOfOne : null) : perRecipe, atScale: scale }
+    return { value: perRecipe, unit: unitInForce, grams: weightOfOne != null ? perRecipe * weightOfOne : null, atScale: scale }
   }
 
   function add() {
     if (!planId || withText.trim() === '') return
+    // An addition whose amount is being changed keeps its place
+    if (editingAdditionId) {
+      const amount = typedAmount(withText)
+      if (!amount) return
+      updateAddition.mutate({ id: editingAdditionId, amount }, { onSuccess: () => { setAdding(false); setEditingAdditionId(null); setWithText(''); setAmountText('') } })
+      return
+    }
     addIngredient.mutate(
       { planId, recipeId, name: withText, amount: typedAmount(withText) },
       { onSuccess: () => { setAdding(false); setWithText(''); setAmountText('') } },
@@ -351,12 +392,13 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                         />
                         <select
                           value={unitInForce}
-                          onChange={event => setAmountUnit(event.target.value as 'each' | 'g' | 'ml')}
+                          onChange={event => setAmountUnit(event.target.value as SwapUnit)}
                           aria-label="Unit of the amount"
                           className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                         >
                           {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
+                        {amountLine}
                         <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={() => save(ing.ingredient_name!, withText)}>Use this</button>
                         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>
                         <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setChangingId(null)}>cancel</button>
@@ -374,6 +416,23 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                   <span className="text-text min-w-0">
                     {addition.ingredient_name}
                     <span className="ml-2 text-xs text-text/50">added this week</span>
+                    <button
+                      type="button"
+                      className="ml-2 text-xs text-text/50"
+                      style={linkStyle}
+                      disabled={busy}
+                      onClick={() => {
+                        setAdding(true)
+                        setChangingId(null)
+                        setEditingAdditionId(addition.id)
+                        setWithText(addition.ingredient_name)
+                        setAmountUnit(addition.with_unit ?? 'g')
+                        setAmountText(addition.with_amount != null ? String(Math.round(addition.with_amount * scale * 100) / 100) : '')
+                      }}
+                      aria-label={`Change how much ${addition.ingredient_name}`}
+                    >
+                      change amount
+                    </button>
                     <button type="button" className="ml-2 text-xs text-text/50" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(addition.id)} aria-label={`Take ${addition.ingredient_name} out again`}>
                       remove
                     </button>
@@ -393,6 +452,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                   maxLength={200}
                   placeholder="What to add…"
                   aria-label="Ingredient to add for this week"
+                  readOnly={!!editingAdditionId}
                   className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                 />
                 {stockMatches}
@@ -409,21 +469,22 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                 />
                 <select
                   value={unitInForce}
-                  onChange={event => setAmountUnit(event.target.value as 'each' | 'g' | 'ml')}
+                  onChange={event => setAmountUnit(event.target.value as SwapUnit)}
                   aria-label="Unit of the amount to add"
                   className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                 >
                   {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
-                <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={add}>Add</button>
-                <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setAdding(false)}>cancel</button>
+                {amountLine}
+                <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === '' || (!!editingAdditionId && typedGrams == null && amountText.trim() === '')} onClick={add}>{editingAdditionId ? 'Save amount' : 'Add'}</button>
+                <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => { setAdding(false); setEditingAdditionId(null) }}>cancel</button>
               </div>
             ) : (
               <button
                 type="button"
                 className="text-xs text-text/60 mt-2"
                 style={linkStyle}
-                onClick={() => { setAdding(true); setChangingId(null); setWithText(''); setAmountText('') }}
+                onClick={() => { setAdding(true); setChangingId(null); setEditingAdditionId(null); setWithText(''); setAmountText('') }}
               >
                 + add an ingredient for this week
               </button>

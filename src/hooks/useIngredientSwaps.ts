@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
-import type { IngredientSwap } from '../utils/ingredientSwaps'
+import type { IngredientSwap, SwapUnit } from '../utils/ingredientSwaps'
 
 /**
  * This week's changes to recipe ingredients: something used in place of an
@@ -42,7 +42,7 @@ export function useSetIngredientSwap() {
       ingredientName: string
       withName: string | null
       /** How much of the replacement; left out, it keeps the recipe's weight. */
-      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale?: number }
+      amount?: { value: number; unit: SwapUnit; grams: number | null; atScale?: number }
     }) => {
       const withName = params.withName?.trim() || null
       // One change per ingredient: the earlier one goes first
@@ -88,7 +88,7 @@ export function useAddPlanIngredient() {
       planId: string
       recipeId: string
       name: string
-      amount?: { value: number; unit: 'g' | 'ml' | 'each'; grams: number | null; atScale?: number }
+      amount?: { value: number; unit: SwapUnit; grams: number | null; atScale?: number }
     }) => {
       const { error } = await supabase.from('plan_ingredient_swaps').insert({
         household_id: householdId!,
@@ -108,6 +108,27 @@ export function useAddPlanIngredient() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['ingredient-swaps', householdId] })
       // The week's meals are read through the changes: their calories follow
+      queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
+    },
+  })
+}
+
+/** A new amount for something added to a recipe this week (more of the ground beef), kept where it is. */
+export function useUpdatePlanIngredientAmount() {
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async (params: { id: string; amount: { value: number; unit: SwapUnit; grams: number | null; atScale?: number } }) => {
+      const { error } = await supabase
+        .from('plan_ingredient_swaps')
+        .update({ with_amount: params.amount.value, with_unit: params.amount.unit, with_grams: params.amount.grams, at_scale: params.amount.atScale ?? null })
+        .eq('id', params.id)
+      if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['ingredient-swaps', householdId] })
       queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
     },
   })

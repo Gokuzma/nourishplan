@@ -3,6 +3,8 @@
 // The grocery list, the "taken off the list" alerts and the recipe card on the
 // Plan page all read a recipe's ingredients through here.
 
+export type SwapUnit = 'g' | 'ml' | 'each' | 'serving' | 'package'
+
 export interface IngredientSwap {
   id: string
   plan_id: string
@@ -14,7 +16,8 @@ export interface IngredientSwap {
   with_name: string | null
   /** How much of the replacement, when it is not the original's weight: 1 each, 150 g. */
   with_amount?: number | null
-  with_unit?: 'g' | 'ml' | 'each' | null
+  /** each: one piece of it (a slice, an egg); serving and package: as the food's own label gives them. */
+  with_unit?: SwapUnit | null
   /** That amount in grams, when known (a count needs the weight of one). */
   with_grams?: number | null
   /** How many times the recipe was being made when the amount was typed (it was typed for that whole cook). */
@@ -53,6 +56,11 @@ interface SwappableIngredient {
  * An addition goes in at the end, with its own amount (one, by count, when
  * it gives none). `swaps` are the changes of this one recipe.
  */
+/** The unit a recipe line shows for a change given by count: a bare number for pieces, "serving" or "package" otherwise. */
+function displayUnitOf(unit: SwapUnit | null | undefined): string {
+  return unit === 'serving' || unit === 'package' ? unit : ''
+}
+
 export function applyIngredientSwaps<T extends SwappableIngredient>(
   ingredients: T[],
   swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams'>[],
@@ -61,14 +69,14 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
   const added = swaps
     .filter(swap => swap.action === 'add')
     .map(swap => {
-      const byWeight = swap.with_unit != null && swap.with_unit !== 'each' && swap.with_amount != null
+      const byWeight = (swap.with_unit === 'g' || swap.with_unit === 'ml') && swap.with_amount != null
       return {
         ingredient_type: 'food',
         ingredient_id: null as unknown as string,
         ingredient_name: swap.ingredient_name,
         quantity_grams: swap.with_grams ?? 0,
         display_amount: byWeight ? null : swap.with_amount ?? 1,
-        display_unit: byWeight ? null : '',
+        display_unit: byWeight ? null : displayUnitOf(swap.with_unit),
       } as unknown as T
     })
   const changed = ingredients.flatMap(ingredient => {
@@ -76,14 +84,14 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
     const swap = swaps.find(candidate => candidate.action !== 'add' && sameName(candidate.ingredient_name, ingredient.ingredient_name))
     if (!swap) return [ingredient]
     if (swap.action === 'omit' || !swap.with_name) return []
-    const byCount = swap.with_unit === 'each' && swap.with_amount != null && swap.with_amount > 0
+    const byCount = (swap.with_unit === 'each' || swap.with_unit === 'serving' || swap.with_unit === 'package') && swap.with_amount != null && swap.with_amount > 0
     return [{
       ...ingredient,
       ingredient_id: null as unknown as string,
       ingredient_name: swap.with_name,
       ...(swap.with_grams != null && swap.with_grams > 0 ? { quantity_grams: swap.with_grams } : {}),
       display_amount: byCount ? swap.with_amount! : null,
-      display_unit: byCount ? '' : null,
+      display_unit: byCount ? displayUnitOf(swap.with_unit) : null,
     }]
   })
   return [...changed, ...added]
@@ -104,7 +112,9 @@ export function swapsForCook<T extends Pick<IngredientSwap, 'with_amount' | 'wit
 export function swapAmountText(swap: Pick<IngredientSwap, 'with_amount' | 'with_unit'>): string {
   if (swap.with_amount == null || !swap.with_unit) return ''
   const amount = Math.round(swap.with_amount * 100) / 100
-  return swap.with_unit === 'each' ? `${amount}` : `${amount} ${swap.with_unit}`
+  if (swap.with_unit === 'each') return `${amount}`
+  if (swap.with_unit === 'serving' || swap.with_unit === 'package') return `${amount} ${swap.with_unit}${amount === 1 ? '' : 's'}`
+  return `${amount} ${swap.with_unit}`
 }
 
 export interface Per100 {

@@ -58,6 +58,12 @@ interface AddInventoryItemParams {
   serving_protein_g?: number | null
   serving_carbs_g?: number | null
   serving_fat_g?: number | null
+  serving_fiber_g?: number | null
+  serving_sugar_g?: number | null
+  serving_sodium_mg?: number | null
+  serving_micronutrients?: Record<string, number> | null
+  /** What one piece weighs (a slice, a pancake's worth): saved with the item. */
+  piece_grams?: number | null
   nutrition_source?: 'estimate' | 'barcode' | null
   // Weight of one unit (counted items only) — prices the food per unit; not stored on the item.
   unit_grams?: number | null
@@ -78,6 +84,10 @@ function readyMealColumns(params: AddInventoryItemParams) {
     serving_protein_g: params.serving_protein_g ?? null,
     serving_carbs_g: params.serving_carbs_g ?? null,
     serving_fat_g: params.serving_fat_g ?? null,
+    serving_fiber_g: params.serving_fiber_g ?? null,
+    serving_sugar_g: params.serving_sugar_g ?? null,
+    serving_sodium_mg: params.serving_sodium_mg ?? null,
+    serving_micronutrients: params.serving_micronutrients ?? {},
     nutrition_source: params.nutrition_source ?? null,
   }
 }
@@ -109,6 +119,8 @@ export function useAddInventoryItem() {
           is_opened: params.is_opened ?? false,
           unit_size: params.unit_size ?? null,
           unit_size_unit: params.unit_size != null ? (params.unit_size_unit ?? 'g') : null,
+          // Dropped before (L-098): the piece weight typed on a new item was never saved
+          piece_grams: params.piece_grams ?? null,
           is_staple: params.is_staple ?? false,
           purchased_at: params.purchased_at ?? localToday(),
           expires_at: params.expires_at ?? null,
@@ -117,7 +129,7 @@ export function useAddInventoryItem() {
           eat_as_is: params.eat_as_is ?? false,
           leftover_from_recipe_id: params.leftover_from_recipe_id ?? null,
           ...readyMealColumns(params),
-        })
+        } as never)
         .select()
         .single()
       if (error) throw error
@@ -175,6 +187,8 @@ export function useBulkAddInventoryItems() {
           is_opened: params.is_opened ?? false,
           unit_size: params.unit_size ?? null,
           unit_size_unit: params.unit_size != null ? (params.unit_size_unit ?? 'g') : null,
+          // Dropped before (L-098): the piece weight typed on a new item was never saved
+          piece_grams: params.piece_grams ?? null,
           is_staple: params.is_staple ?? false,
           purchased_at: params.purchased_at ?? today,
           expires_at: params.expires_at ?? null,

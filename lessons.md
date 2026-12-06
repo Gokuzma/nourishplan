@@ -653,3 +653,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The cook was recorded for both planned meals (`spend_logs.slot_ids`), but the prep list only looked at cooks dated the day shown, so yesterday's cook for tomorrow's meal did not count.
 **Rule:** When a record names what it was done for (a slot, an item), a check for "is this done" matches on that name across the days it could have been done, not on today's date. Test a thing done on day 1 for day 3 by looking at day 2.
 **Applies to:** `src/components/plan/PrepAhead.tsx`, `src/pages/HomePage.tsx` (`cookRows`, `isMadeFor`, `madeEarlier`), any made-ahead or batch flow.
+
+### L-098: A field the form sends must also be in the insert's own column list
+**Bug:** A piece weight typed on a new inventory item ("one piece weighs 27.5 g") was never saved; it was only kept when an existing item was edited.
+**Root cause:** `useAddInventoryItem` builds its insert from an explicit list of columns; `piece_grams` was added to the form and to the update path but never to the insert or its params type, and a conditional spread in the caller hid it from the type check.
+**Rule:** When a column is added to a form, add it to every save path (insert and bulk insert, not only update) and to the params type, then save a new record in the browser and read the row back. Same family as L-089.
+**Applies to:** `src/hooks/useInventory.ts` (both inserts), `AddInventoryItemModal.tsx`, any hook with an explicit insert column list.

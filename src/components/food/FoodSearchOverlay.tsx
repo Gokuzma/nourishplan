@@ -58,6 +58,11 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     protein: per100(item.serving_protein_g),
     fat: per100(item.serving_fat_g),
     carbs: per100(item.serving_carbs_g),
+    // The rest of the label, when it was entered: what is logged from it carries it
+    fiber: item.serving_fiber_g != null && knownGrams != null ? per100(item.serving_fiber_g) : undefined,
+    sugar: item.serving_sugar_g != null && knownGrams != null ? per100(item.serving_sugar_g) : undefined,
+    sodium: item.serving_sodium_mg != null && knownGrams != null ? per100(item.serving_sodium_mg) : undefined,
+    micronutrients: knownGrams != null ? Object.fromEntries(Object.entries(item.serving_micronutrients ?? {}).map(([key, value]) => [key, per100(Number(value))])) : undefined,
     portions: [
       { description: 'serving', grams: servingGrams },
       ...(knownGrams != null && item.piece_grams ? [{ description: 'piece', grams: Number(item.piece_grams) }] : []),
@@ -481,8 +486,9 @@ export function FoodSearchOverlay({
         protein_per_serving: proteinPerServing,
         fat_per_serving: fatPerServing,
         carbs_per_serving: carbsPerServing,
+        // Fibre, sugar and sodium are kept with the rest of the label's nutrients
         micronutrients: Object.fromEntries(
-          Object.entries(food.micronutrients ?? {}).map(
+          Object.entries({ ...(food.micronutrients ?? {}), ...(food.fiber != null ? { fiber: food.fiber } : {}), ...(food.sugar != null ? { sugar: food.sugar } : {}), ...(food.sodium != null ? { sodium: food.sodium } : {}) }).map(
             ([key, val]) => [key, (unit.grams / 100) * val]
           )
         ),
