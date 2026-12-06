@@ -30,6 +30,20 @@ describe('morningText', () => {
 describe('eveningText', () => {
   const base = { tomorrow: [], dayAfter: [], prepAheadRecipeIds: new Set<string>(), ingredients: [], inventory: [] }
 
+  it('leaves out what is already made, or ticked off as done', () => {
+    const input = {
+      tomorrow: [slot('Breakfast', 1, 'Overnight Oats', { id: 's-oats', day_index: 4, week_start: '2026-11-30' })],
+      dayAfter: [slot('Dinner', 3, 'Drumsticks', { id: 's-drum', day_index: 5, week_start: '2026-11-30' })],
+      prepAheadRecipeIds: new Set(['r-Overnight Oats']),
+      ingredients: [{ recipe_id: 'r-Drumsticks', ingredient_type: 'food', ingredient_id: null, ingredient_name: 'chicken drumsticks' }],
+      inventory: [{ id: 'i-drum', food_id: null, food_name: 'Chicken Drumsticks', storage_location: 'freezer' }],
+    }
+    expect(eveningText(input)).toBe('Prep tonight: Overnight Oats. Take out of the freezer: Chicken Drumsticks.')
+    expect(eveningText({ ...input, madeSlotIds: new Set(['s-oats']), doneKeys: new Set(['thaw:2026-11-30:i-drum:5']) })).toBeNull()
+    // A tick for another day's meal does not count for this one
+    expect(eveningText({ ...input, madeSlotIds: new Set(['s-oats']), doneKeys: new Set(['thaw:2026-11-30:i-drum:2']) })).toBe('Take out of the freezer: Chicken Drumsticks.')
+  })
+
   it('names what to prep and what to take out of the freezer', () => {
     const text = eveningText({
       tomorrow: [slot('Breakfast', 1, 'Overnight Oats'), slot('Dinner', 3, 'Shrimp Curry')],

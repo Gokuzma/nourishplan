@@ -14,6 +14,10 @@ export interface DigestSlot {
   recipe_id: string | null;
   // The plan marks this meal as made the day before it is eaten.
   make_day_before?: boolean;
+  // Which planned meal it is, and where in its week: to tell whether it was made or thawed for already
+  id?: string;
+  day_index?: number;
+  week_start?: string;
 }
 
 export interface DigestIngredient {
@@ -24,6 +28,7 @@ export interface DigestIngredient {
 }
 
 export interface DigestStock {
+  id?: string;
   food_id: string | null;
   food_name: string;
   storage_location: string;
@@ -87,19 +92,29 @@ export function eveningText(input: {
   prepAheadRecipeIds: Set<string>;
   ingredients: DigestIngredient[];
   inventory: DigestStock[];
+  /** Planned meals already made (the cook was recorded for them): nothing to prep or thaw for. */
+  madeSlotIds?: Set<string>;
+  /** "thaw:<week>:<item>:<day>" and "prep:<week>:<slot>": ticked off as done on the Today page. */
+  doneKeys?: Set<string>;
 }): string | null {
+  const made = (slot: DigestSlot) => !!slot.id && !!input.madeSlotIds?.has(slot.id)
+  const prepDone = (slot: DigestSlot) => !!slot.id && !!slot.week_start && !!input.doneKeys?.has(`prep:${slot.week_start}:${slot.id}`)
+  const thawDone = (item: DigestStock, slot: DigestSlot) =>
+    !!item.id && !!slot.week_start && slot.day_index != null && !!input.doneKeys?.has(`thaw:${slot.week_start}:${item.id}:${slot.day_index}`)
   const cooked = (slot: DigestSlot) => !!slot.recipe_id && !!slot.meal_name && !isLeftovers(slot) && slot.fill_source !== "ready_meal";
   const prep = input.tomorrow
-    .filter((slot) => cooked(slot) && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead" || !!slot.make_day_before))
+    .filter((slot) => cooked(slot) && !made(slot) && !prepDone(slot) && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead" || !!slot.make_day_before))
     .map((slot) => slot.meal_name!);
   const thaw: string[] = [];
-  for (const slot of [...input.tomorrow, ...input.dayAfter].filter(cooked)) {
+  for (const slot of [...input.tomorrow, ...input.dayAfter].filter((slot) => cooked(slot) && !made(slot))) {
     for (const ingredient of input.ingredients) {
       if (ingredient.recipe_id !== slot.recipe_id || ingredient.ingredient_type !== "food") continue;
       const name = ingredient.ingredient_name ?? "";
       if (!MEAT.test(name) || NOT_THAWED.test(name)) continue;
       const held = input.inventory.filter((item) => sameFood(ingredient, item));
       if (held.length === 0 || held.some((item) => item.storage_location !== "freezer")) continue;
+      // Taken out already, and ticked off for this meal
+      if (held.some((item) => thawDone(item, slot))) continue;
       if (!thaw.includes(held[0].food_name)) thaw.push(held[0].food_name);
     }
   }

@@ -212,7 +212,9 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
         taken[line.itemId] = takeOut
       }
     }
-    if (changed > 0) {
+    // Recorded even with nothing taken out (all of it cooked already, or nothing in the house): the day is closed,
+    // and the reminder to close it stops
+    if (!anyFailed) {
       await supabase.from('day_closings').insert({ household_id: householdId, day: date, items_changed: changed, taken, closed_by: session!.user.id })
     }
     queryClient.invalidateQueries({ queryKey: ['inventory', householdId] })
@@ -244,6 +246,35 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   groups.sort((a, b) => fixedOrder.indexOf(a.heading) - fixedOrder.indexOf(b.heading))
   // "units" says nothing: a count is shown as a bare number
   const unitText = (unit: string) => (unit === 'units' ? '' : ` ${unit}`)
+  // An amount in the item's own unit put in plain terms, so it can be checked against what was used:
+  // a share of a pack as grams or ml, a weight as pieces or servings when those are known
+  const inWords = (itemId: string, amount: number): string => {
+    const item = inventory.find(candidate => candidate.id === itemId)
+    if (!item || !(amount > 0)) return ''
+    const round1 = (value: number) => Math.round(value * 10) / 10
+    const liquid = item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml'
+    const measure = liquid ? 'ml' : 'g'
+    let grams: number | null = null
+    const parts: string[] = []
+    if (item.unit === 'g' || item.unit === 'ml') grams = amount
+    else if (item.unit === 'kg' || item.unit === 'L') { grams = amount * 1000; parts.push(`${Math.round(grams)} ${measure}`) }
+    else if (item.unit_size && Number(item.unit_size) > 0) {
+      grams = amount * Number(item.unit_size)
+      parts.push(`${Math.round(grams)} ${measure}`)
+      if (amount % 1 !== 0) parts.push(`${round1(amount)} of a ${Math.round(Number(item.unit_size))} ${measure} pack`)
+    }
+    if (grams != null && item.piece_grams && Number(item.piece_grams) > 0) parts.push(`about ${round1(grams / Number(item.piece_grams))} pieces`)
+    else if (grams != null && item.serving_grams && Number(item.serving_grams) > 0) parts.push(`about ${round1(grams / Number(item.serving_grams))} servings of ${Math.round(Number(item.serving_grams))} ${measure}`)
+    return parts.join(' · ')
+  }
+  // What the house holds, with the size of one when it is kept by count
+  const haveInWords = (itemId: string, have: number, unit: string): string => {
+    const item = inventory.find(candidate => candidate.id === itemId)
+    const size = unit === 'units' && item?.unit_size && Number(item.unit_size) > 0
+      ? ` (${Math.round(Number(item.unit_size))} ${item.unit_size_unit === 'ml' ? 'ml' : 'g'} each)`
+      : ''
+    return `have ${have}${unitText(unit)}${size}`
+  }
 
   const lastClosed = closings[0]
     ? new Date(closings[0].closed_at).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })
@@ -258,7 +289,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
           <>
             <p style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
               {done != null
-                ? `Done: ${done} item${done === 1 ? '' : 's'} updated in the inventory.`
+                ? (done > 0 ? `Day closed: ${done} item${done === 1 ? '' : 's'} updated in the inventory.` : 'Day closed. Nothing needed taking out.')
                 : lastClosed
                   ? `Already closed (${lastClosed}). Closing it again only takes out what was eaten or logged since then.`
                   : 'Take what was eaten today out of the inventory. You check the list first.'}
@@ -297,7 +328,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                         <span className="flex-1 min-w-0">
                           <span style={{ fontSize: 14 }}>{line.itemName}</span>
                           <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-                            {[...line.why, `have ${line.have}${unitText(line.unit)}`].join(' · ')}
+                            {[...line.why, haveInWords(line.itemId, line.have, line.unit)].join(' · ')}
                           </span>
                         </span>
                       </label>
@@ -316,6 +347,9 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
                         />
                         <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }}>{unitText(line.unit).trim()}</span>
                       </div>
+                      {inWords(line.itemId, Number(choice.amount)) && (
+                        <p data-testid="close-day-in-words" style={{ fontSize: 12, color: 'var(--ink-dim)', paddingLeft: 24, marginTop: 2 }}>= {inWords(line.itemId, Number(choice.amount))}</p>
+                      )}
                     </li>
                   )
                 })}
@@ -342,8 +376,8 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
               </div>
             </div>
             <div className="flex gap-2 flex-wrap mt-3">
-              <button type="button" className="btn btn-primary btn-sm" disabled={saving || chosen.length === 0} onClick={confirm}>
-                {saving ? 'Updating…' : `Take ${new Set(chosen.map(({ line }) => line.itemId)).size} out of the inventory`}
+              <button type="button" className="btn btn-primary btn-sm" disabled={saving} onClick={confirm}>
+                {saving ? 'Updating…' : chosen.length === 0 ? 'Close the day, nothing to take out' : `Take ${new Set(chosen.map(({ line }) => line.itemId)).size} out and close the day`}
               </button>
               <button type="button" className="btn btn-sm" disabled={saving} onClick={() => setOpen(false)}>Not now</button>
             </div>

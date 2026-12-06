@@ -102,15 +102,10 @@ describe('swappedServing', () => {
 })
 
 describe('swapsForCook', () => {
-  it('keeps a typed whole-cook amount when the plan makes the recipe a different number of times', () => {
-    // 6 eggs typed when the recipe was made 1.78 times; it is now made 1.5 times
+  it('keeps a swap per making, so it follows the cook when the plan makes the recipe a different number of times', () => {
+    // 6 eggs typed when the recipe was made 1.78 times; now made 1.5 times, the eggs shrink with it
     const [swap] = swapsForCook([{ with_amount: 6 / 1.78, with_grams: 264 / 1.78, at_scale: 1.78 }], 1.5)
-    expect(swap.with_amount! * 1.5).toBeCloseTo(6, 6)
-    expect(swap.with_grams! * 1.5).toBeCloseTo(264, 6)
-  })
-
-  it('leaves a swap with no recorded scale as it is', () => {
-    const swap = { with_amount: 2, with_grams: 114, at_scale: null }
-    expect(swapsForCook([swap], 1.5)[0]).toBe(swap)
+    expect(swap.with_amount! * 1.5).toBeCloseTo((6 / 1.78) * 1.5, 6)
+    expect(swap.with_grams! * 1.78).toBeCloseTo(264, 6)
   })
 })

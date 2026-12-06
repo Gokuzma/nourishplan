@@ -90,22 +90,14 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
 }
 
 /**
- * The swaps as they stand for a cook of `scale` times the recipe. An amount
- * typed for a whole cook stays that amount: when the plan now makes the
- * recipe a different number of times than when it was typed, the amount per
- * making is restated so that the whole cook still comes to what was typed.
+ * The swaps as they stand for a cook of `scale` times the recipe. An amount is
+ * kept per making of the recipe, so it follows the cook: when fewer people eat
+ * the meal, the swapped ingredient shrinks with the rest of the recipe, and a
+ * counted one (eggs, slices) is rounded to whole ones where it is used. Asked
+ * for on 2026-12-06, in place of holding the typed whole-cook amount (L-091).
  */
-export function swapsForCook<T extends Pick<IngredientSwap, 'with_amount' | 'with_grams' | 'at_scale'>>(swaps: T[], scale: number | undefined): T[] {
-  const times = scale != null && scale > 0 ? scale : 1
-  return swaps.map(swap => {
-    if (swap.at_scale == null || !(swap.at_scale > 0) || Math.abs(swap.at_scale - times) < 0.0005) return swap
-    const restate = swap.at_scale / times
-    return {
-      ...swap,
-      with_amount: swap.with_amount != null ? swap.with_amount * restate : swap.with_amount,
-      with_grams: swap.with_grams != null ? swap.with_grams * restate : swap.with_grams,
-    }
-  })
+export function swapsForCook<T extends Pick<IngredientSwap, 'with_amount' | 'with_grams' | 'at_scale'>>(swaps: T[], _scale: number | undefined): T[] {
+  return swaps
 }
 
 /** "1", "150 g": the amount a swap gives, for showing beside the replacement; empty when it gives none. */
