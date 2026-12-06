@@ -943,8 +943,76 @@ serve(async (req) => {
         if (!recipe || !(eaters > 0)) continue;
         extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: eaters / (recipe.servings > 0 ? recipe.servings : eaters) });
       }
-      ownItemsCost += buyCost(extraMeals, houseStock);
-      const stock = stockAfter(extraMeals, houseStock);
+      // Meals already cooked (a cook recorded for that meal) or on a day that was
+      // closed took their food out of the inventory then: they do not use it again.
+      const dateOf = (planWeekStart: string, dayIndex: number) => {
+        const date = new Date(planWeekStart + "T00:00:00Z");
+        date.setUTCDate(date.getUTCDate() + dayIndex);
+        return date.toISOString().slice(0, 10);
+      };
+      const settledSlotIds = async (planWeekStart: string, planSlots: { id: string; day_index: number }[]): Promise<Set<string>> => {
+        const settled = new Set<string>();
+        if (planSlots.length === 0) return settled;
+        const ids = planSlots.map((slot) => slot.id);
+        const [{ data: cooks, error: cooksError }, { data: closings, error: closingsError }] = await Promise.all([
+          adminClient.from("spend_logs").select("slot_ids").eq("household_id", householdId).overlaps("slot_ids", ids),
+          adminClient.from("day_closings").select("day").eq("household_id", householdId)
+            .gte("day", planWeekStart).lte("day", dateOf(planWeekStart, 6)),
+        ]);
+        if (cooksError) console.error("[generate-plan] cooked meals read failed:", cooksError);
+        if (closingsError) console.error("[generate-plan] closed days read failed:", closingsError);
+        for (const cook of cooks ?? []) for (const id of (cook.slot_ids ?? []) as string[]) settled.add(id);
+        const closedDays = new Set((closings ?? []).map((closing) => String(closing.day)));
+        for (const slot of planSlots) if (closedDays.has(dateOf(planWeekStart, slot.day_index))) settled.add(slot.id);
+        return settled;
+      };
+      const settledLockedIds = await settledSlotIds(weekStart, lockedSlots);
+
+      // Planning a later week: the plan running now keeps what its meals still
+      // to come need (from today, not yet cooked, on days not closed), so next
+      // week is not planned around food this week will eat.
+      const reservedMeals: CostedMeal[] = [];
+      if (weekStart > todayStr) {
+        const { data: runningPlans, error: runningPlansError } = await adminClient
+          .from("meal_plans")
+          .select("id, week_start")
+          .eq("household_id", householdId)
+          .lte("week_start", todayStr)
+          .gt("week_start", dateOf(todayStr, -7))
+          .neq("id", planId)
+          .order("week_start", { ascending: false })
+          .limit(1);
+        if (runningPlansError) console.error("[generate-plan] running plan read failed:", runningPlansError);
+        const running = runningPlans?.[0];
+        if (running) {
+          const { data: runningSlots, error: runningSlotsError } = await adminClient
+            .from("meal_plan_slots")
+            .select("id, day_index, meal_id, leftover_of_day, leftover_of_slot")
+            .eq("plan_id", running.id)
+            .not("meal_id", "is", null);
+          if (runningSlotsError) console.error("[generate-plan] running plan meals read failed:", runningSlotsError);
+          const toCome = (runningSlots ?? []).filter((slot) =>
+            dateOf(running.week_start, slot.day_index) >= todayStr && !(slot.leftover_of_day != null && slot.leftover_of_slot)
+          );
+          const settled = await settledSlotIds(running.week_start, toCome);
+          const mealIds = [...new Set(toCome.filter((slot) => !settled.has(slot.id)).map((slot) => slot.meal_id as string))];
+          const { data: runningItems } = mealIds.length > 0
+            ? await adminClient.from("meal_items").select("meal_id, item_id").in("meal_id", mealIds).eq("item_type", "recipe")
+            : { data: [] };
+          const recipeIdByMealId = new Map((runningItems ?? []).map((item) => [item.meal_id, item.item_id]));
+          for (const slot of toCome) {
+            if (settled.has(slot.id)) continue;
+            const recipe = ((recipesResult.data ?? []) as RecipeRow[]).find((r) => r.id === recipeIdByMealId.get(slot.meal_id as string));
+            if (!recipe) continue;
+            // The whole household, as the recipe makes it: the portions of a week already planned are not worked out again here
+            reservedMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: Math.max(1, memberCount) / (recipe.servings > 0 ? recipe.servings : Math.max(1, memberCount)) });
+          }
+          console.log(`[generate-plan] kept back for this week's ${reservedMeals.length} meals still to come`);
+        }
+      }
+      const stockLeftByThisWeek = stockAfter(reservedMeals, houseStock);
+      ownItemsCost += buyCost(extraMeals, stockLeftByThisWeek);
+      const stock = stockAfter(extraMeals, stockLeftByThisWeek);
 
       // Locked meals are already decided: they use the stock first, and what
       // they cost to buy comes off the budget the model has to work within.
@@ -1031,6 +1099,7 @@ serve(async (req) => {
         const meals: CostedMeal[] = [];
         for (const s of lockedSlots) {
           if (isLinkedLeftover(s)) continue; // cooked and bought at its source
+          if (settledLockedIds.has(s.id)) continue; // cooked already, or its day closed: its food has left the stock
           const recipeId = recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "";
           const ingredients = pricedIngredientsByRecipeId.get(recipeId);
           if (!ingredients || memberCount <= 0) continue;
