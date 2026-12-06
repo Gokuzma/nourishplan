@@ -65,6 +65,9 @@ export const queryKeys = {
       ['inventory', householdId, location] as const,
     expiringSoon: (householdId: string | undefined) =>
       ['inventory', householdId, 'expiring-soon'] as const,
+    /** The labels stock items have carried, used up or not, newest first, by name */
+    pastLabels: (householdId: string | undefined) =>
+      ['inventory', householdId, 'past-labels'] as const,
   },
   grocery: {
     list: (householdId: string | undefined, weekStart: string) =>

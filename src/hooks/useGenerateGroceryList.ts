@@ -305,7 +305,20 @@ export function useGenerateGroceryList() {
 
       const listId = groceryList.id
 
-      // 10. Delete the items the last generation made, and anything already
+      // 10. Labels typed on the items about to be replaced, kept by name for the new rows
+      const { data: labelled } = await supabase
+        .from('grocery_items')
+        .select('food_name, brand, unit_size, unit_size_unit, serving_description, serving_unit, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g, serving_fiber_g, serving_sugar_g, serving_sodium_mg, serving_micronutrients')
+        .eq('list_id', listId)
+        .not('serving_calories', 'is', null)
+      const keptLabels = new Map<string, Record<string, unknown>>()
+      for (const row of (labelled ?? []) as unknown as Record<string, unknown>[]) {
+        const { food_name, ...label } = row
+        keptLabels.set(String(food_name).trim().toLowerCase(), label)
+      }
+      const labelFor = (name: string) => keptLabels.get(name.trim().toLowerCase()) ?? {}
+
+      // Delete the items the last generation made, and anything already
       // checked off: a fresh list starts with nothing ticked
       const { error: deleteError } = await supabase
         .from('grocery_items')
@@ -336,6 +349,7 @@ export function useGenerateGroceryList() {
           estimated_cost: estimatedCost,
           notes: null,
           for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
+          ...labelFor(item.food_name),
         }
       })
 

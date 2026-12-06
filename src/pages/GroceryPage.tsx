@@ -33,6 +33,10 @@ import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/databas
 import { localToday } from '../utils/localDate'
 import { SuggestInput } from '../components/SuggestInput'
 import { useAuth } from '../hooks/useAuth'
+import { GroceryLabelModal } from '../components/grocery/GroceryLabelModal'
+import { usePastLabels } from '../hooks/usePastLabels'
+import { labelOf } from '../utils/labelFields'
+import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 
 interface UndoToast {
   itemId: string
@@ -58,6 +62,25 @@ function packOf(price: { store: string | null; pack_size?: string | null; pack_p
  * The store an item on the list comes from: the one named on an item you added
  * yourself, else the store of the saved price it is costed from.
  */
+// The label columns of a stock row, from a label carried in with a bought item
+function labelColumns(label: NonNullable<ReturnType<typeof labelOf>> & { nutrition_source: 'estimate' | 'barcode' | null }) {
+  return {
+    serving_description: label.serving_description,
+    serving_unit: label.serving_unit,
+    serving_grams: label.serving_grams,
+    servings_per_unit: label.servings_per_unit,
+    serving_calories: label.serving_calories,
+    serving_protein_g: label.serving_protein_g,
+    serving_carbs_g: label.serving_carbs_g,
+    serving_fat_g: label.serving_fat_g,
+    serving_fiber_g: label.serving_fiber_g,
+    serving_sugar_g: label.serving_sugar_g,
+    serving_sodium_mg: label.serving_sodium_mg,
+    serving_micronutrients: label.serving_micronutrients,
+    nutrition_source: label.nutrition_source,
+  }
+}
+
 function storeOfItem(item: GroceryItem, foodPrices: { food_id: string; food_name: string; store: string | null }[]): string {
   if (item.is_manual) {
     const named = (item.notes ?? '').split(' · ').slice(1).find(part => part !== SALE_NOTE && part !== ONE_OFF_NOTE)
@@ -139,6 +162,13 @@ export function GroceryPage() {
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
   const [undoTimerId, setUndoTimerId] = useState<ReturnType<typeof setTimeout> | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // The list item whose nutrition is open, and the labels foods had in stock before
+  const [labelItemId, setLabelItemId] = useState<string | null>(null)
+  const { data: pastLabels } = usePastLabels()
+  // Foods just recorded as bought that went into the stock with no label from
+  // the package (none at all, or an estimate), and the stock row being labelled
+  const [unlabelledBought, setUnlabelledBought] = useState<string[]>([])
+  const [labelStockItem, setLabelStockItem] = useState<InventoryItem | null>(null)
 
   const needToBuy = items.filter((i: GroceryItem) => i.notes !== 'inventory-covered' && !isOffTheList(i.notes))
   // Rows someone took off the list; the Plan page warns when a meal still needs one
@@ -236,6 +266,7 @@ export function GroceryPage() {
     // Batched: parallel merges + one bulk insert, not a round trip per item.
     const today = localToday()
     const merges: { id: string; updates: Partial<InventoryItem> }[] = []
+    const unlabelled: string[] = []
     const newRows: Parameters<typeof bulkAddInventoryItems.mutateAsync>[0] = []
     for (const item of purchased) {
       // Dish soap and the like are bought with the groceries but are not food
@@ -256,6 +287,19 @@ export function GroceryPage() {
         p.storage_location === location &&
         !p.is_leftover,
       )
+      // The label goes in with the food: the one filled in on The List, or else
+      // the one this food had the last time it was in stock
+      const ownLabel = labelOf(item)
+      const past = ownLabel ? null : pastLabels?.get(item.food_name.trim().toLowerCase()) ?? null
+      const carried = ownLabel
+        ? { ...ownLabel, nutrition_source: null, brand: item.brand ?? null, unit_size: item.unit_size != null ? Number(item.unit_size) : null, unit_size_unit: item.unit_size_unit ?? null }
+        : past
+          ? { ...past.label, nutrition_source: past.source, brand: past.brand, unit_size: past.unit_size, unit_size_unit: past.unit_size_unit }
+          : null
+      const labelledAfter = carried
+        ? carried.nutrition_source == null || (!!existing && existing.serving_calories != null && existing.nutrition_source == null && !ownLabel)
+        : !!existing && existing.serving_calories != null && existing.nutrition_source == null
+      if (!labelledAfter) unlabelled.push(item.food_name)
       if (existing) {
         merges.push({
           id: existing.id,
@@ -264,6 +308,18 @@ export function GroceryPage() {
             purchased_at: today,
             // Fresh purchase extends the merged row's life
             expires_at: expiresAt ?? existing.expires_at,
+            // A label typed on The List replaces the stock's; one carried from
+            // before only fills a row that has none
+            ...(carried && (ownLabel || existing.serving_calories == null)
+              ? {
+                  ...labelColumns(carried),
+                  ...(carried.brand ? { brand: carried.brand } : {}),
+                  ...(existing.unit === 'units' && existing.unit_size == null && carried.unit_size != null
+                    ? { unit_size: carried.unit_size, unit_size_unit: carried.unit_size_unit ?? 'g' }
+                    : {}),
+                  ...(existing.unit !== 'units' ? { servings_per_unit: null } : {}),
+                }
+              : {}),
           },
         })
       } else {
@@ -279,6 +335,10 @@ export function GroceryPage() {
           eat_as_is: item.category === 'Snacks',
           // A counted food keeps the size of one from its saved price (2 units of 945 ml)
           ...(unit === 'units' && sizeFromPrice ? { unit_size: Number(sizeFromPrice.grams_per_unit), unit_size_unit: sizeFromPrice.unit_size_unit === 'ml' ? 'ml' as const : 'g' as const } : {}),
+          // ...or the size given with its label
+          ...(unit === 'units' && carried?.unit_size != null ? { unit_size: carried.unit_size, unit_size_unit: carried.unit_size_unit ?? 'g' } : {}),
+          ...(carried ? { ...labelColumns(carried), brand: carried.brand ?? undefined } : {}),
+          ...(carried && unit !== 'units' ? { servings_per_unit: null } : {}),
         })
       }
     }
@@ -308,6 +368,7 @@ export function GroceryPage() {
       .in('id', purchased.map(i => i.id))
     queryClient.invalidateQueries({ queryKey: ['grocery-items', list?.id] })
     setKeepOut([])
+    setUnlabelledBought(unlabelled)
     setPantryStatus('done')
   }
 
@@ -469,6 +530,33 @@ export function GroceryPage() {
                       </Chip>
                     </a>
                   ))}
+                </div>
+              )}
+
+              {/* Bought, and in the stock with no label from the package: to put one on now */}
+              {pantryStatus === 'done' && unlabelledBought.length > 0 && (
+                <div className="mt-3" data-testid="unlabelled-bought" style={{ border: '1px solid var(--rule-c)', padding: '10px 12px' }}>
+                  <div className="eyebrow">No label from the package yet</div>
+                  <p style={{ fontSize: 13, color: 'var(--ink-dim)', margin: '4px 0 6px' }}>
+                    These went into the stock with no nutrition, or only an estimate. They are under Needs checking on The Stock too.
+                  </p>
+                  <ul>
+                    {unlabelledBought.map(name => {
+                      const row = pantryItems
+                        .filter(p => p.food_name.toLowerCase() === name.toLowerCase() && !p.is_leftover)
+                        .sort((a, b) => (b.purchased_at ?? '').localeCompare(a.purchased_at ?? ''))[0]
+                      const done = !!row && row.serving_calories != null && row.nutrition_source == null
+                      return (
+                        <li key={name} className="flex items-center gap-2" style={{ padding: '3px 0', fontSize: 13 }}>
+                          <span className="flex-1 min-w-0">{name}</span>
+                          {done
+                            ? <span className="mono" style={{ fontSize: 10, color: 'var(--ink-soft)' }}>LABELLED ✓</span>
+                            : row && <button type="button" className="btn btn-sm" onClick={() => setLabelStockItem(row)}>Add label</button>}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <button type="button" className="btn btn-sm mt-2" onClick={() => setUnlabelledBought([])}>Done for now</button>
                 </div>
               )}
 
@@ -653,6 +741,21 @@ export function GroceryPage() {
                                 <Icon name="x" size={14} />
                               </button>
                             </div>
+                            {!isNonFoodCategory(item.category) && (
+                              <div style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => setLabelItemId(item.id)}
+                                  data-testid="grocery-nutrition"
+                                  className="mono"
+                                  style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: item.serving_calories != null ? 'var(--ink-dim)' : 'var(--ink-soft)', textDecoration: 'underline' }}
+                                >
+                                  {item.serving_calories != null
+                                    ? `Label: ${Math.round(Number(item.serving_calories))} kcal per ${item.serving_description ?? (item.serving_grams != null ? `${Number(item.serving_grams)} ${item.serving_unit ?? 'g'}` : 'serving')}${item.brand ? ` · ${item.brand}` : ''}`
+                                    : pastLabels?.has(item.food_name.trim().toLowerCase()) ? '+ Nutrition (from stock)' : '+ Nutrition'}
+                                </button>
+                              </div>
+                            )}
                             {isEditing && (
                               <GroceryItemEdit
                                 item={item}
@@ -939,6 +1042,25 @@ export function GroceryPage() {
           </button>
         </div>
       )}
+
+      <AddInventoryItemModal isOpen={!!labelStockItem} editItem={labelStockItem} onClose={() => setLabelStockItem(null)} />
+
+      {(() => {
+        const labelItem = labelItemId ? items.find((i: GroceryItem) => i.id === labelItemId) : null
+        if (!labelItem) return null
+        return (
+          <GroceryLabelModal
+            key={labelItem.id}
+            item={labelItem}
+            pastLabel={pastLabels?.get(labelItem.food_name.trim().toLowerCase()) ?? null}
+            onSave={label => {
+              updateItem.mutate({ id: labelItem.id, list_id: labelItem.list_id, label })
+              setLabelItemId(null)
+            }}
+            onClose={() => setLabelItemId(null)}
+          />
+        )
+      })()}
     </div>
   )
 }

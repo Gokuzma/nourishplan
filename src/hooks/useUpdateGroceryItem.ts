@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
+import type { LabelValues } from '../utils/labelFields'
 
 export interface UpdateGroceryItemInput {
   id: string
@@ -12,6 +13,8 @@ export interface UpdateGroceryItemInput {
   estimated_cost?: number | null
   /** 'removed' takes a generated row off the list without forgetting it (see missingIngredients.ts). */
   notes?: string | null
+  /** The item's label, with its brand and the size of one package (migration 117). */
+  label?: LabelValues & { brand: string | null; unit_size: number | null; unit_size_unit: 'g' | 'ml' | null }
 }
 
 export function useUpdateGroceryItem() {
@@ -30,6 +33,7 @@ export function useUpdateGroceryItem() {
       }
       if (updates.estimated_cost !== undefined) patch.estimated_cost = updates.estimated_cost
       if (updates.notes !== undefined) patch.notes = updates.notes
+      if (updates.label !== undefined) Object.assign(patch, updates.label)
 
       const { data, error } = await supabase
         .from('grocery_items')
@@ -48,7 +52,8 @@ export function useUpdateGroceryItem() {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<{ id: string }[]>(key)
       if (previous) {
-        const patch = Object.fromEntries(Object.entries(updates).filter(([, value]) => value !== undefined))
+        const { label, ...rest } = updates
+        const patch = { ...Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)), ...(label ?? {}) }
         queryClient.setQueryData(key, previous.map(row => (row.id === id ? { ...row, ...patch } : row)))
       }
       return { key, previous }
