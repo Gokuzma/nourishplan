@@ -33,12 +33,10 @@ export function HouseholdAppliances({ householdId, isAdmin }: HouseholdAppliance
     setSaving(true)
     setError(null)
     const { error: saveError } = await supabase.from('households').update({ appliances: next } as never).eq('id', householdId)
+    // The saved list is shown at once, so a quick second tap builds on it
+    if (!saveError) queryClient.setQueryData(['household-appliances', householdId], next)
     setSaving(false)
-    if (saveError) {
-      setError('Could not save. Try again.')
-      return
-    }
-    queryClient.invalidateQueries({ queryKey: ['household-appliances', householdId] })
+    if (saveError) setError('Could not save. Try again.')
   }
 
   function toggle(name: string) {

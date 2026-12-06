@@ -158,7 +158,6 @@ export function MealPhotoLog({ logDate, memberId, memberType, planId, onClose }:
           <input
             type="file"
             accept="image/*"
-            capture="environment"
             className="hidden"
             disabled={reading}
             data-testid="meal-photo-input"
