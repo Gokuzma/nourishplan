@@ -234,6 +234,13 @@ serve(async (req) => {
   try {
     const body: GenerateRequest = await req.json();
     const { householdId, planId, weekStart } = body;
+    // The household's own date, sent by the app: in the evening the UTC date is
+    // already tomorrow. An app too old to send it falls back to a date ten hours
+    // behind UTC (the Americas' evening).
+    const sentToday = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : null;
+    const householdToday = sentToday && Math.abs(Date.parse(sentToday) - Date.now()) < 2 * 86400000
+      ? sentToday
+      : new Date(Date.now() - 10 * 3600000).toISOString().slice(0, 10);
     // The "new recipes ↔ what we have" choice adjusts the stored priority order
     // and recipe mix; everything below works from the adjusted values.
     const inventoryFocus = parseInventoryFocus(body.inventoryFocus);
@@ -515,7 +522,7 @@ serve(async (req) => {
       let ownItemsCost = 0;
       {
         const earliest = new Date(weekStart + "T00:00:00Z");
-        if (weekStart > new Date().toISOString().slice(0, 10)) earliest.setUTCDate(earliest.getUTCDate() - 7);
+        if (weekStart > householdToday) earliest.setUTCDate(earliest.getUTCDate() - 7);
         const { data: listItems, error: listItemsError } = await adminClient
           .from("grocery_items")
           .select("food_name, estimated_cost, category, grocery_lists!inner(week_start)")
@@ -740,11 +747,6 @@ serve(async (req) => {
       // A week that has already started: days gone by are left as they are,
       // whatever is or is not on them. The household's own date decides which
       // day is today; without it, a late-evening UTC date would skip tonight.
-      const sentToday = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : null;
-      const utcNow = Date.now();
-      const householdToday = sentToday && Math.abs(Date.parse(sentToday) - utcNow) < 2 * 86400000
-        ? sentToday
-        : new Date(utcNow - 10 * 3600000).toISOString().slice(0, 10);
       const todayIndex = Math.floor((Date.parse(householdToday) - Date.parse(weekStart)) / 86400000);
       const firstDayToPlan = Math.max(0, todayIndex);
       // Today's meals whose time has gone by are left as they are too: breakfast
@@ -815,8 +817,8 @@ serve(async (req) => {
 
       // Leftovers and soon-to-expire items — soft constraints so food gets
       // eaten instead of dying in the fridge (sim finding #2).
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const soonCutoff = new Date();
+      const todayStr = householdToday;
+      const soonCutoff = new Date(householdToday + "T00:00:00Z");
       soonCutoff.setUTCDate(soonCutoff.getUTCDate() + 4);
       const soonStr = soonCutoff.toISOString().slice(0, 10);
       const leftoverNames = inventory
