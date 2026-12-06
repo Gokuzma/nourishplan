@@ -1,18 +1,24 @@
 // A stock check: walking one place (fridge, freezer, pantry) and saying how
 // much of each thing is there. Counted stock is the full ones plus how much of
-// an opened one is left; weighed stock is a share of what was recorded.
+// an opened one is left (a fraction, or its weight); weighed stock is a share of
+// what was recorded, or its weight.
 
 export const PARTS = [
-  { label: '¾', value: 0.75 },
-  { label: '½', value: 0.5 },
-  { label: '¼', value: 0.25 },
+  { label: '3/4', value: 0.75 },
+  { label: '2/3', value: 2 / 3 },
+  { label: '1/2', value: 0.5 },
+  { label: '1/3', value: 1 / 3 },
+  { label: '1/4', value: 0.25 },
+  { label: '1/8', value: 0.125 },
 ] as const
 
-/** A counted amount split into full ones and the nearest quarter left of an opened one. */
+/** A counted amount split into full ones and the nearest of PARTS left of an opened one. */
 export function splitCount(quantity: number): { whole: number; part: number } {
   const safe = Math.max(0, Number(quantity) || 0)
   let whole = Math.floor(safe)
-  let part = Math.round((safe - whole) * 4) / 4
+  const rest = safe - whole
+  const candidates = [0, ...PARTS.map(p => p.value), 1]
+  let part = candidates.reduce((best, value) => (Math.abs(value - rest) < Math.abs(best - rest) ? value : best), 0)
   if (part >= 1) {
     whole += 1
     part = 0
@@ -20,8 +26,14 @@ export function splitCount(quantity: number): { whole: number; part: number } {
   return { whole, part }
 }
 
+/** How much of one package an opened one is, from its weight: never a whole one. */
+export function partFromWeight(weight: number, packageSize: number): number {
+  if (!(weight > 0) || !(packageSize > 0)) return 0
+  return Math.min(0.99, Math.round((weight / packageSize) * 100) / 100)
+}
+
 export function countedAmount(whole: number, part: number): number {
-  return Math.max(0, Math.floor(whole)) + part
+  return Math.round((Math.max(0, Math.floor(whole)) + part) * 1000) / 1000
 }
 
 /** A share of a weighed amount, kept to a sensible precision for its unit. */

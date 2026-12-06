@@ -4,7 +4,7 @@ import type { InventoryItem, StorageLocation } from '../types/database'
 import { useInventoryItems, useRemoveInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
-import { PARTS, splitCount, countedAmount, shareOf } from '../utils/stockCheck'
+import { PARTS, splitCount, countedAmount, shareOf, partFromWeight } from '../utils/stockCheck'
 
 const PLACES: { value: StorageLocation; label: string }[] = [
   { value: 'fridge', label: 'Fridge' },
@@ -35,13 +35,21 @@ export function StockCheckPage() {
   const shown = [...items].sort((a, b) => a.food_name.localeCompare(b.food_name))
   const left = shown.filter(item => !checked[item.id]).length
 
-  function save(item: InventoryItem, quantity: number, opened: boolean) {
+  function save(item: InventoryItem, quantity: number, opened: boolean, packageSize?: number) {
     if (quantity <= 0) {
       markGone(item)
       return
     }
     update.mutate(
-      { id: item.id, updates: { quantity_remaining: quantity, ...(opened ? { is_opened: true } : {}) } },
+      {
+        id: item.id,
+        updates: {
+          quantity_remaining: quantity,
+          ...(opened ? { is_opened: true } : {}),
+          // The size of a full package, typed to weigh the opened one: kept for next time
+          ...(packageSize ? { unit_size: packageSize, unit_size_unit: 'g' as const } : {}),
+        },
+      },
       { onSuccess: () => setChecked(current => ({ ...current, [item.id]: 'changed' })) },
     )
   }
@@ -112,7 +120,7 @@ export function StockCheckPage() {
             state={checked[item.id]}
             busy={update.isPending || remove.isPending}
             onKept={() => setChecked(current => ({ ...current, [item.id]: 'kept' }))}
-            onSave={(quantity, opened) => save(item, quantity, opened)}
+            onSave={(quantity, opened, packageSize) => save(item, quantity, opened, packageSize)}
             onGone={() => markGone(item)}
           />
         ))}
@@ -142,7 +150,7 @@ interface CheckRowProps {
   state: Checked | undefined
   busy: boolean
   onKept: () => void
-  onSave: (quantity: number, opened: boolean) => void
+  onSave: (quantity: number, opened: boolean, packageSize?: number) => void
   onGone: () => void
 }
 
@@ -152,7 +160,13 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
   const [whole, setWhole] = useState(start.whole)
   const [part, setPart] = useState(start.part)
   const [amount, setAmount] = useState<string>(String(Number(item.quantity_remaining)))
-  const quantity = counted ? countedAmount(whole, part) : Number(amount)
+  // An opened package weighed instead of guessed: its weight, and the full size when not known
+  const knownSize = item.unit_size != null && item.unit_size_unit !== 'ml' ? Number(item.unit_size) : null
+  const [weight, setWeight] = useState('')
+  const [sizeTyped, setSizeTyped] = useState('')
+  const packageSize = knownSize ?? (Number(sizeTyped) > 0 ? Number(sizeTyped) : null)
+  const weighedPart = weight.trim() !== '' && packageSize ? partFromWeight(Number(weight), packageSize) : null
+  const quantity = counted ? countedAmount(whole, weighedPart ?? part) : Number(amount)
   const changed = Number.isFinite(quantity) && quantity >= 0 && Math.abs(quantity - Number(item.quantity_remaining)) > 1e-9
 
   return (
@@ -169,20 +183,57 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
       {state !== 'gone' && (
         <div className="flex items-center gap-2 flex-wrap mt-2">
           {counted ? (
-            <>
-              <span className="inline-flex items-center" role="group" aria-label={`Full ${item.food_name}`}>
-                <button type="button" className="btn btn-sm" onClick={() => setWhole(n => Math.max(0, n - 1))} aria-label={`One fewer full ${item.food_name}`}>−</button>
-                <span className="mono" style={{ minWidth: 34, textAlign: 'center', fontSize: 14 }} data-testid="stock-check-whole">{whole}</span>
-                <button type="button" className="btn btn-sm" onClick={() => setWhole(n => n + 1)} aria-label={`One more full ${item.food_name}`}>+</button>
-              </span>
-              <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>full, and an opened one with</span>
-              {PARTS.map(p => (
-                <button key={p.label} type="button" className={`btn btn-sm ${part === p.value ? 'btn-primary' : ''}`} aria-pressed={part === p.value} onClick={() => setPart(current => (current === p.value ? 0 : p.value))}>
-                  {p.label}
-                </button>
-              ))}
-              <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>left</span>
-            </>
+            <div className="flex flex-col gap-2 w-full">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center" role="group" aria-label={`Full ${item.food_name}`}>
+                  <button type="button" className="btn btn-sm" onClick={() => setWhole(n => Math.max(0, n - 1))} aria-label={`One fewer full ${item.food_name}`}>−</button>
+                  <span className="mono" style={{ minWidth: 34, textAlign: 'center', fontSize: 14 }} data-testid="stock-check-whole">{whole}</span>
+                  <button type="button" className="btn btn-sm" onClick={() => setWhole(n => n + 1)} aria-label={`One more full ${item.food_name}`}>+</button>
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>full</span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>An opened one, left:</span>
+                {PARTS.map(p => (
+                  <button key={p.label} type="button" className={`btn btn-sm ${weighedPart == null && part === p.value ? 'btn-primary' : ''}`} aria-pressed={weighedPart == null && part === p.value} onClick={() => { setWeight(''); setPart(current => (current === p.value ? 0 : p.value)) }}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
+                <span>or weigh it:</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  value={weight}
+                  onChange={e => setWeight(e.target.value)}
+                  aria-label={`What the opened ${item.food_name} weighs, in g`}
+                  className="w-20 rounded-[--radius-btn] border border-secondary bg-background px-2 py-1 text-sm text-text"
+                  data-testid="stock-check-weight"
+                />
+                <span>g</span>
+                {knownSize != null && <span>of {knownSize} g full</span>}
+                {knownSize == null && weight.trim() !== '' && (
+                  <span className="inline-flex items-center gap-1.5">
+                    of
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      value={sizeTyped}
+                      onChange={e => setSizeTyped(e.target.value)}
+                      aria-label={`A full package of ${item.food_name}, in g`}
+                      className="w-20 rounded-[--radius-btn] border border-secondary bg-background px-2 py-1 text-sm text-text"
+                      data-testid="stock-check-package-size"
+                    />
+                    g full
+                  </span>
+                )}
+              </div>
+            </div>
           ) : (
             <>
               {PARTS.map(p => (
@@ -190,6 +241,7 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
                   {p.label}
                 </button>
               ))}
+              <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>or weigh it:</span>
               <input
                 type="number"
                 inputMode="decimal"
@@ -208,8 +260,8 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
       {state !== 'gone' && (
         <div className="flex items-center gap-2 flex-wrap mt-2">
           {changed ? (
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onSave(quantity, counted ? part > 0 : quantity < Number(item.quantity_remaining))} data-testid="stock-check-save">
-              Save {counted ? `${quantity}` : `${quantity} ${item.unit}`}
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onSave(quantity, counted ? (weighedPart ?? part) > 0 : quantity < Number(item.quantity_remaining), knownSize == null && weighedPart != null ? packageSize ?? undefined : undefined)} data-testid="stock-check-save">
+              Save {counted ? `${whole} full${weighedPart != null ? ` + ${weight} g opened` : part > 0 ? ` + ${PARTS.find(p => p.value === part)?.label ?? ''}` : ''}` : `${quantity} ${item.unit}`}
             </button>
           ) : (
             <button type="button" className="btn btn-sm" disabled={busy} onClick={onKept} data-testid="stock-check-kept">
