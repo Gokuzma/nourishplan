@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { matchSuggestions, type SavedFood } from './ManualAddItemInput'
 
@@ -8,13 +8,15 @@ interface ProductPickerProps {
   /** The household's saved products, with their store, pack and price. */
   products: SavedFood[]
   saving: boolean
+  /** Reading the product from a photo of its shelf tag or a screenshot of its page, when it is not saved. */
+  photo?: ReactNode
   onPick: (product: SavedFood) => void
   onClose: () => void
 }
 
 // A placeholder on The List swapped for a saved product: the ones matching its
 // name, by store, each with its pack and price
-export function ProductPicker({ name, products, saving, onPick, onClose }: ProductPickerProps) {
+export function ProductPicker({ name, products, saving, photo, onPick, onClose }: ProductPickerProps) {
   const [search, setSearch] = useState(name)
   const storeOf = (product: SavedFood) => product.pack?.store ?? product.store ?? 'No store'
   const matches = matchSuggestions(search, products, 40)
@@ -38,7 +40,7 @@ export function ProductPicker({ name, products, saving, onPick, onClose }: Produ
         <div className="overflow-y-auto flex-1 -mx-1">
           {matches.length === 0 && (
             <p className="text-sm text-text/50 px-1 py-2">
-              No saved product by that name. Try another word, or tap the item on the list to fill in the store, amount and price yourself.
+              No saved product by that name. Try another word, read it from a photo below, or tap the item on the list to fill it in yourself.
             </p>
           )}
           {stores.map(store => (
@@ -62,6 +64,12 @@ export function ProductPicker({ name, products, saving, onPick, onClose }: Produ
               </ul>
             </div>
           ))}
+          {photo && (
+            <div className="pt-3 mt-1 px-1" style={{ borderTop: '1px solid var(--rule-soft)' }}>
+              <p className="text-xs text-text/50 mb-1">Not saved yet? A photo of the shelf tag or a screenshot of the product's page:</p>
+              {photo}
+            </div>
+          )}
         </div>
       </div>
     </div>,

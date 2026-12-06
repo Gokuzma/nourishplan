@@ -176,6 +176,8 @@ export function GroceryPage() {
   const [labelStockItem, setLabelStockItem] = useState<InventoryItem | null>(null)
 
   const needToBuy = items.filter((i: GroceryItem) => i.notes !== 'inventory-covered' && !isOffTheList(i.notes))
+  // Jotted by name, to be swapped for the product bought
+  const placeholders = needToBuy.filter((i: GroceryItem) => isPlaceholder(i)).map((i: GroceryItem) => ({ id: i.id, listId: i.list_id, name: i.food_name }))
   // Rows someone took off the list; the Plan page warns when a meal still needs one
   const offTheList = items.filter((i: GroceryItem) => isOffTheList(i.notes))
   const alreadyHave = items.filter((i: GroceryItem) => i.notes === 'inventory-covered')
@@ -512,7 +514,7 @@ export function GroceryPage() {
           </p>
           <CarryOverItems weekStart={weekStart} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
-          <ScreenshotImport weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} />
+          <ScreenshotImport weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} placeholders={placeholders} />
         </div>
       )}
 
@@ -859,7 +861,7 @@ export function GroceryPage() {
               <div className="mt-4">
                 <CarryOverItems weekStart={weekStart} listId={list?.id} />
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
-          <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} />
+          <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} placeholders={placeholders} />
                 {list && <ListCharges listId={list.id} charges={charges} knownStores={knownStores} />}
               </div>
 
@@ -1070,6 +1072,17 @@ export function GroceryPage() {
             products={savedFoodNames}
             saving={updateItem.isPending}
             onClose={() => setPickingItemId(null)}
+            photo={
+              <ScreenshotImport
+                listId={picking.list_id}
+                weekStart={weekStart}
+                namesOnList={[]}
+                knownStores={knownStores}
+                placeholders={[{ id: picking.id, listId: picking.list_id, name: picking.food_name }]}
+                forPlaceholder
+                onDone={() => setPickingItemId(null)}
+              />
+            }
             onPick={product => {
               // The placeholder becomes the product: its name, pack, price and store, as if picked when it was added.
               // A product saved without a pack keeps its name and store; the item opens for the amount and price

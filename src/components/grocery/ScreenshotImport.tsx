@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { prepareReceiptImage, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { useAddManualGroceryItem } from '../../hooks/useAddManualGroceryItem'
+import { useUpdateGroceryItem } from '../../hooks/useUpdateGroceryItem'
+import { matchPlaceholder } from '../../utils/groceryPlaceholder'
 import { useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../../hooks/useFoodPrices'
 import { categorizeFoodName, isNonFoodCategory } from '../../utils/groceryGeneration'
 import { SIZE_UNITS, missingForSavedFood, savedFoodPrice, sizeOfOne, type SizeUnit } from '../../utils/savedFood'
@@ -13,6 +15,12 @@ interface ScreenshotImportProps {
   /** Names already on the list (lower case): those are not added again. */
   namesOnList: string[]
   knownStores: string[]
+  /** Items jotted on the list by name: a product read that stands for one replaces it. */
+  placeholders?: { id: string; listId: string; name: string }[]
+  /** Opened for one placeholder: the button asks for a photo, and the product read replaces it. */
+  forPlaceholder?: boolean
+  /** Told once the items are added or replaced. */
+  onDone?: () => void
 }
 
 interface Row {
@@ -25,6 +33,8 @@ interface Row {
   gramsEach: string
   eachUnit: SizeUnit
   price: string
+  /** The placeholder this product replaces; '' to add it as a new item. */
+  replaces: string
 }
 
 const UNITS = ['g', 'kg', 'ml', 'L', 'units']
@@ -39,9 +49,10 @@ function numberOrNull(text: string): number | null {
  * into items, shows them to be checked and corrected, then puts them on the
  * list. An item with everything filled in is also remembered as a saved food.
  */
-export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }: ScreenshotImportProps) {
+export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores, placeholders = [], forPlaceholder = false, onDone }: ScreenshotImportProps) {
   const fileInput = useRef<HTMLInputElement>(null)
   const addManualItem = useAddManualGroceryItem()
+  const updateItem = useUpdateGroceryItem()
   const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
   const savePurchasedFoodPrice = useSavePurchasedFoodPrice()
   const [reading, setReading] = useState(false)
@@ -66,16 +77,15 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       if (fnError) throw fnError
       if (!data?.success) throw new Error(data?.error || 'Could not read that screenshot.')
       const items = data.items as { name: string; plain_name?: string | null; brand?: string | null; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }[]
-      setRows(items.map(item => ({
-        name: item.name,
-        plainName: item.plain_name ?? '',
-        brand: item.brand ?? '',
-        quantity: item.quantity != null ? String(item.quantity) : '',
-        unit: item.unit ?? '',
-        gramsEach: item.grams_each != null ? String(item.grams_each) : '',
-        eachUnit: item.each_unit === 'ml' ? 'ml' : 'g',
-        price: item.price != null ? String(item.price) : '',
-      })))
+      // Each placeholder is replaced once: by the product it best matches, or, opened
+      // for one placeholder, by the first product read
+      const taken = new Set<string>()
+      setRows(items.map((item, index) => {
+        const match = matchPlaceholder(`${item.name} ${item.plain_name ?? ''}`, placeholders.filter(p => !taken.has(p.id)))
+          ?? (forPlaceholder && index === 0 && placeholders[0] && !taken.has(placeholders[0].id) ? placeholders[0] : null)
+        if (match) taken.add(match.id)
+        return { replaces: match?.id ?? '', ...readRow(item) }
+      }))
       setStore(typeof data.store === 'string' ? data.store : '')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read that screenshot. Try again.')
@@ -84,12 +94,26 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
     }
   }
 
+  function readRow(item: { name: string; plain_name?: string | null; brand?: string | null; quantity: number | null; unit: string | null; grams_each: number | null; each_unit?: string | null; price: number | null }): Omit<Row, 'replaces'> {
+    return {
+        name: item.name,
+        plainName: item.plain_name ?? '',
+        brand: item.brand ?? '',
+        quantity: item.quantity != null ? String(item.quantity) : '',
+        unit: item.unit ?? '',
+        gramsEach: item.grams_each != null ? String(item.grams_each) : '',
+        eachUnit: item.each_unit === 'ml' ? 'ml' : 'g',
+        price: item.price != null ? String(item.price) : '',
+    }
+  }
+
   function updateRow(index: number, patch: Partial<Row>) {
     setRows(current => (current ?? []).map((row, i) => (i === index ? { ...row, ...patch } : row)))
   }
 
   const isOnList = (name: string) => namesOnList.includes(name.trim().toLowerCase())
-  const toAdd = (rows ?? []).filter(row => row.name.trim() !== '' && !isOnList(row.name))
+  const toAdd = (rows ?? []).filter(row => row.name.trim() !== '' && (row.replaces !== '' || !isOnList(row.name)))
+  const replacing = toAdd.filter(row => row.replaces !== '').length
 
   function savedFoodInput(row: Row) {
     return {
@@ -110,13 +134,27 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       let currentListId = listId
       for (const row of toAdd) {
         const item = savedFoodInput(row)
-        const added = await addManualItem.mutateAsync({
-          listId: currentListId,
-          weekStart,
-          name: item.name,
-          pack: item.cost != null ? { quantity: item.quantity, unit: item.unit, cost: item.cost, store: item.store || null } : undefined,
-        })
-        currentListId = added.list_id
+        const placeholder = placeholders.find(p => p.id === row.replaces)
+        if (placeholder) {
+          // The placeholder becomes the product, where it is on the list
+          await updateItem.mutateAsync({
+            id: placeholder.id,
+            list_id: placeholder.listId,
+            food_name: item.name,
+            quantity: item.quantity,
+            unit: item.unit,
+            estimated_cost: item.cost,
+            notes: item.store ? `Added by you · ${item.store}` : 'Added by you',
+          })
+        } else {
+          const added = await addManualItem.mutateAsync({
+            listId: currentListId,
+            weekStart,
+            name: item.name,
+            pack: item.cost != null ? { quantity: item.quantity, unit: item.unit, cost: item.cost, store: item.store || null } : undefined,
+          })
+          currentListId = added.list_id
+        }
         if (item.cost == null || missingForSavedFood(item).length > 0) continue
         if (isNonFoodCategory(item.category)) {
           const count = item.unit === 'units' && item.quantity ? item.quantity : 1
@@ -133,8 +171,13 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
           }
         }
       }
-      setDone(`Added ${toAdd.length} item${toAdd.length === 1 ? '' : 's'} to the list.`)
+      const added = toAdd.length - replacing
+      setDone([
+        added > 0 ? `Added ${added} item${added === 1 ? '' : 's'} to the list.` : '',
+        replacing > 0 ? `Replaced ${replacing} placeholder${replacing === 1 ? '' : 's'}.` : '',
+      ].filter(Boolean).join(' '))
       setRows(null)
+      onDone?.()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add those items. Try again.')
     } finally {
@@ -161,7 +204,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
       />
       {!rows && (
         <button type="button" onClick={() => fileInput.current?.click()} disabled={reading} className="btn btn-sm">
-          {reading ? 'Reading the screenshot…' : 'Add from a screenshot'}
+          {reading ? 'Reading it…' : forPlaceholder ? 'From a photo or screenshot' : 'Add from a screenshot'}
         </button>
       )}
       {done && <p className="mt-2" style={{ fontSize: 13 }} role="status">{done}</p>}
@@ -184,7 +227,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
               const missing = missingForSavedFood(item)
               const countUnit = row.unit === 'units'
               return (
-                <li key={index} style={{ padding: '8px 0', borderTop: '1px dashed var(--rule-soft)', opacity: onList ? 0.55 : 1 }}>
+                <li key={index} style={{ padding: '8px 0', borderTop: '1px dashed var(--rule-soft)', opacity: onList && row.replaces === '' ? 0.55 : 1 }}>
                   <div className="flex gap-2">
                     <input type="text" value={row.name} onChange={e => updateRow(index, { name: e.target.value })} maxLength={80} aria-label="Item name" className="flex-1 min-w-0" style={fieldStyle} />
                     <button type="button" onClick={() => setRows(current => (current ?? []).filter((_, i) => i !== index))} aria-label={`Leave out ${row.name}`} className="btn btn-sm">×</button>
@@ -214,8 +257,26 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
                       </select>
                     </div>
                   )}
+                  {placeholders.length > 0 && (
+                    <label className="flex items-center gap-2 mt-1">
+                      <span style={{ fontSize: 12, color: 'var(--ink-soft)', whiteSpace: 'nowrap' }}>Replaces</span>
+                      <select
+                        value={row.replaces}
+                        onChange={e => updateRow(index, { replaces: e.target.value })}
+                        aria-label={`What ${row.name} replaces on the list`}
+                        className="flex-1 min-w-0"
+                        style={fieldStyle}
+                        data-testid="screenshot-replaces"
+                      >
+                        <option value="">nothing: add it</option>
+                        {placeholders
+                          .filter(p => p.id === row.replaces || !rows.some(other => other.replaces === p.id))
+                          .map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <p style={{ fontSize: 11, marginTop: 3, color: onList || missing.length === 0 ? 'var(--ink-soft)' : 'var(--tomato)' }}>
-                    {onList
+                    {row.replaces === '' && onList
                       ? 'Already on the list: not added again.'
                       : missing.length === 0
                         ? 'Will be saved to your foods.'
@@ -227,7 +288,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores }
           </ul>
           <div className="flex gap-2 mt-2">
             <button type="button" onClick={handleAddAll} disabled={adding || toAdd.length === 0} className="btn btn-primary btn-sm">
-              {adding ? 'Adding…' : `Add ${toAdd.length} to the list`}
+              {adding ? 'Adding…' : replacing === 0 ? `Add ${toAdd.length} to the list` : replacing === toAdd.length ? `Replace ${replacing}` : `Add ${toAdd.length - replacing}, replace ${replacing}`}
             </button>
             <button type="button" onClick={() => setRows(null)} disabled={adding} className="btn btn-sm">Cancel</button>
           </div>
