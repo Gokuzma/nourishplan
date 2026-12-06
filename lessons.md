@@ -665,3 +665,21 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** I took "add this" literally and inserted without first searching the household's stock for the same food name.
 **Rule:** Before inserting an inventory row (or a price row), query the household's live stock and prices by name (ilike) and brand. If a match exists, update it and ask about the amount instead of inserting.
 **Applies to:** Management API inserts into inventory_items / food_prices during label and price work; any "add this item" request.
+
+### L-100: Every row of a bulk insert must name the same columns
+**Bug:** Regenerating The List with one labelled item failed with "null value in column serving_micronutrients violates not-null constraint". The old items had already been deleted, so the list came back empty.
+**Root cause:** Only the labelled row carried `serving_micronutrients`. supabase-js sends a bulk insert with a `columns=` list that is the union of every row's keys, so a row that leaves one out gets NULL, not the column default. The not-null column then refused it.
+**Rule:** In a bulk `.insert([...])`, give every row the same keys. Spread an optional group of fields with a default that covers the not-null columns, e.g. `?? { serving_micronutrients: {} }`, never `?? {}`. After adding a not-null column with a default, check every bulk insert into that table.
+**Applies to:** `useGenerateGroceryList`, `useBulkAddInventoryItems`, any `.insert(array)` where rows are built with conditional spreads.
+
+### L-101: Regenerated database.gen.ts breaks unrelated files; hand-patch new columns
+**Bug:** `npx supabase gen types typescript` produced Json typing that broke type-checking in useCookSession, useGenerateGroceryList, useInventory and errorReporting.
+**Root cause:** The generator's current output types JSON columns differently from the checked-in file the code was written against.
+**Rule:** Do not replace `src/types/database.gen.ts` wholesale. After a migration, add the new columns by hand to the table's Row, Insert and Update types, and run `npx tsc --noEmit -p tsconfig.app.json`.
+**Applies to:** Any migration that adds columns.
+
+### L-102: Function logs come from the `logs` endpoint with a `source` filter
+**Bug:** Log queries failed. The `analytics/endpoints/logs.all` endpoint returns 410, and `function_edge_logs` / `function_logs` "do not exist" as tables.
+**Root cause:** Supabase replaced it with `GET /v1/projects/{ref}/analytics/endpoints/logs`, which takes ClickHouse SQL on a single `logs` table. The range can be at most 24 hours.
+**Rule:** Query `FROM logs WHERE source = 'function_edge_logs'` (calls: `log_attributes['request.pathname']`, `['response.status_code']`, `['execution_time_ms']`) or `source = 'function_logs'` (console output in `event_message`), or `postgres_logs` for database errors. Pass `iso_timestamp_start`/`iso_timestamp_end` no more than 24 h apart, and step back a day at a time. Logs older than about a day are gone. A function that returns `{success:false}` with status 200 leaves no trace in the call logs, so reproduce the failure instead.
+**Applies to:** Debugging edge functions or database errors through the Management API.

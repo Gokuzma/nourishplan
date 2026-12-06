@@ -316,7 +316,9 @@ export function useGenerateGroceryList() {
         const { food_name, ...label } = row
         keptLabels.set(String(food_name).trim().toLowerCase(), label)
       }
-      const labelFor = (name: string) => keptLabels.get(name.trim().toLowerCase()) ?? {}
+      // Every row names the same columns: a bulk insert sends null for one a row
+      // leaves out, and serving_micronutrients may not be null (L-100)
+      const labelFor = (name: string) => keptLabels.get(name.trim().toLowerCase()) ?? { serving_micronutrients: {} }
 
       // Delete the items the last generation made, and anything already
       // checked off: a fresh list starts with nothing ticked
@@ -373,6 +375,7 @@ export function useGenerateGroceryList() {
           estimated_cost: null,
           notes: 'inventory-covered',
           for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
+          ...labelFor(item.food_name),
         }
       })
 

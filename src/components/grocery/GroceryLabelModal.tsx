@@ -37,8 +37,16 @@ export function GroceryLabelModal({ item, pastLabel, onSave, onClose }: GroceryL
 
   const fields = typedLabel(serving, micros, { counted, packSize: packSize === '' ? null : packSize })
   const preview = labelPreviewRows(fields, packUnit)
+  // An estimate carried from the stock, saved as it is, stays an estimate: it
+  // is not kept on the item, and goes into the stock flagged as before
+  const [firstFields] = useState(() => JSON.stringify(fields))
+  const keptEstimate = !own && !!pastLabel?.unchecked && JSON.stringify(fields) === firstFields
 
   function save() {
+    if (keptEstimate) {
+      onClose()
+      return
+    }
     onSave({
       ...fields,
       brand: brand.trim().slice(0, 80) || null,
@@ -90,7 +98,7 @@ export function GroceryLabelModal({ item, pastLabel, onSave, onClose }: GroceryL
             />
             <div className="flex items-center gap-3 pt-2">
               <button type="button" onClick={save} disabled={fields.serving_calories == null} className="flex-1 rounded-[--radius-btn] bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-50 transition-colors" data-testid="save-grocery-label">
-                Save nutrition
+                {keptEstimate ? 'Keep the estimate' : 'Save nutrition'}
               </button>
               {own && (
                 <button type="button" onClick={() => onSave(NO_LABEL)} className="rounded-[--radius-btn] border border-secondary px-3 py-2.5 text-sm font-medium text-text/70 hover:text-text transition-colors">
