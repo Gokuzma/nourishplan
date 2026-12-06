@@ -49,6 +49,8 @@ function formatLong(weekStart: string): string {
  * Mobile: nameplate.sm + day-pill scrubber inside PlanGrid.
  * Desktop: full nameplate + 7×4 ruled grid inside PlanGrid.
  */
+const CHOSEN_WEEK_KEY = 'plan-chosen-week'
+
 export function PlanPage() {
   const queryClient = useQueryClient()
   const { session } = useAuth()
@@ -58,8 +60,28 @@ export function PlanPage() {
   // The week of the plan that covers today (it may have been started on any
   // day), until the user moves to another week.
   const currentWeekStart = usePlanWeekStart()
-  const [chosenWeekStart, setChosenWeekStart] = useState<string | null>(null)
-  const weekStart = chosenWeekStart ?? currentWeekStart
+  // The week last worked on is kept, so coming back opens it again; a week
+  // already past is not, and this week is the plain default
+  const [chosenWeekStart, setChosenWeekStartState] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(CHOSEN_WEEK_KEY)
+    } catch {
+      return null
+    }
+  })
+  // Moved to on this visit: any week, past ones too
+  const [movedThisVisit, setMovedThisVisit] = useState(false)
+  function setChosenWeekStart(week: string | null) {
+    setChosenWeekStartState(week)
+    setMovedThisVisit(true)
+    try {
+      if (week) localStorage.setItem(CHOSEN_WEEK_KEY, week)
+      else localStorage.removeItem(CHOSEN_WEEK_KEY)
+    } catch {
+      // Storage refused (private browsing): the week is kept for this visit only
+    }
+  }
+  const weekStart = chosenWeekStart && (movedThisVisit || chosenWeekStart > currentWeekStart) ? chosenWeekStart : currentWeekStart
 
   const [selectedMemberId, setSelectedMemberId] = useState(session?.user.id ?? '')
   const [selectedMemberType, setSelectedMemberType] = useState<'user' | 'profile'>('user')
@@ -195,6 +217,20 @@ export function PlanPage() {
           />
         )}
       </div>
+
+      {weekStart !== currentWeekStart && (
+        <div
+          role="status"
+          data-testid="other-week-notice"
+          className="flex items-center justify-between gap-3 flex-wrap mb-4"
+          style={{ border: '1.5px solid var(--tomato)', padding: '8px 12px', background: 'var(--paper-2)' }}
+        >
+          <span style={{ fontSize: 14 }}>
+            You are on the plan for <strong>{formatWeekRange(weekStart)}</strong>, not this week's ({formatWeekRange(currentWeekStart)}).
+          </span>
+          <button type="button" className="btn btn-sm" onClick={() => setChosenWeekStart(null)}>Back to this week</button>
+        </div>
+      )}
 
       {/* Plan content */}
       {planPending ? (

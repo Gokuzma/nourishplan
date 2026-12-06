@@ -404,7 +404,8 @@ export function HomePage() {
   const isCookedAlready = (slot: (typeof allSlots)[number]) => cookedOn(slot) !== null
   const weekdayOf = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })
   const nextUpSlot = selectedDate === todayString()
-    ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name] && !isCookedAlready(s))
+    // A meal already logged or put away for the day is past, whatever the hour
+    ? [...daySlots].sort((a, b) => a.slot_order - b.slot_order).find(s => s.slot_name in mealOverHours && new Date().getHours() < mealOverHours[s.slot_name] && !isCookedAlready(s) && unloggedSlots.some(open => open.id === s.id))
     : undefined
   // With nothing still ahead today, the evening's meal heads the page, unless it is cooked: then it is listed with what is cooked
   const eveningSlot = openDinner

@@ -22,6 +22,7 @@ import { useFoodPrices, useReferencePrices, useSaveFoodPrice, getPriceForIngredi
 import { normaliseToCostPer100g, computeRecipeCostWithEstimates, formatCost } from '../../utils/cost'
 import { typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
 import { RecipeSuggestions } from './RecipeSuggestions'
+import { MyRecipeRating } from './MyRecipeRating'
 import type { DeductionResult } from '../../hooks/useInventoryDeduct'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
 import { supabase } from '../../lib/supabase'
@@ -1060,6 +1061,12 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
                 }
               }}
             />
+          )}
+
+          {recipe && (
+            <div className="mt-4 no-print">
+              <MyRecipeRating recipeId={recipe.id} recipeName={recipe.name} />
+            </div>
           )}
 
           {/* Ways to cook it with what is in the house, or for less */}
