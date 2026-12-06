@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import type { RecipeStep } from '../../types/database'
@@ -7,9 +8,13 @@ interface RecipeStepRowProps {
   index: number
   onChange: (patch: Partial<RecipeStep>) => void
   onDelete: () => void
+  /** Asks the recipe helper to reword this step to be done another way */
+  onAskOtherWay?: (how: string) => void
 }
 
-export function RecipeStepRow({ step, index, onChange, onDelete }: RecipeStepRowProps) {
+export function RecipeStepRow({ step, index, onChange, onDelete, onAskOtherWay }: RecipeStepRowProps) {
+  const [asking, setAsking] = useState(false)
+  const [how, setHow] = useState('')
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id })
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -17,12 +22,16 @@ export function RecipeStepRow({ step, index, onChange, onDelete }: RecipeStepRow
     opacity: isDragging ? 0.6 : 1,
   }
 
+  function ask() {
+    if (!onAskOtherWay || !how.trim()) return
+    onAskOtherWay(how.trim())
+    setAsking(false)
+    setHow('')
+  }
+
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="flex items-start gap-2 py-2 px-1"
-    >
+    <div ref={setNodeRef} style={style}>
+    <div className="flex items-start gap-2 py-2 px-1">
       <button
         type="button"
         {...attributes}
@@ -74,6 +83,32 @@ export function RecipeStepRow({ step, index, onChange, onDelete }: RecipeStepRow
       >
         ×
       </button>
+    </div>
+    {onAskOtherWay && (
+      <div className="pl-14 pr-1 -mt-1 pb-1 text-xs font-sans">
+        {asking ? (
+          <div className="flex gap-2 items-center">
+            <input
+              type="text"
+              value={how}
+              onChange={e => setHow(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') ask() }}
+              maxLength={100}
+              autoFocus
+              placeholder="How instead? e.g. with the cheese grater"
+              aria-label={`Step ${index + 1}: how instead`}
+              className="flex-1 min-w-0 bg-background border border-accent/20 rounded-[--radius-btn] px-2 py-1 text-xs text-text"
+            />
+            <button type="button" onClick={ask} disabled={!how.trim()} className="text-primary underline disabled:opacity-40">Ask</button>
+            <button type="button" onClick={() => { setAsking(false); setHow('') }} className="text-text/50">Cancel</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setAsking(true)} className="text-text/50 hover:text-primary underline" data-testid="step-other-way">
+            Another way
+          </button>
+        )}
+      </div>
+    )}
     </div>
   )
 }

@@ -51,7 +51,7 @@ function clean(value: unknown, max: number): string {
   return String(value ?? "").replace(/[\x00-\x1F\x7F]/g, " ").trim().slice(0, max);
 }
 
-const SYSTEM_PROMPT = `You help a household change one recipe they already have. You are given the recipe's name, servings, ingredients (grams for the whole recipe) and steps (numbered from 1), the food the household has at home ("inventory"), the appliances in their kitchen ("appliances"; when a step is reworded, use one of them where it suits the step better, e.g. rice in the rice cooker), where the recipe is on their meal plan this week and next ("plan": the day, the meal, how many eat it, the servings each person is given, and how many times the recipe is made for it), and the conversation so far. The household's latest message says what they want different, often what they thought after eating it.
+const SYSTEM_PROMPT = `You help a household change one recipe they already have. You are given the recipe's name, servings, ingredients (grams for the whole recipe) and steps (numbered from 1), the food the household has at home ("inventory"), the appliances in their kitchen ("appliances", with their attachments in "has" when given; when a step is reworded, use one where it saves real work for the amount, e.g. rice in the rice cooker, but a small job by hand, e.g. a little cheese on a grater; when the household asks for a step done another way, reword it their way), where the recipe is on their meal plan this week and next ("plan": the day, the meal, how many eat it, the servings each person is given, and how many times the recipe is made for it), and the conversation so far. The household's latest message says what they want different, often what they thought after eating it.
 
 Answer what they asked and propose changes that would do it. Use the plan to answer questions about when it is eaten, who eats it and how much to make; when "plan" is an empty list the recipe is not on the plan, and when there is no "plan" the plan is not known, so say you cannot see it. Keep to what they said: do not redesign the dish, and do not change ingredients they did not mention unless the change they asked for needs it. If they ask a question, answer it; changes are optional.
 
@@ -173,7 +173,11 @@ serve(async (req) => {
     }));
     // The kitchen's appliances (migration 119), for steps that suit one
     const { data: kitchen } = await adminClient.from("households").select("appliances").eq("id", body.householdId).maybeSingle();
-    const appliances = (Array.isArray(kitchen?.appliances) ? kitchen.appliances as unknown[] : []).slice(0, 30).map((a) => clean(a, 40)).filter(Boolean);
+    const appliances = (Array.isArray(kitchen?.appliances) ? kitchen.appliances as { name?: unknown; has?: unknown }[] : [])
+      .slice(0, 30)
+      .map((a) => ({ name: clean(a?.name, 40), has: clean(a?.has, 120) }))
+      .filter((a) => a.name)
+      .map((a) => (a.has ? a : { name: a.name }));
     const context = JSON.stringify({
       recipe: clean(body.recipeName, 120),
       servings: number(body.servings) || 1,

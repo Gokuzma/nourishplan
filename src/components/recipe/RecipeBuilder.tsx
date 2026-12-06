@@ -1143,6 +1143,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             servings={recipe.servings}
             ingredientsSnapshot={(ingredients ?? []).map(ing => ({ name: ing.ingredient_name ?? '', quantity_grams: ing.quantity_grams, amount: formatIngredientQuantity(ing).text }))}
             notes={recipe.notes}
+            onAskOtherWay={(stepNumber, stepText, how) => setEditHelper({ opening: `Step ${stepNumber} ("${stepText}"): do it ${how} instead. Reword any other step that no longer fits because of it, and leave the rest as they are.` })}
           />
         )}
 

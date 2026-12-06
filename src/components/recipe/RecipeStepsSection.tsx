@@ -19,11 +19,13 @@ interface RecipeStepsSectionProps {
   servings: number
   ingredientsSnapshot: { name: string; quantity_grams: number; amount?: string }[]
   notes?: string | null
+  /** Opens the recipe helper to reword one step to be done another way */
+  onAskOtherWay?: (stepNumber: number, stepText: string, how: string) => void
 }
 
 type UncertainAddition = { previous_step_text: string; reason: string; suggested_action: 'remove' | 'keep_as_note' }
 
-export function RecipeStepsSection({ recipeId, recipeName, servings, ingredientsSnapshot, notes }: RecipeStepsSectionProps) {
+export function RecipeStepsSection({ recipeId, recipeName, servings, ingredientsSnapshot, notes, onAskOtherWay }: RecipeStepsSectionProps) {
   const { data, isLoading } = useRecipeSteps(recipeId)
   const updateSteps = useUpdateRecipeSteps()
   const regenerateSteps = useRegenerateRecipeSteps()
@@ -160,6 +162,7 @@ export function RecipeStepsSection({ recipeId, recipeName, servings, ingredients
               index={idx}
               onChange={patch => handleStepChange(step.id, patch)}
               onDelete={() => handleDelete(step.id)}
+              onAskOtherWay={onAskOtherWay && step.text.trim() ? how => onAskOtherWay(idx + 1, step.text, how) : undefined}
             />
           ))}
         </SortableContext>
