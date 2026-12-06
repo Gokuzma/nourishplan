@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { splitCount, countedAmount, shareOf, partFromWeight } from './stockCheck'
+import { splitCount, countedAmount, shareOf, partFromWeight, parseFraction } from './stockCheck'
 
 describe('splitCount', () => {
   it('gives the full ones and the nearest fraction left of an opened one', () => {
@@ -39,5 +39,22 @@ describe('shareOf', () => {
   it('keeps grams whole and kilograms to the gram', () => {
     expect(shareOf(450, 0.75, 'g')).toBe(338)
     expect(shareOf(0.9, 0.5, 'kg')).toBe(0.45)
+  })
+})
+
+describe('parseFraction', () => {
+  it('reads a fraction or a decimal share', () => {
+    expect(parseFraction('2/3')).toBeCloseTo(0.667, 3)
+    expect(parseFraction(' 1 / 16 ')).toBe(0.0625)
+    expect(parseFraction('0.4')).toBe(0.4)
+    expect(parseFraction('.4')).toBe(0.4)
+  })
+
+  it('is nothing for a whole one or more, nothing, or words', () => {
+    expect(parseFraction('3/2')).toBeNull()
+    expect(parseFraction('1')).toBeNull()
+    expect(parseFraction('0/4')).toBeNull()
+    expect(parseFraction('')).toBeNull()
+    expect(parseFraction('half')).toBeNull()
   })
 })

@@ -4,7 +4,7 @@ import type { InventoryItem, StorageLocation } from '../types/database'
 import { useInventoryItems, useRemoveInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
-import { PARTS, splitCount, countedAmount, shareOf, partFromWeight } from '../utils/stockCheck'
+import { PARTS, splitCount, countedAmount, shareOf, partFromWeight, parseFraction } from '../utils/stockCheck'
 
 const PLACES: { value: StorageLocation; label: string }[] = [
   { value: 'fridge', label: 'Fridge' },
@@ -166,7 +166,11 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
   const [sizeTyped, setSizeTyped] = useState('')
   const packageSize = knownSize ?? (Number(sizeTyped) > 0 ? Number(sizeTyped) : null)
   const weighedPart = weight.trim() !== '' && packageSize ? partFromWeight(Number(weight), packageSize) : null
-  const quantity = counted ? countedAmount(whole, weighedPart ?? part) : Number(amount)
+  // A fraction typed when none of the buttons fits ("1/16")
+  const [typed, setTyped] = useState('')
+  const typedPart = parseFraction(typed)
+  const openedPart = weighedPart ?? typedPart ?? part
+  const quantity = counted ? countedAmount(whole, openedPart) : Number(amount)
   const changed = Number.isFinite(quantity) && quantity >= 0 && Math.abs(quantity - Number(item.quantity_remaining)) > 1e-9
 
   return (
@@ -195,10 +199,21 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>An opened one, left:</span>
                 {PARTS.map(p => (
-                  <button key={p.label} type="button" className={`btn btn-sm ${weighedPart == null && part === p.value ? 'btn-primary' : ''}`} aria-pressed={weighedPart == null && part === p.value} onClick={() => { setWeight(''); setPart(current => (current === p.value ? 0 : p.value)) }}>
+                  <button key={p.label} type="button" className={`btn btn-sm ${weighedPart == null && typedPart == null && part === p.value ? 'btn-primary' : ''}`} aria-pressed={weighedPart == null && typedPart == null && part === p.value} onClick={() => { setWeight(''); setTyped(''); setPart(current => (current === p.value ? 0 : p.value)) }}>
                     {p.label}
                   </button>
                 ))}
+                <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>or</span>
+                <input
+                  type="text"
+                  value={typed}
+                  onChange={e => { setTyped(e.target.value); setWeight('') }}
+                  placeholder="1/16"
+                  aria-label={`How much of the opened ${item.food_name} is left, as a fraction`}
+                  className="w-16 rounded-[--radius-btn] border border-secondary bg-background px-2 py-1 text-sm text-text"
+                  style={{ borderColor: typed.trim() !== '' && typedPart == null ? 'var(--tomato)' : undefined }}
+                  data-testid="stock-check-fraction"
+                />
               </div>
               <div className="flex items-center gap-1.5 flex-wrap" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
                 <span>or weigh it:</span>
@@ -208,7 +223,7 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
                   min={0}
                   step="any"
                   value={weight}
-                  onChange={e => setWeight(e.target.value)}
+                  onChange={e => { setWeight(e.target.value); setTyped('') }}
                   aria-label={`What the opened ${item.food_name} weighs, in g`}
                   className="w-20 rounded-[--radius-btn] border border-secondary bg-background px-2 py-1 text-sm text-text"
                   data-testid="stock-check-weight"
@@ -237,10 +252,24 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
           ) : (
             <>
               {PARTS.map(p => (
-                <button key={p.label} type="button" className="btn btn-sm" onClick={() => setAmount(String(shareOf(item.quantity_remaining, p.value, item.unit)))} title={`${p.label} of what was recorded`}>
+                <button key={p.label} type="button" className="btn btn-sm" onClick={() => { setTyped(''); setAmount(String(shareOf(item.quantity_remaining, p.value, item.unit))) }} title={`${p.label} of what was recorded`}>
                   {p.label}
                 </button>
               ))}
+              <input
+                type="text"
+                value={typed}
+                onChange={e => {
+                  setTyped(e.target.value)
+                  const share = parseFraction(e.target.value)
+                  if (share != null) setAmount(String(shareOf(item.quantity_remaining, share, item.unit)))
+                }}
+                placeholder="1/16"
+                aria-label={`How much of the recorded ${item.food_name} is left, as a fraction`}
+                className="w-16 rounded-[--radius-btn] border border-secondary bg-background px-2 py-1 text-sm text-text"
+                style={{ borderColor: typed.trim() !== '' && typedPart == null ? 'var(--tomato)' : undefined }}
+                data-testid="stock-check-fraction"
+              />
               <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}>or weigh it:</span>
               <input
                 type="number"
@@ -248,7 +277,7 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
                 min={0}
                 step="any"
                 value={amount}
-                onChange={e => setAmount(e.target.value)}
+                onChange={e => { setAmount(e.target.value); setTyped('') }}
                 aria-label={`How much ${item.food_name}, in ${item.unit}`}
                 className="w-24 rounded-[--radius-btn] border border-secondary bg-background px-2 py-1 text-sm text-text"
               />
@@ -260,8 +289,8 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
       {state !== 'gone' && (
         <div className="flex items-center gap-2 flex-wrap mt-2">
           {changed ? (
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onSave(quantity, counted ? (weighedPart ?? part) > 0 : quantity < Number(item.quantity_remaining), knownSize == null && weighedPart != null ? packageSize ?? undefined : undefined)} data-testid="stock-check-save">
-              Save {counted ? `${whole} full${weighedPart != null ? ` + ${weight} g opened` : part > 0 ? ` + ${PARTS.find(p => p.value === part)?.label ?? ''}` : ''}` : `${quantity} ${item.unit}`}
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => onSave(quantity, counted ? openedPart > 0 : quantity < Number(item.quantity_remaining), knownSize == null && weighedPart != null ? packageSize ?? undefined : undefined)} data-testid="stock-check-save">
+              Save {counted ? `${whole} full${weighedPart != null ? ` + ${weight} g opened` : typedPart != null ? ` + ${typed.trim()}` : part > 0 ? ` + ${PARTS.find(p => p.value === part)?.label ?? ''}` : ''}` : `${quantity} ${item.unit}`}
             </button>
           ) : (
             <button type="button" className="btn btn-sm" disabled={busy} onClick={onKept} data-testid="stock-check-kept">

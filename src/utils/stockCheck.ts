@@ -41,3 +41,11 @@ export function shareOf(quantity: number, share: number, unit: string): number {
   const amount = Number(quantity) * share
   return unit === 'kg' || unit === 'L' ? Math.round(amount * 1000) / 1000 : Math.round(amount)
 }
+
+/** A typed fraction or share: "2/3", "1/16", "0.4", ".4". Null when it is not one between 0 and 1. */
+export function parseFraction(text: string): number | null {
+  const trimmed = text.trim()
+  const fraction = trimmed.match(/^(\d+)\s*\/\s*(\d+)$/)
+  const value = fraction ? Number(fraction[1]) / Number(fraction[2]) : /^\d*\.?\d+$/.test(trimmed) ? Number(trimmed) : NaN
+  return Number.isFinite(value) && value > 0 && value < 1 ? value : null
+}
