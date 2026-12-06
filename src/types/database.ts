@@ -688,6 +688,9 @@ export interface InventoryItem {
   serving_fat_g: number | null
   /** The rest of the label for a serving, when it was entered. */
   serving_fiber_g?: number | null
+  /** The serving in the label's words ("2 pancakes"), and whether serving_grams is grams or ml */
+  serving_description?: string | null
+  serving_unit?: 'g' | 'ml' | null
   serving_sugar_g?: number | null
   serving_sodium_mg?: number | null
   serving_micronutrients?: Record<string, number> | null

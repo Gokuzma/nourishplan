@@ -35,14 +35,25 @@ function defaultExpiryDate(item?: InventoryItem | null): string {
 }
 
 // A serving as the label gives it: its size (g or ml), how many are in one package, and what is in it
-interface ServingText { size: string; perPack: string; calories: string; protein: string; carbs: string; fat: string; fiber: string; sugar: string; sodium: string }
-const NO_SERVING: ServingText = { size: '', perPack: '', calories: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', sodium: '' }
+interface ServingText { label: string; size: string; sizeUnit: ServingSizeUnit; perPack: string; calories: string; protein: string; carbs: string; fat: string; fiber: string; sugar: string; sodium: string }
+const NO_SERVING: ServingText = { label: '', size: '', sizeUnit: 'g', perPack: '', calories: '', protein: '', carbs: '', fat: '', fiber: '', sugar: '', sodium: '' }
 const SERVING_NUTRIENTS: { key: 'calories' | 'protein' | 'carbs' | 'fat'; label: string }[] = [
   { key: 'calories', label: 'Calories' },
   { key: 'protein', label: 'Protein (g)' },
   { key: 'carbs', label: 'Carbs (g)' },
   { key: 'fat', label: 'Fat (g)' },
 ]
+// A serving's size as the label gives it, kept as grams or millilitres
+type ServingSizeUnit = 'g' | 'mg' | 'kg' | 'oz' | 'ml' | 'L' | 'fl oz'
+const SERVING_SIZE_UNITS: Record<ServingSizeUnit, { base: 'g' | 'ml'; factor: number }> = {
+  g: { base: 'g', factor: 1 },
+  mg: { base: 'g', factor: 0.001 },
+  kg: { base: 'g', factor: 1000 },
+  oz: { base: 'g', factor: 28.35 },
+  ml: { base: 'ml', factor: 1 },
+  L: { base: 'ml', factor: 1000 },
+  'fl oz': { base: 'ml', factor: 29.57 },
+}
 const MORE_NUTRIENTS: { key: 'fiber' | 'sugar' | 'sodium'; label: string }[] = [
   { key: 'fiber', label: 'Fibre (g)' },
   { key: 'sugar', label: 'Sugar (g)' },
@@ -103,7 +114,9 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       const text = (value: number | null | undefined) => (value != null ? String(value) : '')
       setMicros(Object.fromEntries(Object.entries(editItem.serving_micronutrients ?? {}).map(([key, value]) => [key, String(value)])))
       setServing({
+        label: editItem.serving_description ?? '',
         size: text(editItem.serving_grams),
+        sizeUnit: editItem.serving_unit ?? (editItem.unit === 'ml' || editItem.unit === 'L' || editItem.unit_size_unit === 'ml' ? 'ml' : 'g'),
         perPack: editItem.unit === 'units' ? text(editItem.servings_per_unit) : '',
         fiber: text(editItem.serving_fiber_g),
         sugar: text(editItem.serving_sugar_g),
@@ -197,11 +210,11 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
 
   // The serving fields as typed: an empty box clears that value. Nutrition
   // typed by hand is no longer an estimate or a barcode reading.
-  // The serving fields as typed: an empty box clears that value. Nutrition
-  // typed by hand is no longer an estimate or a barcode reading.
   function servingFields() {
     const number = (text: string) => (text.trim() !== '' && Number.isFinite(Number(text)) && Number(text) >= 0 ? Number(text) : null)
-    const grams = number(serving.size)
+    const typedSize = number(serving.size)
+    const sizeUnit = SERVING_SIZE_UNITS[serving.sizeUnit]
+    const grams = typedSize != null ? Math.round(typedSize * sizeUnit.factor * 100) / 100 : null
     const perPack = number(serving.perPack)
     const packSize = unit === 'units' && unitSize !== '' && unitSize > 0 ? unitSize : null
     const microsTyped = Object.fromEntries(Object.entries(micros).map(([key, value]) => [key, number(value)]).filter((entry): entry is [string, number] => entry[1] != null))
@@ -214,6 +227,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       servings_per_unit: unit !== 'units'
         ? null
         : perPack != null && perPack > 0 && perPack <= 1000 ? perPack : packSize != null && grams != null && grams > 0 && packSize / grams <= 1000 ? Math.round((packSize / grams) * 100) / 100 : null,
+      serving_description: serving.label.trim().slice(0, 80) || null,
+      serving_unit: grams != null && grams > 0 ? sizeUnit.base : (editItem?.serving_unit ?? null),
       serving_calories: number(serving.calories),
       serving_protein_g: number(serving.protein),
       serving_carbs_g: number(serving.carbs),
@@ -240,14 +255,14 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
     const grams = fields.serving_grams
     const calories = fields.serving_calories
     if (calories == null) return null
-    const measure = unit === 'ml' || unit === 'L' || (unit === 'units' && unitSizeUnit === 'ml') ? 'ml' : 'g'
+    const measure = fields.serving_unit ?? (unit === 'ml' || unit === 'L' || (unit === 'units' && unitSizeUnit === 'ml') ? 'ml' : 'g')
     const macros = (share: number) => [
       `${Math.round(calories * share)} kcal`,
       fields.serving_protein_g != null ? `P ${Math.round(fields.serving_protein_g * share * 10) / 10} g` : null,
       fields.serving_carbs_g != null ? `C ${Math.round(fields.serving_carbs_g * share * 10) / 10} g` : null,
       fields.serving_fat_g != null ? `F ${Math.round(fields.serving_fat_g * share * 10) / 10} g` : null,
     ].filter(Boolean).join(' · ')
-    const rows: [string, string][] = [[`Per serving${grams ? ` (${grams} ${measure})` : ''}`, macros(1)]]
+    const rows: [string, string][] = [[`Per serving${fields.serving_description ? `: ${fields.serving_description}` : ''}${grams ? ` (${grams} ${measure})` : ''}`, macros(1)]]
     if (grams) rows.push([`Per 100 ${measure}`, macros(100 / grams)])
     if (fields.servings_per_unit) rows.push([`Per package (${fields.servings_per_unit} servings)`, macros(fields.servings_per_unit)])
     return rows
@@ -305,7 +320,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           ...(pieceGrams !== '' && pieceGrams > 0 ? { piece_grams: pieceGrams } : {}),
           is_leftover: leftoverDefaults ? true : undefined,
           leftover_from_recipe_id: leftoverDefaults ? leftoverDefaults.recipeId : undefined,
-          ...(Object.values(serving).some(value => value.trim() !== '') || Object.values(micros).some(value => value.trim() !== '') ? servingFields() : {}),
+          ...(Object.entries(serving).some(([key, value]) => key !== 'sizeUnit' && value.trim() !== '') || Object.values(micros).some(value => value.trim() !== '') ? servingFields() : {}),
           ...readyMealFields(),
         })
       }
@@ -541,10 +556,29 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
             <div data-testid="item-label">
               <span className="block text-sm font-medium text-text/70 mb-1">Nutrition, as on the label (optional)</span>
               <div className="grid grid-cols-2 gap-2">
-                <label className="block">
-                  <span className="text-xs text-text/50">Serving size ({unit === 'ml' || unit === 'L' || (unit === 'units' && unitSizeUnit === 'ml') ? 'ml' : 'g'})</span>
-                  <input type="number" inputMode="decimal" min={0} step="any" value={serving.size} onChange={e => setServing({ ...serving, size: e.target.value })} aria-label="Serving size" className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
-                </label>
+                <div className="col-span-2">
+                  <span className="text-xs text-text/50">Serving size, as on the label: what it is and how much</span>
+                  <div className="flex gap-2">
+                    <input type="text" value={serving.label} maxLength={80} onChange={e => setServing({ ...serving, label: e.target.value })} aria-label="Serving in words" placeholder="e.g. 2 pancakes" className="flex-1 min-w-0 rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
+                    <input type="number" inputMode="decimal" min={0} step="any" value={serving.size} onChange={e => setServing({ ...serving, size: e.target.value })} aria-label="Serving size" placeholder="55" className="w-20 rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
+                    <select value={serving.sizeUnit} onChange={e => setServing({ ...serving, sizeUnit: e.target.value as ServingSizeUnit })} aria-label="Unit of the serving size" className="rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary">
+                      {(Object.keys(SERVING_SIZE_UNITS) as ServingSizeUnit[]).map(sizeUnit => <option key={sizeUnit} value={sizeUnit}>{sizeUnit}</option>)}
+                    </select>
+                  </div>
+                  {(() => {
+                    // "2 pancakes" of 55 g makes one pancake 27.5 g: offered as the piece weight, never set on its own
+                    const counted = serving.label.trim().match(/^(\d+(?:\.\d+)?)\s+\S/)
+                    const grams = servingFields().serving_grams
+                    if (!counted || grams == null || grams <= 0 || Number(counted[1]) <= 0) return null
+                    const each = Math.round((grams / Number(counted[1])) * 10) / 10
+                    if (pieceGrams !== '' && Number(pieceGrams) === each) return null
+                    return (
+                      <button type="button" onClick={() => setPieceGrams(each)} className="mt-1 text-xs underline text-text/60 hover:text-text" data-testid="use-piece-weight">
+                        Use {each} g as one piece ({serving.label.trim()} ÷ {counted[1]})
+                      </button>
+                    )
+                  })()}
+                </div>
                 {unit === 'units' && (
                   <label className="block">
                     <span className="text-xs text-text/50">Servings per package</span>

@@ -64,7 +64,7 @@ function inventoryItemToNormalized(item: InventoryItem): NormalizedFoodResult {
     sodium: item.serving_sodium_mg != null && knownGrams != null ? per100(item.serving_sodium_mg) : undefined,
     micronutrients: knownGrams != null ? Object.fromEntries(Object.entries(item.serving_micronutrients ?? {}).map(([key, value]) => [key, per100(Number(value))])) : undefined,
     portions: [
-      { description: 'serving', grams: servingGrams },
+      { description: item.serving_description ? `serving (${item.serving_description})` : 'serving', grams: servingGrams },
       ...(knownGrams != null && item.piece_grams ? [{ description: 'piece', grams: Number(item.piece_grams) }] : []),
       ...(knownGrams != null && item.unit === 'units' && item.unit_size ? [{ description: 'container', grams: item.unit_size }] : []),
     ],

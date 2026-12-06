@@ -59,6 +59,8 @@ interface AddInventoryItemParams {
   serving_carbs_g?: number | null
   serving_fat_g?: number | null
   serving_fiber_g?: number | null
+  serving_description?: string | null
+  serving_unit?: 'g' | 'ml' | null
   serving_sugar_g?: number | null
   serving_sodium_mg?: number | null
   serving_micronutrients?: Record<string, number> | null
@@ -85,6 +87,8 @@ function readyMealColumns(params: AddInventoryItemParams) {
     serving_carbs_g: params.serving_carbs_g ?? null,
     serving_fat_g: params.serving_fat_g ?? null,
     serving_fiber_g: params.serving_fiber_g ?? null,
+    serving_description: params.serving_description ?? null,
+    serving_unit: params.serving_unit ?? null,
     serving_sugar_g: params.serving_sugar_g ?? null,
     serving_sodium_mg: params.serving_sodium_mg ?? null,
     serving_micronutrients: params.serving_micronutrients ?? {},

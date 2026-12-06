@@ -131,7 +131,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const servingWeight = chosen?.serving_grams != null && Number(chosen.serving_grams) > 0 ? Number(chosen.serving_grams) : null
   const packageWeight = chosen?.unit === 'units' && chosen.unit_size != null && Number(chosen.unit_size) > 0 ? Number(chosen.unit_size) : null
   const countOption = pieceWeight != null ? [{ value: 'each' as const, label: `${counted ? countWord : 'pieces'} (${sizeText(pieceWeight)})` }] : []
-  const servingOption = servingWeight != null && servingWeight !== pieceWeight ? [{ value: 'serving' as const, label: `servings (${sizeText(servingWeight)})` }] : []
+  const servingOption = servingWeight != null && servingWeight !== pieceWeight ? [{ value: 'serving' as const, label: `servings (${chosen?.serving_description ? `${chosen.serving_description}, ` : ''}${sizeText(servingWeight)})` }] : []
   const packageOption = packageWeight != null && packageWeight !== pieceWeight ? [{ value: 'package' as const, label: `packages (${sizeText(packageWeight)})` }] : []
   const measure = chosenIsLiquid ? { value: 'ml' as const, label: 'ml' } : { value: 'g' as const, label: 'g' }
   // A food with a word for one of it (slices, eggs) is counted first; anything else goes by its serving, then its weight
