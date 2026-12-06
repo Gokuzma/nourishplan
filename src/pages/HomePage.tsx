@@ -288,6 +288,8 @@ export function HomePage() {
   const [editLog, setEditLog] = useState<FoodLog | null>(null)
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false)
   const [recipePickerOpen, setRecipePickerOpen] = useState(false)
+  // A planned meal someone had something else in place of: logged in that meal's name
+  const [insteadOfSlot, setInsteadOfSlot] = useState<SlotWithMeal | null>(null)
   const [showMicroDetail, setShowMicroDetail] = useState(false)
   // Micronutrients are off unless turned on in Settings
   const microsOn = useMicrosShown()
@@ -825,6 +827,24 @@ export function HomePage() {
     </div>
   )
 
+  // Something else in place of a planned meal (Greg's leftover oats): the meal
+  // is put away for this journal and the picker opens on it, the meals planned
+  // earlier this week first, at this person's planned portion. Nothing in the
+  // stock changes
+  function handleHadSomethingElse(slot: SlotWithMeal) {
+    skipSlot.mutate({ slotId: slot.id, date: selectedDate, memberId: selectedMemberId ?? null })
+    setInsteadOfSlot(slot)
+  }
+  const earlierThisWeek = (() => {
+    if (!insteadOfSlot) return []
+    const seen = new Set<string>()
+    return [...allSlots]
+      .filter(slot => slot.meal_id && slot.meals && slot.id !== insteadOfSlot.id && (slot.day_index < dayIndex || (slot.day_index === dayIndex && slot.slot_order < insteadOfSlot.slot_order)))
+      .sort((a, b) => b.day_index - a.day_index || b.slot_order - a.slot_order)
+      .filter(slot => (seen.has(slot.meal_id!) ? false : (seen.add(slot.meal_id!), true)))
+      .map(slot => ({ mealId: slot.meal_id!, name: slot.meals!.name, servings: plannedPortionOf(slot)?.servings }))
+  })()
+
   async function handleLogAll() {
     if (!isOnline || unloggedSlots.length === 0) return
 
@@ -1062,6 +1082,7 @@ export function HomePage() {
                 onEditLog={log => setEditLog(log)}
                 onDeleteLog={handleDeleteLog}
                 plannedPortion={plannedPortionText}
+                onHadSomethingElse={handleHadSomethingElse}
               />)}
             </div>
             {!logIsLoading && logs.length === 0 && unloggedSlots.length === 0 && (
@@ -1172,6 +1193,7 @@ export function HomePage() {
               onEditLog={log => setEditLog(log)}
               onDeleteLog={handleDeleteLog}
               plannedPortion={plannedPortionText}
+              onHadSomethingElse={handleHadSomethingElse}
             />)}
           </div>
 
@@ -1315,6 +1337,17 @@ export function HomePage() {
         />
       )}
 
+      {insteadOfSlot && (
+        <LogRecipePicker
+          logDate={selectedDate}
+          memberId={selectedMemberId}
+          memberType={selectedMemberType}
+          planId={mealPlan?.id}
+          slotName={insteadOfSlot.slot_name}
+          earlier={earlierThisWeek}
+          onClose={() => setInsteadOfSlot(null)}
+        />
+      )}
       {recipePickerOpen && (
         <LogRecipePicker
           logDate={selectedDate}

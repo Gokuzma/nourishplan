@@ -10,6 +10,10 @@ interface LogRecipePickerProps {
   memberId: string
   memberType: 'user' | 'profile'
   planId?: string
+  /** The meal it is logged in, when one was chosen already. */
+  slotName?: string
+  /** Meals planned earlier this week, offered first: the leftovers that may be in the fridge. */
+  earlier?: { mealId: string; name: string; servings?: number }[]
   onClose: () => void
 }
 
@@ -23,12 +27,14 @@ function slotForNow(): string {
 
 // A recipe eaten that the plan did not have in that meal: pick the recipe and
 // the meal, then the amount as for a planned meal.
-export function LogRecipePicker({ logDate, memberId, memberType, planId, onClose }: LogRecipePickerProps) {
+export function LogRecipePicker({ logDate, memberId, memberType, planId, slotName: chosenSlot, earlier = [], onClose }: LogRecipePickerProps) {
   const { data: recipes = [], isLoading } = useRecipes()
   const getMeal = useGetOrCreateMealForRecipe()
   const [search, setSearch] = useState('')
-  const [slotName, setSlotName] = useState(slotForNow)
+  const [slotName, setSlotName] = useState(() => chosenSlot ?? slotForNow())
   const [mealId, setMealId] = useState<string | null>(null)
+  // The portion the plan gave this person of a meal picked from earlier in the week
+  const [servings, setServings] = useState<number | undefined>(undefined)
   const { data: meal } = useMeal(mealId ?? '')
 
   if (mealId && meal) {
@@ -42,6 +48,7 @@ export function LogRecipePicker({ logDate, memberId, memberType, planId, onClose
         memberId={memberId}
         memberType={memberType}
         planId={planId}
+        suggestedServings={servings}
       />
     )
   }
@@ -69,6 +76,21 @@ export function LogRecipePicker({ logDate, memberId, memberType, planId, onClose
             </button>
           ))}
         </div>
+        {earlier.length > 0 && (
+          <div className="mb-3" data-testid="log-recipe-earlier">
+            <p className="text-xs text-text/50 mb-1">From earlier this week (leftovers)</p>
+            <ul>
+              {earlier.map(meal => (
+                <li key={meal.mealId}>
+                  <button type="button" onClick={() => { setServings(meal.servings); setMealId(meal.mealId) }} className="w-full text-left px-2 py-1.5 text-sm text-text rounded hover:bg-secondary/30">
+                    {meal.name}
+                    {meal.servings != null && <span className="text-xs text-text/40 ml-2">your portion {meal.servings}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <input
           type="search"
           value={search}

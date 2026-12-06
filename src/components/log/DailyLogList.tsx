@@ -20,6 +20,8 @@ interface DailyLogListProps {
   /** Planned meals put away for the day, and the way to bring one back. */
   skippedSlots?: SlotWithMeal[]
   onRestore?: (slot: SlotWithMeal) => void
+  /** Puts a planned meal away for this journal and logs something else in its place (leftovers from earlier in the week). */
+  onHadSomethingElse?: (slot: SlotWithMeal) => void
 }
 
 /**
@@ -36,6 +38,7 @@ export function DailyLogList({
   onSkip,
   skippedSlots = [],
   onRestore,
+  onHadSomethingElse,
 }: DailyLogListProps) {
   // The planned meal being put away: asked whether it is for this journal or for everyone
   const [skipping, setSkipping] = useState<string | null>(null)
@@ -108,6 +111,9 @@ export function DailyLogList({
                   <span className="text-text/60">Not eaten?</span>
                   <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, false) }}>Just this log</button>
                   <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onSkip(slot, true) }}>Nobody had it</button>
+                  {onHadSomethingElse && (
+                    <button type="button" className="btn btn-sm" onClick={() => { setSkipping(null); onHadSomethingElse(slot) }} data-testid="had-something-else">Had something else</button>
+                  )}
                   <button type="button" className="underline text-text/50" onClick={() => setSkipping(null)}>Cancel</button>
                 </div>
               )}
