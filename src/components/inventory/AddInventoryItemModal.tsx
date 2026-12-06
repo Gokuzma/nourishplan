@@ -213,7 +213,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
         : packSize != null && perPack != null && perPack > 0 ? Math.round((packSize / perPack) * 10) / 10 : unit === 'units' ? editItem?.serving_grams ?? null : null,
       servings_per_unit: unit !== 'units'
         ? null
-        : perPack != null && perPack > 0 ? perPack : packSize != null && grams != null && grams > 0 ? Math.round((packSize / grams) * 100) / 100 : null,
+        : perPack != null && perPack > 0 && perPack <= 1000 ? perPack : packSize != null && grams != null && grams > 0 && packSize / grams <= 1000 ? Math.round((packSize / grams) * 100) / 100 : null,
       serving_calories: number(serving.calories),
       serving_protein_g: number(serving.protein),
       serving_carbs_g: number(serving.carbs),
