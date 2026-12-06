@@ -17,6 +17,7 @@ import { usePlanViolations } from '../hooks/usePlanViolations'
 import { useMonotonyWarnings } from '../hooks/useMonotonyWarnings'
 import { useMissingIngredients } from '../hooks/useMissingIngredients'
 import { Nameplate, StoryHead, Folio } from '../components/editorial'
+import { PlanReminderDay } from '../components/plan/PlanReminderDay'
 
 function addDays(dateStr: string, days: number): string {
   const d = new Date(dateStr + 'T00:00:00Z')
@@ -217,6 +218,9 @@ export function PlanPage() {
           />
         )}
       </div>
+
+      {/* Shown once the plan can keep its reminder day (migration 118) */}
+      {plan && 'reminder_day' in plan && <PlanReminderDay plan={plan} />}
 
       {weekStart !== currentWeekStart && (
         <div

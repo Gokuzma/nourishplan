@@ -183,6 +183,8 @@ export interface MealPlan {
   week_start: string
   created_by: string
   created_at: string
+  /** Day of the week (0 = first) from which Today reminds to make next week's plan; absent before migration 118. */
+  reminder_day?: number | null
 }
 
 export interface MealPlanSlot {

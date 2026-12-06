@@ -602,7 +602,13 @@ export function HomePage() {
 
   // From the day before this week's plan ends, while next week has none: a
   // reminder to make it, which opens the Plan on next week
-  const planEnds = plansRead && currentPlan ? nextPlanDue(todayString(), currentWeekStart, !!followingPlan) : null
+  const daysLeft = plansRead && currentPlan ? nextPlanDue(todayString(), currentWeekStart, !!followingPlan, currentPlan.reminder_day ?? null) : null
+  const planLastDay = new Date(currentWeekStart + 'T00:00:00Z')
+  planLastDay.setUTCDate(planLastDay.getUTCDate() + 6)
+  const planEnds = daysLeft === null ? null
+    : daysLeft === 0 ? 'today'
+    : daysLeft === 1 ? 'tomorrow'
+    : `on ${planLastDay.toLocaleDateString('en-CA', { weekday: 'long', timeZone: 'UTC' })}`
   const nextPlanReminder = planEnds && (
     <div
       role="status"
