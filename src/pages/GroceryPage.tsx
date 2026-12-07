@@ -832,7 +832,7 @@ export function GroceryPage() {
                                 stockNames={stockNames}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
-                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName, stock: pantryItems }, { onSuccess: () => setSwappingId(null) })}
+                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName }, { onSuccess: () => setSwappingId(null) })}
                                 onCancel={() => setSwappingId(null)}
                               />
                             )}
@@ -1503,7 +1503,7 @@ function SwapForm({ item, text, onText, stockNames, busy, failed, onSave, onCanc
       </div>
       {typed !== '' && (
         <p style={{ fontSize: 12, marginTop: 6, color: inHouse ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
-          {inHouse ? '✓ In the house: it goes under "Already have"' : matches.length > 0 ? 'In the house:' : 'Not in the stock: it goes on the list to buy'}
+          {inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'In the house:' : 'Not in the stock: it goes on the list to buy'}
         </p>
       )}
       {matches.length > 0 && (

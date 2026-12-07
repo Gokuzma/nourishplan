@@ -3,15 +3,15 @@ import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { useSetIngredientSwap } from './useIngredientSwaps'
 import { queryKeys } from '../lib/queryKeys'
-import { categorizeFoodName, stockName } from '../utils/groceryGeneration'
+import { categorizeFoodName } from '../utils/groceryGeneration'
 import { linesForListItem } from '../utils/grocerySwap'
-import type { GroceryItem, InventoryItem } from '../types/database'
+import type { GroceryItem } from '../types/database'
 
 /**
  * "Use something else" on a list item: the recipes it is for use the
  * replacement this week (or leave it out), and the list follows. The item
- * comes off; the replacement goes on, as already in the house when the stock
- * has it. Nothing else on the list changes, so ticks and removals are kept.
+ * comes off; the replacement goes on to buy, as a little in the stock may not
+ * be enough ("We have it" moves it when it is). Nothing else on the list changes, so ticks and removals are kept.
  */
 export function useSwapGroceryItem() {
   const { data: membership } = useHousehold()
@@ -20,8 +20,8 @@ export function useSwapGroceryItem() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (params: { item: GroceryItem; planId: string; withName: string | null; stock: InventoryItem[] }) => {
-      const { item, planId, stock } = params
+    mutationFn: async (params: { item: GroceryItem; planId: string; withName: string | null }) => {
+      const { item, planId } = params
       const withName = params.withName?.trim() || null
       const forRecipes = item.for_recipes ?? []
 
@@ -71,9 +71,6 @@ export function useSwapGroceryItem() {
         return
       }
 
-      const plain = stockName(withName)
-      const inHouse = stock.some(stockItem => stockItem.removed_at === null && Number(stockItem.quantity_remaining) > 0
-        && (stockItem.food_name.trim().toLowerCase() === withName.toLowerCase() || (plain !== '' && stockName(stockItem.food_name) === plain)))
       const { error: insertError } = await supabase.from('grocery_items').insert({
         list_id: item.list_id,
         household_id: item.household_id,
@@ -89,7 +86,7 @@ export function useSwapGroceryItem() {
         is_manual: false,
         is_staple_restock: false,
         estimated_cost: null,
-        notes: inHouse ? 'inventory-covered' : null,
+        notes: null,
         for_recipes: forRecipes,
         serving_micronutrients: {},
       })
