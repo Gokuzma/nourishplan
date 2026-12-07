@@ -2,7 +2,7 @@ import { supabase } from '../../lib/supabase'
 import { pushSupported } from '../../lib/push'
 
 // A kitchen timer's backup: the server is told when it ends, and sends this
-// device a notification then, again every half minute, until the timer is
+// device a notification then, again every 15 seconds, until the timer is
 // stopped (or for five minutes). A phone that is locked or has put the app
 // away cannot ring on its own; this way it still sounds.
 

@@ -80,7 +80,7 @@ serve(async (req) => {
   }
 
   // Kitchen timers on a device that may be locked: that device is sent a
-  // notification when the timer ends and every half minute after, until it is
+  // notification when the timer ends and every 15 seconds after, until it is
   // stopped in cook mode (its row deleted), for five minutes at most. Run once a
   // minute, only when a timer ends within the minute or is ringing; this run
   // waits for and sends whatever falls in the coming minute.
@@ -88,7 +88,7 @@ serve(async (req) => {
     const runStart = Date.now();
     const windowEnd = runStart + 58 * 1000;
     const RING_FOR = 5 * 60 * 1000;
-    const EVERY = 30 * 1000;
+    const EVERY = 15 * 1000;
     await adminClient.from("cook_timer_alarms").delete().lt("fire_at", new Date(runStart - RING_FOR).toISOString());
     const { data: alarms } = await adminClient
       .from("cook_timer_alarms")
@@ -102,7 +102,7 @@ serve(async (req) => {
       const last = alarm.last_sent_at ? Date.parse(alarm.last_sent_at) : 0;
       for (let at = fire; at <= fire + RING_FOR && at <= windowEnd; at += EVERY) {
         // One that came due since the last run goes now; older ones are past
-        if (at < runStart - EVERY || at <= last + EVERY - 10 * 1000) continue;
+        if (at < runStart - EVERY || at <= last + EVERY - 5 * 1000) continue;
         sends.push({ at: Math.max(at, runStart), alarm });
       }
     }
