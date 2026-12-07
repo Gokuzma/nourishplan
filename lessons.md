@@ -701,3 +701,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The test script threw before its `page.unroute(...)` line, and the Playwright page keeps routes between scripts.
 **Rule:** Start any test that must hit the real server with `await page.unrouteAll({ behavior: 'ignoreErrors' })`, and confirm with `waitForResponse` on the real URL; put unroute in a `finally`.
 **Applies to:** Playwright MCP scripts that use `page.route`.
+
+### L-106: Two data-modifying CTEs on the same row — only one applies
+**Bug:** One SQL statement with two `with a as (update ... where id=X), b as (update ... where id=X)` CTEs changed a recipe line's per-100 g values but silently dropped its new quantity.
+**Root cause:** Postgres runs all data-modifying CTEs against the same snapshot; when two of them update the same row, only one update takes effect and no error is raised.
+**Rule:** Never update the same row from two CTEs in one statement. Put every change to a row in a single UPDATE, or run separate statements, and read the row back afterwards.
+**Applies to:** Ad-hoc data fixes through the Management API (`run.mjs`), migrations, any multi-CTE UPDATE.
