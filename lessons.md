@@ -707,3 +707,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Postgres runs all data-modifying CTEs against the same snapshot; when two of them update the same row, only one update takes effect and no error is raised.
 **Rule:** Never update the same row from two CTEs in one statement. Put every change to a row in a single UPDATE, or run separate statements, and read the row back afterwards.
 **Applies to:** Ad-hoc data fixes through the Management API (`run.mjs`), migrations, any multi-CTE UPDATE.
+
+### L-107: No sub-minute pg_cron jobs on this project
+**Bug:** A pg_cron job scheduled every `10 seconds` (cook timer backups) slowed the whole database within minutes. Tiny REST requests took 1-7 s instead of 0.1 s, other cron runs went from about 50 ms to 3.6 s, and a Management API query timed out. The job only ran one `exists` check and seldom called anything.
+**Root cause:** Each pg_cron run starts a background worker and connection. Every 10 seconds was too much for this small instance, even with a guarded command.
+**Rule:** Never schedule pg_cron more often than once a minute here. For second-level timing, run a once-a-minute job, guarded so it calls the edge function only when work is due in the coming minute. That function waits for each due time itself (see scheduled-tasks `timers`). After adding any cron job, compare REST latency and `cron.job_run_details` durations before and after.
+**Applies to:** `cron.schedule`, scheduled-tasks, any polling or scheduled work in Supabase.
