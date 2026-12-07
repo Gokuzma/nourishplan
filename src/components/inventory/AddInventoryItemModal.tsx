@@ -16,6 +16,8 @@ interface AddInventoryItemModalProps {
   scanResult?: { product: BarcodeProduct | null; barcode: string } | null
   leftoverDefaults?: { recipeName: string; recipeId: string } | null
   defaultLocation?: StorageLocation
+  /** A name to start a new item with, such as a list item the house has. */
+  startName?: string
 }
 
 const LOCATION_OPTIONS: { label: string; value: StorageLocation }[] = [
@@ -37,7 +39,7 @@ function defaultExpiryDate(item?: InventoryItem | null): string {
 }
 
 
-export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, leftoverDefaults, defaultLocation }: AddInventoryItemModalProps) {
+export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, leftoverDefaults, defaultLocation, startName }: AddInventoryItemModalProps) {
   const addItem = useAddInventoryItem()
   const updateItem = useUpdateInventoryItem()
   const { data: allItems = [] } = useInventoryItems()
@@ -139,7 +141,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
       setPieceGrams('')
       setUnitSizeUnit('g')
     } else {
-      setFoodName('')
+      setFoodName(startName ?? '')
       setBrand('')
       setQuantity(1)
       setUnit('units')
@@ -160,7 +162,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
     setAddedCount(0)
     // Auto-open the details section when the item already uses those fields
     setShowDetails(!!(editItem && (editItem.brand || editItem.purchase_price != null || editItem.is_staple)))
-  }, [editItem, scanResult, leftoverDefaults, defaultLocation, isOpen])
+  }, [editItem, scanResult, leftoverDefaults, defaultLocation, startName, isOpen])
 
   if (!isOpen) return null
 

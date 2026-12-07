@@ -125,6 +125,9 @@ export function GroceryPage() {
   const [swappingId, setSwappingId] = useState<string | null>(null)
   const [swapText, setSwapText] = useState('')
   const swapItem = useSwapGroceryItem()
+  // A list item just marked as in the house: offered for the stock too, and the one being added
+  const [haveOffer, setHaveOffer] = useState<string | null>(null)
+  const [stockingName, setStockingName] = useState<string | null>(null)
   const savePurchasedFoodPrice = useSavePurchasedFoodPrice()
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
@@ -778,7 +781,7 @@ export function GroceryPage() {
                                 {!isDone && !item.is_manual && (
                                   <button
                                     type="button"
-                                    onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: 'inventory-covered' })}
+                                    onClick={() => { updateItem.mutate({ id: item.id, list_id: item.list_id, notes: 'inventory-covered' }); setHaveOffer(item.food_name) }}
                                     data-testid="we-have-it"
                                     className="mono"
                                     style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
@@ -1129,6 +1132,20 @@ export function GroceryPage() {
           </button>
         </div>
       )}
+
+      {haveOffer && (
+        <div
+          role="status"
+          data-testid="have-offer"
+          className="fixed bottom-[124px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 flex-wrap"
+          style={{ background: 'var(--paper-2)', border: '1.5px solid var(--rule-c)', boxShadow: '4px 4px 0 var(--chartreuse)', padding: '10px 16px', maxWidth: 'calc(100vw - 24px)' }}
+        >
+          <span className="serif" style={{ fontSize: 13 }}>{haveOffer} moved to Already have. Add it to the stock too?</span>
+          <button type="button" className="btn btn-sm" onClick={() => { setStockingName(haveOffer); setHaveOffer(null) }}>Add to stock</button>
+          <button type="button" className="btn btn-sm" onClick={() => setHaveOffer(null)}>No</button>
+        </div>
+      )}
+      <AddInventoryItemModal isOpen={!!stockingName} startName={stockingName ?? undefined} onClose={() => setStockingName(null)} />
 
       <AddInventoryItemModal isOpen={!!labelStockItem} editItem={labelStockItem} onClose={() => setLabelStockItem(null)} />
 
