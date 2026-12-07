@@ -791,7 +791,7 @@ export function GroceryPage() {
                                 <Icon name="x" size={14} />
                               </button>
                             </div>
-                            {(isPlaceholder(item) || !isNonFoodCategory(item.category)) && (
+                            {(isPlaceholder(item) || !isNonFoodCategory(item.category) || !isDone) && (
                               <div className="flex gap-3 flex-wrap" style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
                                 {!isDone && (
                                   <button
