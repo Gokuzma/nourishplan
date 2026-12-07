@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
-import { categorizeFoodName } from '../utils/groceryGeneration'
+import { categorizeFoodName, isListedProductOf } from '../utils/groceryGeneration'
 
 /**
  * Adds an item typed by hand to the week's grocery list. The list is started
@@ -64,6 +64,28 @@ export function useAddManualGroceryItem() {
         .select()
         .single()
       if (error) throw error
+
+      // The same food the list already has for the recipes (Basmati Rice, when
+      // the Costco bag of basmati is added) is what this is bought for: it
+      // comes off, and this row says which recipes it is for
+      const { data: generated, error: generatedError } = await supabase
+        .from('grocery_items')
+        .select('id, food_name, for_recipes')
+        .eq('list_id', listId)
+        .eq('is_manual', false)
+        .eq('is_checked', false)
+        .is('notes', null)
+      if (generatedError) throw generatedError
+      const same = (generated ?? []).filter(row => isListedProductOf(row.food_name, name))
+      if (same.length > 0) {
+        const forRecipes = [...new Set(same.flatMap(row => row.for_recipes ?? []))]
+        const { error: deleteError } = await supabase.from('grocery_items').delete().in('id', same.map(row => row.id))
+        if (deleteError) throw deleteError
+        if (forRecipes.length > 0) {
+          const { error: updateError } = await supabase.from('grocery_items').update({ for_recipes: forRecipes }).eq('id', data.id)
+          if (updateError) throw updateError
+        }
+      }
       return data
     },
     onSuccess: (data, { listId, weekStart }) => {
