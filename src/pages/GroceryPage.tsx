@@ -182,7 +182,7 @@ export function GroceryPage() {
     for (const price of foodPrices) {
       const key = price.food_name.trim().toLowerCase()
       const entry = byName.get(key) ?? { name: price.food_name.trim(), stores: [] }
-      const where = [price.store, price.pack_size].filter(Boolean).join(' ')
+      const where = [price.store, price.pack_size, price.pack_price != null ? formatCost(Number(price.pack_price)) : null].filter(Boolean).join(' ')
       if (where && !entry.stores.includes(where)) entry.stores.push(where)
       byName.set(key, entry)
     }
@@ -847,7 +847,7 @@ export function GroceryPage() {
                                 saved={savedProducts}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
-                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName }, { onSuccess: () => setSwappingId(null) })}
+                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName, prices: { saved: foodPrices, reference: referencePrices } }, { onSuccess: () => setSwappingId(null) })}
                                 onCancel={() => setSwappingId(null)}
                               />
                             )}

@@ -3,9 +3,9 @@ import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { useSetIngredientSwap } from './useIngredientSwaps'
 import { queryKeys } from '../lib/queryKeys'
-import { categorizeFoodName } from '../utils/groceryGeneration'
+import { categorizeFoodName, estimateItemCost } from '../utils/groceryGeneration'
 import { linesForListItem } from '../utils/grocerySwap'
-import type { GroceryItem } from '../types/database'
+import type { FoodPrice, GroceryItem, ReferenceFoodPrice } from '../types/database'
 
 /**
  * "Use something else" on a list item: the recipes it is for use the
@@ -20,8 +20,8 @@ export function useSwapGroceryItem() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (params: { item: GroceryItem; planId: string; withName: string | null }) => {
-      const { item, planId } = params
+    mutationFn: async (params: { item: GroceryItem; planId: string; withName: string | null; prices?: { saved: FoodPrice[]; reference: ReferenceFoodPrice[] } }) => {
+      const { item, planId, prices } = params
       const withName = params.withName?.trim() || null
       const forRecipes = item.for_recipes ?? []
 
@@ -74,6 +74,10 @@ export function useSwapGroceryItem() {
         return
       }
 
+      // Priced like the list's own rows when the amount is a weight or volume
+      const toGrams: Record<string, number> = { g: 1, kg: 1000, ml: 1, L: 1000 }
+      const grams = item.quantity != null && item.unit && toGrams[item.unit] ? Number(item.quantity) * toGrams[item.unit] : null
+      const estimatedCost = grams != null && prices ? estimateItemCost(grams, null, prices.saved, withName, prices.reference) : null
       const { error: insertError } = await supabase.from('grocery_items').insert({
         list_id: item.list_id,
         household_id: item.household_id,
@@ -88,7 +92,7 @@ export function useSwapGroceryItem() {
         checked_at: null,
         is_manual: false,
         is_staple_restock: false,
-        estimated_cost: null,
+        estimated_cost: estimatedCost,
         notes: null,
         for_recipes: forRecipes,
         serving_micronutrients: {},
