@@ -1203,6 +1203,7 @@ export function GroceryPage() {
             key={labelItem.id}
             item={labelItem}
             pastLabel={pastLabels?.get(labelItem.food_name.trim().toLowerCase()) ?? null}
+            labels={pastLabels}
             onSave={label => {
               updateItem.mutate({ id: labelItem.id, list_id: labelItem.list_id, label })
               setLabelItemId(null)

@@ -11,6 +11,8 @@ interface GroceryLabelModalProps {
   item: GroceryItem
   /** The label this food had in stock before, offered when the item has none of its own */
   pastLabel?: PastLabel | null
+  /** Every label the house has had in stock, by name in lower case, to copy one from */
+  labels?: Map<string, PastLabel>
   onSave: (label: GroceryLabel) => void
   onClose: () => void
 }
@@ -25,7 +27,7 @@ const NO_LABEL: GroceryLabel = {
 // A list item's nutrition, as the package's label gives it: typed, read from a
 // photo or a store's screenshot, or carried from the last time it was in stock.
 // It goes into the stock with the item when the item is recorded as bought.
-export function GroceryLabelModal({ item, pastLabel, onSave, onClose }: GroceryLabelModalProps) {
+export function GroceryLabelModal({ item, pastLabel, labels, onSave, onClose }: GroceryLabelModalProps) {
   const own = item.serving_calories != null
   const from = own ? item : pastLabel ? { ...pastLabel.label, brand: pastLabel.brand, unit_size: pastLabel.unit_size, unit_size_unit: pastLabel.unit_size_unit } : null
   const counted = item.unit === 'units' || item.unit == null
@@ -40,7 +42,25 @@ export function GroceryLabelModal({ item, pastLabel, onSave, onClose }: GroceryL
   // An estimate carried from the stock, saved as it is, stays an estimate: it
   // is not kept on the item, and goes into the stock flagged as before
   const [firstFields] = useState(() => JSON.stringify(fields))
-  const keptEstimate = !own && !!pastLabel?.unchecked && JSON.stringify(fields) === firstFields
+  const [copiedFrom, setCopiedFrom] = useState<string | null>(null)
+  const keptEstimate = !own && !copiedFrom && !!pastLabel?.unchecked && JSON.stringify(fields) === firstFields
+
+  // Another food's label copied in, such as the chicken breast bought last time under another name
+  const [copyText, setCopyText] = useState('')
+  const copyWords = copyText.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const copyMatches = copyWords.length === 0 ? [] : [...(labels?.keys() ?? [])].filter(name => copyWords.every(word => name.includes(word))).slice(0, 8)
+  function copyFrom(name: string) {
+    const past = labels?.get(name)
+    if (!past) return
+    const source = { ...past.label, brand: past.brand }
+    setBrand(past.brand ?? '')
+    setPackSize(past.unit_size ?? '')
+    setPackUnit(past.unit_size_unit === 'ml' ? 'ml' : 'g')
+    setServing(servingTextFrom(source, source.serving_unit === 'ml' ? 'ml' : 'g', counted))
+    setMicros(microsTextFrom(source))
+    setCopiedFrom(name)
+    setCopyText('')
+  }
 
   function save() {
     if (keptEstimate) {
@@ -71,6 +91,25 @@ export function GroceryLabelModal({ item, pastLabel, onSave, onClose }: GroceryL
             )}
           </p>
           <div className="flex flex-col gap-4">
+            {labels && labels.size > 0 && (
+              <div data-testid="copy-label">
+                <label className="block">
+                  <span className="block text-sm font-medium text-text/70 mb-1">Copy from something we have had</span>
+                  <input type="text" value={copyText} maxLength={80} onChange={e => setCopyText(e.target.value)} placeholder="e.g. chicken" className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
+                </label>
+                {copyMatches.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {copyMatches.map(name => (
+                      <button key={name} type="button" onClick={() => copyFrom(name)} className="text-xs border border-accent/40 rounded-full px-2 py-1">
+                        {name}{labels.get(name)?.brand ? ` · ${labels.get(name)!.brand}` : ''}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {copyWords.length > 0 && copyMatches.length === 0 && <p className="text-xs text-text/50 mt-1">Nothing with a label matches.</p>}
+                {copiedFrom && <p className="text-xs text-text/60 mt-1" data-testid="copied-from">Copied from {copiedFrom}{labels.get(copiedFrom)?.unchecked ? ' (an estimate, not the package)' : ''}. Check it is the same product.</p>}
+              </div>
+            )}
             <label className="block">
               <span className="block text-sm font-medium text-text/70 mb-1">Brand (optional)</span>
               <input type="text" value={brand} maxLength={80} onChange={e => setBrand(e.target.value)} placeholder="e.g. No Name" className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
