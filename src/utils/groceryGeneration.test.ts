@@ -841,3 +841,18 @@ describe('isTapWater', () => {
     expect(isTapWater('watermelon')).toBe(false)
   })
 })
+
+describe('wholePacksCost', () => {
+  it('costs whole packs: a bag for part of a bag, a lemon for part of a lemon', async () => {
+    const { wholePacksCost } = await import('./groceryGeneration')
+    expect(wholePacksCost(210, { cost_per_100g: 1.92, pack_price: 6, pack_size: '312 g' })).toBe(6)
+    expect(wholePacksCost(400, { cost_per_100g: 1.92, pack_price: 6, pack_size: '312 g' })).toBe(12)
+    expect(wholePacksCost(22, { cost_per_100g: 0.83, pack_price: 1, pack_size: 'each' })).toBe(1)
+  })
+
+  it('costs by the gram for food sold by weight or with no pack', async () => {
+    const { wholePacksCost } = await import('./groceryGeneration')
+    expect(wholePacksCost(500, { cost_per_100g: 1.828, pack_price: 18.28, pack_size: 'per kg' })).toBeCloseTo(9.14)
+    expect(wholePacksCost(400, { cost_per_100g: 0.5, pack_price: null, pack_size: null })).toBe(2)
+  })
+})

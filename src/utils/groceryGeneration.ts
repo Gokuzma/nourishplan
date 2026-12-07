@@ -705,6 +705,21 @@ export function addRestockStaples(
  * match again (mirrors the subtractInventory name fallback).
  * Returns null if no price found.
  */
+/**
+ * What buying an amount costs at a store: whole packs, as a 312 g bag of
+ * spinach is bought whole for 210 g (one lemon for the juice of part of one).
+ * Food sold by weight ("per kg") and prices with no pack cost by the gram.
+ */
+export function wholePacksCost(grams: number, price: Pick<FoodPrice, 'cost_per_100g' | 'pack_price' | 'pack_size'>): number {
+  const perGram = Number(price.cost_per_100g) / 100
+  const packPrice = price.pack_price != null ? Number(price.pack_price) : null
+  if (!packPrice || !(perGram > 0) || /^per\s/i.test((price.pack_size ?? '').trim())) return grams * perGram
+  const packGrams = packPrice / perGram
+  // A hair over a pack (rounding in the recipe) is still one pack
+  const packs = Math.max(1, Math.ceil(grams / packGrams - 0.02))
+  return packs * packPrice
+}
+
 export function computeItemCost(
   quantity_grams: number,
   food_id: string | null,
@@ -717,7 +732,7 @@ export function computeItemCost(
     const nameLower = food_name.toLowerCase()
     price = foodPrices.find(p => p.food_name.toLowerCase() === nameLower)
   }
-  if (price) return (quantity_grams / 100) * price.cost_per_100g
+  if (price) return wholePacksCost(quantity_grams, price)
 
   // Fall back to official reference prices (StatCan) by name.
   const refCost = getReferencePriceForIngredient(referencePrices, food_name)
