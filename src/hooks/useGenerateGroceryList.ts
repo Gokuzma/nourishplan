@@ -26,7 +26,7 @@ import {
 } from '../utils/groceryGeneration'
 import type { InventoryItem, MemberScheduleSlot, MemberScheduleException } from '../types/database'
 import { localToday } from '../utils/localDate'
-import { isOffTheList } from '../utils/missingIngredients'
+import { isOffTheList, MOVED_NOTE } from '../utils/missingIngredients'
 import { applyIngredientSwaps, type IngredientSwap } from '../utils/ingredientSwaps'
 
 export function useGenerateGroceryList() {
@@ -341,7 +341,8 @@ export function useGenerateGroceryList() {
         .eq('list_id', listId)
         .eq('is_manual', true)
       if (byHandError) throw byHandError
-      const handRows = (byHand ?? []).filter(row => !isOffTheList(row.notes))
+      // A thing moved to next week's list stays off this one, so it counts as listed
+      const handRows = (byHand ?? []).filter(row => !isOffTheList(row.notes) || row.notes === MOVED_NOTE)
       const recipesForHandRow = new Map<string, string[]>()
       const notOnListYet = (item: { food_id: string | null; food_name: string }) => {
         const row = handRows.find(hand => isListedProductOf(item.food_name, hand.food_name))

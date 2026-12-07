@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
+import { MOVED_NOTE } from '../../utils/missingIngredients'
 
 interface CarryOverItemsProps {
   /** The week being looked at (its first day, YYYY-MM-DD). */
@@ -38,6 +39,8 @@ export function CarryOverItems({ weekStart, listId }: CarryOverItemsProps) {
         .eq('is_manual', true)
         .eq('is_checked', false)
         .eq('grocery_lists.week_start', lastWeek)
+        // Moved to this week's list already: only the note it left behind is here
+        .or(`notes.is.null,notes.neq.${MOVED_NOTE}`)
       if (error) throw error
       return (data ?? []).map(row => ({ id: row.id, food_name: row.food_name }))
     },

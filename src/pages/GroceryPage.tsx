@@ -13,6 +13,7 @@ import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } f
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useSwapGroceryItem } from '../hooks/useSwapGroceryItem'
+import { useMoveToNextWeek } from '../hooks/useMoveToNextWeek'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
@@ -23,7 +24,7 @@ const SALE_NOTE = 'sale price'
 /** Marks a one-off list item that should not be remembered as a saved food (kept in its note). */
 const ONE_OFF_NOTE = 'one-off'
 import { defaultStorageForCategory } from '../utils/inventory'
-import { isOffTheList, REMOVED_NOTE } from '../utils/missingIngredients'
+import { isOffTheList, MOVED_NOTE, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
 import { ListCharges, chargesTotal, useListCharges } from '../components/grocery/ListCharges'
 import { ScreenshotImport } from '../components/grocery/ScreenshotImport'
@@ -125,6 +126,7 @@ export function GroceryPage() {
   const [swappingId, setSwappingId] = useState<string | null>(null)
   const [swapText, setSwapText] = useState('')
   const swapItem = useSwapGroceryItem()
+  const moveToNextWeek = useMoveToNextWeek()
   // A list item just marked as in the house: offered for the stock too, and the one being added
   const [haveOffer, setHaveOffer] = useState<string | null>(null)
   const [stockingName, setStockingName] = useState<string | null>(null)
@@ -791,6 +793,18 @@ export function GroceryPage() {
                             </div>
                             {(isPlaceholder(item) || !isNonFoodCategory(item.category)) && (
                               <div className="flex gap-3 flex-wrap" style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
+                                {!isDone && (
+                                  <button
+                                    type="button"
+                                    onClick={() => moveToNextWeek.mutate({ item, weekStart })}
+                                    disabled={moveToNextWeek.isPending}
+                                    data-testid="next-week"
+                                    className="mono"
+                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
+                                  >
+                                    Next week
+                                  </button>
+                                )}
                                 {!isDone && !item.is_manual && (
                                   <button
                                     type="button"
@@ -951,14 +965,16 @@ export function GroceryPage() {
                   {offTheList.map(item => (
                     <div key={item.id} className="flex items-baseline justify-between gap-3" style={{ padding: '6px 0', borderBottom: '1px dashed var(--rule-softer)' }}>
                       <span className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)', textDecoration: 'line-through' }}>{item.food_name}</span>
-                      <button
+                      {item.notes === MOVED_NOTE ? (
+                        <span className="mono" style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>On next week&apos;s list</span>
+                      ) : <button
                         type="button"
                         className="btn btn-sm"
                         onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: null })}
                         aria-label={`Put ${item.food_name} back on the list`}
                       >
                         Put back
-                      </button>
+                      </button>}
                     </div>
                   ))}
                 </div>

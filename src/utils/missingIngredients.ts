@@ -11,8 +11,11 @@ export const REMOVED_NOTE = 'removed'
 /** ...and once that removal has been dealt with (it stays off the list, with no warning). */
 export const REMOVED_SETTLED_NOTE = 'removed-ok'
 
+/** ...or moved onto next week's list, to be bought then. */
+export const MOVED_NOTE = 'moved-next-week'
+
 export function isOffTheList(notes: string | null | undefined): boolean {
-  return notes === REMOVED_NOTE || notes === REMOVED_SETTLED_NOTE
+  return notes === REMOVED_NOTE || notes === REMOVED_SETTLED_NOTE || notes === MOVED_NOTE
 }
 
 export interface RemovedItem {
