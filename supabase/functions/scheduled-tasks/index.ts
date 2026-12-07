@@ -79,21 +79,41 @@ serve(async (req) => {
     });
   }
 
-  // Kitchen timers that have ended on a device that may be locked: that device is
-  // sent a notification, again every half minute until the timer is stopped in
-  // cook mode (its row deleted), for five minutes at most. Run every 10 seconds,
-  // only when one is due.
+  // Kitchen timers on a device that may be locked: that device is sent a
+  // notification when the timer ends and every half minute after, until it is
+  // stopped in cook mode (its row deleted), for five minutes at most. Run once a
+  // minute, only when a timer ends within the minute or is ringing; this run
+  // waits for and sends whatever falls in the coming minute.
   if ((body as { task?: string }).task === "timers") {
-    const now = Date.now();
-    await adminClient.from("cook_timer_alarms").delete().lt("fire_at", new Date(now - 5 * 60 * 1000).toISOString());
-    const { data: due } = await adminClient
+    const runStart = Date.now();
+    const windowEnd = runStart + 58 * 1000;
+    const RING_FOR = 5 * 60 * 1000;
+    const EVERY = 30 * 1000;
+    await adminClient.from("cook_timer_alarms").delete().lt("fire_at", new Date(runStart - RING_FOR).toISOString());
+    const { data: alarms } = await adminClient
       .from("cook_timer_alarms")
-      .select("id, user_id, endpoint, label, title, url, last_sent_at")
-      .lte("fire_at", new Date(now).toISOString())
-      .or(`last_sent_at.is.null,last_sent_at.lte.${new Date(now - 25 * 1000).toISOString()}`)
+      .select("id, user_id, endpoint, label, title, url, fire_at, last_sent_at")
+      .lte("fire_at", new Date(windowEnd).toISOString())
       .limit(50);
+    // deno-lint-ignore no-explicit-any
+    const sends: { at: number; alarm: any }[] = [];
+    for (const alarm of alarms ?? []) {
+      const fire = Date.parse(alarm.fire_at);
+      const last = alarm.last_sent_at ? Date.parse(alarm.last_sent_at) : 0;
+      for (let at = fire; at <= fire + RING_FOR && at <= windowEnd; at += EVERY) {
+        // One that came due since the last run goes now; older ones are past
+        if (at < runStart - EVERY || at <= last + EVERY - 10 * 1000) continue;
+        sends.push({ at: Math.max(at, runStart), alarm });
+      }
+    }
+    sends.sort((a, b) => a.at - b.at);
     let sent = 0;
-    for (const alarm of due ?? []) {
+    for (const { at, alarm } of sends) {
+      const wait = at - Date.now();
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      // Stopped meanwhile: nothing more for it
+      const { data: still } = await adminClient.from("cook_timer_alarms").select("id").eq("id", alarm.id).maybeSingle();
+      if (!still) continue;
       await adminClient.from("cook_timer_alarms").update({ last_sent_at: new Date().toISOString() }).eq("id", alarm.id);
       const { data: subscriptions } = await adminClient
         .from("push_subscriptions")
@@ -108,7 +128,7 @@ serve(async (req) => {
       });
       sent += result.sent;
     }
-    return new Response(JSON.stringify({ success: true, due: (due ?? []).length, sent }), {
+    return new Response(JSON.stringify({ success: true, alarms: (alarms ?? []).length, sends: sends.length, sent }), {
       headers: { "Content-Type": "application/json" },
     });
   }
