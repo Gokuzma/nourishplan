@@ -12,6 +12,7 @@ import { useUpdateGroceryItem, useDeleteGroceryItem } from '../hooks/useUpdateGr
 import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
+import { useSwapGroceryItem } from '../hooks/useSwapGroceryItem'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
@@ -119,12 +120,21 @@ export function GroceryPage() {
   const [pantryStatus, setPantryStatus] = useState<'idle' | 'adding' | 'done'>('idle')
   const bulkAddInventoryItems = useBulkAddInventoryItems()
   const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
-  const [groupBy, setGroupBy] = useState<'aisle' | 'store'>('aisle')
+  const [groupBy, setGroupBy] = useState<'aisle' | 'store' | 'recipe'>('aisle')
+  // The item being changed to something else for its recipes, and what is typed
+  const [swappingId, setSwappingId] = useState<string | null>(null)
+  const [swapText, setSwapText] = useState('')
+  const swapItem = useSwapGroceryItem()
   const savePurchasedFoodPrice = useSavePurchasedFoodPrice()
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
   const { data: pantryItems = [] } = useInventoryItems()
   const { data: householdSupplies = [] } = useInventoryItems('household')
+  // What is in the house, offered while typing a replacement
+  const stockNames = useMemo(
+    () => [...new Set(pantryItems.filter(stockItem => stockItem.removed_at === null && Number(stockItem.quantity_remaining) > 0).map(stockItem => stockItem.food_name))].sort(),
+    [pantryItems],
+  )
   const { data: foodPrices = [] } = useFoodPrices()
   // Foods the household already knows, offered while typing a new list item
   const knownStores = useMemo(
@@ -183,14 +193,21 @@ export function GroceryPage() {
   const offTheList = items.filter((i: GroceryItem) => isOffTheList(i.notes))
   const alreadyHave = items.filter((i: GroceryItem) => i.notes === 'inventory-covered')
 
-  // The list is grouped by aisle, or by the store each thing comes from (with a
-  // subtotal per store, so each order's cost is visible).
+  // The list is grouped by aisle, by the store each thing comes from (with a
+  // subtotal per store, so each order's cost is visible), or by the recipe each
+  // thing is for (one used by two recipes shows under both).
   const categoriesMap = new Map<string, GroceryItem[]>()
   for (const item of needToBuy) {
-    const cat = groupBy === 'store' ? storeOfItem(item, foodPrices) : item.category
-    const existing = categoriesMap.get(cat) ?? []
-    existing.push(item)
-    categoriesMap.set(cat, existing)
+    const cats = groupBy === 'store'
+      ? [storeOfItem(item, foodPrices)]
+      : groupBy === 'recipe'
+        ? (item.for_recipes && item.for_recipes.length > 0 ? item.for_recipes : [item.is_manual ? 'Added by hand' : item.is_staple_restock ? 'Restocking staples' : 'Other'])
+        : [item.category]
+    for (const cat of cats) {
+      const existing = categoriesMap.get(cat) ?? []
+      existing.push(item)
+      categoriesMap.set(cat, existing)
+    }
   }
   const categories = Array.from(categoriesMap.entries()).sort(([a], [b]) => a.localeCompare(b))
 
@@ -647,14 +664,19 @@ export function GroceryPage() {
                       Recorded as bought ✓
                     </span>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setGroupBy(groupBy === 'store' ? 'aisle' : 'store')}
-                    aria-pressed={groupBy === 'store'}
-                    className="btn btn-sm"
-                  >
-                    {groupBy === 'store' ? 'Group by aisle' : 'Group by store'}
-                  </button>
+                  <div className="flex gap-1" role="group" aria-label="Group the list by">
+                    {(['aisle', 'store', 'recipe'] as const).map(way => (
+                      <button
+                        key={way}
+                        type="button"
+                        onClick={() => setGroupBy(way)}
+                        aria-pressed={groupBy === way}
+                        className={`btn btn-sm ${groupBy === way ? 'btn-primary' : ''}`}
+                      >
+                        {way === 'aisle' ? 'By aisle' : way === 'store' ? 'By store' : 'By recipe'}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
                     onClick={() => setShowRegenerateConfirm(true)}
@@ -685,7 +707,7 @@ export function GroceryPage() {
                   const storeCharges = groupBy === 'store' ? chargesTotal(charges, category) : 0
                   const aisleSubtotal = categoryItems.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + storeCharges
                   return (
-                    <div key={category} id={`aisle-${category}`} className="pt-2">
+                    <div key={category} id={`aisle-${category}`} className="pt-2" data-testid="list-section">
                       <SectionHead
                         label={category}
                         aux={`${categoryItems.length} item${categoryItems.length === 1 ? '' : 's'} · ${formatCost(aisleSubtotal)}${storeCharges !== 0 ? ' with fees, tax and discounts' : ''}`}
@@ -695,7 +717,7 @@ export function GroceryPage() {
                         const isDone = item.is_checked
                         const isEditing = editingId === item.id
                         return (
-                          <div key={item.id} style={{ borderBottom: '1px dashed var(--rule-softer)' }}>
+                          <div key={`${category}|${item.id}`} style={{ borderBottom: '1px dashed var(--rule-softer)' }}>
                             <div
                               className="grid items-baseline"
                               style={{
@@ -753,6 +775,17 @@ export function GroceryPage() {
                             </div>
                             {(isPlaceholder(item) || !isNonFoodCategory(item.category)) && (
                               <div className="flex gap-3 flex-wrap" style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
+                                {mealPlan && !isDone && item.for_recipes && item.for_recipes.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => { setSwappingId(swappingId === item.id ? null : item.id); setSwapText(''); swapItem.reset() }}
+                                    data-testid="use-something-else"
+                                    className="mono"
+                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
+                                  >
+                                    Use something else
+                                  </button>
+                                )}
                                 {isPlaceholder(item) && (
                                   <button
                                     type="button"
@@ -776,6 +809,18 @@ export function GroceryPage() {
                                     : pastLabels?.has(item.food_name.trim().toLowerCase()) ? '+ Nutrition (from stock)' : '+ Nutrition'}
                                 </button>}
                               </div>
+                            )}
+                            {swappingId === item.id && mealPlan && (
+                              <SwapForm
+                                item={item}
+                                text={swapText}
+                                onText={setSwapText}
+                                stockNames={stockNames}
+                                busy={swapItem.isPending}
+                                failed={swapItem.isError}
+                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName, stock: pantryItems }, { onSuccess: () => setSwappingId(null) })}
+                                onCancel={() => setSwappingId(null)}
+                              />
                             )}
                             {isEditing && (
                               <GroceryItemEdit
@@ -1377,6 +1422,62 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
         <button type="button" onClick={onCancel} className="btn btn-sm">Cancel</button>
         <button type="button" onClick={onDelete} className="btn btn-sm" style={{ marginLeft: 'auto', color: 'var(--sky)', borderColor: 'var(--sky)' }}>Remove</button>
       </div>
+    </div>
+  )
+}
+
+interface SwapFormProps {
+  item: GroceryItem
+  text: string
+  onText: (text: string) => void
+  stockNames: string[]
+  busy: boolean
+  failed: boolean
+  onSave: (withName: string | null) => void
+  onCancel: () => void
+}
+
+// Something else used for a list item in the recipes it is for this week, or
+// the item left out of them
+function SwapForm({ item, text, onText, stockNames, busy, failed, onSave, onCancel }: SwapFormProps) {
+  const typed = text.trim().toLowerCase()
+  const inHouse = typed !== '' && stockNames.some(name => name.toLowerCase() === typed)
+  const matches = typed === '' || inHouse ? [] : stockNames.filter(name => name.toLowerCase().includes(typed)).slice(0, 8)
+  const recipes = item.for_recipes ?? []
+  return (
+    <div data-testid="swap-form" style={{ paddingLeft: 42, paddingBottom: 12 }}>
+      <p style={{ fontSize: 12, color: 'var(--ink-soft)', marginBottom: 6 }}>
+        Instead of {item.food_name} in {recipes.join(' and ')} this week:
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          value={text}
+          onChange={event => onText(event.target.value)}
+          maxLength={200}
+          placeholder="Use instead…"
+          aria-label={`Use instead of ${item.food_name}`}
+          className="flex-1 min-w-[160px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+        />
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || typed === ''} onClick={() => onSave(text)}>Use this</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onSave(null)}>Leave it out</button>
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
+      {typed !== '' && (
+        <p style={{ fontSize: 12, marginTop: 6, color: inHouse ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
+          {inHouse ? '✓ In the house: it goes under "Already have"' : matches.length > 0 ? 'In the house:' : 'Not in the stock: it goes on the list to buy'}
+        </p>
+      )}
+      {matches.length > 0 && (
+        <div className="flex flex-wrap gap-1 mt-1">
+          {matches.map(name => (
+            <button key={name} type="button" onClick={() => onText(name)} className="text-xs border border-accent/40 rounded-full px-2 py-1">
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+      {failed && <p role="alert" style={{ fontSize: 12, color: 'var(--tomato)', marginTop: 6 }}>That could not be changed. Try again.</p>}
     </div>
   )
 }
