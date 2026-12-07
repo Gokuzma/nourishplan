@@ -648,7 +648,7 @@ export type Database = {
   }
 }
 
-export type StorageLocation = 'pantry' | 'fridge' | 'freezer'
+export type StorageLocation = 'pantry' | 'fridge' | 'freezer' | 'household'
 export type InventoryUnit = 'g' | 'kg' | 'ml' | 'L' | 'units'
 export type RemovalReason = 'used' | 'discarded' | 'merged'
 

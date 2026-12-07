@@ -44,6 +44,7 @@ const LOCATION_OPTIONS: { label: string; value: StorageLocation }[] = [
   { label: 'Pantry', value: 'pantry' },
   { label: 'Fridge', value: 'fridge' },
   { label: 'Freezer', value: 'freezer' },
+  { label: 'Household', value: 'household' },
 ]
 
 const PLACEHOLDER = `Tell it what you have — talk, type, or paste.

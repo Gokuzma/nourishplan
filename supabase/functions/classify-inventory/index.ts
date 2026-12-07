@@ -79,6 +79,7 @@ serve(async (req) => {
       .select("id, food_name, quantity_remaining, unit, storage_location")
       .eq("household_id", membership.household_id)
       .is("removed_at", null)
+      .neq("storage_location", "household") // household supplies are not food
       .eq("is_leftover", false)
       .or("is_ready_meal.eq.false,serving_calories.is.null")
       .limit(MAX_ITEMS);

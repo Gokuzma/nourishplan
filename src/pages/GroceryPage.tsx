@@ -13,7 +13,7 @@ import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } f
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
-import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource } from '../utils/groceryGeneration'
+import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
 import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, productTitle, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
 
@@ -124,6 +124,7 @@ export function GroceryPage() {
   const createSpendLog = useCreateSpendLog()
   const updateInventoryItem = useUpdateInventoryItem()
   const { data: pantryItems = [] } = useInventoryItems()
+  const { data: householdSupplies = [] } = useInventoryItems('household')
   const { data: foodPrices = [] } = useFoodPrices()
   // Foods the household already knows, offered while typing a new list item
   const knownStores = useMemo(
@@ -276,8 +277,10 @@ export function GroceryPage() {
     const unlabelled: string[] = []
     const newRows: Parameters<typeof bulkAddInventoryItems.mutateAsync>[0] = []
     for (const item of purchased) {
-      // Dish soap and the like are bought with the groceries but are not food
-      if (isNonFoodCategory(item.category)) continue
+      // Medicine is bought with the groceries but not kept count of
+      if (item.category === PHARMACY_CATEGORY) continue
+      // Toilet paper, dish soap and the like go to the household supplies, not the food
+      const isSupply = item.category === NON_FOOD_CATEGORY
       // Bought and counted as spent, but not wanted in the inventory
       if (keepOut.includes(item.id)) continue
       const unit = validUnits.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units'
@@ -286,9 +289,9 @@ export function GroceryPage() {
       // Route by store category — milk to the fridge, frozen peas to the
       // freezer. No use-by date is guessed: a date on an item is one the
       // household entered.
-      const { location } = defaultStorageForCategory(item.category)
+      const location = isSupply ? 'household' as const : defaultStorageForCategory(item.category).location
       const expiresAt = null
-      const existing = pantryItems.find(p =>
+      const existing = (isSupply ? householdSupplies : pantryItems).find(p =>
         p.food_name.toLowerCase() === item.food_name.toLowerCase() &&
         p.unit === unit &&
         p.storage_location === location &&
@@ -296,8 +299,8 @@ export function GroceryPage() {
       )
       // The label goes in with the food: the one filled in on The List, or else
       // the one this food had the last time it was in stock
-      const ownLabel = labelOf(item)
-      const past = ownLabel ? null : pastLabels?.get(item.food_name.trim().toLowerCase()) ?? null
+      const ownLabel = isSupply ? null : labelOf(item)
+      const past = ownLabel || isSupply ? null : pastLabels?.get(item.food_name.trim().toLowerCase()) ?? null
       const carried = ownLabel
         ? { ...ownLabel, nutrition_source: null, brand: item.brand ?? null, unit_size: item.unit_size != null ? Number(item.unit_size) : null, unit_size_unit: item.unit_size_unit ?? null }
         : past
@@ -306,7 +309,7 @@ export function GroceryPage() {
       const labelledAfter = carried
         ? carried.nutrition_source == null || (!!existing && existing.serving_calories != null && existing.nutrition_source == null && !ownLabel)
         : !!existing && existing.serving_calories != null && existing.nutrition_source == null
-      if (!labelledAfter) unlabelled.push(item.food_name)
+      if (!labelledAfter && !isSupply) unlabelled.push(item.food_name)
       if (existing) {
         merges.push({
           id: existing.id,
@@ -576,7 +579,7 @@ export function GroceryPage() {
                   </p>
                   <ul style={{ marginTop: 6, maxHeight: 260, overflowY: 'auto' }}>
                     {boughtNow.map(item => {
-                      const nonFood = isNonFoodCategory(item.category)
+                      const nonFood = item.category === PHARMACY_CATEGORY
                       return (
                         <li key={item.id} style={{ padding: '3px 0', fontSize: 13 }}>
                           <label className="flex items-center gap-2 cursor-pointer">
@@ -587,7 +590,7 @@ export function GroceryPage() {
                               onChange={() => setKeepOut(current => (current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]))}
                               aria-label={`Put ${item.food_name} into the inventory`}
                             />
-                            <span className="flex-1 min-w-0">{item.food_name}{nonFood ? ' (not food: never added)' : ''}</span>
+                            <span className="flex-1 min-w-0">{item.food_name}{nonFood ? ' (medicine: never added)' : item.category === NON_FOOD_CATEGORY ? ' (to household supplies)' : ''}</span>
                             <span className="tnum" style={{ color: 'var(--ink-dim)' }}>{item.estimated_cost != null ? formatCost(item.estimated_cost) : '—'}</span>
                           </label>
                         </li>

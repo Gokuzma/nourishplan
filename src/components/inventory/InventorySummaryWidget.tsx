@@ -9,7 +9,7 @@ export function InventorySummaryWidget() {
 
   const activeItems = items.filter(i => !i.removed_at)
 
-  const counts = { fridge: 0, freezer: 0, pantry: 0 }
+  const counts = { fridge: 0, freezer: 0, pantry: 0, household: 0 }
   activeItems.forEach(i => { counts[i.storage_location]++ })
 
   const expiringSoon = getExpiringSoonItems(activeItems, 7)

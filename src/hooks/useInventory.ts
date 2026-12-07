@@ -23,9 +23,8 @@ export function useInventoryItems(location?: StorageLocation) {
         .eq('household_id', householdId!)
         .is('removed_at', null)
         .order('expires_at', { ascending: true, nullsFirst: false })
-      if (location) {
-        query = query.eq('storage_location', location)
-      }
+      // Household supplies only when asked for: everything else reads stock as food
+      query = location ? query.eq('storage_location', location) : query.neq('storage_location', 'household')
       const { data, error } = await query
       if (error) throw error
       return (data ?? []) as unknown as InventoryItem[]

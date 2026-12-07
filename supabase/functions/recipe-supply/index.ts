@@ -206,6 +206,7 @@ serve(async (req) => {
             .select("food_name, expires_at, is_leftover, is_ready_meal")
             .eq("household_id", householdId)
             .is("removed_at", null)
+            .neq("storage_location", "household") // household supplies are not food
           : Promise.resolve({ data: [] }),
       ]);
 

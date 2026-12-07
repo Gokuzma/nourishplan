@@ -439,7 +439,8 @@ serve(async (req) => {
           .from("inventory_items")
           .select("id, food_name, food_id, quantity_remaining, unit, storage_location, is_leftover, expires_at, use_up, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
           .eq("household_id", householdId)
-          .is("removed_at", null),
+          .is("removed_at", null)
+          .neq("storage_location", "household"), // household supplies are not food
         adminClient
           .from("recipe_ratings")
           .select("recipe_id, rating, rated_by_user_id, rated_by_member_profile_id")

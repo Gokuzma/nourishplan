@@ -10,6 +10,7 @@ const PLACES: { value: StorageLocation; label: string }[] = [
   { value: 'fridge', label: 'Fridge' },
   { value: 'freezer', label: 'Freezer' },
   { value: 'pantry', label: 'Pantry' },
+  { value: 'household', label: 'Household' },
 ]
 
 type Checked = 'kept' | 'changed' | 'gone'

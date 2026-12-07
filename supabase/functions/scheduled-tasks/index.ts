@@ -191,7 +191,7 @@ serve(async (req) => {
         const [prepRes, ingredientsRes, inventoryRes, cooksRes, marksRes] = await Promise.all([
           adminClient.from("recipes").select("id").in("id", recipeIds).eq("prep_ahead", true),
           adminClient.from("recipe_ingredients").select("recipe_id, ingredient_type, ingredient_id, ingredient_name").in("recipe_id", recipeIds),
-          adminClient.from("inventory_items").select("id, food_id, food_name, storage_location").eq("household_id", householdId).is("removed_at", null).gt("quantity_remaining", 0).eq("is_leftover", false),
+          adminClient.from("inventory_items").select("id, food_id, food_name, storage_location").eq("household_id", householdId).is("removed_at", null).neq("storage_location", "household").gt("quantity_remaining", 0).eq("is_leftover", false),
           // Made ahead already (both mornings' oats in one go): recorded against the meals it was for
           adminClient.from("spend_logs").select("slot_ids").eq("household_id", householdId).eq("source", "cook").gte("log_date", since).not("slot_ids", "is", null),
           // Ticked off on the Today page: the thaw taken out, the prep started

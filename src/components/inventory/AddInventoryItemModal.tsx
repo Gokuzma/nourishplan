@@ -22,6 +22,7 @@ const LOCATION_OPTIONS: { label: string; value: StorageLocation }[] = [
   { label: 'Pantry', value: 'pantry' },
   { label: 'Fridge', value: 'fridge' },
   { label: 'Freezer', value: 'freezer' },
+  { label: 'Household', value: 'household' },
 ]
 
 const UNIT_OPTIONS: InventoryUnit[] = ['g', 'kg', 'ml', 'L', 'units']
@@ -225,7 +226,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
             unit_size: unit === 'units' ? each.gramsEach : null,
             unit_size_unit: unit === 'units' && each.gramsEach != null ? each.eachUnit : null,
             piece_grams: pieceGrams === '' || !(pieceGrams > 0) ? null : pieceGrams,
-            is_ready_meal: isReadyMeal,
+            is_ready_meal: isReadyMeal && location !== 'household',
             ...servingFields(),
           },
         })
@@ -249,7 +250,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
           is_leftover: leftoverDefaults ? true : undefined,
           leftover_from_recipe_id: leftoverDefaults ? leftoverDefaults.recipeId : undefined,
           ...(labelTyped(serving, micros) ? servingFields() : {}),
-          ...readyMealFields(),
+          ...(location === 'household' ? { is_ready_meal: false } : readyMealFields()),
         })
       }
       if (addAnother && !editItem) {
@@ -464,6 +465,8 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
               <span className="text-sm text-text/70">Opened — the package has been started</span>
             </label>
 
+            {/* Household supplies are not food: no ready meal, no label */}
+            {location !== 'household' && (<>
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
@@ -497,6 +500,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                 if (!brand.trim() && read.brand) { setBrand(read.brand); setShowDetails(true) }
               }}
             />
+            </>)}
 
             {/* Rarely-used fields, tucked away to keep the common path short */}
             <button
@@ -557,7 +561,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                   </div>
                 )}
 
-                <label className="flex items-center gap-3 cursor-pointer">
+                {location !== 'household' && <label className="flex items-center gap-3 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isStaple}
@@ -565,7 +569,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
                     className="w-4 h-4 accent-primary"
                   />
                   <span className="text-sm text-text/70">Mark as staple for restock alerts</span>
-                </label>
+                </label>}
               </>
             )}
 

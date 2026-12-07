@@ -17,6 +17,8 @@ interface InventoryItemRowProps {
 
 export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onToggleEatAsIs, onSplit, isRemoving }: InventoryItemRowProps) {
   const [expanded, setExpanded] = useState(false)
+  // Household supplies are not food: no label to check, nothing to cook or use up
+  const supply = item.storage_location === 'household'
   const [confirming, setConfirming] = useState(false)
 
   function handleRowClick() {
@@ -85,7 +87,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               {item.is_opened && (
                 <span className="text-xs text-text/50">Opened</span>
               )}
-              {!item.is_leftover && (item.serving_calories == null || item.nutrition_source != null) && (
+              {!item.is_leftover && !supply && (item.serving_calories == null || item.nutrition_source != null) && (
                 <span
                   className="text-xs px-1.5 py-0.5 rounded-full"
                   style={{ border: '1px dashed var(--rule-c)', color: 'var(--ink-dim)' }}
@@ -131,7 +133,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
           >
             Edit
           </button>
-          {onToggleEatAsIs && (
+          {onToggleEatAsIs && !supply && (
             <button
               onClick={e => { e.stopPropagation(); onToggleEatAsIs(item) }}
               aria-pressed={!!item.eat_as_is}
@@ -140,7 +142,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               {item.eat_as_is ? 'Use in cooking' : 'Snack, not for cooking'}
             </button>
           )}
-          {onToggleUseUp && (
+          {onToggleUseUp && !supply && (
             <button
               onClick={e => { e.stopPropagation(); onToggleUseUp(item) }}
               aria-pressed={!!item.use_up}
@@ -149,7 +151,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               {item.use_up ? 'Stop prioritising' : 'Use this up'}
             </button>
           )}
-          {onSplit && !item.is_leftover && (
+          {onSplit && !item.is_leftover && !supply && (
             <button
               onClick={e => { e.stopPropagation(); onSplit(item) }}
               className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"

@@ -250,6 +250,7 @@ export function useGenerateGroceryList() {
         .select('*')
         .eq('household_id', householdId)
         .is('removed_at', null)
+        .neq('storage_location', 'household') // household supplies are not food
       if (invError) throw invError
 
       // 5. Fetch food prices (household + official reference fallback)

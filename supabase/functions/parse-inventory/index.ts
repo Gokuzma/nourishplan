@@ -23,7 +23,7 @@ const RECEIPT_RULES = `These photos are a grocery receipt (several photos are pa
 - brand: only when clearly printed. expires_at: null.`;
 
 const VALID_UNITS = ["g", "kg", "ml", "L", "units"] as const;
-const VALID_LOCATIONS = ["pantry", "fridge", "freezer"] as const;
+const VALID_LOCATIONS = ["pantry", "fridge", "freezer", "household"] as const;
 
 interface ParsedItem extends ReadyMealFields {
   food_name: string;
@@ -38,12 +38,12 @@ interface ParsedItem extends ReadyMealFields {
 
 const SYSTEM_PROMPT = `You turn a messy description of groceries into structured inventory items. Input may be: spoken dictation ("two pounds of chicken breast in the freezer, uh, a dozen eggs..."), a typed list, or a pasted spreadsheet (comma/tab separated, possibly with a header row).
 
-Return ONLY a JSON object: {"items": [{"food_name": string, "quantity": number, "unit": "g"|"kg"|"ml"|"L"|"units", "storage_location": "pantry"|"fridge"|"freezer", "expires_at": string|null, "purchase_price": number|null, "brand": string|null, "unit_grams": number|null, "is_ready_meal": boolean, "ready_meal_slots": string[]|null, "serving_grams": number|null, "serving_calories": number|null, "serving_protein_g": number|null, "serving_carbs_g": number|null, "serving_fat_g": number|null}]}
+Return ONLY a JSON object: {"items": [{"food_name": string, "quantity": number, "unit": "g"|"kg"|"ml"|"L"|"units", "storage_location": "pantry"|"fridge"|"freezer"|"household", "expires_at": string|null, "purchase_price": number|null, "brand": string|null, "unit_grams": number|null, "is_ready_meal": boolean, "ready_meal_slots": string[]|null, "serving_grams": number|null, "serving_calories": number|null, "serving_protein_g": number|null, "serving_carbs_g": number|null, "serving_fat_g": number|null}]}
 
 Rules:
 1. food_name: the canonical food, Title Case, no quantities or packaging words ("Chicken Breast", not "2 lbs chicken breasts").
 2. Convert quantities to the closest allowed unit: pounds/lbs → kg (1 lb = 0.454 kg, round to 2 decimals), ounces → g (1 oz = 28 g), cups of liquid → ml (1 cup = 250 ml), litres → L. Countable things (eggs, cans, apples, boxes, bags) → "units" with the count ("a dozen eggs" → 12 units; "3 cans of diced tomatoes" → 3 units). If no quantity is given, use 1 "units".
-3. storage_location: use what the person says ("in the freezer"). A stated location applies to the items after it until a new location is stated. Otherwise infer sensibly: canned/dry/boxed/oils/spices → pantry; fresh meat/dairy/produce/opened items → fridge; explicitly frozen items or "frozen X" → freezer. Default pantry when genuinely unclear.
+3. storage_location: use what the person says ("in the freezer"). A stated location applies to the items after it until a new location is stated. Otherwise infer sensibly: canned/dry/boxed/oils/spices → pantry; fresh meat/dairy/produce/opened items → fridge; explicitly frozen items or "frozen X" → freezer; things that are not food (toilet paper, paper towels, dish soap, cleaning supplies, garbage bags) → household. Default pantry when genuinely unclear.
 4. expires_at: null unless an expiry is stated. Resolve relative dates against today's date given in the user message; format YYYY-MM-DD.
 5. purchase_price: null unless a price is clearly stated for that item.
 6. brand: null unless a brand name is clearly part of the description.

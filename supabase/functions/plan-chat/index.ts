@@ -176,7 +176,8 @@ serve(async (req) => {
         .from("inventory_items")
         .select("id, food_name, quantity_remaining, unit, storage_location, is_leftover, expires_at, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
         .eq("household_id", body.householdId)
-        .is("removed_at", null),
+        .is("removed_at", null)
+        .neq("storage_location", "household"), // household supplies are not food
     ]);
     for (const result of [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult]) {
       if (result.error) throw result.error;

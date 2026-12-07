@@ -141,6 +141,7 @@ serve(async (req) => {
         .select("food_name, quantity_remaining, unit, storage_location, use_up, expires_at, is_leftover, is_ready_meal, eat_as_is")
         .eq("household_id", body.householdId)
         .is("removed_at", null)
+        .neq("storage_location", "household") // household supplies are not food
         .gt("quantity_remaining", 0),
       adminClient
         .from("dietary_restrictions")

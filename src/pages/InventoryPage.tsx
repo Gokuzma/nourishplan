@@ -39,10 +39,12 @@ const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => bool
   { label: 'Drinks', matches: foodKind('Beverages') },
 ]
 
-const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' | 'freezer' }[] = [
+const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' | 'freezer' | 'home' }[] = [
   { label: 'Pantry', value: 'pantry', icon: 'pantry' },
   { label: 'Fridge', value: 'fridge', icon: 'fridge' },
   { label: 'Freezer', value: 'freezer', icon: 'freezer' },
+  // Toilet paper, paper towels and the like: kept count of, never read as food
+  { label: 'Household', value: 'household', icon: 'home' },
 ]
 
 export function InventoryPage() {
@@ -66,7 +68,8 @@ export function InventoryPage() {
   const { data: pantryItems = [] } = useInventoryItems('pantry')
   const { data: fridgeItems = [] } = useInventoryItems('fridge')
   const { data: freezerItems = [] } = useInventoryItems('freezer')
-  // Search looks in the pantry, fridge and freezer at once, by name or brand
+  const { data: householdItems = [] } = useInventoryItems('household')
+  // Search looks in every place at once, by name or brand
   const [search, setSearch] = useState('')
   const query = search.trim().toLowerCase()
   // One filter at a time: a kind of item (snacks, ready meals...) or a kind of food (meat, produce...)
@@ -75,7 +78,8 @@ export function InventoryPage() {
   // The order of the list: what goes off first, by name, or what came in last
   const [sortBy, setSortBy] = useState<'expiry' | 'name' | 'added'>('expiry')
   const foundItems = query || activeFilter
-    ? [...pantryItems, ...fridgeItems, ...freezerItems]
+    // The filters are kinds of food: household supplies are found by name, or as just added
+    ? [...pantryItems, ...fridgeItems, ...freezerItems, ...(activeFilter && activeFilter.label !== 'Just added' ? [] : householdItems)]
         .filter(item => !query || item.food_name.toLowerCase().includes(query) || (item.brand ?? '').toLowerCase().includes(query))
         .filter(item => !activeFilter || activeFilter.matches(item))
     : items
@@ -94,8 +98,8 @@ export function InventoryPage() {
   const discardItems = useDiscardInventoryItems()
 
   const consolidationPlan = useMemo(
-    () => planInventoryConsolidation([...pantryItems, ...fridgeItems, ...freezerItems]),
-    [pantryItems, fridgeItems, freezerItems]
+    () => planInventoryConsolidation([...pantryItems, ...fridgeItems, ...freezerItems, ...householdItems]),
+    [pantryItems, fridgeItems, freezerItems, householdItems]
   )
 
   const expiredItems = useMemo(
@@ -109,8 +113,9 @@ export function InventoryPage() {
     pantry: pantryItems.length,
     fridge: fridgeItems.length,
     freezer: freezerItems.length,
+    household: householdItems.length,
   }
-  const total = counts.pantry + counts.fridge + counts.freezer
+  const total = counts.pantry + counts.fridge + counts.freezer + counts.household
 
   // Urgent: items urgently expiring (≤3 days) or already expired, across all locations
   const urgent = useMemo(() => {
@@ -157,7 +162,7 @@ export function InventoryPage() {
         <Nameplate
           left={`${total} items on the books`}
           title={<>The <span className="amp">Stock</span></>}
-          right={`Pantry ${counts.pantry} · Fridge ${counts.fridge} · Freezer ${counts.freezer}`}
+          right={`Pantry ${counts.pantry} · Fridge ${counts.fridge} · Freezer ${counts.freezer} · Household ${counts.household}`}
         />
       </div>
       {/* Story head */}
