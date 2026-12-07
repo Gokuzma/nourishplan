@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
+import { useRecipe, useRecipeIngredients, useRecipes } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useUpdatePlanIngredientAmount, useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwaps'
@@ -10,6 +10,7 @@ import type { PortionGroup } from '../../utils/cookBreakdown'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
+import { scratchLinesFor, scratchRecipeFor } from '../../utils/scratchRecipes'
 
 interface RecipePeekProps {
   recipeId: string
@@ -26,6 +27,34 @@ interface RecipePeekProps {
 }
 
 const linkStyle = { background: 'none', border: 0, padding: 0, cursor: 'pointer', textDecoration: 'underline' } as const
+
+/** "1 batch", "1.5 batches" */
+function batchText(batches: number): string {
+  // To a tenth, and a whole number when it is that within rounding of the portions
+  const rounded = Math.abs(batches - Math.round(batches)) < 0.05 ? Math.round(batches) : Math.round(batches * 10) / 10
+  return `${rounded} batch${rounded === 1 ? '' : 'es'}`
+}
+
+/** The steps of a homemade ingredient made from scratch this week, to do before the recipe's own. */
+function ScratchSteps({ recipeId, batches }: { recipeId: string; batches: number }) {
+  const { data: homemade } = useRecipe(recipeId)
+  const homemadeSteps = homemade?.instructions ?? []
+  if (!homemade) return null
+  return (
+    <div data-testid="peek-scratch-steps">
+      <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide mt-4">First, make the {homemade.name} ({batchText(batches)})</h4>
+      {homemadeSteps.length > 0 ? (
+        <ol className="mt-1 list-decimal pl-5 space-y-1.5">
+          {homemadeSteps.map(step => (
+            <li key={step.id} className="text-sm text-text font-sans">{step.text}</li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-text/50 font-sans mt-1">That recipe has no steps written yet.</p>
+      )}
+    </div>
+  )
+}
 
 /**
  * A planned meal's recipe shown over the Plan page: what it is made of, what a
@@ -65,6 +94,14 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const [amountUnit, setAmountUnit] = useState<SwapUnit>('each')
   // Something added this week whose amount is being changed, in the add form
   const [editingAdditionId, setEditingAdditionId] = useState<string | null>(null)
+  // The ingredient being made from scratch this week: which homemade recipe, and how many batches for the cook
+  const { data: allRecipes = [] } = useRecipes()
+  const homemadeRecipes = allRecipes.filter(candidate => candidate.id !== recipeId && (candidate.meal_types ?? []).includes('Ingredient'))
+  const [scratchId, setScratchId] = useState<string | null>(null)
+  const [scratchRecipeId, setScratchRecipeId] = useState('')
+  const [scratchBatchesText, setScratchBatchesText] = useState('1')
+  const [scratchSaving, setScratchSaving] = useState(false)
+  const [scratchFailed, setScratchFailed] = useState(false)
 
   const servings = recipe?.servings && recipe.servings > 0 ? recipe.servings : 1
   const total = { calories: 0, protein: 0, carbs: 0, fat: 0 }
@@ -234,6 +271,49 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
     )
   }
 
+  function openScratch(ingredientId: string, ingredientName: string) {
+    setScratchId(ingredientId)
+    setChangingId(null)
+    setAdding(false)
+    setScratchFailed(false)
+    setScratchRecipeId(scratchRecipeFor(ingredientName, homemadeRecipes)?.id ?? homemadeRecipes[0]?.id ?? '')
+    setScratchBatchesText('1')
+  }
+
+  /** Makes the ingredient from the house's own recipe this week: its lines for the batches are copied onto the swap. */
+  async function saveScratch(ingredientName: string) {
+    const homemade = homemadeRecipes.find(candidate => candidate.id === scratchRecipeId)
+    const batches = Number(scratchBatchesText)
+    if (!planId || !homemade || !Number.isFinite(batches) || batches <= 0) return
+    setScratchSaving(true)
+    setScratchFailed(false)
+    const { data: lines, error } = await supabase
+      .from('recipe_ingredients')
+      .select('ingredient_type, ingredient_id, ingredient_name, quantity_grams, display_amount, display_unit, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g')
+      .eq('recipe_id', homemade.id)
+      .order('sort_order')
+    if (error || !lines || lines.length === 0) {
+      setScratchSaving(false)
+      setScratchFailed(true)
+      return
+    }
+    // The batches typed are for the whole cook: kept for one making of the recipe
+    const perMaking = batches / scale
+    setSwap.mutate(
+      {
+        planId,
+        recipeId,
+        ingredientName,
+        withName: homemade.name,
+        scratch: { recipeId: homemade.id, batches: perMaking, lines: scratchLinesFor(lines as Parameters<typeof scratchLinesFor>[0], perMaking), atScale: scale },
+      },
+      {
+        onSuccess: () => { setScratchSaving(false); setScratchId(null) },
+        onError: () => { setScratchSaving(false); setScratchFailed(true) },
+      },
+    )
+  }
+
   function save(ingredientName: string, withName: string | null) {
     if (!planId) return
     const amount = withName ? typedAmount(withName) : undefined
@@ -345,7 +425,11 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                         <span style={swap ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
                         {swap && (
                           <span className="ml-2" data-testid="ingredient-swap">
-                            {swap.action === 'omit' ? 'left out' : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}`}
+                            {swap.action === 'omit'
+                              ? 'left out'
+                              : swap.with_recipe_id
+                                ? `made from scratch: ${swap.with_name} (${batchText((swap.scratch_batches ?? 1) * scale)})`
+                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}`}
                           </span>
                         )}
                       </span>
@@ -354,17 +438,59 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                         {amount.grams && <span className="text-text/40"> {amount.grams}</span>}
                       </span>
                     </div>
-                    {canChange && changingId !== ing.id && (
+                    {canChange && changingId !== ing.id && scratchId !== ing.id && (
                       <div className="text-xs text-text/50 mt-0.5">
                         {swap ? (
                           <button type="button" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(swap.id)} aria-label={`Use ${name} as the recipe says`}>
                             as written
                           </button>
                         ) : (
-                          <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
-                            change
-                          </button>
+                          <>
+                            <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
+                              change
+                            </button>
+                            {scratchRecipeFor(name, homemadeRecipes) && (
+                              <>
+                                {' · '}
+                                <button type="button" style={linkStyle} onClick={() => openScratch(ing.id, name)} aria-label={`Make ${name} from scratch this week`}>
+                                  make from scratch
+                                </button>
+                              </>
+                            )}
+                          </>
                         )}
+                      </div>
+                    )}
+                    {canChange && scratchId === ing.id && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2" data-testid="peek-scratch-form">
+                        <select
+                          value={scratchRecipeId}
+                          onChange={event => setScratchRecipeId(event.target.value)}
+                          aria-label={`Homemade recipe to use for ${name}`}
+                          className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
+                        >
+                          {homemadeRecipes.map(homemade => <option key={homemade.id} value={homemade.id}>{homemade.name}</option>)}
+                        </select>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="any"
+                          value={scratchBatchesText}
+                          onChange={event => setScratchBatchesText(event.target.value)}
+                          aria-label="How many batches"
+                          className="w-[64px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                        />
+                        <span className="text-sm text-text/70">batch{Number(scratchBatchesText) === 1 ? '' : 'es'}</span>
+                        <p className="basis-full text-xs text-text/60 font-sans">
+                          {(() => {
+                            const homemade = homemadeRecipes.find(candidate => candidate.id === scratchRecipeId)
+                            return `The ${scale === 1 ? 'recipe' : 'cook'} uses ${amount.text}${amount.grams ? ` ${amount.grams}` : ''} of ${name}.${homemade ? ` One batch of ${homemade.name} makes ${homemade.servings} serving${homemade.servings === 1 ? '' : 's'}.` : ''} Its ingredients go on the grocery list and its steps come first, this week only.`
+                          })()}
+                        </p>
+                        <button type="button" className="btn btn-sm" disabled={busy || scratchSaving || !scratchRecipeId || !(Number(scratchBatchesText) > 0)} onClick={() => saveScratch(name)}>Make from scratch</button>
+                        <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setScratchId(null)}>cancel</button>
+                        {scratchFailed && <p role="alert" className="basis-full text-xs text-red-600">That could not be saved. Try again.</p>}
                       </div>
                     )}
                     {canChange && changingId === ing.id && (
@@ -401,6 +527,9 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                         {amountLine}
                         <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={() => save(ing.ingredient_name!, withText)}>Use this</button>
                         <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>
+                        {homemadeRecipes.length > 0 && (
+                          <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => openScratch(ing.id, name)}>make from scratch</button>
+                        )}
                         <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => setChangingId(null)}>cancel</button>
                       </div>
                     )}
@@ -499,6 +628,9 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
             </p>
           )}
 
+          {recipeSwaps.filter(swap => swap.with_recipe_id).map(swap => (
+            <ScratchSteps key={swap.id} recipeId={swap.with_recipe_id!} batches={(swap.scratch_batches ?? 1) * scale} />
+          ))}
           {steps.length > 0 && (
             <>
               <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide mt-4">Steps</h4>

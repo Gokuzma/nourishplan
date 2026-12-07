@@ -3,6 +3,8 @@
 // The grocery list, the "taken off the list" alerts and the recipe card on the
 // Plan page all read a recipe's ingredients through here.
 
+import type { ScratchLine } from './scratchRecipes'
+
 export type SwapUnit = 'g' | 'ml' | 'each' | 'serving' | 'package'
 
 export interface IngredientSwap {
@@ -22,6 +24,12 @@ export interface IngredientSwap {
   with_grams?: number | null
   /** How many times the recipe was being made when the amount was typed (it was typed for that whole cook). */
   at_scale?: number | null
+  /** Made from scratch: the house's own recipe for the ingredient, used in its place. */
+  with_recipe_id?: string | null
+  /** How many batches of it, for one making of the planned recipe. */
+  scratch_batches?: number | null
+  /** That recipe's food lines for those batches, copied when the swap was made. */
+  scratch_lines?: ScratchLine[] | null
 }
 
 function sameName(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -63,7 +71,7 @@ function displayUnitOf(unit: SwapUnit | null | undefined): string {
 
 export function applyIngredientSwaps<T extends SwappableIngredient>(
   ingredients: T[],
-  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams'>[],
+  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams' | 'scratch_lines'>[],
 ): T[] {
   if (swaps.length === 0) return ingredients
   const added = swaps
@@ -84,6 +92,24 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
     const swap = swaps.find(candidate => candidate.action !== 'add' && sameName(candidate.ingredient_name, ingredient.ingredient_name))
     if (!swap) return [ingredient]
     if (swap.action === 'omit' || !swap.with_name) return []
+    // Made from scratch: the homemade recipe's own ingredients go in its place
+    if (swap.scratch_lines && swap.scratch_lines.length > 0) {
+      const ownId = (ingredient as { id?: string }).id
+      return swap.scratch_lines.map((line, index) => ({
+        ...ingredient,
+        ...(ownId ? { id: `${ownId}:scratch:${index}` } : {}),
+        ingredient_type: 'food' as const,
+        ingredient_id: line.ingredient_id as string,
+        ingredient_name: line.ingredient_name,
+        quantity_grams: line.quantity_grams,
+        display_amount: line.display_amount,
+        display_unit: line.display_unit,
+        calories_per_100g: line.calories_per_100g,
+        protein_per_100g: line.protein_per_100g,
+        fat_per_100g: line.fat_per_100g,
+        carbs_per_100g: line.carbs_per_100g,
+      }))
+    }
     const byCount = (swap.with_unit === 'each' || swap.with_unit === 'serving' || swap.with_unit === 'package') && swap.with_amount != null && swap.with_amount > 0
     return [{
       ...ingredient,
@@ -142,7 +168,7 @@ interface NutritionIngredient extends SwappableIngredient {
  */
 export function swappedServing(
   ingredients: NutritionIngredient[],
-  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams'>[],
+  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams' | 'scratch_lines'>[],
   servings: number,
   nutritionOf: (foodName: string) => Per100 | null,
 ): Per100 | null {
@@ -169,6 +195,12 @@ export function swappedServing(
       continue
     }
     if (swap.action === 'omit' || !swap.with_name) continue
+    if (swap.scratch_lines && swap.scratch_lines.length > 0) {
+      for (const line of swap.scratch_lines) {
+        add(line.quantity_grams, { calories: line.calories_per_100g ?? 0, protein: line.protein_per_100g ?? 0, fat: line.fat_per_100g ?? 0, carbs: line.carbs_per_100g ?? 0 })
+      }
+      continue
+    }
     const grams = swap.with_grams != null && swap.with_grams > 0 ? swap.with_grams : ingredient.quantity_grams
     add(grams, nutritionOf(swap.with_name) ?? own(ingredient))
   }

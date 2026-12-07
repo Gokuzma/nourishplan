@@ -140,10 +140,7 @@ export function CookModePage() {
   const rateMeal = useRateMeal()
   const { data: cookMembership } = useHousehold()
   const { data: recipeStepsData, isFetched: stepsFetched } = useRecipeSteps(recipeIdForSteps)
-  const liveSteps: RecipeStep[] = recipeStepsData?.instructions ?? []
-  // The meal and its recipe's steps have been read: only then can a saved session be judged
-  const recipeRead = (isFromRecipe || !mealId || mealFetched) && (!recipeIdForSteps || stepsFetched)
-  const liveStepKey = liveSteps.map(step => step.id).join(',')
+  const ownSteps: RecipeStep[] = recipeStepsData?.instructions ?? []
   const queryClient = useQueryClient()
   // This week's changes to the recipe: the plan the meal's slot belongs to says which
   const { data: slotPlanId } = useQuery({
@@ -177,6 +174,31 @@ export function CookModePage() {
     : []
   const { data: weekSwaps = [] } = useIngredientSwaps(planId ?? slotPlanId ?? undefined)
   const { data: stock = [] } = useInventoryItems()
+  // Made from scratch this week: the homemade recipe's steps come first, named for it
+  const scratchSwaps = weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps && swap.action === 'swap' && swap.with_recipe_id)
+  const scratchKey = scratchSwaps.map(swap => `${swap.with_recipe_id}:${swap.scratch_batches ?? 1}`).join(',')
+  const { data: scratchSteps = [], isFetched: scratchFetched } = useQuery({
+    queryKey: ['cook-scratch-steps', scratchKey, cookScale],
+    queryFn: async (): Promise<RecipeStep[]> => {
+      const ids = scratchSwaps.map(swap => swap.with_recipe_id!)
+      const { data, error } = await supabase.from('recipes').select('id, name, instructions').in('id', ids)
+      if (error) throw error
+      return scratchSwaps.flatMap(swap => {
+        const homemade = (data ?? []).find(row => row.id === swap.with_recipe_id)
+        if (!homemade) return []
+        // Shown to a tenth, and as a whole number when it is that within rounding of the portions
+        const exact = (swap.scratch_batches ?? 1) * cookScale
+        const batches = Math.abs(exact - Math.round(exact)) < 0.05 ? Math.round(exact) : Math.round(exact * 10) / 10
+        const label = batches === 1 ? homemade.name : `${homemade.name} (${batches} batches)`
+        return ((homemade.instructions ?? []) as unknown as RecipeStep[]).map(step => ({ ...step, id: `scratch:${homemade.id}:${step.id}`, text: `${label}: ${step.text}` }))
+      })
+    },
+    enabled: scratchSwaps.length > 0,
+  })
+  const liveSteps: RecipeStep[] = [...(scratchSwaps.length > 0 ? scratchSteps : []), ...ownSteps]
+  // The meal and its recipe's steps have been read: only then can a saved session be judged
+  const recipeRead = (isFromRecipe || !mealId || mealFetched) && (!recipeIdForSteps || stepsFetched) && (scratchSwaps.length === 0 || scratchFetched)
+  const liveStepKey = liveSteps.map(step => step.id).join(',')
   // Once the cook has started or resumed a session, the page stops deciding what to show
   const userChoseRef = useRef(false)
 

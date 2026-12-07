@@ -109,3 +109,32 @@ describe('swapsForCook', () => {
     expect(swap.with_grams! * 1.78).toBeCloseTo(264, 6)
   })
 })
+
+describe('made from scratch', () => {
+  const dough = { ...food('pizza dough'), id: 'line-dough', quantity_grams: 450, display_amount: 1, display_unit: 'bag', calories_per_100g: 260, protein_per_100g: 8, fat_per_100g: 3, carbs_per_100g: 50 }
+  const cheese = { ...food('mozzarella'), quantity_grams: 200, calories_per_100g: 250, protein_per_100g: 20, fat_per_100g: 18, carbs_per_100g: 2 }
+  const scratch = {
+    ingredient_name: 'pizza dough',
+    action: 'swap' as const,
+    with_name: 'Homemade Pizza Dough',
+    with_recipe_id: 'dough-recipe',
+    scratch_lines: [
+      { ingredient_id: 'flour', ingredient_name: 'all-purpose flour', quantity_grams: 180, display_amount: 1.5, display_unit: 'cup', calories_per_100g: 364, protein_per_100g: 12, fat_per_100g: 2.5, carbs_per_100g: 71 },
+      { ingredient_id: 'oil', ingredient_name: 'vegetable oil', quantity_grams: 45, display_amount: 3, display_unit: 'tbsp', calories_per_100g: 885, protein_per_100g: 0, fat_per_100g: 100, carbs_per_100g: 0 },
+    ],
+  }
+
+  it('puts the homemade recipe’s own ingredients in place of the bought one', () => {
+    const result = applyIngredientSwaps([dough, cheese], [scratch])
+    expect(result.map(line => line.ingredient_name)).toEqual(['all-purpose flour', 'vegetable oil', 'mozzarella'])
+    expect(result[0]).toMatchObject({ ingredient_type: 'food', ingredient_id: 'flour', quantity_grams: 180, display_amount: 1.5, display_unit: 'cup', calories_per_100g: 364 })
+    expect((result[0] as { id?: string }).id).not.toBe((result[1] as { id?: string }).id)
+  })
+
+  it('counts a serving from the homemade ingredients', () => {
+    const serving = swappedServing([dough, cheese], [scratch], 2, () => null)
+    // flour 655.2 + oil 398.25 + mozzarella 500, over 2 servings
+    expect(serving?.calories).toBeCloseTo((655.2 + 398.25 + 500) / 2)
+    expect(serving?.fat).toBeCloseTo((4.5 + 45 + 36) / 2)
+  })
+})

@@ -2137,9 +2137,12 @@ export type Database = {
           ingredient_name: string
           plan_id: string
           recipe_id: string
+          scratch_batches: number | null
+          scratch_lines: Json | null
           with_amount: number | null
           with_grams: number | null
           with_name: string | null
+          with_recipe_id: string | null
           with_unit: string | null
         }
         Insert: {
@@ -2152,9 +2155,12 @@ export type Database = {
           ingredient_name: string
           plan_id: string
           recipe_id: string
+          scratch_batches?: number | null
+          scratch_lines?: Json | null
           with_amount?: number | null
           with_grams?: number | null
           with_name?: string | null
+          with_recipe_id?: string | null
           with_unit?: string | null
         }
         Update: {
@@ -2167,9 +2173,12 @@ export type Database = {
           ingredient_name?: string
           plan_id?: string
           recipe_id?: string
+          scratch_batches?: number | null
+          scratch_lines?: Json | null
           with_amount?: number | null
           with_grams?: number | null
           with_name?: string | null
+          with_recipe_id?: string | null
           with_unit?: string | null
         }
         Relationships: []

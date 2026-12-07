@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import type { IngredientSwap, SwapUnit } from '../utils/ingredientSwaps'
+import type { ScratchLine } from '../utils/scratchRecipes'
+import type { Json } from '../types/database.gen'
 
 /**
  * This week's changes to recipe ingredients: something used in place of an
@@ -18,7 +20,7 @@ export function useIngredientSwaps(planId: string | undefined) {
     queryFn: async (): Promise<IngredientSwap[]> => {
       const { data, error } = await supabase
         .from('plan_ingredient_swaps')
-        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, at_scale')
+        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, at_scale, with_recipe_id, scratch_batches, scratch_lines')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
@@ -43,6 +45,8 @@ export function useSetIngredientSwap() {
       withName: string | null
       /** How much of the replacement; left out, it keeps the recipe's weight. */
       amount?: { value: number; unit: SwapUnit; grams: number | null; atScale?: number }
+      /** Made from scratch: the house's recipe for it, how many batches for one making, and its lines for those batches. */
+      scratch?: { recipeId: string; batches: number; lines: ScratchLine[]; atScale?: number }
     }) => {
       const withName = params.withName?.trim() || null
       // One change per ingredient: the earlier one goes first
@@ -63,7 +67,10 @@ export function useSetIngredientSwap() {
         with_amount: withName && params.amount ? params.amount.value : null,
         with_unit: withName && params.amount ? params.amount.unit : null,
         with_grams: withName && params.amount ? params.amount.grams : null,
-        at_scale: withName && params.amount ? params.amount.atScale ?? null : null,
+        at_scale: withName && params.amount ? params.amount.atScale ?? null : withName && params.scratch ? params.scratch.atScale ?? null : null,
+        with_recipe_id: withName && params.scratch ? params.scratch.recipeId : null,
+        scratch_batches: withName && params.scratch ? params.scratch.batches : null,
+        scratch_lines: withName && params.scratch ? (params.scratch.lines as unknown as Json) : null,
         created_by: session!.user.id,
       })
       if (error) throw error

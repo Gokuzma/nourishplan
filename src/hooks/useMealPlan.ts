@@ -125,7 +125,7 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
   try {
     const { data: swaps, error } = await supabase
       .from('plan_ingredient_swaps')
-      .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams')
+      .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, with_recipe_id, scratch_batches, scratch_lines')
       .eq('plan_id', planId)
     if (error || !swaps || swaps.length === 0) return slots
     const recipeIds = [...new Set(swaps.map(swap => swap.recipe_id))]
@@ -155,7 +155,7 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
     for (const recipeId of recipeIds) {
       const serving = swappedServing(
         (ingredientsRes.data ?? []).filter(ingredient => ingredient.recipe_id === recipeId) as Parameters<typeof swappedServing>[0],
-        swaps.filter(swap => swap.recipe_id === recipeId) as Parameters<typeof swappedServing>[1],
+        swaps.filter(swap => swap.recipe_id === recipeId) as unknown as Parameters<typeof swappedServing>[1],
         (recipesRes.data ?? []).find(recipe => recipe.id === recipeId)?.servings ?? 1,
         nutritionOf,
       )
