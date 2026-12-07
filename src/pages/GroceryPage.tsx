@@ -176,13 +176,17 @@ export function GroceryPage() {
   )
   const { data: referencePrices = [] } = useReferencePrices()
   // Products from store prices (past orders), offered when choosing a replacement
-  const savedProductNames = useMemo(() => {
-    const seen = new Map<string, string>()
+  // with the stores (and pack sizes) each was bought at
+  const savedProducts = useMemo(() => {
+    const byName = new Map<string, { name: string; stores: string[] }>()
     for (const price of foodPrices) {
       const key = price.food_name.trim().toLowerCase()
-      if (!seen.has(key)) seen.set(key, price.food_name.trim())
+      const entry = byName.get(key) ?? { name: price.food_name.trim(), stores: [] }
+      const where = [price.store, price.pack_size].filter(Boolean).join(' ')
+      if (where && !entry.stores.includes(where)) entry.stores.push(where)
+      byName.set(key, entry)
     }
-    return [...seen.values()].sort()
+    return new Map([...byName.values()].map(entry => [entry.name, entry.stores.join(', ')]))
   }, [foodPrices])
   const [collapseHave, setCollapseHave] = useState(true)
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
@@ -840,7 +844,7 @@ export function GroceryPage() {
                                 onText={setSwapText}
                                 stockNames={stockNames}
                                 listNames={[...new Set(needToBuy.filter(other => other.id !== item.id).map(other => other.food_name))]}
-                                savedNames={savedProductNames}
+                                saved={savedProducts}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
                                 onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName }, { onSuccess: () => setSwappingId(null) })}
@@ -1483,8 +1487,8 @@ interface SwapFormProps {
   stockNames: string[]
   /** What else is on the list to buy, such as a product added by hand. */
   listNames: string[]
-  /** Products with a saved store price, such as those from past orders. */
-  savedNames: string[]
+  /** Products with a saved store price (from past orders), with where each was bought. */
+  saved: Map<string, string>
   busy: boolean
   failed: boolean
   onSave: (withName: string | null) => void
@@ -1493,7 +1497,7 @@ interface SwapFormProps {
 
 // Something else used for a list item in the recipes it is for this week, or
 // the item left out of them
-function SwapForm({ item, text, onText, stockNames, listNames, savedNames, busy, failed, onSave, onCancel }: SwapFormProps) {
+function SwapForm({ item, text, onText, stockNames, listNames, saved, busy, failed, onSave, onCancel }: SwapFormProps) {
   const typed = text.trim().toLowerCase()
   const onList = typed !== '' && listNames.some(name => name.toLowerCase() === typed)
   const inHouse = !onList && typed !== '' && stockNames.some(name => name.toLowerCase() === typed)
@@ -1501,8 +1505,13 @@ function SwapForm({ item, text, onText, stockNames, listNames, savedNames, busy,
   const found = (names: string[]) => names.filter(name => words.every(word => name.toLowerCase().includes(word)))
   // What is on the list first, then the house, then what was bought before; each name once
   const shown = new Set<string>()
-  const matches = typed === '' || inHouse || onList ? [] : [...found(listNames), ...found(stockNames), ...found(savedNames)]
-    .filter(name => !shown.has(name.toLowerCase()) && !!shown.add(name.toLowerCase()))
+  const listed = (names: string[], where: (name: string) => string) => found(names).map(name => ({ name, where: where(name) }))
+  const matches = typed === '' || inHouse || onList ? [] : [
+    ...listed(listNames, () => 'on the list'),
+    ...listed(stockNames, () => 'in stock'),
+    ...listed([...saved.keys()], name => saved.get(name) || 'bought before'),
+  ]
+    .filter(match => !shown.has(match.name.toLowerCase()) && !!shown.add(match.name.toLowerCase()))
     .slice(0, 10)
   const recipes = item.for_recipes ?? []
   return (
@@ -1531,9 +1540,10 @@ function SwapForm({ item, text, onText, stockNames, listNames, savedNames, busy,
       )}
       {matches.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-1">
-          {matches.map(name => (
-            <button key={name} type="button" onClick={() => onText(name)} className="text-xs border border-accent/40 rounded-full px-2 py-1">
-              {name}
+          {matches.map(match => (
+            <button key={match.name} type="button" onClick={() => onText(match.name)} className="text-xs border border-accent/40 rounded-full px-2 py-1 text-left">
+              {match.name}
+              <span style={{ color: 'var(--ink-soft)' }}> · {match.where}</span>
             </button>
           ))}
         </div>
