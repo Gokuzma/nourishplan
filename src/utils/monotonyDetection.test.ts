@@ -22,7 +22,7 @@ describe('detectMonotony', () => {
     ]
     const result = detectMonotony(slots, currentWeek)
     expect(result).toHaveLength(1)
-    expect(result[0]).toEqual({ recipeId: 'r1', recipeName: 'Pasta', count: 3, thisWeek: 2, lastWeek: 1 })
+    expect(result[0]).toEqual({ recipeId: 'r1', recipeName: 'Pasta', count: 3 })
   })
 
   it('ignores slots from more than 2 weeks ago', () => {

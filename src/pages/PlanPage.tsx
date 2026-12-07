@@ -100,7 +100,6 @@ export function PlanPage() {
 
   const { data: priorWeekPlan } = useMealPlan(priorWeekStart)
   const { data: slots = [] } = useMealPlanSlots(plan?.id)
-  const { data: priorWeekSlots = [] } = useMealPlanSlots(priorWeekPlan?.id)
   const { data: householdMembers = [] } = useHouseholdMembers()
   const { data: memberProfiles = [] } = useMemberProfiles()
 
@@ -116,7 +115,7 @@ export function PlanPage() {
   }, [householdMembers, memberProfiles])
 
   const { violations, hasAllergyViolation } = usePlanViolations(householdId, slots, members)
-  const monotonyWarnings = useMonotonyWarnings(slots, weekStart, priorWeekSlots)
+  const monotonyWarnings = useMonotonyWarnings(slots, weekStart)
 
   const missingIngredients = useMissingIngredients(weekStart, slots)
 

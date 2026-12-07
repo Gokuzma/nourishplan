@@ -24,14 +24,13 @@ describe('useMonotonyWarnings', () => {
       slot(3, 'Peaches', { fill_source: 'ready_meal' } as Partial<SlotWithMeal>),
       slot(4, 'Peaches', { fill_source: 'ready_meal' } as Partial<SlotWithMeal>),
     ]
-    const { result } = renderHook(() => useMonotonyWarnings(slots, '2026-12-07', []))
+    const { result } = renderHook(() => useMonotonyWarnings(slots, '2026-12-07'))
     expect(result.current).toEqual([])
   })
 
-  it('says how many are this week and how many last week', () => {
-    const slots = [slot(1, 'Oats'), slot(2, 'Oats')]
-    const prior = [slot(3, 'Oats'), slot(4, 'Oats')]
-    const { result } = renderHook(() => useMonotonyWarnings(slots, '2026-12-07', prior))
-    expect(result.current).toEqual([{ recipeId: 'Oats', recipeName: 'Oats', count: 4, thisWeek: 2, lastWeek: 2 }])
+  it('counts this week only', () => {
+    const slots = [slot(1, 'Oats'), slot(2, 'Oats'), slot(3, 'Stew'), slot(4, 'Stew'), slot(5, 'Stew')]
+    const { result } = renderHook(() => useMonotonyWarnings(slots, '2026-12-07'))
+    expect(result.current).toEqual([{ recipeId: 'Stew', recipeName: 'Stew', count: 3 }])
   })
 })
