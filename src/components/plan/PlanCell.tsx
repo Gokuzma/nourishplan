@@ -218,7 +218,7 @@ export function PlanCell({
                     {side.recipe_id
                       ? <Link to={`/recipes/${side.recipe_id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>{side.description}</Link>
                       : side.description}
-                    {eaters && <>{' '}<SideWho side={side} eaters={eaters} /></>}
+                    {eaters && <>{' '}<SideWho side={side} eaters={eaters} compact /></>}
                   </span>
                   {onRemoveSide && (
                     <button

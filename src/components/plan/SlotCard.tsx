@@ -11,6 +11,7 @@ import { LockBadge } from './LockBadge'
 import { AIRationaleTooltip } from './AIRationaleTooltip'
 import { FreezerBadge } from './FreezerBadge'
 import type { MealPlanSlot, Meal, MealItem, NutritionTarget } from '../../types/database'
+import type { SlotSide } from '../../hooks/useSlotSides'
 import type { PortionResult } from '../../utils/portionSuggestions'
 import { isOpenSlot, leftoverLink, type SlotDisplay, type SlotTarget } from '../../utils/slotStates'
 
@@ -41,6 +42,8 @@ interface SlotCardProps {
   onCook?: () => void
   /** Opens the recipe this meal was planned from (its ingredients and steps). */
   onView?: () => void
+  /** What was added to go with this meal (a side, a protein shake). */
+  sides?: SlotSide[]
 }
 
 function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
@@ -59,7 +62,7 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
   return calcMealNutrition(items)
 }
 
-function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView }: SlotCardProps & { slot: SlotWithMeal }) {
+function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [nutritionOpen, setNutritionOpen] = useState(false)
@@ -153,6 +156,17 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
               ))}
             </p>
           )}
+          {/* What goes with the meal, and who has it */}
+          {sides && sides.map(side => (
+            <p key={side.id} className="text-xs text-text/70 font-sans flex items-center gap-1.5 flex-wrap" data-testid="slot-card-side">
+              <span>+ {side.description}</span>
+              {suggestions && (
+                <EaterDots eaters={suggestions.suggestions
+                  .filter(s => !(side.not_for ?? []).includes(s.memberId))
+                  .map(s => ({ id: s.memberId, name: s.fullName ?? s.memberName }))} />
+              )}
+            </p>
+          ))}
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-xs text-text/50 font-sans">{Math.round(calories)} kcal a serving</p>
             {currentUserSuggestion && (

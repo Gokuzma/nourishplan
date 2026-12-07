@@ -925,7 +925,7 @@ export function PlanGrid({
     const daySides = (slotSides ?? []).filter(side => side.day_index === i)
     // Cooked meals this day: each can make extra servings for the freezer
     const dayCookedMeals = (slotsByDay[i] ?? []).filter(slot => isCookedSlot(slot))
-    const mySides = daySides.filter(side => daySuggestions.get(side.slot_name)?.suggestions.some(s => s.memberId === focusMemberId))
+    const mySides = daySides.filter(side => !(side.not_for ?? []).includes(focusMemberId ?? '') && daySuggestions.get(side.slot_name)?.suggestions.some(s => s.memberId === focusMemberId))
 
     return (
       <DayCard
@@ -936,6 +936,7 @@ export function PlanGrid({
         memberTarget={memberTarget}
         currentUserId={focusMemberId}
         slotSuggestions={daySuggestions}
+        slotSides={daySides}
         onAssignSlot={slotName => openPicker(i, slotName, false)}
         onClearSlot={slotId => clearSlot.mutate({ slotId, planId })}
         onSwapSlot={slotName => openPicker(i, slotName, true)}

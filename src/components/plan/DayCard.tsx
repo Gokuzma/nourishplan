@@ -8,6 +8,7 @@ import { DropActionMenu } from './DropActionMenu'
 import type { NutritionTarget, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import type { PortionResult } from '../../utils/portionSuggestions'
+import type { SlotSide } from '../../hooks/useSlotSides'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 
@@ -60,6 +61,8 @@ interface DayCardProps {
   memberTarget: NutritionTarget | null
   currentUserId?: string
   slotSuggestions?: Map<string, PortionResult | null>
+  /** What was added to this day's meals. */
+  slotSides?: SlotSide[]
   onAssignSlot: (slotName: string) => void
   onClearSlot: (slotId: string) => void
   onSwapSlot: (slotName: string) => void
@@ -98,6 +101,7 @@ export function DayCard({
   memberTarget,
   currentUserId,
   slotSuggestions,
+  slotSides,
   onAssignSlot,
   onClearSlot,
   onSwapSlot,
@@ -208,6 +212,7 @@ export function DayCard({
                 slotName={slotName}
                 slot={s}
                 suggestions={slotSuggestions?.get(slotName) ?? null}
+                sides={slotSides?.filter(side => side.slot_name === slotName)}
                 currentUserId={currentUserId}
                 absentLabel={absentLabel}
                 memberTarget={memberTarget}
@@ -248,6 +253,7 @@ export function DayCard({
                 slotName={s.slot_name}
                 slot={s}
                 suggestions={slotSuggestions?.get(s.slot_name) ?? null}
+                sides={slotSides?.filter(side => side.slot_name === s.slot_name)}
                 currentUserId={currentUserId}
                 absentLabel={absentLabel}
                 memberTarget={memberTarget}

@@ -5,9 +5,10 @@ import type { SlotSide } from '../../hooks/useSlotSides'
 
 /**
  * Who has something added to a meal: everyone eating the meal unless left
- * off. Each name is a toggle; at least one person keeps it.
+ * off. Each name (or, compact, each initial in a circle) is a toggle; at
+ * least one person keeps it.
  */
-export function SideWho({ side, eaters }: { side: SlotSide; eaters: { id: string; name: string }[] }) {
+export function SideWho({ side, eaters, compact = false }: { side: SlotSide; eaters: { id: string; name: string }[]; compact?: boolean }) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   if (eaters.length < 2) return null
@@ -22,7 +23,7 @@ export function SideWho({ side, eaters }: { side: SlotSide; eaters: { id: string
 
   return (
     <span className="inline-flex flex-wrap items-center gap-1" data-testid="side-who" role="group" aria-label={`Who has ${side.description}`}>
-      <span>for</span>
+      {!compact && <span>for</span>}
       {eaters.map(eater => {
         const having = !notFor.includes(eater.id)
         return (
@@ -32,10 +33,14 @@ export function SideWho({ side, eaters }: { side: SlotSide; eaters: { id: string
             onClick={() => toggle(eater.id)}
             aria-pressed={having}
             title={having ? `${eater.name} has it. Tap to leave it off.` : `Left off for ${eater.name}. Tap to add.`}
-            className="rounded-full border px-1.5 leading-tight"
-            style={{ borderColor: 'currentColor', opacity: having ? 1 : 0.45, textDecoration: having ? 'none' : 'line-through', background: 'transparent', font: 'inherit', cursor: 'pointer' }}
+            className={compact
+              ? 'inline-flex items-center justify-center rounded-full bg-primary/15 text-primary font-sans font-semibold'
+              : 'rounded-full border px-1.5 leading-tight'}
+            style={compact
+              ? { minWidth: 16, height: 16, padding: '0 3px', fontSize: 9, lineHeight: 1, border: 0, opacity: having ? 1 : 0.3, textDecoration: having ? 'none' : 'line-through', cursor: 'pointer' }
+              : { borderColor: 'currentColor', opacity: having ? 1 : 0.45, textDecoration: having ? 'none' : 'line-through', background: 'transparent', font: 'inherit', cursor: 'pointer' }}
           >
-            {eater.name}
+            {compact ? (eater.name.trim()[0] ?? '?').toUpperCase() : eater.name}
           </button>
         )
       })}
