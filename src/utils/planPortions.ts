@@ -51,6 +51,8 @@ export interface SidePortion {
   day_index: number
   slot_name: string
   perServing: Macros
+  /** People eating the meal who are left out of this. */
+  notFor?: string[]
 }
 
 export interface WeekPortions {
@@ -120,7 +122,7 @@ export function weekPortions(
       // A side goes to whoever eats the slot's meal
       ...sides.flatMap(side => {
         const index = slots.findIndex(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name && slot.meals)
-        return index < 0 ? [] : [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: eaterIdsBySlot[index], fixed: true, side: true }]
+        return index < 0 ? [] : [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: eaterIdsBySlot[index].filter(id => !(side.notFor ?? []).includes(id)), fixed: true, side: true }]
       }),
     ],
     members,

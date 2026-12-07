@@ -18,6 +18,8 @@ export interface SlotSide {
   recipe_id: string | null
   /** Made the day before the meal it goes with. */
   make_day_before?: boolean
+  /** The people eating the meal who do not have this (member user or profile ids). */
+  not_for?: string[]
 }
 
 /**
@@ -34,7 +36,7 @@ export function useSlotSides(planId: string | undefined) {
     queryFn: async (): Promise<SlotSide[]> => {
       const { data, error } = await supabase
         .from('slot_sides')
-        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id, make_day_before')
+        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id, make_day_before, not_for')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error

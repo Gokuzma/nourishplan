@@ -6,6 +6,7 @@ import { useHousehold } from '../../hooks/useHousehold'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useAddSlotSide, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import type { Recipe } from '../../types/database'
+import { SideWho } from './SideWho'
 
 interface SideEditorProps {
   planId: string
@@ -15,6 +16,8 @@ interface SideEditorProps {
   mealName: string
   /** What was already added to this meal. */
   sides: SlotSide[]
+  /** Who eats the meal, to choose who has each addition. */
+  eaters?: { id: string; name: string }[]
 }
 
 const MAX_RECIPES_SHOWN = 6
@@ -28,7 +31,7 @@ const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/3
  * to remove it, and a link that opens the form to add another. One serving
  * counts for everyone eating the meal.
  */
-export function SideEditor({ planId, dayIndex, slotName, mealName, sides }: SideEditorProps) {
+export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters = [] }: SideEditorProps) {
   const removeSide = useRemoveSlotSide()
   const [open, setOpen] = useState(false)
   const queryClient = useQueryClient()
@@ -55,6 +58,7 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides }: Side
                 made the day before
               </label>
             )}
+            <span className="ml-2"><SideWho side={side} eaters={eaters} /></span>
           </span>
           <button
             onClick={() => removeSide.mutate(side.id)}

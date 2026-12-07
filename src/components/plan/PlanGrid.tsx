@@ -988,6 +988,7 @@ export function PlanGrid({
                 slotName={slot.slot_name}
                 mealName={slot.meals?.name ?? slot.slot_name}
                 sides={daySides.filter(side => side.slot_name === slot.slot_name)}
+                eaters={(eatersBySlotId?.get(slot.id) ?? []).map(eater => ({ id: eater.memberId, name: eater.memberName }))}
               />
             ))}
             {focusMemberId && (dayAwaySlots.length > 0 || dayAway.length > 0) && (

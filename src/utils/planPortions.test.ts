@@ -82,6 +82,17 @@ describe('weekPortions', () => {
     expect(servingsBySlot[mondayLunch]).toBeGreaterThan(0)
   })
 
+  it('counts something added to a meal only for the people it is not left off for', () => {
+    const shake = { day_index: 0, slot_name: 'Snacks', perServing: { calories: 130, protein: 24, fat: 2, carbs: 4 } }
+    const plain = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+    const forBoth = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, targets, [], [shake])
+    const notKid = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, targets, [], [{ ...shake, notFor: ['kid'] }])
+
+    expect(forBoth.week.get('kid')!.percent.protein).toBeGreaterThan(plain.week.get('kid')!.percent.protein!)
+    expect(notKid.week.get('kid')!.percent.protein).toBeCloseTo(plain.week.get('kid')!.percent.protein!)
+    expect(notKid.week.get('mum')!.percent.protein).toBeCloseTo(forBoth.week.get('mum')!.percent.protein!)
+  })
+
   it('adds extra portions at the household average portion', () => {
     const slots = fullWeek()
     slots[2] = { ...slots[2], extra_portions: 2 }

@@ -90,7 +90,7 @@ export function useGenerateGroceryList() {
         // Recipes added to go with a meal are bought for too; typed ones are not
         const { data: sidesData, error: sidesError } = await supabase
           .from('slot_sides')
-          .select('id, recipe_id, day_index, slot_name')
+          .select('id, recipe_id, day_index, slot_name, not_for')
           .eq('plan_id', mealPlan.id)
           .not('recipe_id', 'is', null)
         if (sidesError) throw sidesError
@@ -148,7 +148,7 @@ export function useGenerateGroceryList() {
         // main dish is portioned here as it is on the Plan page
         const withMealRes = await supabase
           .from('slot_sides')
-          .select('day_index, slot_name, calories, protein_g, carbs_g, fat_g')
+          .select('day_index, slot_name, calories, protein_g, carbs_g, fat_g, not_for')
           .eq('plan_id', mealPlan.id)
         if (withMealRes.error) throw withMealRes.error
         const servingsByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.servings]))
@@ -181,6 +181,7 @@ export function useGenerateGroceryList() {
             day_index: side.day_index,
             slot_name: side.slot_name,
             perServing: { calories: Number(side.calories), protein: Number(side.protein_g), fat: Number(side.fat_g), carbs: Number(side.carbs_g) },
+            notFor: (side.not_for ?? []) as string[],
           })),
         )
         const scales = slotBuyScales(
@@ -224,7 +225,7 @@ export function useGenerateGroceryList() {
             return {
               id: side.id,
               recipe_id: side.recipe_id!,
-              eaters: index < 0 ? 0 : portions.eaterIdsBySlot[index].length,
+              eaters: index < 0 ? 0 : portions.eaterIdsBySlot[index].filter(id => !((side.not_for ?? []) as string[]).includes(id)).length,
               recipeServings: servingsByRecipeId.get(side.recipe_id!) ?? null,
               name: nameByRecipeId.get(side.recipe_id!),
             }

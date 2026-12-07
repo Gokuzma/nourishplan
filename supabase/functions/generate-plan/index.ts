@@ -921,7 +921,7 @@ serve(async (req) => {
       // buy nothing.
       const { data: sideRecipes, error: sideRecipesError } = await adminClient
         .from("slot_sides")
-        .select("recipe_id, day_index, slot_name")
+        .select("recipe_id, day_index, slot_name, not_for")
         .eq("plan_id", planId)
         .eq("household_id", householdId)
         .not("recipe_id", "is", null);
@@ -946,7 +946,9 @@ serve(async (req) => {
           meal.day_index === side.day_index && capitalize(meal.slot_name) === sideSlot &&
           (!resolved || mealEaterIds(resolved).includes(meal.member_user_id ?? meal.member_profile_id ?? ""))
         ).length;
-        const eaters = (resolved ? mealEaters(resolved) : memberCount) - eatingOut;
+        // ...nor is someone it is left off for
+        const leftOff = ((side.not_for ?? []) as string[]).filter((id) => !resolved || mealEaterIds(resolved).includes(id)).length;
+        const eaters = (resolved ? mealEaters(resolved) : memberCount) - eatingOut - leftOff;
         if (!recipe || !(eaters > 0)) continue;
         extraMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: eaters / (recipe.servings > 0 ? recipe.servings : eaters) });
       }

@@ -720,7 +720,7 @@ export function HomePage() {
     .map(side => {
       // One serving for everyone eating the meal it goes with
       const meal = aheadSlots.find(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name)
-      const eaters = meal ? eatersBySlotId.get(meal.id)?.length ?? 0 : 0
+      const eaters = meal ? (eatersBySlotId.get(meal.id) ?? []).filter(eater => !(side.not_for ?? []).includes(eater.memberId)).length : 0
       const makes = allRecipes.find(recipe => recipe.id === side.recipe_id)?.servings ?? 0
       return {
         side,

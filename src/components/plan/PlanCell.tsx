@@ -11,6 +11,7 @@ import { HouseFoodNutrition } from './HouseFoodNutrition'
 import { slotFillLabels } from '../../utils/slotFill'
 import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import { SideWho } from './SideWho'
 import type { SlotSide } from '../../hooks/useSlotSides'
 import type { ScheduleStatus } from '../../types/database'
 
@@ -217,6 +218,7 @@ export function PlanCell({
                     {side.recipe_id
                       ? <Link to={`/recipes/${side.recipe_id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>{side.description}</Link>
                       : side.description}
+                    {eaters && <>{' '}<SideWho side={side} eaters={eaters} /></>}
                   </span>
                   {onRemoveSide && (
                     <button
