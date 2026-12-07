@@ -443,7 +443,9 @@ serve(async (req) => {
         adminClient
           .from("recipe_ratings")
           .select("recipe_id, rating, rated_by_user_id, rated_by_member_profile_id")
-          .eq("household_id", householdId),
+          .eq("household_id", householdId)
+          // A low rating stops counting once the recipe was changed for it
+          .or("addressed_at.is.null,rating.gt.3"),
         adminClient
           .from("nutrition_targets")
           .select("user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, pregnancy_allowed, is_pregnant, due_date, notes")

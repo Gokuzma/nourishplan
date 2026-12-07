@@ -37,6 +37,8 @@ export function MyRecipeRating({ recipeId, recipeName }: MyRecipeRatingProps) {
         .select('id, rating, rated_at')
         .eq('recipe_id', recipeId)
         .eq('rated_by_user_id', userId!)
+        // A low rating the recipe was changed for is done with: the stars start again empty
+        .or('addressed_at.is.null,rating.gt.3')
         .order('rated_at', { ascending: false })
         .limit(1)
       if (readError) throw readError

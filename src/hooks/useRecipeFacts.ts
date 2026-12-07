@@ -37,6 +37,8 @@ export function useRecipeFacts(recipeIds: string[]): RecipeFacts {
         .from('recipe_ratings')
         .select('recipe_id, rating')
         .eq('household_id', householdId!)
+        // A low rating stops counting once the recipe was changed for it
+        .or('addressed_at.is.null,rating.gt.3')
       if (error) throw error
       const sums = new Map<string, { total: number; count: number }>()
       for (const row of data ?? []) {

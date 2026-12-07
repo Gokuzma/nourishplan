@@ -28,6 +28,8 @@ export function useHouseholdInsights(householdId: string | undefined) {
           .from('recipe_ratings')
           .select('*')
           .eq('household_id', householdId!)
+          // A low rating stops counting once the recipe was changed for it
+          .or('addressed_at.is.null,rating.gt.3')
           .order('rated_at', { ascending: false })
           .limit(100),
         supabase

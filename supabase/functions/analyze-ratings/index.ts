@@ -67,7 +67,9 @@ serve(async (req) => {
     const { data: ratings, error: ratingsError } = await adminClient
       .from("recipe_ratings")
       .select("recipe_id, recipe_name, rating, rated_by_user_id, rated_by_member_profile_id")
-      .eq("household_id", householdId);
+      .eq("household_id", householdId)
+      // A low rating stops counting once the recipe was changed for it
+      .or("addressed_at.is.null,rating.gt.3");
 
     if (ratingsError) throw ratingsError;
 
