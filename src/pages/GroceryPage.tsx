@@ -775,6 +775,17 @@ export function GroceryPage() {
                             </div>
                             {(isPlaceholder(item) || !isNonFoodCategory(item.category)) && (
                               <div className="flex gap-3 flex-wrap" style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
+                                {!isDone && !item.is_manual && (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: 'inventory-covered' })}
+                                    data-testid="we-have-it"
+                                    className="mono"
+                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
+                                  >
+                                    We have it
+                                  </button>
+                                )}
                                 {mealPlan && !isDone && item.for_recipes && item.for_recipes.length > 0 && (
                                   <button
                                     type="button"
@@ -962,7 +973,8 @@ export function GroceryPage() {
                           key={item.id}
                           className="grid"
                           style={{
-                            gridTemplateColumns: '1fr auto',
+                            gridTemplateColumns: '1fr auto auto',
+                            gap: 12,
                             padding: '10px 0',
                             borderBottom: '1px dashed var(--rule-softer)',
                           }}
@@ -976,6 +988,15 @@ export function GroceryPage() {
                           <span className="mono" style={{ fontSize: 10, color: 'var(--chartreuse)', letterSpacing: '0.14em', textTransform: 'uppercase' }}>
                             saved {formatCost(item.estimated_cost ?? 0)}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: null })}
+                            data-testid="need-it"
+                            className="mono"
+                            style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 10, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
+                          >
+                            Need it
+                          </button>
                         </div>
                       ))}
                     </div>
