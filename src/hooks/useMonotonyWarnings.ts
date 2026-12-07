@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { detectMonotony } from '../utils/monotonyDetection'
 import type { MonotonyWarning, SlotEntry } from '../utils/monotonyDetection'
 import type { SlotWithMeal } from './useMealPlan'
+import { isCookedSlot } from '../utils/slotStates'
 
 export function useMonotonyWarnings(
   slots: SlotWithMeal[],
@@ -14,8 +15,9 @@ export function useMonotonyWarnings(
     date.setUTCDate(date.getUTCDate() - 7)
     const priorWeekStart = date.toISOString().slice(0, 10)
 
+    // Only meals cooked at their own slot: eating the leftovers or a ready meal is not a repeat
     const currentEntries: SlotEntry[] = slots
-      .filter(s => s.meals != null)
+      .filter(s => isCookedSlot(s))
       .map(s => ({
         recipeId: s.meal_id ?? s.meals!.id,
         recipeName: s.meals!.name,
@@ -24,7 +26,7 @@ export function useMonotonyWarnings(
       }))
 
     const priorEntries: SlotEntry[] = priorWeekSlots
-      .filter(s => s.meals != null)
+      .filter(s => isCookedSlot(s))
       .map(s => ({
         recipeId: s.meal_id ?? s.meals!.id,
         recipeName: s.meals!.name,

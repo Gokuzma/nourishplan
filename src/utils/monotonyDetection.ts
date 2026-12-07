@@ -9,6 +9,9 @@ export interface MonotonyWarning {
   recipeId: string
   recipeName: string
   count: number
+  /** Of the count, how many are this week and how many last week. */
+  thisWeek: number
+  lastWeek: number
 }
 
 /**
@@ -32,18 +35,20 @@ export function detectMonotony(
   const relevant = slots.filter(s => s.weekStart >= priorWeekStart)
 
   // Count occurrences per recipe
-  const counts = new Map<string, { name: string; count: number }>()
+  const counts = new Map<string, { name: string; count: number; thisWeek: number }>()
   for (const slot of relevant) {
+    const thisWeek = slot.weekStart >= currentWeekStart ? 1 : 0
     const existing = counts.get(slot.recipeId)
     if (existing) {
       existing.count++
+      existing.thisWeek += thisWeek
     } else {
-      counts.set(slot.recipeId, { name: slot.recipeName, count: 1 })
+      counts.set(slot.recipeId, { name: slot.recipeName, count: 1, thisWeek })
     }
   }
 
   // Return recipes exceeding threshold
   return [...counts.entries()]
     .filter(([, v]) => v.count > threshold)
-    .map(([id, v]) => ({ recipeId: id, recipeName: v.name, count: v.count }))
+    .map(([id, v]) => ({ recipeId: id, recipeName: v.name, count: v.count, thisWeek: v.thisWeek, lastWeek: v.count - v.thisWeek }))
 }

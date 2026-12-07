@@ -8,6 +8,8 @@ import { SuggestInput } from '../SuggestInput'
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
+const timesText = (count: number) => (count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`)
+
 interface IssuesPanelProps {
   violations: SlotViolation[]
   monotonyWarnings: MonotonyWarning[]
@@ -159,7 +161,7 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
             <div key={`monotony-${i}`}>
               <IssueRow
                 type="monotony"
-                text={`${w.recipeName} appears ${w.count}x this week — consider a swap.`}
+                text={`${w.recipeName} is cooked ${timesText(w.thisWeek)} this week${w.lastWeek > 0 ? ` and ${timesText(w.lastWeek)} last week` : ''}. Consider a swap.`}
               />
               {planId && weekStart && (
                 <div className="pl-8 pr-3 pb-2">
