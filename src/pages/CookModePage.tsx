@@ -16,8 +16,11 @@ import { CookStepPrimaryAction } from '../components/cook/CookStepPrimaryAction'
 import { ReheatSequenceCard } from '../components/cook/ReheatSequenceCard'
 import { MultiMealPromptOverlay } from '../components/cook/MultiMealPromptOverlay'
 import { NotificationPermissionBanner } from '../components/cook/NotificationPermissionBanner'
-import { InAppTimerAlert } from '../components/cook/InAppTimerAlert'
-import { fireStepDoneNotification, playTimerChime } from '../components/cook/CookTimerNotifications'
+import { InAppTimerAlert, type TimerAlert } from '../components/cook/InAppTimerAlert'
+import { fireStepDoneNotification } from '../components/cook/CookTimerNotifications'
+import { readyTimerSound, startTimerRinging, stopTimerRinging } from '../components/cook/timerSound'
+import { disarmTimerAlarm } from '../components/cook/timerAlarms'
+import { useScreenAwake } from '../hooks/useScreenAwake'
 import type { RecipeStep } from '../types/database'
 import { useRecipe, useRecipeIngredients } from '../hooks/useRecipes'
 import { useMeal } from '../hooks/useMeals'
@@ -101,7 +104,7 @@ export function CookModePage() {
   const { data: activeSession } = useCookSession(activeSessionId)
 
   // Notification state (D-25, R-03)
-  const [timerAlert, setTimerAlert] = useState<{ stepText: string; mealName: string } | null>(null)
+  const [timerAlerts, setTimerAlerts] = useState<TimerAlert[]>([])
   const [timerRequest, setTimerRequest] = useState<{ minutes: number; label: string } | null>(null)
   const [showChanges, setShowChanges] = useState(false)
   // Offered with the first timer set from a step, so its end can be notified
@@ -290,13 +293,32 @@ export function CookModePage() {
 
   // The cook's own timer has ended: a chime, a notice on the page, and a notification where allowed.
   // It is rung by the corner timer, once (L-094): nothing here watches the steps' own times
-  const handleTimerComplete = useCallback(async (label: string) => {
+  // Seen here, its backup notifications are not needed; out of sight they go on until it is stopped
+  const handleTimerComplete = useCallback(async (label: string, alarmId?: string) => {
     const recipeName = recipeStepsData?.name ?? 'Cook Mode'
-    playTimerChime()
-    setTimerAlert({ stepText: label || 'Your timer', mealName: recipeName })
-    await fireStepDoneNotification(recipeName, label || 'Your timer')
+    setTimerAlerts(alerts => [...alerts, { id: Date.now() + Math.random(), stepText: label || 'Your timer', mealName: recipeName, alarmId }])
+    if (document.visibilityState === 'visible') {
+      if (alarmId) void disarmTimerAlarm(alarmId)
+    } else if (!alarmId) {
+      await fireStepDoneNotification(recipeName, label || 'Your timer')
+    }
   }, [recipeStepsData?.name])
-  const dismissTimerAlert = useCallback(() => setTimerAlert(null), [])
+  const dismissTimerAlert = useCallback((id: number) => {
+    setTimerAlerts(alerts => {
+      const stopped = alerts.find(alert => alert.id === id)
+      if (stopped?.alarmId) void disarmTimerAlarm(stopped.alarmId)
+      return alerts.filter(alert => alert.id !== id)
+    })
+  }, [])
+
+  // An ended timer rings until it is stopped, and keeps the screen on meanwhile
+  const ringingTimers = timerAlerts.length > 0
+  useEffect(() => {
+    if (ringingTimers) startTimerRinging()
+    else stopTimerRinging()
+  }, [ringingTimers])
+  useEffect(() => stopTimerRinging, [])
+  useScreenAwake(ringingTimers)
 
   function derivePrimaryLabel(): 'Mark complete' | 'Finish cook session' | 'Exit cook mode' {
     if (allDone) return 'Exit cook mode'
@@ -641,13 +663,7 @@ export function CookModePage() {
 
   return (
     <>
-      {timerAlert && (
-        <InAppTimerAlert
-          stepText={timerAlert.stepText}
-          mealName={timerAlert.mealName}
-          onDismiss={dismissTimerAlert}
-        />
-      )}
+      <InAppTimerAlert alerts={timerAlerts} onDismiss={dismissTimerAlert} />
       <CookModeShell
       mealName={recipeStepsData?.name ?? 'Cook Mode'}
       subtitle={subtitle}
@@ -839,6 +855,7 @@ export function CookModePage() {
                 <button
                   type="button"
                   onClick={() => {
+                    readyTimerSound()
                     setTimerRequest({ minutes: step.duration_minutes, label: step.text })
                     if (!notificationPromptShownRef.current) {
                       notificationPromptShownRef.current = true
@@ -873,7 +890,7 @@ export function CookModePage() {
       })}
     </CookModeShell>
 
-    {activeSession && !allDone && <CookCornerTimer request={timerRequest} onDone={handleTimerComplete} />}
+    {activeSession && !allDone && <CookCornerTimer request={timerRequest} title={recipeStepsData?.name ?? 'Cook mode'} onDone={handleTimerComplete} />}
     {showChanges && recipeIdForSteps && (
       <RecipePeek
         recipeId={recipeIdForSteps}

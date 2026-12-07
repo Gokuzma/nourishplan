@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { readyTimerSound } from './timerSound'
+import { armTimerAlarm, disarmTimerAlarm, timerAlarmsOnThisDevice } from './timerAlarms'
+import { useScreenAwake } from '../../hooks/useScreenAwake'
 
 const STORE_KEY = 'cook-timers'
 
@@ -6,6 +9,8 @@ interface RunningTimer {
   id: number
   endAt: number
   label: string
+  /** Its backup on the server, which notifies this device if it cannot ring itself. */
+  alarmId?: string
 }
 
 function readStored(): RunningTimer[] {
@@ -28,15 +33,17 @@ function store(timers: RunningTimer[]) {
 interface CookCornerTimerProps {
   /** A timer asked for from a step: its minutes and what it is for. A new object starts a new timer. */
   request: { minutes: number; label: string } | null
-  onDone: (label: string) => void
+  /** What is being cooked, for the notification. */
+  title: string
+  onDone: (label: string, alarmId?: string) => void
 }
 
 /**
  * Kitchen timers the cook sets themselves, in the corner of cook mode: as
  * many as there are things on the go. Each counts down on its own and rings
- * once when it ends.
+ * when it ends, until the cook stops it.
  */
-export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
+export function CookCornerTimer({ request, title, onDone }: CookCornerTimerProps) {
   const [timers, setTimers] = useState<RunningTimer[]>(readStored)
   const [minutes, setMinutes] = useState('')
   const [name, setName] = useState('')
@@ -51,7 +58,9 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
 
   function start(forMinutes: number, label: string) {
     if (!(forMinutes > 0)) return
-    keep([...timers, { id: Date.now(), endAt: Date.now() + forMinutes * 60000, label }])
+    const timer = { id: Date.now(), endAt: Date.now() + forMinutes * 60000, label, alarmId: crypto.randomUUID() }
+    keep([...timers, timer])
+    void armTimerAlarm({ id: timer.alarmId, endAt: timer.endAt, label, title, url: window.location.pathname + window.location.search })
     setNow(Date.now())
     setOpen(false)
     setMinutes('')
@@ -64,7 +73,36 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request])
 
+  // Timers lost when the app was closed come back from their backups: one still
+  // running counts on, one that ended meanwhile rings now
+  useEffect(() => {
+    let cancelled = false
+    void timerAlarmsOnThisDevice().then(alarms => {
+      if (cancelled) return
+      const known = new Set(readStored().map(timer => timer.alarmId))
+      const lost = alarms.filter(alarm => !known.has(alarm.id))
+      const back = lost
+        .filter(alarm => new Date(alarm.fire_at).getTime() > Date.now())
+        .map((alarm, index) => ({ id: Date.now() + index, endAt: new Date(alarm.fire_at).getTime(), label: alarm.label, alarmId: alarm.id }))
+      if (back.length > 0) {
+        setTimers(current => {
+          const next = [...current, ...back]
+          store(next)
+          return next
+        })
+      }
+      for (const alarm of lost) {
+        if (new Date(alarm.fire_at).getTime() <= Date.now()) onDone(alarm.label, alarm.id)
+      }
+    })
+    return () => { cancelled = true }
+    // Once, when cook mode opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const running = timers.length > 0
+  // The screen stays on while a timer runs: a phone gone dark cannot ring
+  useScreenAwake(running)
   useEffect(() => {
     if (!running) return
     const id = window.setInterval(() => setNow(Date.now()), 1000)
@@ -77,7 +115,7 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
     if (ended.length === 0) return
     for (const timer of ended) rungRef.current.add(timer.id)
     keep(timers.filter(timer => now < timer.endAt))
-    for (const timer of ended) onDone(timer.label)
+    for (const timer of ended) onDone(timer.label, timer.alarmId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timers, now, onDone])
 
@@ -94,13 +132,13 @@ export function CookCornerTimer({ request, onDone }: CookCornerTimerProps) {
             <p className="text-lg font-semibold leading-tight tabular-nums">{clock(timer)}</p>
             {timer.label && <p className="text-xs opacity-80 truncate max-w-[40vw]">{timer.label}</p>}
           </div>
-          <button type="button" onClick={() => keep(timers.filter(other => other.id !== timer.id))} className="text-xs underline opacity-90" aria-label="Stop this timer">Stop</button>
+          <button type="button" onClick={() => { keep(timers.filter(other => other.id !== timer.id)); if (timer.alarmId) void disarmTimerAlarm(timer.alarmId) }} className="text-xs underline opacity-90" aria-label="Stop this timer">Stop</button>
         </div>
       ))}
       {open ? (
         <form
           className="bg-surface border border-accent/30 rounded-[--radius-card] shadow-lg px-3 py-2 flex items-center gap-2 flex-wrap max-w-[92vw]"
-          onSubmit={event => { event.preventDefault(); start(Number(minutes), name.trim()) }}
+          onSubmit={event => { event.preventDefault(); readyTimerSound(); start(Number(minutes), name.trim()) }}
         >
           <input
             type="number"

@@ -37,35 +37,3 @@ export async function fireStepDoneNotification(
     }
   }
 }
-
-/**
- * Play an audible chime for in-app timer alert (R-03 fallback).
- * Uses a short system beep via AudioContext — no external audio file needed.
- * Respects device mute via AudioContext state check.
- */
-export function playTimerChime(): void {
-  try {
-    const ctx = new AudioContext()
-    // If AudioContext is suspended (muted/autoplay policy), skip silently
-    if (ctx.state === 'suspended') {
-      ctx.close()
-      return
-    }
-    const osc = ctx.createOscillator()
-    const gain = ctx.createGain()
-    osc.connect(gain)
-    gain.connect(ctx.destination)
-    osc.frequency.value = 880 // A5 note — pleasant kitchen timer tone
-    gain.gain.value = 0.3     // moderate volume
-    osc.start()
-    // Two short beeps: 150ms on, 100ms off, 150ms on
-    gain.gain.setValueAtTime(0.3, ctx.currentTime)
-    gain.gain.setValueAtTime(0, ctx.currentTime + 0.15)
-    gain.gain.setValueAtTime(0.3, ctx.currentTime + 0.25)
-    gain.gain.setValueAtTime(0, ctx.currentTime + 0.4)
-    osc.stop(ctx.currentTime + 0.5)
-    osc.onended = () => ctx.close()
-  } catch {
-    // AudioContext not available — skip silently
-  }
-}

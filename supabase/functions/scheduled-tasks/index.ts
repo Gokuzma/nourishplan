@@ -79,6 +79,40 @@ serve(async (req) => {
     });
   }
 
+  // Kitchen timers that have ended on a device that may be locked: that device is
+  // sent a notification, again every half minute until the timer is stopped in
+  // cook mode (its row deleted), for five minutes at most. Run every 10 seconds,
+  // only when one is due.
+  if ((body as { task?: string }).task === "timers") {
+    const now = Date.now();
+    await adminClient.from("cook_timer_alarms").delete().lt("fire_at", new Date(now - 5 * 60 * 1000).toISOString());
+    const { data: due } = await adminClient
+      .from("cook_timer_alarms")
+      .select("id, user_id, endpoint, label, title, url, last_sent_at")
+      .lte("fire_at", new Date(now).toISOString())
+      .or(`last_sent_at.is.null,last_sent_at.lte.${new Date(now - 25 * 1000).toISOString()}`)
+      .limit(50);
+    let sent = 0;
+    for (const alarm of due ?? []) {
+      await adminClient.from("cook_timer_alarms").update({ last_sent_at: new Date().toISOString() }).eq("id", alarm.id);
+      const { data: subscriptions } = await adminClient
+        .from("push_subscriptions")
+        .select("id, endpoint, p256dh, auth")
+        .eq("endpoint", alarm.endpoint)
+        .eq("user_id", alarm.user_id);
+      const result = await sendPush(adminClient, subscriptions ?? [], {
+        title: `${alarm.title}: timer done`,
+        body: alarm.label ? `${alarm.label}. Open to stop it.` : "Open to stop it.",
+        url: alarm.url,
+        timerId: alarm.id,
+      });
+      sent += result.sent;
+    }
+    return new Response(JSON.stringify({ success: true, due: (due ?? []).length, sent }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if ((body as { task?: string }).task === "close-day") {
     const { data: reminders } = await adminClient
       .from("push_subscriptions")

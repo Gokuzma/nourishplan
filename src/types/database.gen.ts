@@ -1783,6 +1783,42 @@ export type Database = {
         }
         Relationships: []
       }
+      cook_timer_alarms: {
+        Row: {
+          created_at: string
+          endpoint: string
+          fire_at: string
+          id: string
+          label: string
+          last_sent_at: string | null
+          title: string
+          url: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          endpoint: string
+          fire_at: string
+          id?: string
+          label?: string
+          last_sent_at?: string | null
+          title?: string
+          url?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          endpoint?: string
+          fire_at?: string
+          id?: string
+          label?: string
+          last_sent_at?: string | null
+          title?: string
+          url?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       push_subscriptions: {
         Row: {
           auth: string

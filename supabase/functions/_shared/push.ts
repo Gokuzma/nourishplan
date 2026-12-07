@@ -13,6 +13,8 @@ export interface PushPayload {
   title: string;
   body: string;
   url?: string;
+  /** A kitchen timer's notifications: the device keeps them up and clears them together. */
+  timerId?: string;
 }
 
 let configured: boolean | null = null;
