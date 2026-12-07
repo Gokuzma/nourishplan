@@ -816,3 +816,16 @@ describe('subtractInventory: what is in the house under another name or without 
     expect(needToBuy).toHaveLength(1)
   })
 })
+
+describe('isListedProductOf', () => {
+  it('matches a product put on the list by hand to the food a recipe names', async () => {
+    const { isListedProductOf } = await import('./groceryGeneration')
+    expect(isListedProductOf('Greek yogurt', 'Kirkland Signature Plain Greek Yogurt')).toBe(true)
+    expect(isListedProductOf('Natural Greek Yogurt', 'Kirkland Signature Plain Greek Yogurt')).toBe(true)
+    expect(isListedProductOf('Rolled oats', 'Kirkland Signature Whole Grain Rolled Oats')).toBe(true)
+    expect(isListedProductOf('Quick Oats', 'Kirkland Signature Whole Grain Rolled Oats')).toBe(false)
+    expect(isListedProductOf('chicken', 'Chicken Broth')).toBe(false)
+    expect(isListedProductOf('salsa', 'Tostitos Medium Salsa')).toBe(true)
+    expect(isListedProductOf('mayonnaise', "Hellmann's Real Mayonnaise")).toBe(true)
+  })
+})

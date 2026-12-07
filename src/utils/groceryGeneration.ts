@@ -424,6 +424,27 @@ export function stockName(name: string): string {
     .join(' ')
 }
 
+/** A name's words in order, lower case, plurals and describing words dropped. */
+function nameWords(name: string): string[] {
+  return name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+    .filter(word => !NAME_NOISE.has(word))
+    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+}
+
+/**
+ * Whether a product put on the list by hand is the food an ingredient names:
+ * every word of the ingredient is in the product's name and both end on the
+ * same word. "Greek yogurt" is "Kirkland Signature Plain Greek Yogurt" and
+ * "rolled oats" is "Whole Grain Rolled Oats"; "chicken" is not "Chicken Broth".
+ */
+export function isListedProductOf(ingredientName: string, productName: string): boolean {
+  const ingredient = nameWords(ingredientName)
+  const product = nameWords(productName)
+  if (ingredient.length === 0 || product.length === 0) return false
+  if (ingredient[ingredient.length - 1] !== product[product.length - 1]) return false
+  return ingredient.every(word => product.includes(word))
+}
+
 /**
  * Splits aggregated ingredients into needToBuy and alreadyHave lists
  * based on available inventory quantities.

@@ -20,11 +20,13 @@ import {
   addRestockStaples,
   estimateItemCost,
   groceryQuantity,
+  isListedProductOf,
   type RecipeIngredientNode,
   type ResolvedSlot,
 } from '../utils/groceryGeneration'
 import type { InventoryItem, MemberScheduleSlot, MemberScheduleException } from '../types/database'
 import { localToday } from '../utils/localDate'
+import { isOffTheList } from '../utils/missingIngredients'
 import { applyIngredientSwaps, type IngredientSwap } from '../utils/ingredientSwaps'
 
 export function useGenerateGroceryList() {
@@ -330,8 +332,32 @@ export function useGenerateGroceryList() {
         .or('is_manual.eq.false,is_checked.eq.true')
       if (deleteError) throw deleteError
 
+      // Things already put on the list by hand (a Costco tub of Greek yogurt)
+      // are what the recipes needing that food will use: it is not listed again,
+      // and the hand-added row says which recipes it is for
+      const { data: byHand, error: byHandError } = await supabase
+        .from('grocery_items')
+        .select('id, food_name, notes')
+        .eq('list_id', listId)
+        .eq('is_manual', true)
+      if (byHandError) throw byHandError
+      const handRows = (byHand ?? []).filter(row => !isOffTheList(row.notes))
+      const recipesForHandRow = new Map<string, string[]>()
+      const notOnListYet = (item: { food_id: string | null; food_name: string }) => {
+        const row = handRows.find(hand => isListedProductOf(item.food_name, hand.food_name))
+        if (!row) return true
+        const names = recipesForHandRow.get(row.id) ?? []
+        for (const name of recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? []) if (!names.includes(name)) names.push(name)
+        recipesForHandRow.set(row.id, names)
+        return false
+      }
+      for (const row of handRows) {
+        const { error } = await supabase.from('grocery_items').update({ for_recipes: null }).eq('id', row.id)
+        if (error) throw error
+      }
+
       // 11. Build items to insert
-      const allNeedToBuy = [...categorizedNeedToBuy, ...categorizedRestock]
+      const allNeedToBuy = [...categorizedNeedToBuy.filter(notOnListYet), ...categorizedRestock]
       const needToBuyInserts = allNeedToBuy.map(item => {
         const { quantity: display_quantity, unit: display_unit } = groceryQuantity(item)
         const estimatedCost = estimateItemCost(item.quantity_grams, item.food_id, foodPrices ?? [], item.food_name, referencePrices ?? [])
@@ -379,6 +405,11 @@ export function useGenerateGroceryList() {
           ...labelFor(item.food_name),
         }
       })
+
+      for (const [rowId, names] of recipesForHandRow) {
+        const { error } = await supabase.from('grocery_items').update({ for_recipes: names.length > 0 ? names : null }).eq('id', rowId)
+        if (error) throw error
+      }
 
       const allInserts = [...needToBuyInserts, ...alreadyHaveInserts]
       if (allInserts.length > 0) {
