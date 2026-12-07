@@ -421,6 +421,7 @@ export function HomePage() {
   const tonightSlot = nextUpSlot ?? (eveningSlot && isCookedAlready(eveningSlot) ? null : eveningSlot)
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  const { data: mealSides = [] } = useSlotSides(mealPlan?.id)
   const { cookScaleBySlotId: nextWeekScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
   // How much of each recipe is cooked, for this week's meals and next week's
   const aheadScales = useMemo(() => new Map([...cookScaleBySlotId, ...nextWeekScales]), [cookScaleBySlotId, nextWeekScales])
@@ -466,6 +467,23 @@ export function HomePage() {
   // how many times the recipe for a cooked meal, how many servings for a
   // ready meal or leftovers
   const whoAndHowMuch = (slot: (typeof allSlots)[number]) => {
+    const who = eatersAndAmount(slot)
+    const sides = withTheMeal(slot)
+    return who || sides ? <>{who}{sides}</> : null
+  }
+  // What was added to the meal (a protein shake), with the people having it
+  const withTheMeal = (slot: (typeof allSlots)[number]) => {
+    const sides = mealSides.filter(side => side.plan_id === slot.plan_id && side.day_index === slot.day_index && side.slot_name === slot.slot_name)
+    if (sides.length === 0) return null
+    const eaters = eatersBySlotId.get(slot.id) ?? []
+    return sides.map(side => (
+      <div key={side.id} className="flex items-center gap-2 flex-wrap" data-testid="today-side" style={{ marginTop: 6, fontSize: 13 }}>
+        <span>+ {side.description}</span>
+        <EaterDots eaters={eaters.filter(eater => !(side.not_for ?? []).includes(eater.memberId)).map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
+      </div>
+    ))
+  }
+  const eatersAndAmount = (slot: (typeof allSlots)[number]) => {
     // Cooked already: nothing left to make
     if (isCookedAlready(slot)) return null
     const eaters = eatersBySlotId.get(slot.id) ?? []
