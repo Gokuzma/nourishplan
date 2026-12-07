@@ -830,6 +830,7 @@ export function GroceryPage() {
                                 text={swapText}
                                 onText={setSwapText}
                                 stockNames={stockNames}
+                                listNames={[...new Set(needToBuy.filter(other => other.id !== item.id).map(other => other.food_name))]}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
                                 onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName }, { onSuccess: () => setSwappingId(null) })}
@@ -1469,6 +1470,8 @@ interface SwapFormProps {
   text: string
   onText: (text: string) => void
   stockNames: string[]
+  /** What else is on the list to buy, such as a product added by hand. */
+  listNames: string[]
   busy: boolean
   failed: boolean
   onSave: (withName: string | null) => void
@@ -1477,10 +1480,13 @@ interface SwapFormProps {
 
 // Something else used for a list item in the recipes it is for this week, or
 // the item left out of them
-function SwapForm({ item, text, onText, stockNames, busy, failed, onSave, onCancel }: SwapFormProps) {
+function SwapForm({ item, text, onText, stockNames, listNames, busy, failed, onSave, onCancel }: SwapFormProps) {
   const typed = text.trim().toLowerCase()
-  const inHouse = typed !== '' && stockNames.some(name => name.toLowerCase() === typed)
-  const matches = typed === '' || inHouse ? [] : stockNames.filter(name => name.toLowerCase().includes(typed)).slice(0, 8)
+  const onList = typed !== '' && listNames.some(name => name.toLowerCase() === typed)
+  const inHouse = !onList && typed !== '' && stockNames.some(name => name.toLowerCase() === typed)
+  const words = typed.split(/\s+/).filter(Boolean)
+  const found = (names: string[]) => names.filter(name => words.every(word => name.toLowerCase().includes(word)))
+  const matches = typed === '' || inHouse || onList ? [] : [...new Set([...found(listNames), ...found(stockNames)])].slice(0, 8)
   const recipes = item.for_recipes ?? []
   return (
     <div data-testid="swap-form" style={{ paddingLeft: 42, paddingBottom: 12 }}>
@@ -1503,7 +1509,7 @@ function SwapForm({ item, text, onText, stockNames, busy, failed, onSave, onCanc
       </div>
       {typed !== '' && (
         <p style={{ fontSize: 12, marginTop: 6, color: inHouse ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
-          {inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'In the house:' : 'Not in the stock: it goes on the list to buy'}
+          {onList ? '✓ Already on the list: these recipes use it too' : inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'On the list or in the house:' : 'Not on the list or in the stock: it goes on the list to buy'}
         </p>
       )}
       {matches.length > 0 && (
