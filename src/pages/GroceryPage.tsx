@@ -175,6 +175,15 @@ export function GroceryPage() {
     [foodPrices],
   )
   const { data: referencePrices = [] } = useReferencePrices()
+  // Products from store prices (past orders), offered when choosing a replacement
+  const savedProductNames = useMemo(() => {
+    const seen = new Map<string, string>()
+    for (const price of foodPrices) {
+      const key = price.food_name.trim().toLowerCase()
+      if (!seen.has(key)) seen.set(key, price.food_name.trim())
+    }
+    return [...seen.values()].sort()
+  }, [foodPrices])
   const [collapseHave, setCollapseHave] = useState(true)
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
   const [undoTimerId, setUndoTimerId] = useState<ReturnType<typeof setTimeout> | null>(null)
@@ -831,6 +840,7 @@ export function GroceryPage() {
                                 onText={setSwapText}
                                 stockNames={stockNames}
                                 listNames={[...new Set(needToBuy.filter(other => other.id !== item.id).map(other => other.food_name))]}
+                                savedNames={savedProductNames}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
                                 onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName }, { onSuccess: () => setSwappingId(null) })}
@@ -1473,6 +1483,8 @@ interface SwapFormProps {
   stockNames: string[]
   /** What else is on the list to buy, such as a product added by hand. */
   listNames: string[]
+  /** Products with a saved store price, such as those from past orders. */
+  savedNames: string[]
   busy: boolean
   failed: boolean
   onSave: (withName: string | null) => void
@@ -1481,13 +1493,17 @@ interface SwapFormProps {
 
 // Something else used for a list item in the recipes it is for this week, or
 // the item left out of them
-function SwapForm({ item, text, onText, stockNames, listNames, busy, failed, onSave, onCancel }: SwapFormProps) {
+function SwapForm({ item, text, onText, stockNames, listNames, savedNames, busy, failed, onSave, onCancel }: SwapFormProps) {
   const typed = text.trim().toLowerCase()
   const onList = typed !== '' && listNames.some(name => name.toLowerCase() === typed)
   const inHouse = !onList && typed !== '' && stockNames.some(name => name.toLowerCase() === typed)
   const words = typed.split(/\s+/).filter(Boolean)
   const found = (names: string[]) => names.filter(name => words.every(word => name.toLowerCase().includes(word)))
-  const matches = typed === '' || inHouse || onList ? [] : [...new Set([...found(listNames), ...found(stockNames)])].slice(0, 8)
+  // What is on the list first, then the house, then what was bought before; each name once
+  const shown = new Set<string>()
+  const matches = typed === '' || inHouse || onList ? [] : [...found(listNames), ...found(stockNames), ...found(savedNames)]
+    .filter(name => !shown.has(name.toLowerCase()) && !!shown.add(name.toLowerCase()))
+    .slice(0, 10)
   const recipes = item.for_recipes ?? []
   return (
     <div data-testid="swap-form" style={{ paddingLeft: 42, paddingBottom: 12 }}>
@@ -1510,7 +1526,7 @@ function SwapForm({ item, text, onText, stockNames, listNames, busy, failed, onS
       </div>
       {typed !== '' && (
         <p style={{ fontSize: 12, marginTop: 6, color: inHouse ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
-          {onList ? '✓ Already on the list: these recipes use it too' : inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'On the list or in the house:' : 'Not on the list or in the stock: it goes on the list to buy'}
+          {onList ? '✓ Already on the list: these recipes use it too' : inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'On the list, in the house, or bought before:' : 'Not on the list or in the stock: it goes on the list to buy'}
         </p>
       )}
       {matches.length > 0 && (
