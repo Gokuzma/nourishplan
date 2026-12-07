@@ -5,6 +5,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // Mock AuthContext (matches tests/PlanGrid.shimmer.test.tsx pattern)
+vi.mock('../src/components/plan/StockCheckFirst', () => ({
+  StockCheckFirst: ({ children }: { children: React.ReactNode }) => children,
+  stockCheckKey: (week: string) => `stock-check:${week}`,
+}))
+
 vi.mock('../src/contexts/AuthContext', () => ({
   useAuth: vi.fn().mockReturnValue({
     session: { user: { id: 'u-dad', email: 'dad@example.com' } },

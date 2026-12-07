@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ScheduleConfirmModal } from '../src/components/plan/ScheduleConfirmModal'
+import type React from 'react'
+
+vi.mock('../src/components/plan/StockCheckFirst', () => ({
+  StockCheckFirst: ({ children }: { children: React.ReactNode }) => children,
+  stockCheckKey: (week: string) => `stock-check:${week}`,
+}))
 
 describe('ScheduleConfirmModal', () => {
   // 2026-11-29 is a Sunday; day_of_week 3 is the Wednesday (day index 3)

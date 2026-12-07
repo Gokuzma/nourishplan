@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useDoneMarks } from '../hooks/useDoneMarks'
+import { stockCheckKey } from '../components/plan/StockCheckFirst'
 import type { InventoryItem, StorageLocation } from '../types/database'
 import { useInventoryItems, useRemoveInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
@@ -26,6 +28,12 @@ export function StockCheckPage() {
   const [params, setParams] = useSearchParams()
   const place = (PLACES.find(p => p.value === params.get('where'))?.value ?? 'fridge') as StorageLocation
   const { data: items = [], isLoading } = useInventoryItems(place)
+  // Checking before a week is planned: each place in turn, then back to the plan
+  const forWeek = params.get('for')
+  const navigate = useNavigate()
+  const { markDone } = useDoneMarks('stock-check:')
+  const nextPlace = PLACES[PLACES.findIndex(p => p.value === place) + 1]
+  const goTo = (where: StorageLocation) => setParams(forWeek ? { where, for: forWeek } : { where })
   const update = useUpdateInventoryItem()
   const remove = useRemoveInventoryItem()
   const [checked, setChecked] = useState<Record<string, Checked>>({})
@@ -94,7 +102,7 @@ export function StockCheckPage() {
           <button
             key={p.value}
             type="button"
-            onClick={() => setParams({ where: p.value })}
+            onClick={() => goTo(p.value)}
             aria-pressed={place === p.value}
             className={`btn btn-sm ${place === p.value ? 'btn-primary' : ''}`}
           >
@@ -138,6 +146,20 @@ export function StockCheckPage() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {forWeek && (
+        <div className="flex justify-end mt-6" data-testid="stock-check-next">
+          {nextPlace ? (
+            <button type="button" className="btn btn-primary" onClick={() => { goTo(nextPlace.value); window.scrollTo(0, 0) }}>
+              Next: {nextPlace.label} →
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={async () => { await markDone(stockCheckKey(forWeek)); navigate('/plan') }}>
+              Done — plan the week
+            </button>
+          )}
         </div>
       )}
 

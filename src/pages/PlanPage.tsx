@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { PlanGrid } from '../components/plan/PlanGrid'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { NewWeekPrompt } from '../components/plan/NewWeekPrompt'
+import { StockCheckFirst } from '../components/plan/StockCheckFirst'
 import { TemplateManager } from '../components/plan/TemplateManager'
 import { ResetWeekMenu } from '../components/plan/ResetWeekMenu'
 import { BudgetStrip } from '../components/plan/BudgetStrip'
@@ -244,7 +245,9 @@ export function PlanPage() {
         </div>
       ) : !plan ? (
         <div className="mt-6">
-          <NewWeekPrompt weekStart={weekStart} onChoice={handleNewWeekChoice} hasPriorWeek={!!priorWeekPlan} />
+          <StockCheckFirst weekStart={weekStart}>
+            <NewWeekPrompt weekStart={weekStart} onChoice={handleNewWeekChoice} hasPriorWeek={!!priorWeekPlan} />
+          </StockCheckFirst>
         </div>
       ) : (
         <>

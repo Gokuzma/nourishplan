@@ -18,7 +18,7 @@ export function useDoneMarks(prefix: string) {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const queryClient = useQueryClient()
-  const { data: keys = [] } = useQuery({
+  const { data: keys = [], isSuccess: loaded } = useQuery({
     queryKey: ['done-marks', householdId, prefix],
     refetchInterval: 60000,
     queryFn: async (): Promise<string[]> => {
@@ -39,5 +39,5 @@ export function useDoneMarks(prefix: string) {
     return !error && (data ?? []).length > 0
   }
 
-  return { keys, markDone }
+  return { keys, markDone, loaded }
 }
