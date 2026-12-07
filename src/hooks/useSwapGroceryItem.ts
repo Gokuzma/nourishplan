@@ -59,14 +59,17 @@ export function useSwapGroceryItem() {
       // The replacement already on the list: it is for these recipes too
       const { data: onList, error: onListError } = await supabase
         .from('grocery_items')
-        .select('id, for_recipes')
+        .select('id, for_recipes, quantity, unit')
         .eq('list_id', item.list_id)
         .ilike('food_name', withName.replace(/[%_\\]/g, match => `\\${match}`))
         .limit(1)
       if (onListError) throw onListError
       if (onList && onList.length > 0) {
         const merged = [...new Set([...(onList[0].for_recipes ?? []), ...forRecipes])]
-        const { error } = await supabase.from('grocery_items').update({ for_recipes: merged }).eq('id', onList[0].id)
+        // Counted in the same unit, the amounts add up
+        const sameUnit = onList[0].unit === item.unit && onList[0].quantity != null && item.quantity != null
+        const quantity = sameUnit ? Number(onList[0].quantity) + Number(item.quantity) : onList[0].quantity
+        const { error } = await supabase.from('grocery_items').update({ for_recipes: merged, quantity }).eq('id', onList[0].id)
         if (error) throw error
         return
       }

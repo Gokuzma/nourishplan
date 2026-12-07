@@ -829,3 +829,15 @@ describe('isListedProductOf', () => {
     expect(isListedProductOf('mayonnaise', "Hellmann's Real Mayonnaise")).toBe(true)
   })
 })
+
+describe('isTapWater', () => {
+  it('leaves tap water off the list, but not water that is bought', async () => {
+    const { isTapWater } = await import('./groceryGeneration')
+    expect(isTapWater('water')).toBe(true)
+    expect(isTapWater('Warm water')).toBe(true)
+    expect(isTapWater('ice-cold water')).toBe(true)
+    expect(isTapWater('coconut water')).toBe(false)
+    expect(isTapWater('sparkling water')).toBe(false)
+    expect(isTapWater('watermelon')).toBe(false)
+  })
+})

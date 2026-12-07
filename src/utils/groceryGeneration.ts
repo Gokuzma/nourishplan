@@ -278,6 +278,15 @@ export function shoppingUnitOf(ing: { display_amount?: number | null; display_un
  * - Handles nested recipe references up to MAX_RECIPE_DEPTH levels
  * - Aggregates by food_id; falls back to case-insensitive food_name when food_id is null
  */
+// Words that only say how warm the water is: "cold water", "boiling water"
+const WATER_WORDS = new Set(['water', 'cold', 'warm', 'hot', 'boiling', 'lukewarm', 'tap', 'ice', 'iced', 'filtered', 'room', 'temperature', 'very'])
+
+/** Water from the tap, which is never bought: "water", "1 cup warm water". Coconut or sparkling water is. */
+export function isTapWater(name: string | null | undefined): boolean {
+  const words = (name ?? '').toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(Boolean)
+  return words.includes('water') && words.every(word => WATER_WORDS.has(word))
+}
+
 export function aggregateIngredients(
   slots: ResolvedSlot[],
   cookedRecipeIds: Set<string>
@@ -294,7 +303,7 @@ export function aggregateIngredients(
     for (const ing of ingredients) {
       if (ing.ingredient_type === 'food') {
         const key = ing.ingredient_id ?? (ing.ingredient_name ?? '').toLowerCase()
-        if (!key) continue
+        if (!key || isTapWater(ing.ingredient_name)) continue
         const existing = map.get(key)
         const unit = shoppingUnitOf(ing)
         if (existing) {
