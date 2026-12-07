@@ -33,4 +33,12 @@ describe('useMonotonyWarnings', () => {
     const { result } = renderHook(() => useMonotonyWarnings(slots, '2026-12-07'))
     expect(result.current).toEqual([{ recipeId: 'Stew', recipeName: 'Stew', count: 3 }])
   })
+
+  it('warns about a second recipe of the same dish, not about two soups', () => {
+    const slots = [slot(1, 'Keto Pancakes'), slot(3, 'Paleo Pancakes'), slot(2, 'Lentil Soup'), slot(4, 'Miso Soup'), slot(5, 'Keto Pancakes')]
+    const { result } = renderHook(() => useMonotonyWarnings(slots, '2026-12-07'))
+    expect(result.current).toEqual([
+      { recipeId: 'Paleo Pancakes', recipeName: 'Paleo Pancakes', count: 0, sameDish: { kind: 'pancakes', keptNames: ['Keto Pancakes'] } },
+    ])
+  })
 })

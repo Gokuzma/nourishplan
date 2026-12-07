@@ -9,6 +9,8 @@ export interface MonotonyWarning {
   recipeId: string
   recipeName: string
   count: number
+  /** Set when the warning is a second recipe of a dish already on the week (two kinds of pancakes). */
+  sameDish?: { kind: string; keptNames: string[] }
 }
 
 /**

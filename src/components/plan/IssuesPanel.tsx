@@ -161,7 +161,9 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
             <div key={`monotony-${i}`}>
               <IssueRow
                 type="monotony"
-                text={`${w.recipeName} is cooked ${timesText(w.count)} this week. Consider a swap.`}
+                text={w.sameDish
+                  ? `${w.recipeName}: ${w.sameDish.kind} ${w.sameDish.keptNames.length === 1 ? 'is' : 'are'} already on this week as ${w.sameDish.keptNames.join(' and ')}. Consider a swap.`
+                  : `${w.recipeName} is cooked ${timesText(w.count)} this week. Consider a swap.`}
               />
               {planId && weekStart && (
                 <div className="pl-8 pr-3 pb-2">
