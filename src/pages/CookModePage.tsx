@@ -470,6 +470,10 @@ export function CookModePage() {
     if (!isFromRecipe && cookMembership?.household_id) {
       await supabase.from('cook_sessions').update({ status: 'abandoned' }).eq('household_id', cookMembership.household_id).eq('meal_id', mealId).eq('status', 'in_progress')
     }
+    // Likewise an earlier unfinished cook of this recipe on its own: starting again replaces it
+    if (isFromRecipe && cookMembership?.household_id) {
+      await supabase.from('cook_sessions').update({ status: 'abandoned' }).eq('household_id', cookMembership.household_id).eq('recipe_id', mealId).is('meal_id', null).eq('status', 'in_progress')
+    }
     const recipeIds = isFromRecipe
       ? [mealId]
       : (mealRecipeIds.length > 0 ? mealRecipeIds : (recipeIdForSteps ? [recipeIdForSteps] : []))
