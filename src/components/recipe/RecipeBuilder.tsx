@@ -499,12 +499,12 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
     setLocalName(null)
   }
 
-  // A dessert or a side is not a meal: picking either clears the meals, and
-  // picking a meal clears them.
+  // A dessert, a side or an ingredient is not a meal: picking one clears the
+  // others and the meals, and picking a meal clears them.
   function handleToggleType(type: string) {
     if (!recipe) return
     const current = recipe.meal_types ?? []
-    const isExtra = (t: string) => t === 'Dessert' || t === 'Side'
+    const isExtra = (t: string) => t === 'Dessert' || t === 'Side' || t === 'Ingredient'
     const next = current.includes(type)
       ? current.filter(t => t !== type)
       : isExtra(type)
@@ -1003,7 +1003,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             />
           )}
 
-          {/* What the recipe is for: the meals it can be planned at, or a dessert or side */}
+          {/* What the recipe is for: the meals it can be planned at, or a dessert, side or ingredient */}
           {recipe && (
             <div data-testid="recipe-types">
               <span className="eyebrow block mb-1">This recipe is for</span>
@@ -1030,7 +1030,9 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
                 })}
               </div>
               <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
-                {(recipe.meal_types ?? []).some(type => type === 'Dessert' || type === 'Side')
+                {(recipe.meal_types ?? []).includes('Ingredient')
+                  ? 'Generate does not plan this. Add it to other recipes as an ingredient.'
+                  : (recipe.meal_types ?? []).some(type => type === 'Dessert' || type === 'Side')
                   ? 'Generate does not plan this as a meal. Add it to a meal with "+" or to a day with "+ make".'
                   : (recipe.meal_types ?? []).length === 0
                     ? 'Nothing picked: Generate may plan it at any meal.'

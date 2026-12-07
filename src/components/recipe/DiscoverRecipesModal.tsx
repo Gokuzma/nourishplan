@@ -153,7 +153,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
         />
 
         <div className="flex gap-1.5 mt-3 flex-wrap">
-          {[undefined, ...RECIPE_TYPES].map((s) => (
+          {[undefined, ...RECIPE_TYPES.filter(type => type !== 'Ingredient')].map((s) => (
             <button
               key={s ?? 'Any'}
               onClick={() => setSlot(s)}

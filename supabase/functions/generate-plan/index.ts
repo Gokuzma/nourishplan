@@ -500,8 +500,9 @@ serve(async (req) => {
 
       // Desserts and sides are not planned as meals. The household adds them
       // itself: to a meal with "+", or to a day as something else to make.
+      // Ingredients (sauces, doughs) are only made for other recipes.
       const recipes: RecipeRow[] = ((recipesResult.data ?? []) as RecipeRow[]).filter((recipe) =>
-        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side")
+        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side" || type === "Ingredient")
       );
       const restrictions = restrictionsResult.data ?? [];
       const wontEat = wontEatResult.data ?? [];
