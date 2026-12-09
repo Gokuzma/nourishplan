@@ -232,12 +232,13 @@ function ResultRow({
     >
       {/* Collapsed row content */}
       <div
-        className="flex items-center gap-2 cursor-pointer"
+        className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 cursor-pointer"
         onClick={onRowClick}
         role="button"
         aria-expanded={mode === 'log' ? isExpanded : undefined}
       >
-        <span className="text-sm text-text flex-1 truncate">{food.name}{food.brand ? <span className="text-text/50"> · {food.brand}</span> : null}</span>
+        {/* On a phone the name has its own line, so the figures and buttons never squeeze it out */}
+        <span className="text-sm text-text basis-full min-w-0 sm:basis-auto sm:flex-1 sm:truncate">{food.name}{food.brand ? <span className="text-text/50"> · {food.brand}</span> : null}</span>
         <SourceBadge source={food.source} />
         {/* Verification badges */}
         {verification?.verified && !verification.warning && (
