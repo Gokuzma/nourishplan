@@ -55,6 +55,11 @@ export function useUpdateRecipeSteps() {
       if (error) throw error
       return params.steps
     },
+    // The steps show as changed straight away, not once the save comes back
+    onMutate: (variables) => {
+      queryClient.setQueryData(queryKeys.recipeSteps.detail(variables.recipeId), (old: unknown) =>
+        old && typeof old === 'object' ? { ...old, instructions: variables.steps } : old)
+    },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.recipeSteps.detail(variables.recipeId) })
       queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(variables.recipeId) })

@@ -15,6 +15,8 @@ interface RecipeStepRowProps {
 export function RecipeStepRow({ step, index, onChange, onDelete, onAskOtherWay }: RecipeStepRowProps) {
   const [asking, setAsking] = useState(false)
   const [how, setHow] = useState('')
+  // The step as it is being typed: saved when the box is left, so the cursor stays where it is
+  const [draft, setDraft] = useState<string | null>(null)
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id })
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -47,12 +49,18 @@ export function RecipeStepRow({ step, index, onChange, onDelete, onAskOtherWay }
         </svg>
       </button>
       <span className="text-xs text-text/40 font-sans w-6 pt-2 tabular-nums">{index + 1}</span>
-      <input
-        type="text"
-        value={step.text}
-        onChange={e => onChange({ text: e.target.value })}
+      <textarea
+        value={draft ?? step.text}
+        onFocus={() => setDraft(step.text)}
+        onChange={e => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft !== null && draft !== step.text) onChange({ text: draft })
+          setDraft(null)
+        }}
+        rows={2}
         placeholder="Describe the step"
-        className="flex-1 bg-background border border-accent/20 rounded-[--radius-btn] px-3 py-2 text-sm font-sans text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
+        aria-label={`Step ${index + 1}`}
+        className="flex-1 resize-y bg-background border border-accent/20 rounded-[--radius-btn] px-3 py-2 text-sm font-sans text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
       />
       <div className="flex items-center gap-1 shrink-0">
         <input
