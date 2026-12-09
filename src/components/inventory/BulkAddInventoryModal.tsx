@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { StorageLocation, InventoryUnit } from '../../types/database'
 import { useBulkAddInventoryItems } from '../../hooks/useInventory'
 import { useCreateSpendLog } from '../../hooks/useSpendLog'
-import { prepareReceiptImage, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
+import { readTurning, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { supabase } from '../../lib/supabase'
 import { Icon } from '../Icon'
 import { ModalCloseButton } from '../ModalCloseButton'
@@ -194,12 +194,18 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
     setParsing(true)
     setReadingReceipt(true)
     try {
-      const images = await Promise.all(files.map(prepareReceiptImage))
-      const { data, error: fnError } = await supabase.functions.invoke('parse-inventory', {
-        body: { images },
+      let failure = 'Could not read that receipt.'
+      // A photo on its side is tried again, turned
+      const data = await readTurning(files, async images => {
+        const { data: found, error: fnError } = await supabase.functions.invoke('parse-inventory', { body: { images } })
+        if (fnError) throw fnError
+        if (!found?.success) {
+          if (found?.error) failure = found.error
+          return null
+        }
+        return found
       })
-      if (fnError) throw fnError
-      if (!data?.success) throw new Error(data?.error || 'Could not read that receipt.')
+      if (!data) throw new Error(failure)
       setItems(data.items as ParsedInventoryItem[])
       setTruncated(data.truncated === true)
       setReceiptTotal(typeof data.receiptTotal === 'number' ? data.receiptTotal : null)

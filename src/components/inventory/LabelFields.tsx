@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { prepareReceiptImage } from '../../utils/receiptImage'
+import { readTurning } from '../../utils/receiptImage'
 import { MICRO_FIELDS } from '../food/CustomFoodForm'
 import { SERVING_SIZE_UNITS, applyReadLabel, type ReadLabel, type ServingSizeUnit, type ServingText } from '../../utils/labelFields'
 
@@ -50,11 +50,24 @@ export function LabelFields({ serving, onServingChange, micros, onMicrosChange, 
     setReadError(null)
     setReading(true)
     try {
-      const images = await Promise.all(files.slice(0, 2).map(prepareReceiptImage))
-      const { data, error } = await supabase.functions.invoke('read-nutrition-label', { body: { images } })
-      if (error) throw error
-      if (!data?.success) throw new Error(data?.error || 'Could not read that picture.')
-      const read = data.food as ReadLabel
+      let failure = 'Could not read that picture.'
+      // A label read with no calories, kept in case no turn reads more
+      let partly: ReadLabel | null = null
+      // A photo on its side is tried again, turned
+      const read = await readTurning(files.slice(0, 2), async images => {
+        const { data, error } = await supabase.functions.invoke('read-nutrition-label', { body: { images } })
+        if (error) throw error
+        if (!data?.success) {
+          if (data?.error) failure = data.error
+          return null
+        }
+        if ((data.food as ReadLabel).calories == null) {
+          partly = partly ?? (data.food as ReadLabel)
+          return null
+        }
+        return data.food as ReadLabel
+      }) ?? partly
+      if (!read) throw new Error(failure)
       const filled = applyReadLabel(serving, micros, read)
       onServingChange(filled.serving)
       onMicrosChange(filled.micros)
