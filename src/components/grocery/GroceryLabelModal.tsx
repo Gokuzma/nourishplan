@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GroceryItem } from '../../types/database'
+import type { CustomFood, GroceryItem } from '../../types/database'
 import { ModalCloseButton } from '../ModalCloseButton'
 import { LabelFields } from '../inventory/LabelFields'
 import { NO_SERVING, servingTextFrom, microsTextFrom, typedLabel, labelPreviewRows, type LabelValues } from '../../utils/labelFields'
@@ -13,6 +13,10 @@ interface GroceryLabelModalProps {
   pastLabel?: PastLabel | null
   /** Every label the house has had in stock, by name in lower case, to copy one from */
   labels?: Map<string, PastLabel>
+  /** The house's own foods (My Foods), to copy one's nutrition from */
+  ownFoods?: CustomFood[]
+  /** Products the house buys (with a saved store price), offered to copy from by name */
+  products?: string[]
   onSave: (label: GroceryLabel) => void
   onClose: () => void
 }
@@ -27,7 +31,41 @@ const NO_LABEL: GroceryLabel = {
 // A list item's nutrition, as the package's label gives it: typed, read from a
 // photo or a store's screenshot, or carried from the last time it was in stock.
 // It goes into the stock with the item when the item is recorded as bought.
-export function GroceryLabelModal({ item, pastLabel, labels, onSave, onClose }: GroceryLabelModalProps) {
+/** One of the house's own foods as a label: one serving of it, worked out from its figures per 100 g. */
+function ownFoodLabel(food: CustomFood): PastLabel {
+  const grams = Number(food.serving_grams) > 0 ? Number(food.serving_grams) : 100
+  const per = (value: number | null | undefined) => (value == null ? null : Math.round((Number(value) * grams) / 100 * 10) / 10)
+  return {
+    label: {
+      serving_description: food.serving_description,
+      serving_unit: food.is_liquid ? 'ml' : 'g',
+      serving_grams: grams,
+      servings_per_unit: null,
+      serving_calories: per(food.calories_per_100g),
+      serving_protein_g: per(food.protein_per_100g),
+      serving_carbs_g: per(food.carbs_per_100g),
+      serving_fat_g: per(food.fat_per_100g),
+      serving_fiber_g: per(food.fiber_per_100g),
+      serving_sugar_g: per(food.sugar_per_100g),
+      serving_sodium_mg: per(food.sodium_per_100g),
+      serving_micronutrients: Object.fromEntries(Object.entries(food.micronutrients ?? {}).map(([key, value]) => [key, per(value) ?? 0])),
+    },
+    brand: food.brand ?? null,
+    unit_size: null,
+    unit_size_unit: null,
+    unchecked: false,
+    source: null,
+  }
+}
+
+/** A food to copy nutrition from: its name, where it is from, and its label (null when none is saved). */
+interface CopySource {
+  name: string
+  from: 'stock' | 'mine' | 'bought'
+  label: PastLabel | null
+}
+
+export function GroceryLabelModal({ item, pastLabel, labels, ownFoods = [], products = [], onSave, onClose }: GroceryLabelModalProps) {
   const own = item.serving_calories != null
   const from = own ? item : pastLabel ? { ...pastLabel.label, brand: pastLabel.brand, unit_size: pastLabel.unit_size, unit_size_unit: pastLabel.unit_size_unit } : null
   const counted = item.unit === 'units' || item.unit == null
@@ -43,15 +81,41 @@ export function GroceryLabelModal({ item, pastLabel, labels, onSave, onClose }: 
   // is not kept on the item, and goes into the stock flagged as before
   const [firstFields] = useState(() => JSON.stringify(fields))
   const [copiedFrom, setCopiedFrom] = useState<string | null>(null)
+  const [copiedUnchecked, setCopiedUnchecked] = useState(false)
   const keptEstimate = !own && !copiedFrom && !!pastLabel?.unchecked && JSON.stringify(fields) === firstFields
 
   // Another food's label copied in, such as the chicken breast bought last time under another name
   const [copyText, setCopyText] = useState('')
-  const copyWords = copyText.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const copyMatches = copyWords.length === 0 ? [] : [...(labels?.keys() ?? [])].filter(name => copyWords.every(word => name.includes(word))).slice(0, 8)
-  function copyFrom(name: string) {
-    const past = labels?.get(name)
+  // Each typed word is found in the name, spaces and dashes aside ("multigrain" finds "Multi-grain")
+  const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const copyWords = copyText.trim().split(/\s+/).map(bare).filter(Boolean)
+  // What the house has had in stock, its own foods, and the products it buys: one entry a name
+  const [sources] = useState(() => {
+    const byName = new Map<string, CopySource>()
+    const ownByName = new Map(ownFoods.map(food => [food.name.trim().toLowerCase(), food]))
+    for (const [name, past] of labels ?? []) byName.set(name, { name, from: 'stock', label: past })
+    for (const food of ownFoods) {
+      const key = food.name.trim().toLowerCase()
+      if (!byName.has(key)) byName.set(key, { name: food.name, from: 'mine', label: ownFoodLabel(food) })
+    }
+    for (const product of products) {
+      const key = product.trim().toLowerCase()
+      if (byName.has(key)) {
+        // A product bought is said to be one even when its label is from the stock or My Foods
+        byName.set(key, { ...byName.get(key)!, from: 'bought' })
+        continue
+      }
+      const own = ownByName.get(key)
+      byName.set(key, { name: product, from: 'bought', label: labels?.get(key) ?? (own ? ownFoodLabel(own) : null) })
+    }
+    return [...byName.values()]
+  })
+  const copyMatches = copyWords.length === 0 ? [] : sources.filter(source => copyWords.every(word => bare(source.name).includes(word))).slice(0, 12)
+  const FROM_TEXT = { stock: '', mine: ' · my food', bought: ' · bought' }
+  function copyFrom(chosen: CopySource) {
+    const past = chosen.label
     if (!past) return
+    const name = chosen.name
     const source = { ...past.label, brand: past.brand }
     setBrand(past.brand ?? '')
     setPackSize(past.unit_size ?? '')
@@ -59,6 +123,7 @@ export function GroceryLabelModal({ item, pastLabel, labels, onSave, onClose }: 
     setServing(servingTextFrom(source, source.serving_unit === 'ml' ? 'ml' : 'g', counted))
     setMicros(microsTextFrom(source))
     setCopiedFrom(name)
+    setCopiedUnchecked(past.unchecked)
     setCopyText('')
   }
 
@@ -91,23 +156,23 @@ export function GroceryLabelModal({ item, pastLabel, labels, onSave, onClose }: 
             )}
           </p>
           <div className="flex flex-col gap-4">
-            {labels && labels.size > 0 && (
+            {sources.length > 0 && (
               <div data-testid="copy-label">
                 <label className="block">
-                  <span className="block text-sm font-medium text-text/70 mb-1">Copy from something we have had</span>
+                  <span className="block text-sm font-medium text-text/70 mb-1">Copy from something we have had, buy, or in My Foods</span>
                   <input type="text" value={copyText} maxLength={80} onChange={e => setCopyText(e.target.value)} placeholder="e.g. chicken" className="w-full rounded-[--radius-btn] border border-secondary bg-background px-3 py-2 text-sm text-text focus:outline-none focus:border-primary" />
                 </label>
                 {copyMatches.length > 0 && (
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {copyMatches.map(name => (
-                      <button key={name} type="button" onClick={() => copyFrom(name)} className="text-xs border border-accent/40 rounded-full px-2 py-1">
-                        {name}{labels.get(name)?.brand ? ` · ${labels.get(name)!.brand}` : ''}
+                    {copyMatches.map(source => (
+                      <button key={`${source.from}:${source.name}`} type="button" onClick={() => copyFrom(source)} disabled={!source.label} className="text-xs border border-accent/40 rounded-full px-2 py-1 disabled:opacity-50">
+                        {source.name}{source.label?.brand ? ` · ${source.label.brand}` : ''}{FROM_TEXT[source.from]}{source.label ? '' : ' (no nutrition saved yet)'}
                       </button>
                     ))}
                   </div>
                 )}
-                {copyWords.length > 0 && copyMatches.length === 0 && <p className="text-xs text-text/50 mt-1">Nothing with a label matches.</p>}
-                {copiedFrom && <p className="text-xs text-text/60 mt-1" data-testid="copied-from">Copied from {copiedFrom}{labels.get(copiedFrom)?.unchecked ? ' (an estimate, not the package)' : ''}. Check it is the same product.</p>}
+                {copyWords.length > 0 && copyMatches.length === 0 && <p className="text-xs text-text/50 mt-1">Nothing matches.</p>}
+                {copiedFrom && <p className="text-xs text-text/60 mt-1" data-testid="copied-from">Copied from {copiedFrom}{copiedUnchecked ? ' (an estimate, not the package)' : ''}. Check it is the same product.</p>}
               </div>
             )}
             <label className="block">

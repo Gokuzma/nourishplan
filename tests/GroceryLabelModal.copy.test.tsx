@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { GroceryLabelModal } from '../src/components/grocery/GroceryLabelModal'
 import type { PastLabel } from '../src/hooks/usePastLabels'
-import type { GroceryItem } from '../src/types/database'
+import type { CustomFood, GroceryItem } from '../src/types/database'
 
 const sliced: PastLabel = {
   label: {
@@ -23,5 +23,18 @@ describe('GroceryLabelModal copying a label', () => {
     expect(screen.getByTestId('copied-from').textContent).toContain('Copied from sliced chicken')
     fireEvent.click(screen.getByTestId('save-grocery-label'))
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ serving_calories: 70, serving_protein_g: 14, brand: 'Kirkland Signature' }))
+  })
+
+  it('offers the household own foods and the products it buys, and copies one serving of an own food', () => {
+    const onSave = vi.fn()
+    const item = { id: 'g2', food_name: 'Bread', unit: 'units', serving_calories: null } as unknown as GroceryItem
+    const bread = { name: 'Italian Bread, Multi-grain Sliced', serving_grams: 50, serving_description: '1 slice', calories_per_100g: 260, protein_per_100g: 10, fat_per_100g: 4, carbs_per_100g: 46, fiber_per_100g: null, sugar_per_100g: null, sodium_per_100g: null, micronutrients: {} } as unknown as CustomFood
+    render(<GroceryLabelModal item={item} labels={new Map()} ownFoods={[bread]} products={['Costco Sourdough Loaf']} onSave={onSave} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByPlaceholderText('e.g. chicken'), { target: { value: 'multigrain' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Italian Bread, Multi-grain Sliced · my food' }))
+    fireEvent.change(screen.getByPlaceholderText('e.g. chicken'), { target: { value: 'sourdough' } })
+    expect((screen.getByRole('button', { name: 'Costco Sourdough Loaf · bought (no nutrition saved yet)' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByTestId('save-grocery-label'))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ serving_calories: 130, serving_protein_g: 5 }))
   })
 })

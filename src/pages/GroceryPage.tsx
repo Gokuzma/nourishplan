@@ -160,6 +160,8 @@ export function GroceryPage() {
   // The house's own foods, offered when using something else
   const { data: customFoods = [] } = useCustomFoods()
   const ownFoodNames = useMemo(() => customFoods.map(food => food.name), [customFoods])
+  // Products bought before, by the name their store price is saved under
+  const boughtProductNames = useMemo(() => [...new Set(foodPrices.filter(price => price.store).map(price => price.food_name))], [foodPrices])
   // Foods the household already knows, offered while typing a new list item
   const knownStores = useMemo(
     () => [...new Set(foodPrices.map(price => price.store).filter(Boolean))].sort(),
@@ -1441,6 +1443,8 @@ export function GroceryPage() {
             item={labelItem}
             pastLabel={pastLabels?.get(labelItem.food_name.trim().toLowerCase()) ?? null}
             labels={pastLabels}
+            ownFoods={customFoods}
+            products={boughtProductNames}
             onSave={label => {
               updateItem.mutate({ id: labelItem.id, list_id: labelItem.list_id, label })
               setLabelItemId(null)
