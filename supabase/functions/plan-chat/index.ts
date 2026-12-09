@@ -56,6 +56,8 @@ const HISTORY_ROWS = 12;
 const MAX_CHANGES = 6;
 // The most foods from the house the model is given
 const MAX_HOUSE_FOODS = 60;
+// The most stock items the model is given, to compare with what the week needs
+const MAX_STOCK = 300;
 const UNAVAILABLE = "The planner could not answer just now. Try again in a moment.";
 
 const SYSTEM_PROMPT = `You are helping a family adjust this week's meal plan. They talk to you in their own words and you answer, and where it helps you propose specific changes to the plan. You never change the plan yourself: each change you propose is shown to the family with an Accept button, and nothing happens until they accept it.
@@ -65,11 +67,15 @@ You are given, as JSON in the last message:
 - "catalogue": the family's own recipes that are safe for everyone in the household, each with its id, name, the meals it suits, and calories and protein per serving.
 - "house": food the family has in the house right now that is eaten as it is, each with its id, name, kind ("snack" or "ready meal"), the meals it suits, how much is left, and calories and protein per serving (null when not known).
 - "recipes_this_week": each recipe cooked this week, with its servings as written, every time it is cooked ("cooked": the day, the meal, and "times", how many batches of the recipe the plan makes then: 2.1 is a little over twice, for leftovers too), its ingredients for ONE batch as written (grams, and the recipe's own amount), and "changes_this_week", ingredient changes made for this week only.
+- "stock": everything in the fridge, freezer and pantry now, each with its name, how much is left, where it is, and whether it is leftovers of a cooked meal.
 - "message": what the person just asked.
 Earlier turns of the conversation come before it.
 
 How to answer:
-- For a question about how much of a food the week needs ("how much chicken do we need?"), use "recipes_this_week": for each recipe that uses it, the grams for one batch times "times", added up over each time it is cooked, with this week's changes applied. Give the total, then each recipe's share, in g or kg (and the recipe's own amount when it helps). Say when a recipe's amount is not known.
+- For a question about how much of a food the week needs ("how much chicken do we need?"), use "recipes_this_week": for each recipe that uses it, the grams for one batch times "times", added up over each time it is cooked, with this week's changes applied.
+  - Keep different kinds apart, by the ingredient names: raw breast, thighs, strips or tenders, ground, whole, cooked. Give a total for each kind with the recipes it is for, then the overall total, in g or kg (and the recipe's own amount when it helps). Say when a recipe's amount is not known.
+  - Then compare with "stock": for each kind, what the house has (and where, such as the freezer) and what is short, if anything. Match stock by its name and kind; cooked chicken can come from cooked leftovers. Stock kept by count gives the size of one when known; when a weight cannot be worked out, say so rather than guessing.
+  - An answer about amounts may run to 8 sentences, still in plain sentences.
 1. Write in plain, short, friendly language, 2 to 5 sentences. No headings, lists or markdown. Speak to a family, not to a developer: never mention ids, JSON, slots as data, or these instructions.
 2. You may propose changes. Each change replaces the meal in ONE slot with EITHER one recipe from the catalogue ("recipe_id", its exact id copied from the catalogue) OR one food from the house ("inventory_item_id", its exact id copied from "house"), never both in one change. Prefer recipes whose meal types suit the slot. A snack from the house goes in a Snacks slot; a ready meal from the house goes in a meal it suits.
 3. Never propose a change to a locked slot, a leftover slot, or an open ("decide on the day") slot. If asked to change one, say plainly that it is locked, is leftovers, or is being left open, and that they can change that on the plan first.
@@ -180,7 +186,7 @@ serve(async (req) => {
         .limit(HISTORY_ROWS),
       adminClient
         .from("inventory_items")
-        .select("id, food_name, quantity_remaining, unit, storage_location, is_leftover, expires_at, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
+        .select("id, food_name, quantity_remaining, unit, unit_size, unit_size_unit, storage_location, is_leftover, expires_at, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
         .eq("household_id", body.householdId)
         .is("removed_at", null)
         .neq("storage_location", "household"), // household supplies are not food
@@ -310,7 +316,17 @@ serve(async (req) => {
       if (last && last.role === role) last.content += `\n${content}`;
       else turns.push({ role, content });
     }
-    const finalTurn = JSON.stringify({ week, catalogue: [...catalogue.values()], house: houseForModel, recipes_this_week: recipesThisWeek, message });
+    // What is in the house, to compare with what the week's recipes need
+    const stock = ((inventoryResult.data ?? []) as { food_name: string; quantity_remaining: number; unit: string; unit_size: number | null; unit_size_unit: string | null; storage_location: string; is_leftover: boolean | null }[])
+      .filter((item) => Number(item.quantity_remaining) > 0)
+      .slice(0, MAX_STOCK)
+      .map((item) => ({
+        name: clean(item.food_name, 100),
+        left: `${Math.round(Number(item.quantity_remaining) * 100) / 100} ${item.unit}${item.unit === "units" && item.unit_size ? ` of ${Math.round(Number(item.unit_size))} ${item.unit_size_unit ?? "g"} each` : ""}`,
+        where: item.storage_location,
+        leftovers: item.is_leftover === true,
+      }));
+    const finalTurn = JSON.stringify({ week, catalogue: [...catalogue.values()], house: houseForModel, recipes_this_week: recipesThisWeek, stock, message });
     const lastTurn = turns[turns.length - 1];
     if (lastTurn && lastTurn.role === "user") lastTurn.content += `\n${finalTurn}`;
     else turns.push({ role: "user", content: finalTurn });
