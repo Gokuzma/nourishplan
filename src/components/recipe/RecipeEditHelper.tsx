@@ -130,6 +130,11 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ticked, setTicked] = useState<number[]>([])
+  // The suggestions already made to the recipe: shown as done, not offered again
+  const [madeIndexes, setMadeIndexes] = useState<number[]>([])
+  // Each made suggestion as it read before the recipe changed ("Onion: 100 g → 60 g")
+  const [madeTexts, setMadeTexts] = useState<Record<number, string>>({})
+  const suggestionText = (change: Change) => changeText(change, ingredients.find(ing => (ing.ingredient_name ?? '').trim().toLowerCase() === change.ingredient.trim().toLowerCase()))
   const [sources, setSources] = useState<Record<number, string>>({})
   const [applying, setApplying] = useState(false)
   const [applied, setApplied] = useState<string | null>(null)
@@ -160,6 +165,7 @@ ${said}` }]
     setBusy(true)
     setError(null)
     setApplied(null)
+    setMadeIndexes([])
     try {
       const { data, error: invokeError } = await supabase.functions.invoke('recipe-edit', {
         body: {
@@ -269,6 +275,7 @@ ${said}` }]
     if (chosen.length === 0 || missingSource || applying) return
     setApplying(true)
     setError(null)
+    const textsBefore = Object.fromEntries(chosen.map(index => [index, suggestionText(changes[index])]))
     let failed = false
     let made = 0
     // A reworded step keeps its place, timing and ingredients: only its words change
@@ -346,6 +353,10 @@ ${said}` }]
       // The steps are written again only when ingredients changed and none were reworded by hand
       const rewriting = made > ingredientsBefore && ingredientsBefore === 0
       setApplied(`${made} change${made === 1 ? '' : 's'} made to ${recipeName}.${rewriting ? ' The steps are being rewritten to match.' : ''}`)
+      if (!failed) {
+        setMadeIndexes(current => [...current, ...chosen])
+        setMadeTexts(current => ({ ...current, ...textsBefore }))
+      }
       setTicked([])
       onApplied({ ingredients: made > ingredientsBefore, steps: ingredientsBefore > 0 })
     }
@@ -370,7 +381,7 @@ ${said}` }]
           <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
         </div>
 
-        <div className="overflow-y-auto flex-1 p-4 flex flex-col gap-3">
+        <div className="overflow-y-auto flex-1 min-h-0 p-4 flex flex-col gap-3">
           {turns.length === 0 && !busy && (
             <p className="serif-italic" style={{ fontSize: 14, color: 'var(--ink-dim)' }}>Say what you would change: “make it creamier”, “less garlic”, “we used Old Bay and liked it”.</p>
           )}
@@ -388,6 +399,16 @@ ${said}` }]
                 {changes.map((change, index) => {
                   const options = needsSource(change) ? sourcesFor(change) : []
                   const isTicked = ticked.includes(index)
+                  if (madeIndexes.includes(index)) {
+                    return (
+                      <li key={index} style={{ padding: '6px 0' }} data-testid="recipe-edit-made">
+                        <span className="serif" style={{ fontSize: 14 }}>
+                          <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>✓ Changed: </span>
+                          {madeTexts[index] ?? suggestionText(change)}
+                        </span>
+                      </li>
+                    )
+                  }
                   return (
                     <li key={index} style={{ padding: '6px 0' }}>
                       <label className="flex items-start gap-2 cursor-pointer">
@@ -420,7 +441,7 @@ ${said}` }]
                   )
                 })}
               </ul>
-              {!reviewing && (
+              {!reviewing && madeIndexes.length < changes.length && (
                 <button type="button" className="btn btn-primary btn-sm mt-1" disabled={chosen.length === 0 || missingSource || applying} onClick={() => setReviewing(true)}>
                   Show the updated recipe ({chosen.length})
                 </button>
