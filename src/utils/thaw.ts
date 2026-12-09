@@ -30,6 +30,8 @@ export interface ThawStock {
   food_id: string | null
   food_name: string
   quantity_remaining: number
+  /** g or kg give its weight; any other unit leaves the weight unknown. */
+  unit?: string | null
   storage_location: string
   removed_at: string | null
   is_leftover?: boolean | null
@@ -58,14 +60,26 @@ function isSameFood(ingredient: ThawIngredient, item: ThawStock): boolean {
   if (!name) return false
   if (item.food_name.trim().toLowerCase() === name) return true
   const plain = stockName(name)
-  return plain !== '' && plain === stockName(item.food_name)
+  if (plain === '') return false
+  if (plain === stockName(item.food_name)) return true
+  // The store's longer name for it: "Chicken Breast, Club Pack Boneless Skinless" for "boneless, skinless chicken breasts"
+  const stockWords = new Set(stockName(item.food_name).split(' '))
+  return plain.split(' ').every(word => stockWords.has(word))
+}
+
+/** The weight of what is left of an item, or null when it is kept by count. */
+function stockGrams(item: ThawStock): number | null {
+  if (item.unit === 'g') return Number(item.quantity_remaining)
+  if (item.unit === 'kg') return Number(item.quantity_remaining) * 1000
+  return null
 }
 
 /**
  * The frozen meat and fish to take out for the cooked meals from `fromDayIndex`
- * to THAW_DAYS_AHEAD days after it. A food also held in the fridge or pantry
- * gives no notice. One notice per inventory item, for the earliest meal that
- * needs it. `ingredients` are the recipes' ingredients with this week's
+ * to THAW_DAYS_AHEAD days after it. What is in the fridge is used first: a
+ * notice asks only for what the fridge is short of (none when the fridge's
+ * amount is not known by weight). One notice per inventory item, for the
+ * earliest meal that needs it. `ingredients` are the recipes' ingredients with this week's
  * changes already made. `scaleBySlotId` is how many times each slot's recipe
  * is cooked (1 when not given).
  */
@@ -84,6 +98,8 @@ export function thawNotices(
     .filter(slot => cookDay(slot) >= fromDayIndex && cookDay(slot) <= fromDayIndex + THAW_DAYS_AHEAD && isCookedSlot(slot) && !!slotRecipeId(slot))
     .sort((a, b) => cookDay(a) - cookDay(b))
   const notices = new Map<string, ThawNotice>()
+  // Grams still unclaimed in each fridge or pantry item, as the meals use them
+  const unfrozenLeft = new Map<string, number>()
   for (const slot of upcoming) {
     const recipeId = slotRecipeId(slot)!
     for (const ingredient of ingredients) {
@@ -91,10 +107,22 @@ export function thawNotices(
       const name = ingredient.ingredient_name ?? ''
       if (categorizeFoodName(name) !== 'Meat & Seafood' || /broth|stock|bouillon|soup|gravy|sauce/i.test(name)) continue
       const held = inStock.filter(item => isSameFood(ingredient, item))
-      if (held.length === 0 || held.some(item => item.storage_location !== 'freezer')) continue
-      const item = held[0]
+      const frozen = held.filter(item => item.storage_location === 'freezer')
+      if (frozen.length === 0) continue
+      const item = frozen[0]
       const scale = (slot.id ? scaleBySlotId?.get(slot.id) : undefined) ?? 1
-      const grams = (ingredient.quantity_grams ?? 0) * scale
+      let grams = (ingredient.quantity_grams ?? 0) * scale
+      const unfrozen = held.filter(other => other.storage_location !== 'freezer')
+      if (unfrozen.length > 0) {
+        if (!(grams > 0) || unfrozen.some(other => stockGrams(other) === null)) continue
+        for (const other of unfrozen) {
+          const left = unfrozenLeft.get(other.id) ?? stockGrams(other)!
+          const take = Math.min(left, grams)
+          unfrozenLeft.set(other.id, left - take)
+          grams -= take
+        }
+        if (grams <= 0) continue
+      }
       const earlier = notices.get(item.id)
       if (earlier) {
         earlier.grams += grams

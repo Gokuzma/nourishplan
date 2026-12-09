@@ -36,6 +36,22 @@ describe('thawNotices', () => {
     expect(thawNotices(slots, ingredients, gone, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['beef'])
   })
 
+  it('asks only for what the fridge is short of, the fridge used by the earlier meals first', () => {
+    const someInFridge = [...freezer, { ...stock('beef2', 'Ground Beef', 'fridge', 300), unit: 'g' }]
+    const [beef] = thawNotices(slots, ingredients, someInFridge, 1, '2026-11-30')
+    expect(beef.item.id).toBe('beef')
+    expect(beef.grams).toBe(200)
+    const enough = [...freezer, { ...stock('beef2', 'Ground Beef', 'fridge', 0.5), unit: 'kg' }]
+    expect(thawNotices(slots, ingredients, enough, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['drum'])
+  })
+
+  it("knows the store's longer name for the same meat", () => {
+    const soup = [slot(1, 'r9', 'Chicken Noodle Soup')]
+    const breasts = [ingredient('r9', 'boneless, skinless chicken breasts')]
+    const club = [stock('club', 'Chicken Breast, Club Pack Boneless Skinless', 'freezer')]
+    expect(thawNotices(soup, breasts, club, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['club'])
+  })
+
   it('says how much: the recipe amount times how much is cooked, added up over the meals that need it', () => {
     const twice = [slot(1, 'r1', 'Tacos'), slot(2, 'r1', 'Tacos')]
     const [notice] = thawNotices(twice, ingredients, freezer, 1, '2026-11-30', new Map([['slot-1-r1', 1.5]]))
