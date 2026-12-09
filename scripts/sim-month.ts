@@ -16,7 +16,7 @@ const URL_ = process.env.SIM_URL!
 const SVC = process.env.SIM_SVC!
 const ANON = process.env.SIM_ANON!
 const EMAIL = 'sim-family@nourishplan.test'
-const PASS = 'REDACTED'
+const PASS = process.env.SIM_PASS!
 
 // ── tiny seeded RNG so runs are reproducible ─────────────────────────────
 let rngState = 20260705

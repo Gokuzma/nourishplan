@@ -36,6 +36,9 @@ test-results/
 /*.jpeg
 /*.jpg
 
+# Planning notes and household data live in the private repo (nourishplan-private/planning)
+.planning/
+
 # Local import scripts with credentials — never commit
 .recipe-import/
 supabase/.temp/

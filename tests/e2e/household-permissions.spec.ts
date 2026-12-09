@@ -44,7 +44,7 @@ function readEnv(key: string): string | undefined {
 
 const ADMIN_A: TestAccount = {
   email: 'claude-test@nourishplan.test',
-  password: 'REDACTED',
+  password: readEnv('CLAUDE_TEST_PASSWORD') ?? '',
 }
 
 const MEMBER_B: TestAccount = {

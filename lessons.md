@@ -73,7 +73,7 @@ caches.keys().then(ks => ks.forEach(k => caches.delete(k)));
 ### L-007: Test DB writes with Playwright before marking checkpoint approved
 **Bug:** Checkpoint was presented to the user before DB writes were verified end-to-end, and the save-reload cycle was broken.
 **Root cause:** Trusted that a migration push + code change worked without actually testing.
-**Rule:** Before presenting any DB-write checkpoint, log in with the test account (`claude-test@nourishplan.test` / `REDACTED`) and verify the full save-reload cycle in the browser.
+**Rule:** Before presenting any DB-write checkpoint, log in with the test account (`claude-test@nourishplan.test`; password in `.env.local` as `CLAUDE_TEST_PASSWORD`) and verify the full save-reload cycle in the browser.
 **Applies to:** Any phase checkpoint involving new DB writes or schema changes.
 
 ### L-008: Slot name mismatch — "Snack" vs "Snacks"
@@ -97,7 +97,7 @@ caches.keys().then(ks => ks.forEach(k => caches.delete(k)));
 ### L-011: Stale test credentials waste time
 **Bug:** Playwright login attempts failed because planning docs had outdated test credentials.
 **Root cause:** The demo account (`demo@nourishplan.test`) password was rotated but docs weren't updated.
-**Rule:** Always use the dedicated test account from memory (`claude-test@nourishplan.test` / `REDACTED`) rather than searching planning docs for credentials.
+**Rule:** Always use the dedicated test account from memory (`claude-test@nourishplan.test`; password in `.env.local` as `CLAUDE_TEST_PASSWORD`) rather than searching planning docs for credentials.
 **Applies to:** All Playwright-based testing that requires authenticated sessions.
 
 ### L-012: Test account needs seed data for meaningful verification
@@ -264,7 +264,7 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 
 
 ### L-033: Edge functions that wrap recipes in `meals` rows must also insert the recipe `meal_items` row
-**Bug:** Stacy's full week of generated plans showed "0 kcal" on every slot card. `meals` rows existed for each plan slot, but `meal_items` was empty for those meals — so `slotNutrition` (which sums `meal_items[].calories_per_100g * quantity_grams / 100`) returned 0 for every slot.
+**Bug:** A full week of generated plans showed "0 kcal" on every slot card. `meals` rows existed for each plan slot, but `meal_items` was empty for those meals — so `slotNutrition` (which sums `meal_items[].calories_per_100g * quantity_grams / 100`) returned 0 for every slot.
 **Root cause:** `supabase/functions/generate-plan/index.ts` had a meal pre-fetch/create loop that inserted `meals` rows but never the wrapping recipe `meal_items` row. The frontend's `useGetOrCreateMealForRecipe` (in `src/hooks/useMeals.ts`) DID insert one, but the edge function path bypassed that helper and never mirrored its second insert. Result: the UI's per-100g math contract (quantity_grams=100 + per-serving macros packed into per_100g fields) was unsatisfied.
 **Rule:** Whenever any code path creates a `meals` row that wraps a recipe (slot generation, batch operations, suggestion-acceptance, scheduled jobs), it MUST also insert a `meal_items` row with `item_type='recipe'`, `item_id=recipe.id`, `quantity_grams=100`, and per-serving macros computed from `sum(recipe_ingredients[].per_100g * quantity_grams/100) / recipe.servings`. The contract is: "1 meal_item with quantity_grams=100 = 1 serving of the recipe". Any path that violates this leaves slot cards, day totals, weekly nutrition reports, and member targets reading 0. When fixing such a bug, also backfill any pre-existing meals that lack the row (idempotent: query existing meal_items first, only insert missing ones).
 **Applies to:** Any edge function or hook that inserts into `meals`, especially paths spawned from generation/scheduling rather than explicit user "add meal" UI flows. Currently affects `supabase/functions/generate-plan/index.ts` (fixed); audit `compute-batch-prep`, `create-recipe-from-suggestion`, and any future scheduled job that pre-creates meals.
