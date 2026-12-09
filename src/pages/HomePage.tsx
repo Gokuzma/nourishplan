@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../hooks/useHousehold'
 import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog } from '../hooks/useFoodLogs'
@@ -258,6 +258,9 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
 
 // ─── HomePage ─────────────────────────────────────────────────────────────────
 
+// The day kept over a refresh is restored once per page load: a later visit to the page starts on today
+let keptDayRestored = false
+
 export function HomePage() {
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -266,8 +269,11 @@ export function HomePage() {
   const householdId = membership?.household_id
 
   // The day being looked at is kept over a refresh, for the rest of the day it was chosen on:
-  // the next morning the page opens on today again
+  // the next morning the page opens on today again. Coming to the page from
+  // the Today tab, or back to the app on a new day, opens on today.
   const [selectedDate, setSelectedDate] = useState(() => {
+    if (keptDayRestored) return todayString()
+    keptDayRestored = true
     try {
       const kept = JSON.parse(sessionStorage.getItem('today-day') ?? 'null') as { date?: string; chosenOn?: string } | null
       if (kept?.chosenOn === todayString() && typeof kept.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(kept.date)) return kept.date
@@ -283,6 +289,22 @@ export function HomePage() {
       // not kept (private window)
     }
   }, [selectedDate])
+  const location = useLocation()
+  const firstLocation = useRef(location.key)
+  useEffect(() => {
+    // The Today tab tapped again while on another day
+    if (location.key !== firstLocation.current) setSelectedDate(todayString())
+  }, [location.key])
+  const chosenOn = useRef(todayString())
+  useEffect(() => { chosenOn.current = todayString() }, [selectedDate])
+  useEffect(() => {
+    // An app left open overnight shows the new day when it is opened again
+    const onShow = () => {
+      if (document.visibilityState === 'visible' && chosenOn.current !== todayString()) setSelectedDate(todayString())
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
   const [selectedMemberId, setSelectedMemberId] = useState<string>(session?.user.id ?? '')
   const [selectedMemberType, setSelectedMemberType] = useState<'user' | 'profile'>('user')
 
