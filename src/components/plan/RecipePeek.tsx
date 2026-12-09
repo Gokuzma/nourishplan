@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients, useRecipes } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
+import { useCustomFoods } from '../../hooks/useCustomFoods'
 import { useUpdatePlanIngredientAmount, useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwaps'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
@@ -78,6 +79,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const { data: ingredients = [], isPending: ingredientsLoading } = useRecipeIngredients(recipeId)
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const { data: inventory = [] } = useInventoryItems()
+  const { data: customFoods = [] } = useCustomFoods()
   const setSwap = useSetIngredientSwap()
   const removeSwap = useRemoveIngredientSwap()
   const addIngredient = useAddPlanIngredient()
@@ -136,13 +138,20 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, foodName => {
     const name = foodName.trim().toLowerCase()
     const item = inventory.find(candidate => candidate.removed_at === null && candidate.food_name.trim().toLowerCase() === name && candidate.serving_calories != null && (candidate.serving_grams ?? 0) > 0)
-    if (!item) return null
+    if (!item) {
+      // One of the house's own foods, by its label
+      const food = customFoods.find(candidate => candidate.name.trim().toLowerCase() === name)
+      if (!food) return null
+      return { calories: Number(food.calories_per_100g ?? 0), protein: Number(food.protein_per_100g ?? 0), fat: Number(food.fat_per_100g ?? 0), carbs: Number(food.carbs_per_100g ?? 0) }
+    }
     const per100 = (value: number | null | undefined) => ((value ?? 0) / Number(item.serving_grams)) * 100
     return { calories: per100(item.serving_calories), protein: per100(item.serving_protein_g), fat: per100(item.serving_fat_g), carbs: per100(item.serving_carbs_g) }
   })
   const perServing = changedServing ?? { calories: total.calories / servings, protein: total.protein / servings, carbs: total.carbs / servings, fat: total.fat / servings }
   const additions = changes.filter(swap => swap.action === 'add')
   const stockNames = [...new Set(inventory.filter(item => item.quantity_remaining > 0 && !item.is_leftover).map(item => item.food_name))].sort()
+  // The house's own foods not in the stock just now, offered after it
+  const ownFoodNames = customFoods.map(food => food.name).filter(name => !stockNames.some(stockName => stockName.toLowerCase() === name.toLowerCase()))
   const busy = setSwap.isPending || removeSwap.isPending || addIngredient.isPending || updateAddition.isPending
 
   // What one piece of a food weighs: a slice of the loaf, or the whole unit when no piece is given
@@ -224,13 +233,20 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
   // phone does not show a text box's own list of suggestions. And whether what is typed is
   // something the house has, or a food it does not know
   const typedName = withText.trim().toLowerCase()
-  const matches = typedName === '' || chosen ? [] : stockNames.filter(stockName => stockName.toLowerCase().includes(typedName) && stockName.toLowerCase() !== typedName).slice(0, 8)
+  // Each typed word is found in the name, spaces and dashes aside ("multigrain" finds "Multi-grain")
+  const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const typedWords = typedName.split(/\s+/).map(bare).filter(Boolean)
+  const chosenOwn = chosen ? undefined : customFoods.find(food => food.name.trim().toLowerCase() === typedName)
+  const found = (names: string[]) => names.filter(name => name.toLowerCase() !== typedName && typedWords.every(word => bare(name).includes(word)))
+  const matches = typedName === '' || chosen || chosenOwn ? [] : [...found(stockNames), ...found(ownFoodNames)].slice(0, 8)
   const stockMatches = typedName === '' ? null : (
     <div className="basis-full" data-testid="peek-stock-matches">
       <p className="text-xs font-sans" style={{ color: chosen ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
         {chosen
           ? `✓ ${chosen.food_name} is in your inventory`
-          : matches.length > 0 ? 'Not in your inventory as typed. Tap the one you mean:' : 'Not in your inventory: it is kept as typed, with the nutrition of the ingredient it replaces.'}
+          : chosenOwn
+            ? `✓ ${chosenOwn.name} is one of your foods`
+            : matches.length > 0 ? 'Not in your inventory or your foods as typed. Tap the one you mean:' : 'Not in your inventory or your foods: it is kept as typed, with the nutrition of the ingredient it replaces.'}
       </p>
       {matches.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-1">
