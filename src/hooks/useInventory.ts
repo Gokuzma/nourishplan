@@ -222,11 +222,13 @@ export function useBulkAddInventoryItems() {
       }
       if (priceRows.size > 0) {
         // The newest price wins: drop older entries for the same food name
-        // that are stored under a different key.
+        // that are stored under a different key. Only those with no store: a
+        // price saved for a store (from a receipt, a cart or by hand) is kept.
         const { data: existing } = await supabase
           .from('food_prices')
           .select('id, food_id, food_name')
           .eq('household_id', householdId)
+          .eq('store', '')
         const newByName = new Map([...priceRows.values()].map(r => [r.food_name.toLowerCase(), r.food_id]))
         const staleIds = (existing ?? [])
           .filter(p => {

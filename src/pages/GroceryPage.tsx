@@ -17,6 +17,8 @@ import { useMoveToNextWeek } from '../hooks/useMoveToNextWeek'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
 import { useWeeklySpend } from '../hooks/useWeeklySpend'
+import { ReceiptReader } from '../components/grocery/ReceiptReader'
+import { matchReceipt, type ReceiptLine } from '../utils/receiptMatch'
 import { useCustomFoods } from '../hooks/useCustomFoods'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
 import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, productTitle, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
@@ -86,6 +88,18 @@ function labelColumns(label: NonNullable<ReturnType<typeof labelOf>> & { nutriti
     nutrition_source: label.nutrition_source,
   }
 }
+
+/** A bought item as corrected before it is recorded: how much, what was paid, and whether that is its price now. */
+interface BoughtEdit {
+  quantity: string
+  unit: string
+  price: string
+  savePrice: boolean
+}
+/** A receipt line not on the list, to be added; or one left out. */
+const RECEIPT_ADD = 'add'
+const RECEIPT_SKIP = 'skip'
+const BOUGHT_UNITS = ['g', 'kg', 'ml', 'L', 'units']
 
 function storeOfItem(item: GroceryItem, foodPrices: { food_id: string; food_name: string; store: string | null }[]): string {
   if (item.is_manual) {
@@ -305,14 +319,119 @@ export function GroceryPage() {
   // All of them count as spent; only the ones left ticked there are added to the inventory
   const [reviewingBought, setReviewingBought] = useState(false)
   const [keepOut, setKeepOut] = useState<string[]>([])
+  // Corrections to what was bought, from the receipt or typed in: how much and what was paid
+  const [boughtEdits, setBoughtEdits] = useState<Record<string, BoughtEdit>>({})
+  // The store the shop was at, for saving a corrected price
+  const [boughtStore, setBoughtStore] = useState('')
+  // A receipt read, each line with the list item it is taken for (or added, or left out)
+  const [receiptRead, setReceiptRead] = useState<{ lines: ReceiptLine[]; choices: string[]; total: number | null } | null>(null)
+  const [applyingReceipt, setApplyingReceipt] = useState(false)
+  const [receiptFailed, setReceiptFailed] = useState(false)
+  const editOf = (item: GroceryItem, edits: Record<string, BoughtEdit> = boughtEdits): BoughtEdit => edits[item.id] ?? {
+    quantity: item.quantity != null ? String(item.quantity) : '',
+    unit: item.unit ?? '',
+    price: item.estimated_cost != null ? String(item.estimated_cost) : '',
+    savePrice: false,
+  }
+  const editBought = (item: GroceryItem, patch: Partial<BoughtEdit>) => setBoughtEdits(current => ({ ...current, [item.id]: { ...editOf(item, current), ...patch } }))
+  // A ticked item as bought: how much and at what price, as corrected
+  const asBought = (item: GroceryItem): GroceryItem => {
+    const edit = boughtEdits[item.id]
+    if (!edit) return item
+    const quantity = Number(edit.quantity)
+    const price = Number(edit.price)
+    return {
+      ...item,
+      quantity: edit.quantity.trim() !== '' && quantity > 0 ? quantity : item.quantity,
+      unit: edit.unit || item.unit,
+      estimated_cost: edit.price.trim() !== '' && price >= 0 ? price : item.estimated_cost,
+    }
+  }
+  // Where a corrected price is saved: the store of the shop, or else the one the item is bought at
+  const priceStoreOf = (item: GroceryItem) => {
+    const usual = storeOfItem(item, foodPrices)
+    return boughtStore.trim() || (usual === 'No store yet' ? '' : usual)
+  }
   const boughtNow = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added')
-  const boughtTotal = boughtNow.reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0)
+  const boughtTotal = boughtNow.map(asBought).reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0)
+
+  function handleReceiptRead(read: { lines: ReceiptLine[]; store: string; total: number | null }) {
+    setReceiptFailed(false)
+    const open = needToBuy.filter(i => i.notes !== 'pantry-added')
+    const matched = matchReceipt(read.lines, open)
+    setReceiptRead({ lines: read.lines, choices: matched.map(id => id ?? RECEIPT_ADD), total: read.total })
+    // The receipt's store, as the household names it ("Costco Wholesale" is "Costco")
+    const printed = read.store.trim().toLowerCase()
+    const known = knownStores.filter(known => printed !== '' && (printed.includes(known.toLowerCase()) || known.toLowerCase().includes(printed)))
+    if (!boughtStore.trim() && printed !== '') setBoughtStore(known.sort((a, b) => b.length - a.length)[0] ?? read.store.trim())
+  }
+
+  // The receipt's lines go onto the list: each one taken for an item ticks it
+  // with the amount and price paid; one not on the list is added, ticked
+  async function applyReceipt() {
+    if (!receiptRead) return
+    setApplyingReceipt(true)
+    setReceiptFailed(false)
+    try {
+      const edits = { ...boughtEdits }
+      const toTick: string[] = []
+      let currentListId = list?.id
+      for (const [index, line] of receiptRead.lines.entries()) {
+        const choice = receiptRead.choices[index]
+        if (choice === RECEIPT_SKIP) continue
+        if (choice === RECEIPT_ADD) {
+          const plain = line.plainName.trim()
+          const added = await addManualItem.mutateAsync({
+            listId: currentListId,
+            weekStart,
+            name: plain ? plain.charAt(0).toUpperCase() + plain.slice(1) : line.name,
+            pack: line.price != null ? { quantity: line.quantity, unit: line.unit, cost: line.price, store: boughtStore.trim() || null } : undefined,
+          })
+          currentListId = added.list_id
+          toTick.push(added.id)
+          continue
+        }
+        const item = needToBuy.find(i => i.id === choice)
+        if (!item) continue
+        toTick.push(item.id)
+        edits[item.id] = {
+          ...editOf(item, edits),
+          ...(line.quantity != null && line.unit ? { quantity: String(line.quantity), unit: line.unit } : {}),
+          ...(line.price != null ? { price: String(line.price) } : {}),
+        }
+      }
+      if (toTick.length > 0) {
+        const { error } = await supabase.from('grocery_items').update({ is_checked: true }).in('id', toTick)
+        if (error) throw error
+      }
+      setBoughtEdits(edits)
+      setReceiptRead(null)
+      queryClient.invalidateQueries({ queryKey: ['grocery-items', currentListId] })
+    } catch {
+      setReceiptFailed(true)
+    } finally {
+      setApplyingReceipt(false)
+    }
+  }
 
   async function handleAddToPantry() {
-    const purchased = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added')
+    const purchased = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added').map(asBought)
     if (purchased.length === 0) return
     setReviewingBought(false)
     setPantryStatus('adding')
+    // What was paid and how much, as corrected, kept on the list...
+    const corrected = purchased.filter(item => boughtEdits[item.id])
+    await Promise.all(corrected.map(item => supabase.from('grocery_items').update({ quantity: item.quantity, unit: item.unit, estimated_cost: item.estimated_cost }).eq('id', item.id)))
+    // ...and saved as the item's price where asked (a sale price is not, unless asked)
+    for (const item of corrected) {
+      const store = priceStoreOf(item)
+      if (!boughtEdits[item.id].savePrice || !store || item.estimated_cost == null) continue
+      const sizeFromPrice = foodPrices.find(price => price.food_name.toLowerCase() === item.food_name.toLowerCase() && price.grams_per_unit != null)
+      const gramsEach = item.unit_size != null ? Number(item.unit_size) : sizeFromPrice ? Number(sizeFromPrice.grams_per_unit) : null
+      const eachUnit = (item.unit_size != null ? item.unit_size_unit : sizeFromPrice?.unit_size_unit) === 'ml' ? 'ml' as const : 'g' as const
+      const price = savedFoodPrice({ name: item.food_name, category: item.category, quantity: item.quantity, unit: item.unit, cost: item.estimated_cost, store, gramsEach, eachUnit })
+      if (price) await savePurchasedFoodPrice.mutateAsync({ name: item.food_name, store, packPrice: item.estimated_cost, sourceNote: `${item.food_name} (${price.packSize})`, brand: item.brand ?? undefined, ...price })
+    }
     const validUnits: InventoryUnit[] = ['g', 'kg', 'ml', 'L', 'units']
     // Merge into an existing pantry row of the same food instead of stacking
     // a new row every shopping trip — keeps the inventory list readable.
@@ -423,6 +542,7 @@ export function GroceryPage() {
       .in('id', purchased.map(i => i.id))
     queryClient.invalidateQueries({ queryKey: ['grocery-items', list?.id] })
     setKeepOut([])
+    setBoughtEdits({})
     setUnlabelledBought(unlabelled)
     setPantryStatus('done')
   }
@@ -616,17 +736,68 @@ export function GroceryPage() {
               )}
 
               {/* The ticked items, before they are recorded: all are spent, and each can be kept out of the inventory */}
-              {reviewingBought && boughtNow.length > 0 && (
+              {reviewingBought && (
                 <div className="mt-3" data-testid="bought-review" style={{ border: '1px solid var(--rule-c)', padding: '10px 12px' }}>
                   <div className="eyebrow">Recording {boughtNow.length} as bought</div>
-                  <p style={{ fontSize: 13, marginTop: 2 }}>
-                    <strong>{formatCost(boughtTotal)}</strong> comes off the week's budget for all of them. Untick anything that should not go into the inventory.
+                  {/* The receipt, to tick what was bought and put in what was paid */}
+                  {receiptRead ? (
+                    <div className="mt-2" data-testid="receipt-lines" style={{ border: '1px dashed var(--rule-c)', padding: '8px 10px' }}>
+                      <p style={{ fontSize: 13 }}>The receipt's lines, and what each one is on the list. Change any that are wrong.</p>
+                      <ul className="mt-1" style={{ maxHeight: 300, overflowY: 'auto' }}>
+                        {receiptRead.lines.map((line, index) => (
+                          <li key={index} className="flex items-center gap-2 flex-wrap" style={{ padding: '4px 0', fontSize: 13, borderTop: '1px dashed var(--rule-soft)' }}>
+                            <span className="flex-1 min-w-0">
+                              {line.name}
+                              {line.plainName && <span style={{ color: 'var(--ink-dim)' }}> ({line.plainName})</span>}
+                            </span>
+                            <span className="tnum">{line.price != null ? formatCost(line.price) : '—'}</span>
+                            <select
+                              value={receiptRead.choices[index]}
+                              onChange={e => setReceiptRead(current => current && { ...current, choices: current.choices.map((choice, i) => (i === index ? e.target.value : choice)) })}
+                              aria-label={`What ${line.name} is on the list`}
+                              style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '3px 4px', fontSize: 12, color: 'var(--ink)', maxWidth: '100%' }}
+                            >
+                              <option value={RECEIPT_ADD}>Not on the list: add it</option>
+                              <option value={RECEIPT_SKIP}>Leave it out</option>
+                              {needToBuy.filter(i => i.notes !== 'pantry-added').map(i => <option key={i.id} value={i.id}>{i.food_name}</option>)}
+                            </select>
+                          </li>
+                        ))}
+                      </ul>
+                      {receiptRead.total != null && (
+                        <p className="mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
+                          Receipt total {formatCost(receiptRead.total)}, tax included. The lines come to {formatCost(receiptRead.lines.reduce((sum, line) => sum + (line.price ?? 0), 0))}.
+                        </p>
+                      )}
+                      <div className="flex gap-2 flex-wrap mt-2">
+                        <button type="button" className="btn btn-primary btn-sm" disabled={applyingReceipt} onClick={applyReceipt}>{applyingReceipt ? 'Putting them on…' : 'Tick these off'}</button>
+                        <button type="button" className="btn btn-sm" onClick={() => setReceiptRead(null)}>Cancel</button>
+                      </div>
+                      {receiptFailed && <p role="alert" className="mt-1 text-xs text-red-600">Could not put those on the list. Try again.</p>}
+                    </div>
+                  ) : (
+                    <div className="mt-2">
+                      <ReceiptReader onRead={handleReceiptRead} />
+                    </div>
+                  )}
+                  <label className="flex items-center gap-2 mt-2" style={{ fontSize: 13 }}>
+                    <span style={{ whiteSpace: 'nowrap' }}>Bought at</span>
+                    <SuggestInput value={boughtStore} onValueChange={setBoughtStore} options={knownStores} maxLength={60} placeholder="the store, for saving prices" aria-label="Store bought at" className="flex-1 min-w-0" style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 13, color: 'var(--ink)' }} />
+                  </label>
+                  {boughtNow.length > 0 && (
+                  <p style={{ fontSize: 13, marginTop: 6 }}>
+                    <strong>{formatCost(boughtTotal)}</strong> comes off the week's budget for all of them. Correct how much and the price paid if they differ. Untick anything that should not go into the inventory.
                   </p>
-                  <ul style={{ marginTop: 6, maxHeight: 260, overflowY: 'auto' }}>
+                  )}
+                  <ul style={{ marginTop: 6, maxHeight: 360, overflowY: 'auto' }}>
                     {boughtNow.map(item => {
                       const nonFood = item.category === PHARMACY_CATEGORY
+                      const edit = editOf(item)
+                      const priceChanged = edit.price.trim() !== '' && Number(edit.price) !== (item.estimated_cost ?? -1)
+                      const priceStore = priceStoreOf(item)
+                      const editStyle = { background: 'transparent', border: '1px solid var(--rule-c)', padding: '3px 4px', fontSize: 12, color: 'var(--ink)' }
                       return (
-                        <li key={item.id} style={{ padding: '3px 0', fontSize: 13 }}>
+                        <li key={item.id} style={{ padding: '5px 0', fontSize: 13, borderTop: '1px dashed var(--rule-soft)' }}>
                           <label className="flex items-center gap-2 cursor-pointer">
                             <input
                               type="checkbox"
@@ -636,15 +807,29 @@ export function GroceryPage() {
                               aria-label={`Put ${item.food_name} into the inventory`}
                             />
                             <span className="flex-1 min-w-0">{item.food_name}{nonFood ? ' (medicine: never added)' : item.category === NON_FOOD_CATEGORY ? ' (to household supplies)' : ''}</span>
-                            <span className="tnum" style={{ color: 'var(--ink-dim)' }}>{item.estimated_cost != null ? formatCost(item.estimated_cost) : '—'}</span>
                           </label>
+                          <div className="flex items-center gap-1 mt-1" style={{ paddingLeft: 22 }}>
+                            <input type="number" inputMode="decimal" min={0} step="any" value={edit.quantity} onChange={e => editBought(item, { quantity: e.target.value })} aria-label={`How much ${item.food_name} was bought`} className="mono tnum" style={{ ...editStyle, width: 70 }} />
+                            <select value={edit.unit} onChange={e => editBought(item, { unit: e.target.value })} aria-label={`Unit for ${item.food_name}`} style={editStyle}>
+                              {!BOUGHT_UNITS.includes(edit.unit) && <option value={edit.unit}>{edit.unit || 'unit'}</option>}
+                              {BOUGHT_UNITS.map(unit => <option key={unit} value={unit}>{unit}</option>)}
+                            </select>
+                            <span style={{ marginLeft: 6 }}>$</span>
+                            <input type="number" inputMode="decimal" min={0} step="0.01" value={edit.price} onChange={e => editBought(item, { price: e.target.value })} aria-label={`Price paid for ${item.food_name}`} className="mono tnum" style={{ ...editStyle, width: 80 }} />
+                          </div>
+                          {priceChanged && !nonFood && item.category !== NON_FOOD_CATEGORY && (
+                            <label className="flex items-center gap-2 mt-1" style={{ paddingLeft: 22, fontSize: 12, color: 'var(--ink-soft)' }}>
+                              <input type="checkbox" checked={edit.savePrice} disabled={!priceStore} onChange={e => editBought(item, { savePrice: e.target.checked })} aria-label={`Save the new price of ${item.food_name}`} />
+                              {priceStore ? `Save as its price at ${priceStore} (leave unticked for a sale)` : 'Say the store above to save this as its price'}
+                            </label>
+                          )}
                         </li>
                       )
                     })}
                   </ul>
                   <div className="flex gap-2 flex-wrap mt-2">
                     <button type="button" className="btn btn-sm" onClick={() => setKeepOut(boughtNow.map(item => item.id))}>None into the inventory</button>
-                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddToPantry}>Record as bought</button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={handleAddToPantry} disabled={boughtNow.length === 0}>Record as bought</button>
                     <button type="button" className="btn btn-sm" onClick={() => setReviewingBought(false)}>Not yet</button>
                   </div>
                 </div>
@@ -685,6 +870,11 @@ export function GroceryPage() {
                       className="btn btn-sm"
                     >
                       {pantryStatus === 'adding' ? 'Recording…' : `Record ${pendingPantryCount} as bought…`}
+                    </button>
+                  )}
+                  {pendingPantryCount === 0 && needToBuy.length > 0 && !reviewingBought && (
+                    <button type="button" onClick={() => setReviewingBought(true)} className="btn btn-sm">
+                      Tick off from a receipt…
                     </button>
                   )}
                   {pantryStatus === 'done' && pendingPantryCount === 0 && (

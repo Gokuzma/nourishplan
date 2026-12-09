@@ -713,3 +713,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Each pg_cron run starts a background worker and connection. Every 10 seconds was too much for this small instance, even with a guarded command.
 **Rule:** Never schedule pg_cron more often than once a minute here. For second-level timing, run a once-a-minute job, guarded so it calls the edge function only when work is due in the coming minute. That function waits for each due time itself (see scheduled-tasks `timers`). After adding any cron job, compare REST latency and `cron.job_run_details` durations before and after.
 **Applies to:** `cron.schedule`, scheduled-tasks, any polling or scheduled work in Supabase.
+
+### L-108: An automatic price must never delete a price saved for a store
+**Bug:** Recording items as bought (and any bulk add to the stock with a purchase price) wrote a no-store price under the food's id, then deleted every other price for the same food name stored under a different key. A store price saved by name (`name:caesar dressing` at Superstore) was wiped each time, and stray no-store prices appeared (the chicken and grape tomato ones cleaned up by hand on 2026-12-09).
+**Root cause:** The "newest price wins" clean-up in `useBulkAddInventoryItems` matched on food name and key only, not on store, so it treated a store's saved price as a stale duplicate of the automatic one.
+**Rule:** Any clean-up of `food_prices` triggered by an automatic write must be limited to rows of the same store (the automatic ones are `store = ''`). Saved store prices are only ever changed by an explicit save. When testing a price-saving flow, check the row still exists after the whole flow finishes, not just after the save call.
+**Applies to:** `src/hooks/useInventory.ts` bulk add, `GroceryPage` Record as bought, any future code that writes or prunes `food_prices`.

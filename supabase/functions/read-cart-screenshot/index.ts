@@ -36,6 +36,14 @@ Rules:
 - store: the store the cart belongs to when it is shown. For a delivery app, the store then the app, e.g. "Costco Instacart". Leave out words that only label the cart ("Personal Costco Cart" is the store "Costco"). null when not shown.
 - Use null for anything you cannot read. Do not invent items.`;
 
+// A store receipt, photographed or pasted as text, read line by line to check off the list
+const RECEIPT_RULES = `This is a store RECEIPT (photos of one receipt may overlap: never list a line twice; pasted receipt text is the same). Also return "receipt_total": the final amount paid including tax (number, or null when not shown).
+- One item per product line, food or not. Skip subtotal, total, tax, payment, change, points, savings summaries, bottle deposits, eco fees and bags.
+- name: the line as printed, abbreviations and all ("PC GRP TOMATO 283G"). plain_name: what it is in plain words, abbreviations expanded ("grape tomatoes"). brand: only when clearly printed ("PC" is "President's Choice", "NN" is "No Name", "KS" is "Kirkland Signature").
+- price: the line's total after any discount printed directly under it. "2 @ 4.99" with 9.98 gives quantity 2, unit "units", price 9.98; such a multi-buy line may print just above or below its item.
+- Weighed produce "0.85 kg @ $4.39/kg" gives quantity 0.85, unit "kg". A size in the line (2L, 500G, 12PK) is the amount, as above.
+- store: the store's name from the top of the receipt.`;
+
 interface CartItem {
   name: string;
   plain_name: string | null;
@@ -94,7 +102,10 @@ serve(async (req) => {
   }
 
   try {
-    const { images } = await req.json();
+    const { images, receipt, text } = await req.json();
+    // Receipt text pasted in place of photos
+    const pasted = typeof text === "string" ? text.trim().slice(0, 20000) : "";
+    const isReceipt = receipt === true || pasted !== "";
     const screenshots: { data: string; media_type: string }[] = Array.isArray(images)
       ? images.filter((im) =>
         !!im && typeof im.data === "string" && im.data.length > 0 &&
@@ -102,7 +113,7 @@ serve(async (req) => {
         IMAGE_TYPES.includes(im.media_type)
       ).slice(0, MAX_IMAGES)
       : [];
-    if (screenshots.length === 0) {
+    if (screenshots.length === 0 && pasted === "") {
       return jsonResponse({ success: false, error: "Pick a screenshot first." });
     }
 
@@ -151,7 +162,7 @@ serve(async (req) => {
           model: SMALL_MODEL,
           ...modelParams(SMALL_MODEL),
           max_tokens: 4000,
-          system: SYSTEM_PROMPT,
+          system: isReceipt ? `${SYSTEM_PROMPT}\n\n${RECEIPT_RULES}` : SYSTEM_PROMPT,
           messages: [{
             role: "user",
             content: [
@@ -159,7 +170,7 @@ serve(async (req) => {
                 type: "image",
                 source: { type: "base64", media_type: im.media_type, data: im.data },
               })),
-              { type: "text", text: "List what is being bought." },
+              { type: "text", text: pasted ? `The receipt, pasted as text:\n\n${pasted}\n\nList what was bought.` : isReceipt ? "List what was bought on this receipt." : "List what is being bought." },
             ],
           }],
         }),
@@ -185,7 +196,9 @@ serve(async (req) => {
     }
     const rawStore = (parsed as { store?: unknown }).store;
     const store = typeof rawStore === "string" ? rawStore.replace(/\s+/g, " ").trim().slice(0, 60) : "";
-    return jsonResponse({ success: true, items, store: store || null });
+    const rawTotal = (parsed as { receipt_total?: unknown }).receipt_total;
+    const receiptTotal = isReceipt && typeof rawTotal === "number" && isFinite(rawTotal) && rawTotal > 0 && rawTotal < 10000 ? Math.round(rawTotal * 100) / 100 : null;
+    return jsonResponse({ success: true, items, store: store || null, receiptTotal });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       return jsonResponse({ success: false, error: "That took too long. Try one screenshot at a time." });
