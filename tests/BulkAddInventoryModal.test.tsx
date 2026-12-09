@@ -11,6 +11,7 @@ vi.mock('../src/hooks/useSpendLog', () => ({ useCreateSpendLog: () => ({ mutateA
 vi.mock('../src/utils/receiptImage', () => ({
   MAX_RECEIPT_PHOTOS: 3,
   prepareReceiptImage: async () => ({ data: 'abc', media_type: 'image/jpeg' }),
+  readTurning: async (files: File[], read: (images: unknown[]) => Promise<unknown>) => read(files.map(() => ({ data: 'abc', media_type: 'image/jpeg' }))),
 }))
 
 function typeText(value: string) {
