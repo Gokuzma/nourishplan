@@ -129,7 +129,7 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
       .eq('plan_id', planId)
     if (error || !swaps || swaps.length === 0) return slots
     const recipeIds = [...new Set(swaps.map(swap => swap.recipe_id))]
-    const [ingredientsRes, recipesRes, inventoryRes] = await Promise.all([
+    const [ingredientsRes, recipesRes, inventoryRes, customFoodsRes] = await Promise.all([
       supabase
         .from('recipe_ingredients')
         .select('recipe_id, ingredient_type, ingredient_id, ingredient_name, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g')
@@ -141,13 +141,18 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
         .is('removed_at', null)
         .not('serving_calories', 'is', null)
         .gt('serving_grams', 0),
+      // The house's own foods, for a change to one of them that is not in the stock
+      supabase.from('custom_foods').select('name, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g'),
     ])
     if (ingredientsRes.error || recipesRes.error || inventoryRes.error) return slots
     // What the house knows of a food, per 100 g, from the serving saved on it
     const nutritionOf = (foodName: string): Per100 | null => {
       const name = foodName.trim().toLowerCase()
       const item = (inventoryRes.data ?? []).find(candidate => candidate.food_name.trim().toLowerCase() === name)
-      if (!item || !item.serving_grams) return null
+      if (!item || !item.serving_grams) {
+        const food = (customFoodsRes.data ?? []).find(candidate => candidate.name.trim().toLowerCase() === name)
+        return food ? { calories: Number(food.calories_per_100g ?? 0), protein: Number(food.protein_per_100g ?? 0), fat: Number(food.fat_per_100g ?? 0), carbs: Number(food.carbs_per_100g ?? 0) } : null
+      }
       const per100 = (value: number | null) => ((value ?? 0) / Number(item.serving_grams)) * 100
       return { calories: per100(item.serving_calories), protein: per100(item.serving_protein_g), fat: per100(item.serving_fat_g), carbs: per100(item.serving_carbs_g) }
     }

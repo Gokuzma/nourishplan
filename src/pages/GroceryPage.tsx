@@ -250,7 +250,7 @@ export function GroceryPage() {
   // As the Plan page's "Remaining": the budget less what was spent this week and what is still to buy
   const { data: weekSpend } = useWeeklySpend(householdId, weekStart)
   const spentThisWeek = weekSpend?.totalSpend ?? 0
-  const stillToBuy = Math.max(0, needToBuy.filter(i => !i.is_checked).reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + (list?.fees_logged_at ? 0 : chargesTotal(charges)))
+  const stillToBuy = Math.max(0, needToBuy.filter(i => i.notes !== 'pantry-added').reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + (list?.fees_logged_at ? 0 : chargesTotal(charges)))
   const leftAfterList = weeklyBudget != null ? weeklyBudget - spentThisWeek - stillToBuy : null
   const isOverBudget = weeklyBudget != null && estimatedTotal > weeklyBudget
   const overAmount = weeklyBudget != null ? estimatedTotal - weeklyBudget : 0
