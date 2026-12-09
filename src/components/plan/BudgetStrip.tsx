@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useWeeklySpend } from '../../hooks/useWeeklySpend'
+import { isOffTheList } from '../../utils/missingIngredients'
 import { formatCost } from '../../utils/cost'
 
 interface BudgetStripProps {
@@ -14,9 +15,10 @@ interface BudgetStripProps {
 const SLOTS_PER_WEEK = 28
 
 /**
- * What the household's own shopping list for the week still commits: the items
- * it added itself and has not ticked off, plus the list's fees and tax, less
- * its discounts. Money not spent yet, but spoken for.
+ * What the week's shopping list still commits: everything on it to buy and not
+ * ticked off (from the plan or added by hand), plus the list's fees and tax,
+ * less its discounts. Money not spent yet, but spoken for. The List page
+ * shows the same "left after this list".
  */
 function useListCommitted(householdId: string | undefined, weekStart: string) {
   return useQuery({
@@ -31,12 +33,14 @@ function useListCommitted(householdId: string | undefined, weekStart: string) {
       if (listError) throw listError
       if (!list) return 0
       const [items, charges] = await Promise.all([
-        supabase.from('grocery_items').select('estimated_cost').eq('list_id', list.id).eq('is_manual', true).eq('is_checked', false),
+        supabase.from('grocery_items').select('estimated_cost, notes').eq('list_id', list.id).eq('is_checked', false),
         supabase.from('grocery_list_charges').select('kind, amount').eq('list_id', list.id),
       ])
       if (items.error) throw items.error
       if (charges.error) throw charges.error
-      const itemsCost = (items.data ?? []).reduce((sum, item) => sum + (Number(item.estimated_cost) || 0), 0)
+      // What is to buy: not covered by the stock and not taken off the list
+      const toBuy = (items.data ?? []).filter(item => item.notes !== 'inventory-covered' && !isOffTheList(item.notes))
+      const itemsCost = toBuy.reduce((sum, item) => sum + (Number(item.estimated_cost) || 0), 0)
       // Fees, tax and discounts are recorded as spend at the first checkout
       const chargesCost = list.fees_logged_at ? 0 : (charges.data ?? []).reduce((sum, charge) => sum + (charge.kind === 'discount' ? -Number(charge.amount) : Number(charge.amount)), 0)
       return Math.max(0, itemsCost + chargesCost)
@@ -224,7 +228,7 @@ export function BudgetStrip({ weeklyBudget, weekStart, householdId, onEditBudget
         </div>
         {onList > 0 && (
           <div className="mono" style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginTop: 4 }}>
-            after {formatCost(onList)} on your list
+            after {formatCost(totalSpend)} spent and {formatCost(onList)} still to buy on the list
           </div>
         )}
       </div>

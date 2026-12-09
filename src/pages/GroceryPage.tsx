@@ -16,6 +16,8 @@ import { useSwapGroceryItem } from '../hooks/useSwapGroceryItem'
 import { useMoveToNextWeek } from '../hooks/useMoveToNextWeek'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
+import { useWeeklySpend } from '../hooks/useWeeklySpend'
+import { useCustomFoods } from '../hooks/useCustomFoods'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
 import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, productTitle, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
 
@@ -141,6 +143,9 @@ export function GroceryPage() {
     [pantryItems],
   )
   const { data: foodPrices = [] } = useFoodPrices()
+  // The house's own foods, offered when using something else
+  const { data: customFoods = [] } = useCustomFoods()
+  const ownFoodNames = useMemo(() => customFoods.map(food => food.name), [customFoods])
   // Foods the household already knows, offered while typing a new list item
   const knownStores = useMemo(
     () => [...new Set(foodPrices.map(price => price.store).filter(Boolean))].sort(),
@@ -242,6 +247,11 @@ export function GroceryPage() {
   const pendingPantryCount = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added').length
   const checkedTotal = needToBuy.filter(i => i.is_checked).reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
   const haveTotal = alreadyHave.reduce((s, i) => s + (i.estimated_cost ?? 0), 0)
+  // As the Plan page's "Remaining": the budget less what was spent this week and what is still to buy
+  const { data: weekSpend } = useWeeklySpend(householdId, weekStart)
+  const spentThisWeek = weekSpend?.totalSpend ?? 0
+  const stillToBuy = Math.max(0, needToBuy.filter(i => !i.is_checked).reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + (list?.fees_logged_at ? 0 : chargesTotal(charges)))
+  const leftAfterList = weeklyBudget != null ? weeklyBudget - spentThisWeek - stillToBuy : null
   const isOverBudget = weeklyBudget != null && estimatedTotal > weeklyBudget
   const overAmount = weeklyBudget != null ? estimatedTotal - weeklyBudget : 0
 
@@ -859,6 +869,7 @@ export function GroceryPage() {
                                 stockNames={stockNames}
                                 listNames={[...new Set(needToBuy.filter(other => other.id !== item.id).map(other => other.food_name))]}
                                 saved={savedProducts}
+                                ownFoods={ownFoodNames}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
                                 onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName, prices: { saved: foodPrices, reference: referencePrices } }, { onSuccess: () => setSwappingId(null) })}
@@ -1080,6 +1091,12 @@ export function GroceryPage() {
                 {weeklyBudget != null && (
                   <div className="mono tnum" style={{ fontSize: 10, color: 'var(--ink-dim)', letterSpacing: '0.14em', textTransform: 'uppercase', marginTop: 6 }}>
                     of {formatCost(weeklyBudget)} weekly cap
+                  </div>
+                )}
+                {leftAfterList != null && (
+                  <div className="tnum" data-testid="left-after-list" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 6 }}>
+                    {formatCost(spentThisWeek)} already spent this week · {formatCost(stillToBuy)} still to buy ·{' '}
+                    {leftAfterList < 0 ? `${formatCost(-leftAfterList)} over` : `${formatCost(leftAfterList)} left`}, as on the Plan page
                   </div>
                 )}
               </div>
@@ -1505,6 +1522,8 @@ interface SwapFormProps {
   listNames: string[]
   /** Products with a saved store price (from past orders), with where each was bought. */
   saved: Map<string, string>
+  /** The house's own foods (My Foods). */
+  ownFoods: string[]
   busy: boolean
   failed: boolean
   onSave: (withName: string | null) => void
@@ -1513,12 +1532,14 @@ interface SwapFormProps {
 
 // Something else used for a list item in the recipes it is for this week, or
 // the item left out of them
-function SwapForm({ item, text, onText, stockNames, listNames, saved, busy, failed, onSave, onCancel }: SwapFormProps) {
+function SwapForm({ item, text, onText, stockNames, listNames, saved, ownFoods, busy, failed, onSave, onCancel }: SwapFormProps) {
   const typed = text.trim().toLowerCase()
   const onList = typed !== '' && listNames.some(name => name.toLowerCase() === typed)
   const inHouse = !onList && typed !== '' && stockNames.some(name => name.toLowerCase() === typed)
-  const words = typed.split(/\s+/).filter(Boolean)
-  const found = (names: string[]) => names.filter(name => words.every(word => name.toLowerCase().includes(word)))
+  // Each typed word is found in the name, spaces and dashes aside ("multigrain" finds "Multi-grain")
+  const bare = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const words = typed.split(/\s+/).map(bare).filter(Boolean)
+  const found = (names: string[]) => names.filter(name => words.every(word => bare(name).includes(word)))
   // What is on the list first, then the house, then what was bought before; each name once
   const shown = new Set<string>()
   const listed = (names: string[], where: (name: string) => string) => found(names).map(name => ({ name, where: where(name) }))
@@ -1526,6 +1547,7 @@ function SwapForm({ item, text, onText, stockNames, listNames, saved, busy, fail
     ...listed(listNames, () => 'on the list'),
     ...listed(stockNames, () => 'in stock'),
     ...listed([...saved.keys()], name => saved.get(name) || 'bought before'),
+    ...listed(ownFoods, () => 'your food'),
   ]
     .filter(match => !shown.has(match.name.toLowerCase()) && !!shown.add(match.name.toLowerCase()))
     .slice(0, 10)
@@ -1551,7 +1573,7 @@ function SwapForm({ item, text, onText, stockNames, listNames, saved, busy, fail
       </div>
       {typed !== '' && (
         <p style={{ fontSize: 12, marginTop: 6, color: inHouse ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
-          {onList ? '✓ Already on the list: these recipes use it too' : inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'On the list, in the house, or bought before:' : 'Not on the list or in the stock: it goes on the list to buy'}
+          {onList ? '✓ Already on the list: these recipes use it too' : inHouse ? 'In the stock. It goes on the list to buy; tap "We have it" if there is enough.' : matches.length > 0 ? 'On the list, in the house, bought before or your own foods:' : 'Not on the list or in the stock: it goes on the list to buy'}
         </p>
       )}
       {matches.length > 0 && (
