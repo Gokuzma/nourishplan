@@ -416,6 +416,9 @@ const NAME_NOISE = new Set([
 // Spices where "ground" says nothing: a recipe's "black pepper" is the jar of
 // Ground Black Pepper. Elsewhere it matters (ground beef, ground ginger and
 // fresh ginger, ground mustard and the yellow kind), so it stays.
+// Foods a recipe can ask for by their plain name to mean any kind in the house
+const ANY_KIND = new Set(['bread'])
+
 const GROUND_SPICES = new Set(['black', 'white', 'pepper', 'cumin', 'cinnamon', 'nutmeg', 'cardamom', 'allspice', 'turmeric', 'paprika', 'sumac'])
 
 /**
@@ -493,6 +496,11 @@ export function subtractInventory(
     if (matched.length === 0) {
       const plain = stockName(ingredient.food_name)
       if (plain) matched = inventoryItems.filter(item => item.removed_at === null && stockName(item.food_name) === plain)
+    }
+    // A recipe that asks for any kind ("bread") uses whatever kind is in the house
+    if (matched.length === 0 && ANY_KIND.has(stockName(ingredient.food_name))) {
+      matched = inventoryItems.filter(item => item.removed_at === null &&
+        (isListedProductOf(ingredient.food_name, item.food_name) || isListedProductOf(ingredient.food_name, item.food_name.split(',')[0])))
     }
     // A jar or bag kept by count with no weight entered cannot be weighed
     // against a recipe. When the recipes ask by count too (4 cans), the counts

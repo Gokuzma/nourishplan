@@ -363,6 +363,28 @@ describe('subtractInventory', () => {
     expect(alreadyHave).toHaveLength(0)
   })
 
+  it('takes any bread in the house for a recipe that just says "bread"', () => {
+    const ingredients = [{ food_id: 'bread-id', food_name: 'bread', total_grams: 300 }]
+    const inventory = [
+      makeInventoryItem({ food_id: 'flour-id', food_name: 'Best For Bread Homestyle White Flour', quantity_remaining: 4700, unit: 'g' }),
+      makeInventoryItem({ food_id: 'italian-id', food_name: 'Italian Bread, Multi-grain Sliced', quantity_remaining: 200, unit: 'g' }),
+      makeInventoryItem({ food_id: 'sourdough-id', food_name: 'Sliced Sourdough Bistro Bread', quantity_remaining: 50, unit: 'g' }),
+    ]
+
+    const { needToBuy, alreadyHave } = subtractInventory(ingredients, inventory)
+
+    // The two breads give 250 g; the flour is not bread
+    expect(alreadyHave.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(250)
+    expect(needToBuy.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(50)
+  })
+
+  it('does not take a kind of bread for a recipe that names another', () => {
+    const ingredients = [{ food_id: 'ww-id', food_name: 'whole wheat bread', total_grams: 100 }]
+    const inventory = [makeInventoryItem({ food_id: 'sourdough-id', food_name: 'Sliced Sourdough Bistro Bread', quantity_remaining: 500, unit: 'g' })]
+
+    expect(subtractInventory(ingredients, inventory).needToBuy).toHaveLength(1)
+  })
+
   it('uses stock once: two recipes naming the same food cannot both be covered by it', () => {
     // AI recipes mint their own id for the same ingredient, so each arrives as a separate line
     const ingredients = [
