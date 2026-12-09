@@ -52,6 +52,15 @@ describe('thawNotices', () => {
     expect(thawNotices(soup, breasts, club, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['club'])
   })
 
+  it("knows the recipe's longer name for the same meat, and takes the plain cut over a cooked one", () => {
+    const pulled = [slot(1, 'r8', 'Pulled Pork')]
+    const tenderloin = [ingredient('r8', 'uncooked lean trimmed pork tenderloin')]
+    const frozen = [stock('shredded', 'Shredded Pork Tenderloin', 'freezer'), stock('raw', 'Pork Tenderloin', 'freezer')]
+    expect(thawNotices(pulled, tenderloin, frozen, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['raw'])
+    // A one-word stock name is not taken for every recipe that names it
+    expect(thawNotices(pulled, tenderloin, [stock('pork', 'Pork', 'freezer')], 1, '2026-11-30')).toEqual([])
+  })
+
   it('says how much: the recipe amount times how much is cooked, added up over the meals that need it', () => {
     const twice = [slot(1, 'r1', 'Tacos'), slot(2, 'r1', 'Tacos')]
     const [notice] = thawNotices(twice, ingredients, freezer, 1, '2026-11-30', new Map([['slot-1-r1', 1.5]]))

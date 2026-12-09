@@ -64,7 +64,17 @@ function isSameFood(ingredient: ThawIngredient, item: ThawStock): boolean {
   if (plain === stockName(item.food_name)) return true
   // The store's longer name for it: "Chicken Breast, Club Pack Boneless Skinless" for "boneless, skinless chicken breasts"
   const stockWords = new Set(stockName(item.food_name).split(' '))
-  return plain.split(' ').every(word => stockWords.has(word))
+  if (plain.split(' ').every(word => stockWords.has(word))) return true
+  // ...or the recipe's longer name for it: "uncooked lean trimmed pork tenderloin" for "Pork Tenderloin".
+  // Two words at least, so plain "Pork" is not taken for any pork
+  const ingredientWords = new Set(plain.split(' '))
+  return stockWords.size >= 2 && [...stockWords].every(word => ingredientWords.has(word))
+}
+
+/** How many words of the item's own name the ingredient does not have: "Shredded Pork Tenderloin" is further from "pork tenderloin" than "Pork Tenderloin". */
+function extraWords(ingredient: ThawIngredient, item: ThawStock): number {
+  const ingredientWords = new Set((ingredient.ingredient_name ?? '').toLowerCase().split(/[^a-z]+/))
+  return item.food_name.toLowerCase().split(/[^a-z]+/).filter(word => word && !ingredientWords.has(word)).length
 }
 
 /** The weight of what is left of an item, or null when it is kept by count. */
@@ -107,7 +117,7 @@ export function thawNotices(
       const name = ingredient.ingredient_name ?? ''
       if (categorizeFoodName(name) !== 'Meat & Seafood' || /broth|stock|bouillon|soup|gravy|sauce/i.test(name)) continue
       const held = inStock.filter(item => isSameFood(ingredient, item))
-      const frozen = held.filter(item => item.storage_location === 'freezer')
+      const frozen = held.filter(item => item.storage_location === 'freezer').sort((a, b) => extraWords(ingredient, a) - extraWords(ingredient, b))
       if (frozen.length === 0) continue
       const item = frozen[0]
       const scale = (slot.id ? scaleBySlotId?.get(slot.id) : undefined) ?? 1
