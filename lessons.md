@@ -719,3 +719,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The "newest price wins" clean-up in `useBulkAddInventoryItems` matched on food name and key only, not on store, so it treated a store's saved price as a stale duplicate of the automatic one.
 **Rule:** Any clean-up of `food_prices` triggered by an automatic write must be limited to rows of the same store (the automatic ones are `store = ''`). Saved store prices are only ever changed by an explicit save. When testing a price-saving flow, check the row still exists after the whole flow finishes, not just after the save call.
 **Applies to:** `src/hooks/useInventory.ts` bulk add, `GroceryPage` Record as bought, any future code that writes or prunes `food_prices`.
+
+### L-109: A test run piped into grep does not gate a commit
+**Bug:** `npx vitest run | grep ... ; git add ... && git commit` committed a change with two failing tests: the commit chain only saw the exit status of `grep`, which succeeded on the "FAIL" lines.
+**Root cause:** The test command's exit code was swallowed by the pipe, and the commit was not chained on the tests at all.
+**Rule:** Gate a commit on the test command itself: `npx vitest run > .tmp/vitest.log 2>&1 && git commit ...` (then grep the log), or check the summary for "failed" before committing. Never chain `git commit` after a piped test run.
+**Applies to:** Every commit made from a tool call in this repo.

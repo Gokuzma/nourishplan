@@ -5,6 +5,8 @@ import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useAddSlotSide, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
+import { useInventoryItems } from '../../hooks/useInventory'
+import { useCustomFoods } from '../../hooks/useCustomFoods'
 import type { Recipe } from '../../types/database'
 import { SideWho } from './SideWho'
 
@@ -94,9 +96,9 @@ interface SideFormProps {
   onDone: () => void
 }
 
-/** Adds something to a planned meal: one of the household's recipes, or a typed description with its nutrition. */
+/** Adds something to a planned meal: one of the household's recipes, a food it has or one of its own foods, or a typed description with its nutrition. */
 export function SideForm({ planId, dayIndex, slotName, onDone }: SideFormProps) {
-  const [mode, setMode] = useState<'recipe' | 'typed'>('recipe')
+  const [mode, setMode] = useState<'recipe' | 'food' | 'typed'>('recipe')
 
   return (
     <div className="mt-1 flex flex-col gap-2 rounded-lg border border-accent/30 p-2 font-sans">
@@ -111,6 +113,14 @@ export function SideForm({ planId, dayIndex, slotName, onDone }: SideFormProps) 
         </button>
         <button
           type="button"
+          onClick={() => setMode('food')}
+          aria-pressed={mode === 'food'}
+          className={`text-xs ${mode === 'food' ? 'font-semibold text-text' : 'text-primary underline'}`}
+        >
+          A food we have
+        </button>
+        <button
+          type="button"
           onClick={() => setMode('typed')}
           aria-pressed={mode === 'typed'}
           className={`text-xs ${mode === 'typed' ? 'font-semibold text-text' : 'text-primary underline'}`}
@@ -120,7 +130,9 @@ export function SideForm({ planId, dayIndex, slotName, onDone }: SideFormProps) 
       </div>
       {mode === 'recipe'
         ? <RecipeFields planId={planId} dayIndex={dayIndex} slotName={slotName} onDone={onDone} />
-        : <TypedFields planId={planId} dayIndex={dayIndex} slotName={slotName} onDone={onDone} />}
+        : mode === 'food'
+          ? <FoodFields planId={planId} dayIndex={dayIndex} slotName={slotName} onDone={onDone} />
+          : <TypedFields planId={planId} dayIndex={dayIndex} slotName={slotName} onDone={onDone} />}
     </div>
   )
 }
@@ -200,6 +212,154 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
       </div>
       <p className="text-[11px] text-text/50">
         One serving counts for everyone eating this meal. It is added to the grocery list the next time the list is made.
+      </p>
+    </>
+  )
+}
+
+/** A food to add, with one serving of it as its label gives it. */
+interface FoodChoice {
+  key: string
+  name: string
+  /** "freezer", "my food" */
+  where: string
+  serving: string
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
+/**
+ * Picks a food the house has (the fries in the freezer) or one of its own
+ * foods, by its label's serving: each person has that many servings of it.
+ */
+function FoodFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
+  const { data: inventory = [] } = useInventoryItems()
+  const { data: customFoods = [] } = useCustomFoods()
+  const addSide = useAddSlotSide()
+  const [search, setSearch] = useState('')
+  const [chosen, setChosen] = useState<FoodChoice | null>(null)
+  const [servings, setServings] = useState('1')
+  const [error, setError] = useState<string | null>(null)
+
+  const inStock: FoodChoice[] = inventory
+    .filter(item => item.removed_at === null && Number(item.quantity_remaining) > 0 && !item.is_leftover && item.serving_calories != null)
+    .map(item => ({
+      key: `stock:${item.id}`,
+      name: item.food_name,
+      where: item.storage_location,
+      serving: [item.serving_description, item.serving_grams ? `${Math.round(Number(item.serving_grams))} g` : ''].filter(Boolean).join(', '),
+      calories: Number(item.serving_calories ?? 0),
+      protein: Number(item.serving_protein_g ?? 0),
+      carbs: Number(item.serving_carbs_g ?? 0),
+      fat: Number(item.serving_fat_g ?? 0),
+    }))
+  const stockNames = new Set(inStock.map(food => food.name.toLowerCase()))
+  const ownFoods: FoodChoice[] = customFoods
+    .filter(food => !stockNames.has(food.name.toLowerCase()))
+    .map(food => {
+      const grams = Number(food.serving_grams) > 0 ? Number(food.serving_grams) : 100
+      const per = (value: number | null | undefined) => (Number(value ?? 0) * grams) / 100
+      return {
+        key: `own:${food.id}`,
+        name: food.name,
+        where: 'my food',
+        serving: [food.serving_description, `${Math.round(grams)} ${food.is_liquid ? 'ml' : 'g'}`].filter(Boolean).join(', '),
+        calories: per(food.calories_per_100g),
+        protein: per(food.protein_per_100g),
+        carbs: per(food.carbs_per_100g),
+        fat: per(food.fat_per_100g),
+      }
+    })
+  // Each typed word is found in the name, spaces and dashes aside
+  const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+  const words = search.trim().split(/\s+/).map(bare).filter(Boolean)
+  const matches = words.length === 0 ? inStock : [...inStock, ...ownFoods].filter(food => words.every(word => bare(food.name).includes(word)))
+
+  async function save() {
+    const count = Number(servings)
+    if (!chosen || !(count > 0)) {
+      setError('Say how many servings each person has.')
+      return
+    }
+    setError(null)
+    try {
+      await addSide.mutateAsync({
+        planId, dayIndex, slotName,
+        description: chosen.name.slice(0, 200),
+        calories: Math.round(chosen.calories * count * 10) / 10,
+        protein_g: Math.round(chosen.protein * count * 10) / 10,
+        carbs_g: Math.round(chosen.carbs * count * 10) / 10,
+        fat_g: Math.round(chosen.fat * count * 10) / 10,
+      })
+      onDone()
+    } catch {
+      setError('Could not save. Try again.')
+    }
+  }
+
+  return (
+    <>
+      {chosen ? (
+        <div className="flex flex-col gap-1" data-testid="side-food-chosen">
+          <p className="text-sm text-text">{chosen.name} <span className="text-text/50">({chosen.where})</span></p>
+          <label className="text-xs text-text/70 flex items-center gap-2 flex-wrap">
+            Each person has
+            <input
+              type="number"
+              min={0.25}
+              step={0.25}
+              inputMode="decimal"
+              value={servings}
+              onChange={e => setServings(e.target.value)}
+              aria-label="Servings each person has"
+              className="w-16 px-1 py-1 text-xs rounded border border-accent/30 bg-transparent text-text"
+            />
+            serving{Number(servings) === 1 ? '' : 's'}{chosen.serving ? ` of ${chosen.serving}` : ''}
+          </label>
+          <p className="text-[11px] text-text/50">{Math.round(chosen.calories * (Number(servings) || 0))} kcal each</p>
+          <button type="button" onClick={() => setChosen(null)} className="text-xs text-primary underline text-left">Pick another</button>
+        </div>
+      ) : (
+        <>
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="e.g. fries, peas"
+            aria-label="Food to add to this meal"
+            className={inputClass}
+          />
+          <div className="flex flex-col">
+            {matches.slice(0, MAX_RECIPES_SHOWN).map(food => (
+              <button
+                key={food.key}
+                type="button"
+                onClick={() => { setChosen(food); setServings('1') }}
+                className="text-sm text-text text-left py-1 hover:text-primary"
+              >
+                {food.name} <span className="text-xs text-text/50">· {food.where}</span>
+              </button>
+            ))}
+            {matches.length === 0 && <p className="text-xs text-text/50">Nothing with a label by that name. Try Type one.</p>}
+            {matches.length > MAX_RECIPES_SHOWN && (
+              <p className="text-[11px] text-text/50">{matches.length - MAX_RECIPES_SHOWN} more. Type to narrow them down.</p>
+            )}
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+      <div className="flex gap-3">
+        {chosen && (
+          <button onClick={save} disabled={addSide.isPending} className="text-xs font-semibold text-white bg-primary rounded px-3 py-1.5 disabled:opacity-60">
+            Save
+          </button>
+        )}
+        <button type="button" onClick={onDone} className="text-xs text-text/60">Cancel</button>
+      </div>
+      <p className="text-[11px] text-text/50">
+        Foods with a label, from the stock first, then your own foods. It is not taken off the stock by itself.
       </p>
     </>
   )
