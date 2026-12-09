@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { queryKeys } from '../../lib/queryKeys'
-import type { InventoryItem } from '../../types/database'
+import type { InventoryItem, StorageLocation } from '../../types/database'
 import { ModalCloseButton } from '../ModalCloseButton'
 
 interface SplitItemModalProps {
@@ -16,32 +16,41 @@ interface SplitItemModalProps {
 interface Part {
   name: string
   amount: string
+  place: StorageLocation
 }
+
+const PLACES: { label: string; value: StorageLocation }[] = [
+  { label: 'Fridge', value: 'fridge' },
+  { label: 'Freezer', value: 'freezer' },
+  { label: 'Pantry', value: 'pantry' },
+]
 
 const round2 = (value: number) => Math.round(value * 100) / 100
 
 /**
- * Splits one inventory item into several: a pack bought as one thing that
- * holds different foods (sliced chicken, turkey and ham). Each part becomes
- * its own item with its own name and amount, so each can carry its own
- * nutrition. What was paid is shared between the parts by amount, and a
- * saved price for the pack is carried to each part's name. Portaled to body.
+ * Splits one inventory item into several: portions of the same food kept in
+ * different places (half the chicken in the freezer), or a pack that holds
+ * different foods (sliced chicken, turkey and ham). Each part becomes its own
+ * item with its own name, amount and place. A part keeping the item's name
+ * keeps its nutrition; a renamed part gets its own. What was paid is shared
+ * between the parts by amount, and a saved price for the pack is carried to
+ * each new name. A part left without an amount is skipped. Portaled to body.
  */
 export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
-  const third = round2(Number(item.quantity_remaining) / 3)
+  const half = round2(Number(item.quantity_remaining) / 2)
   const [parts, setParts] = useState<Part[]>([
-    { name: '', amount: String(third) },
-    { name: '', amount: String(third) },
-    { name: '', amount: String(round2(Number(item.quantity_remaining) - 2 * third)) },
+    { name: item.food_name, amount: String(half), place: item.storage_location },
+    { name: item.food_name, amount: String(round2(Number(item.quantity_remaining) - half)), place: item.storage_location },
   ])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const filled = parts.filter(part => part.name.trim() !== '' || part.amount.trim() !== '')
+  const filled = parts.filter(part => Number(part.amount) > 0)
+  const sameFood = (name: string) => name.trim().toLowerCase() === item.food_name.trim().toLowerCase()
   const valid = filled.length >= 2 && filled.every(part => part.name.trim() !== '' && Number(part.amount) > 0)
   const total = round2(filled.reduce((sum, part) => sum + (Number(part.amount) || 0), 0))
   const setPart = (index: number, next: Partial<Part>) =>
@@ -60,7 +69,25 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
       unit: item.unit,
       unit_size: item.unit_size ?? null,
       unit_size_unit: item.unit_size_unit ?? null,
-      storage_location: item.storage_location,
+      storage_location: part.place,
+      // The same food keeps what is known about it
+      ...(sameFood(part.name) ? {
+        food_id: item.food_id,
+        serving_grams: item.serving_grams,
+        serving_description: item.serving_description,
+        serving_unit: item.serving_unit,
+        serving_calories: item.serving_calories,
+        serving_protein_g: item.serving_protein_g,
+        serving_carbs_g: item.serving_carbs_g,
+        serving_fat_g: item.serving_fat_g,
+        serving_fiber_g: item.serving_fiber_g,
+        serving_sugar_g: item.serving_sugar_g,
+        serving_sodium_mg: item.serving_sodium_mg,
+        serving_micronutrients: item.serving_micronutrients,
+        nutrition_source: item.nutrition_source,
+        servings_per_unit: item.servings_per_unit,
+        piece_grams: item.piece_grams,
+      } : {}),
       is_opened: item.is_opened,
       purchased_at: item.purchased_at,
       expires_at: item.expires_at,
@@ -87,7 +114,7 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
       .limit(1)
     const packPrice = packPrices?.[0]
     if (packPrice) {
-      for (const part of filled) {
+      for (const part of filled.filter(part => !sameFood(part.name))) {
         const name = part.name.trim()
         const { id: _id, created_at: _created, updated_at: _updated, ...rest } = packPrice
         // Already priced under that name at that store: left as it is
@@ -114,7 +141,7 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
           <ModalCloseButton onClose={onClose} />
           <h3 className="font-semibold text-text font-sans">Split {item.food_name}</h3>
           <p className="text-xs text-text/60 font-sans mt-1">
-            For a pack with different foods in it. Each part becomes its own item; you have {round2(Number(item.quantity_remaining))} {item.unit} to share out.
+            Into portions kept in different places, or a pack with different foods in it (rename each part). You have {round2(Number(item.quantity_remaining))} {item.unit} to share out; a part left at 0 is skipped.
           </p>
         </div>
         <div className="overflow-y-auto flex-1 p-4 flex flex-col gap-2">
@@ -142,9 +169,17 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
                 style={fieldStyle}
               />
               <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }}>{item.unit}</span>
+              <select
+                value={part.place}
+                onChange={event => setPart(index, { place: event.target.value as StorageLocation })}
+                aria-label={`Where part ${index + 1} goes`}
+                style={fieldStyle}
+              >
+                {PLACES.map(place => <option key={place.value} value={place.value}>{place.label}</option>)}
+              </select>
             </div>
           ))}
-          <button type="button" className="text-xs text-text/60 underline self-start" onClick={() => setParts(current => [...current, { name: '', amount: '' }])}>
+          <button type="button" className="text-xs text-text/60 underline self-start" onClick={() => setParts(current => [...current, { name: item.food_name, amount: '', place: item.storage_location }])}>
             + another part
           </button>
           <p className="text-xs font-sans" style={{ color: Math.abs(total - Number(item.quantity_remaining)) > 0.01 ? 'var(--tomato)' : 'var(--ink-soft)' }}>
@@ -152,7 +187,7 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
             {Math.abs(total - Number(item.quantity_remaining)) > 0.01 ? `, not the ${round2(Number(item.quantity_remaining))} ${item.unit} you have. That is fine if it is what is there.` : '.'}
           </p>
           <p className="text-xs text-text/50 font-sans">
-            The brand, place, dates and what was paid carry over (the price shared by amount). Nutrition does not: add each part's own by editing it.
+            The brand, dates and what was paid carry over (the price shared by amount). A part keeping the name keeps its nutrition; a renamed part needs its own, added by editing it.
           </p>
           {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
         </div>
