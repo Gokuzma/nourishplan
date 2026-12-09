@@ -10,6 +10,8 @@ import { slotLabel } from '../../utils/slotStates'
 interface PlanChatPanelProps {
   planId: string
   weekStart: string
+  /** How many times each slot's recipe is made, as the plan portions it, so amounts for the week can be answered */
+  cookScaleBySlotId?: Map<string, number>
   onClose: () => void
 }
 
@@ -28,7 +30,7 @@ function changeKey(messageId: string, change: PlanChatChange): string {
  * may suggest specific slot changes; nothing on the plan changes until one is
  * accepted here.
  */
-export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps) {
+export function PlanChatPanel({ planId, weekStart, cookScaleBySlotId, onClose }: PlanChatPanelProps) {
   const { data: messages = [] } = usePlanChatMessages(planId)
   const sendChat = useSendPlanChat()
   const assignSlot = useAssignSlot()
@@ -51,7 +53,7 @@ export function PlanChatPanel({ planId, weekStart, onClose }: PlanChatPanelProps
     if (!message || sendChat.isPending) return
     setSendError(null)
     try {
-      await sendChat.mutateAsync({ planId, message })
+      await sendChat.mutateAsync({ planId, message, cookScales: cookScaleBySlotId ? Object.fromEntries(cookScaleBySlotId) : undefined })
       setDraft('')
     } catch (err) {
       setSendError(err instanceof Error && err.message ? err.message : 'The planner could not answer just now. Try again in a moment.')

@@ -1344,7 +1344,7 @@ export function PlanGrid({
       )}
 
       {chatOpen && (
-        <PlanChatPanel planId={planId} weekStart={weekStart} onClose={() => setChatOpen(false)} />
+        <PlanChatPanel planId={planId} weekStart={weekStart} cookScaleBySlotId={cookScaleBySlotId} onClose={() => setChatOpen(false)} />
       )}
 
       {/* A planned meal's recipe, shown without leaving the plan */}

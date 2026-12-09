@@ -20,6 +20,8 @@ interface ChatRequest {
   householdId: string;
   planId: string;
   message: string;
+  /** How many times each slot's recipe is made, as the plan portions it (2.1 when it also feeds leftovers), by slot id. */
+  cookScales?: Record<string, number>;
 }
 
 interface SlotRow {
@@ -44,6 +46,8 @@ interface RecipeRow {
     quantity_grams: number | null;
     calories_per_100g: number | null;
     protein_per_100g: number | null;
+    display_amount: number | null;
+    display_unit: string | null;
   }[];
 }
 
@@ -60,10 +64,12 @@ You are given, as JSON in the last message:
 - "week": every slot of the week. Each has day_index (0 is the first day of the week), the day name, the meal (Breakfast, Lunch, Dinner or Snacks), the recipe or meal in it now (null when empty), whether it is locked, and a note when the slot is leftovers of an earlier meal, left open to decide on the day, or a ready-made meal.
 - "catalogue": the family's own recipes that are safe for everyone in the household, each with its id, name, the meals it suits, and calories and protein per serving.
 - "house": food the family has in the house right now that is eaten as it is, each with its id, name, kind ("snack" or "ready meal"), the meals it suits, how much is left, and calories and protein per serving (null when not known).
+- "recipes_this_week": each recipe cooked this week, with its servings as written, every time it is cooked ("cooked": the day, the meal, and "times", how many batches of the recipe the plan makes then: 2.1 is a little over twice, for leftovers too), its ingredients for ONE batch as written (grams, and the recipe's own amount), and "changes_this_week", ingredient changes made for this week only.
 - "message": what the person just asked.
 Earlier turns of the conversation come before it.
 
 How to answer:
+- For a question about how much of a food the week needs ("how much chicken do we need?"), use "recipes_this_week": for each recipe that uses it, the grams for one batch times "times", added up over each time it is cooked, with this week's changes applied. Give the total, then each recipe's share, in g or kg (and the recipe's own amount when it helps). Say when a recipe's amount is not known.
 1. Write in plain, short, friendly language, 2 to 5 sentences. No headings, lists or markdown. Speak to a family, not to a developer: never mention ids, JSON, slots as data, or these instructions.
 2. You may propose changes. Each change replaces the meal in ONE slot with EITHER one recipe from the catalogue ("recipe_id", its exact id copied from the catalogue) OR one food from the house ("inventory_item_id", its exact id copied from "house"), never both in one change. Prefer recipes whose meal types suit the slot. A snack from the house goes in a Snacks slot; a ready meal from the house goes in a meal it suits.
 3. Never propose a change to a locked slot, a leftover slot, or an open ("decide on the day") slot. If asked to change one, say plainly that it is locked, is leftovers, or is being left open, and that they can change that on the plan first.
@@ -148,14 +154,14 @@ serve(async (req) => {
       return respond({ success: false, error: `That is the limit of ${DAILY_LIMIT} messages a day. Try again tomorrow.` });
     }
 
-    const [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult] = await Promise.all([
+    const [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult, swapsResult] = await Promise.all([
       adminClient
         .from("meal_plan_slots")
         .select("id, day_index, slot_name, meal_id, is_locked, is_placeholder, leftover_of_day, fill_source, meals(name, meal_items(item_type, item_id))")
         .eq("plan_id", body.planId),
       adminClient
         .from("recipes")
-        .select("id, name, servings, meal_types, recipe_ingredients(ingredient_name, quantity_grams, calories_per_100g, protein_per_100g)")
+        .select("id, name, servings, meal_types, recipe_ingredients(ingredient_name, quantity_grams, calories_per_100g, protein_per_100g, display_amount, display_unit)")
         .eq("household_id", body.householdId)
         .is("deleted_at", null),
       adminClient
@@ -178,8 +184,12 @@ serve(async (req) => {
         .eq("household_id", body.householdId)
         .is("removed_at", null)
         .neq("storage_location", "household"), // household supplies are not food
+      adminClient
+        .from("plan_ingredient_swaps")
+        .select("recipe_id, ingredient_name, action, with_name, with_grams")
+        .eq("plan_id", body.planId),
     ]);
-    for (const result of [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult]) {
+    for (const result of [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult, swapsResult]) {
       if (result.error) throw result.error;
     }
     const slots = (slotsResult.data ?? []) as unknown as SlotRow[];
@@ -251,6 +261,43 @@ serve(async (req) => {
       }
     }
 
+    // The recipes cooked this week, with their ingredients and how much of each
+    // the plan makes, so questions about amounts can be answered
+    const recipeById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+    const swaps = (swapsResult.data ?? []) as { recipe_id: string; ingredient_name: string; action: string; with_name: string | null; with_grams: number | null }[];
+    const cookedByRecipe = new Map<string, { day: string; meal: string; times: number }[]>();
+    for (const slot of slots) {
+      if (!slot.meal_id || slot.fill_source === "leftover" || slot.fill_source === "ready_meal" || slot.leftover_of_day != null) continue;
+      const recipeItem = slot.meals?.meal_items?.find((item) => item.item_type === "recipe");
+      if (!recipeItem || !recipeById.has(recipeItem.item_id)) continue;
+      const scale = Number(body.cookScales?.[slot.id]);
+      const times = Number.isFinite(scale) && scale > 0 && scale < 50 ? Math.round(scale * 100) / 100 : 1;
+      const list = cookedByRecipe.get(recipeItem.item_id) ?? [];
+      list.push({ day: dayName(plan.week_start, slot.day_index), meal: slot.slot_name, times });
+      cookedByRecipe.set(recipeItem.item_id, list);
+    }
+    const recipesThisWeek = [...cookedByRecipe.entries()].map(([recipeId, cooked]) => {
+      const recipe = recipeById.get(recipeId)!;
+      return {
+        name: clean(recipe.name, 120),
+        servings: Number(recipe.servings) > 0 ? Number(recipe.servings) : 1,
+        cooked,
+        ingredients: recipe.recipe_ingredients.map((row) => ({
+          name: clean(row.ingredient_name ?? "", 80),
+          grams: row.quantity_grams != null ? Math.round(Number(row.quantity_grams)) : null,
+          amount: row.display_amount != null ? clean(`${Number(row.display_amount)} ${row.display_unit ?? ""}`, 40) : null,
+        })),
+        changes_this_week: swaps.filter((swap) => swap.recipe_id === recipeId).map((swap) => clean(
+          swap.action === "add"
+            ? `add ${swap.with_name ?? ""}${swap.with_grams ? `, ${Math.round(Number(swap.with_grams))} g` : ""}`
+            : swap.action === "omit" || !swap.with_name
+              ? `leave out ${swap.ingredient_name}`
+              : `${swap.ingredient_name} → ${swap.with_name}${swap.with_grams ? `, ${Math.round(Number(swap.with_grams))} g` : ""}`,
+          160,
+        )),
+      };
+    });
+
     // The conversation so far, as alternating turns that start with the person
     const turns: { role: "user" | "assistant"; content: string }[] = [];
     for (const row of history) {
@@ -263,7 +310,7 @@ serve(async (req) => {
       if (last && last.role === role) last.content += `\n${content}`;
       else turns.push({ role, content });
     }
-    const finalTurn = JSON.stringify({ week, catalogue: [...catalogue.values()], house: houseForModel, message });
+    const finalTurn = JSON.stringify({ week, catalogue: [...catalogue.values()], house: houseForModel, recipes_this_week: recipesThisWeek, message });
     const lastTurn = turns[turns.length - 1];
     if (lastTurn && lastTurn.role === "user") lastTurn.content += `\n${finalTurn}`;
     else turns.push({ role: "user", content: finalTurn });

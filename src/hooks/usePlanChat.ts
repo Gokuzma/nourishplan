@@ -56,9 +56,9 @@ export function useSendPlanChat() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (params: { planId: string; message: string }) => {
+    mutationFn: async (params: { planId: string; message: string; cookScales?: Record<string, number> }) => {
       const { data, error } = await supabase.functions.invoke('plan-chat', {
-        body: { householdId, planId: params.planId, message: params.message },
+        body: { householdId, planId: params.planId, message: params.message, cookScales: params.cookScales },
       })
       if (error) throw error
       if (!data?.success) throw new Error(data?.error ?? 'The planner could not answer just now. Try again in a moment.')
