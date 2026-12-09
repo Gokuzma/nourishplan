@@ -7,6 +7,7 @@ import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { usePlanExtras, useUpdatePlanExtra } from '../hooks/usePlanExtras'
+import { startBy } from '../utils/startBy'
 import { isCookedSlot, isOpenSlot, slotRecipeId } from '../utils/slotStates'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
@@ -491,7 +492,22 @@ export function HomePage() {
   const whoAndHowMuch = (slot: (typeof allSlots)[number]) => {
     const who = eatersAndAmount(slot)
     const sides = withTheMeal(slot)
-    return who || sides ? <>{who}{sides}</> : null
+    const start = startLine(slot)
+    return who || sides || start ? <>{start}{who}{sides}</> : null
+  }
+  // A long cook (a slow cooker) to start in good time for its meal
+  const startLine = (slot: (typeof allSlots)[number]) => {
+    const recipeId = slotRecipeId(slot)
+    if (!recipeId || !isCookedSlot(slot) || slot.make_day_before || isCookedAlready(slot)) return null
+    const when = startBy(allRecipes.find(recipe => recipe.id === recipeId)?.instructions, slot.slot_name)
+    if (!when) return null
+    const hours = Math.floor(when.totalMinutes / 60)
+    const minutes = when.totalMinutes % 60
+    return (
+      <div data-testid="start-by" style={{ marginTop: 6, fontSize: 13, color: 'var(--tomato)' }}>
+        Start by {when.start}: about {hours} h{minutes > 0 ? ` ${minutes} min` : ''} in all, for {slot.slot_name.toLowerCase()} at {when.eatAt}
+      </div>
+    )
   }
   // What was added to the meal (a protein shake), with the people having it
   const withTheMeal = (slot: (typeof allSlots)[number]) => {
@@ -739,9 +755,10 @@ export function HomePage() {
       <Rule />
       <div className="py-2">
         {tomorrowSlots.map(slot => (
-          <div key={slot.id} className="flex items-baseline gap-2" style={{ padding: '4px 0', fontSize: 14 }}>
+          <div key={slot.id} className="flex items-baseline gap-2 flex-wrap" style={{ padding: '4px 0', fontSize: 14 }}>
             <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', minWidth: 70 }}>{slot.slot_name}</span>
             <span>{mealTitle(slot)}</span>
+            {startLine(slot) && <div style={{ flexBasis: '100%', paddingLeft: 78 }}>{startLine(slot)}</div>}
           </div>
         ))}
       </div>
