@@ -445,7 +445,7 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
                               ? 'left out'
                               : swap.with_recipe_id
                                 ? `made from scratch: ${swap.with_name} (${batchText((swap.scratch_batches ?? 1) * scale)})`
-                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}`}
+                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}${swap.auto ? ' (from the house)' : ''}`}
                           </span>
                         )}
                       </span>

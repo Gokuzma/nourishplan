@@ -2201,6 +2201,7 @@ export type Database = {
         Row: {
           action: string
           at_scale?: number | null
+          auto: boolean
           created_at: string
           created_by: string | null
           household_id: string
@@ -2219,6 +2220,7 @@ export type Database = {
         Insert: {
           action: string
           at_scale?: number | null
+          auto?: boolean
           created_at?: string
           created_by?: string | null
           household_id: string
@@ -2237,6 +2239,7 @@ export type Database = {
         Update: {
           action?: string
           at_scale?: number | null
+          auto?: boolean
           created_at?: string
           created_by?: string | null
           household_id?: string

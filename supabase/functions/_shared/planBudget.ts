@@ -1,4 +1,5 @@
-import { basicCovering, stockName } from "./foodNames.ts";
+import { basicCovering, isSameProduct, stockName } from "./foodNames.ts";
+import { closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
 
 // What meals cost to buy: the price of the ingredients the household still
 // needs after what is already in the house. Follows the grocery list's rules
@@ -67,6 +68,18 @@ export interface Stock {
   unweighed: Set<string>;
   // The always-on-hand basics that are switched on
   basics: Basic[];
+  // Each stockName's product name as the house has it ("ReaLemon Lemon Juice")
+  names: Map<string, string>;
+}
+
+// A food the planner used from the house in place of the one a recipe names:
+// the same food under its brand name is not a swap, a close stand-in is.
+export interface StockSwap {
+  // The ingredient as the recipe names it
+  from: string;
+  // The product in the house used instead
+  to: string;
+  recipeIds: string[];
 }
 
 // A weight of meat is not taken on trust from a count: 5 sausages may not be
@@ -98,8 +111,10 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
   const byId = new Map<string, number>();
   const byName = new Map<string, number>();
   const unweighed = new Set<string>();
+  const names = new Map<string, string>();
   for (const item of items) {
     const name = stockName(item.food_name);
+    if (name && !names.has(name) && Number(item.quantity_remaining) > 0) names.set(name, item.food_name.trim());
     const grams = gramsOf(Number(item.quantity_remaining), item.unit, item.unit_size ?? gramsEach.get(item.food_name.trim().toLowerCase().replace(/s$/, "")));
     if (grams === null) {
       if (name && Number(item.quantity_remaining) > 0 && !MEAT.test(name)) unweighed.add(name);
@@ -109,13 +124,58 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
     if (item.food_id) byId.set(item.food_id, (byId.get(item.food_id) ?? 0) + grams);
     if (name) byName.set(name, (byName.get(name) ?? 0) + grams);
   }
-  return { byId, byName, unweighed, basics: basics.filter((basic) => basic.on_hand) };
+  return { byId, byName, unweighed, basics: basics.filter((basic) => basic.on_hand), names };
 }
 
 export interface CostedMeal {
   ingredients: PricedIngredient[];
   // Share of the recipe as written: 1 is a full table with nothing extra.
   scale: number;
+  // The recipe, so a swap can be put on it
+  recipe_id?: string;
+}
+
+// The products in the house that can stand for a food the recipe names, best
+// first: the same food under a brand name, then close stand-ins. Worked out
+// once per stock (stockAfter keeps the same names map).
+const matchCache = new WeakMap<Map<string, string>, Map<string, { key: string; swap: boolean }[]>>();
+function houseMatches(stock: Stock, label: string): { key: string; swap: boolean }[] {
+  let cache = matchCache.get(stock.names);
+  if (!cache) {
+    cache = new Map();
+    matchCache.set(stock.names, cache);
+  }
+  const own = stockName(label);
+  const cached = cache.get(own);
+  if (cached) return cached;
+  const found: { key: string; swap: boolean }[] = [];
+  const seen = new Set<string>([own]);
+  for (const [key, product] of stock.names) {
+    if (!seen.has(key) && isSameProduct(label, product)) {
+      found.push({ key, swap: false });
+      seen.add(key);
+    }
+  }
+  for (const close of closeSwapsFor(label)) {
+    for (const [key, product] of stock.names) {
+      if (!seen.has(key) && (key === close || isSameProduct(close, product))) {
+        found.push({ key, swap: true });
+        seen.add(key);
+      }
+    }
+  }
+  cache.set(own, found);
+  return found;
+}
+
+function suggestedFrom(stock: Stock, label: string, available: (key: string) => boolean): string[] {
+  const out: string[] = [];
+  for (const other of suggestedSwapsFor(label)) {
+    for (const [key, product] of stock.names) {
+      if ((key === other || isSameProduct(other, product)) && available(key) && !out.includes(product)) out.push(product);
+    }
+  }
+  return out;
 }
 
 // Dollars to buy for the given meals together.
@@ -143,8 +203,17 @@ export function stockAfter(meals: CostedMeal[], stock: Stock): Stock {
 // Each food's need is summed across the meals first, and stock is used up as
 // it is claimed, so two meals (or two recipes naming the same food) cannot
 // both count the same stock.
-function claimStock(meals: CostedMeal[], stock: Stock): { dollars: number; left: Stock; short: { name: string; grams: number }[] } {
-  const needs = new Map<string, { id: string | null; name: string; label: string; grams: number; costPer100g: number | null }>();
+interface Claim {
+  dollars: number;
+  left: Stock;
+  short: { name: string; grams: number }[];
+  swaps: StockSwap[];
+  // Bigger swaps the house could make for what is still short: offered, not made
+  suggested: { from: string; to: string[]; recipeIds: string[] }[];
+}
+
+function claimStock(meals: CostedMeal[], stock: Stock): Claim {
+  const needs = new Map<string, { id: string | null; name: string; label: string; grams: number; costPer100g: number | null; recipeIds: Set<string> }>();
   for (const meal of meals) {
     if (!(meal.scale > 0)) continue;
     for (const ing of meal.ingredients) {
@@ -154,8 +223,9 @@ function claimStock(meals: CostedMeal[], stock: Stock): { dollars: number; left:
       const name = stockName(label);
       const key = name || ing.ingredient_id || "";
       if (!key) continue;
-      const need = needs.get(key) ?? { id: ing.ingredient_id, name, label, grams: 0, costPer100g: null };
+      const need = needs.get(key) ?? { id: ing.ingredient_id, name, label, grams: 0, costPer100g: null, recipeIds: new Set<string>() };
       need.grams += ing.quantity_grams * meal.scale;
+      if (meal.recipe_id) need.recipeIds.add(meal.recipe_id);
       if (need.costPer100g === null) need.costPer100g = ing.cost_per_100g;
       needs.set(key, need);
     }
@@ -164,6 +234,8 @@ function claimStock(meals: CostedMeal[], stock: Stock): { dollars: number; left:
   const leftById = new Map(stock.byId);
   const leftByName = new Map(stock.byName);
   const short: { name: string; grams: number }[] = [];
+  const swaps: StockSwap[] = [];
+  const stillShort: { label: string; grams: number; recipeIds: Set<string> }[] = [];
   let dollars = 0;
   for (const need of needs.values()) {
     // A jar with no size entered is in the house and covers the need
@@ -173,17 +245,66 @@ function claimStock(meals: CostedMeal[], stock: Stock): { dollars: number; left:
       need.id ? leftById.get(need.id) ?? 0 : 0,
       need.name ? leftByName.get(need.name) ?? 0 : 0,
     );
-    const used = Math.min(available, need.grams);
+    let used = Math.min(available, need.grams);
     if (need.id && leftById.has(need.id)) leftById.set(need.id, Math.max(0, (leftById.get(need.id) ?? 0) - used));
     if (need.name && leftByName.has(need.name)) leftByName.set(need.name, Math.max(0, (leftByName.get(need.name) ?? 0) - used));
+    // Still short: the same food under a brand name, then a close stand-in
+    if (need.grams - used >= 1 && need.label) {
+      for (const match of houseMatches(stock, need.label)) {
+        if (need.grams - used < 1) break;
+        let took = 0;
+        if (stock.unweighed.has(match.key)) {
+          took = need.grams - used;
+        } else {
+          const there = leftByName.get(match.key) ?? 0;
+          took = Math.min(there, need.grams - used);
+          if (took > 0) leftByName.set(match.key, there - took);
+        }
+        if (took <= 0) continue;
+        used += took;
+        if (match.swap) swaps.push({ from: need.label, to: stock.names.get(match.key) ?? match.key, recipeIds: [...need.recipeIds] });
+      }
+    }
     dollars += ((need.grams - used) / 100) * (need.costPer100g ?? 0);
     // Under a gram short is rounding, not a missing food
-    if (need.grams - used >= 1) short.push({ name: need.label || need.name, grams: need.grams - used });
+    if (need.grams - used >= 1) {
+      short.push({ name: need.label || need.name, grams: need.grams - used });
+      stillShort.push(need);
+    }
   }
-  return { dollars, left: { ...stock, byId: leftById, byName: leftByName }, short };
+  const suggested: Claim["suggested"] = [];
+  for (const need of stillShort) {
+    if (!need.label) continue;
+    const to = suggestedFrom(stock, need.label, (key) => stock.unweighed.has(key) || (leftByName.get(key) ?? 0) >= need.grams);
+    if (to.length > 0) suggested.push({ from: need.label, to, recipeIds: [...need.recipeIds] });
+  }
+  return { dollars, left: { ...stock, byId: leftById, byName: leftByName }, short, swaps, suggested };
+}
+
+// The close swaps the house makes for the given meals, and the bigger swaps it
+// could make for what is still short.
+export function swapsOf(meals: CostedMeal[], stock: Stock): { swaps: StockSwap[]; suggested: Claim["suggested"] } {
+  const claim = claimStock(meals, stock);
+  return { swaps: claim.swaps, suggested: claim.suggested };
 }
 
 // What the given meals together still need that the house does not have.
 export function shortOf(meals: CostedMeal[], stock: Stock): { name: string; grams: number }[] {
   return claimStock(meals, stock).short;
+}
+
+// The always-on-hand basics the given meals use, each with the recipes that use it.
+export function basicsUsedBy(meals: CostedMeal[], stock: Stock): { name: string; recipeIds: string[] }[] {
+  const used = new Map<string, Set<string>>();
+  for (const meal of meals) {
+    if (!(meal.scale > 0)) continue;
+    for (const ing of meal.ingredients) {
+      const basic = basicCovering(stock.basics, ing.ingredient_name);
+      if (!basic) continue;
+      const recipes = used.get(basic.name) ?? new Set<string>();
+      if (meal.recipe_id) recipes.add(meal.recipe_id);
+      used.set(basic.name, recipes);
+    }
+  }
+  return [...used].map(([name, recipes]) => ({ name, recipeIds: [...recipes] })).sort((a, b) => a.name.localeCompare(b.name));
 }

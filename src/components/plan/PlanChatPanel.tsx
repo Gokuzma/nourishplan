@@ -30,6 +30,9 @@ function changeKey(messageId: string, change: PlanChatChange): string {
  * may suggest specific slot changes; nothing on the plan changes until one is
  * accepted here.
  */
+// A ready question: the always-on-hand basics the week's meals take as in the house, and the swaps made
+const BASICS_AND_SWAPS_QUESTION = 'Which always-on-hand basics do this week\'s meals use, and what swaps were made?'
+
 export function PlanChatPanel({ planId, weekStart, cookScaleBySlotId, onClose }: PlanChatPanelProps) {
   const { data: messages = [] } = usePlanChatMessages(planId)
   const sendChat = useSendPlanChat()
@@ -48,13 +51,13 @@ export function PlanChatPanel({ planId, weekStart, cookScaleBySlotId, onClose }:
     if (list) list.scrollTop = list.scrollHeight
   }, [messages.length, sendChat.isPending])
 
-  async function send() {
-    const message = draft.trim()
+  async function send(asked?: string) {
+    const message = (asked ?? draft).trim()
     if (!message || sendChat.isPending) return
     setSendError(null)
     try {
       await sendChat.mutateAsync({ planId, message, cookScales: cookScaleBySlotId ? Object.fromEntries(cookScaleBySlotId) : undefined })
-      setDraft('')
+      if (!asked) setDraft('')
     } catch (err) {
       setSendError(err instanceof Error && err.message ? err.message : 'The planner could not answer just now. Try again in a moment.')
     }
@@ -209,13 +212,21 @@ export function PlanChatPanel({ planId, weekStart, cookScaleBySlotId, onClose }:
             />
             <button
               type="button"
-              onClick={send}
+              onClick={() => send()}
               disabled={sendChat.isPending || !draft.trim()}
               className="btn btn-sm"
             >
               Send
             </button>
           </div>
+          <button
+            type="button"
+            className="btn btn-sm self-start"
+            disabled={sendChat.isPending}
+            onClick={() => send(BASICS_AND_SWAPS_QUESTION)}
+          >
+            Basics and swaps this week
+          </button>
           <p className="text-xs text-text/50">Nothing changes on the plan until you accept it.</p>
         </div>
       </div>

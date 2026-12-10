@@ -91,3 +91,30 @@ export function basicCovering<T extends { name: string; on_hand: boolean }>(basi
   const covering = parts.map(part => on.find(basic => isBasicFor(basic.name, part)))
   return covering.every(Boolean) ? covering[0] : undefined
 }
+
+// Words that make a product a different food from the plain one: Ground Ginger
+// is not ginger, Garlic Sauce is not garlic, Gram Flour is not flour.
+const KIND_WORDS = new Set([
+  'ground', 'dried', 'powder', 'powdered', 'paste', 'sauce', 'seasoning', 'pickled', 'pickle', 'smoked', 'sliced', 'deli',
+  'breaded', 'gram', 'besan', 'almond', 'coconut', 'rice', 'oat', 'corn', 'chickpea', 'gluten', 'free', 'sweetened', 'unsweetened',
+  'flavoured', 'flavored', 'instant', 'protein', 'mix', 'blend', 'bar', 'chip', 'cracker', 'dressing', 'dip', 'soup', 'extract',
+  'flake', 'seed', 'stick', 'syrup', 'candied', 'roasted', 'spread', 'jam', 'jelly', 'concentrate', 'drink', 'cocktail',
+  'light', 'diet', 'low', 'fat', 'sodium', 'wheat', 'grain', 'quick', 'minute', 'noodle', 'cake', 'cookie', 'pie',
+])
+
+/**
+ * Whether a product in the house is the food a recipe names, under its brand
+ * or pack wording: "lemon juice" is ReaLemon Lemon Juice, "white flour" is
+ * Best For Bread Homestyle White Flour. Only for names of two words or more
+ * (a plain "chicken" or "flour" is too loose), and never when the product
+ * has a word that makes it another food (KIND_WORDS).
+ */
+export function isSameProduct(ingredientName: string, productName: string): boolean {
+  const ingredient = nameWords(ingredientName)
+  if (ingredient.length < 2) return false
+  return [productName, productName.split(',')[0]].some(name => {
+    if (!isListedProductOf(ingredientName, name)) return false
+    const extra = nameWords(name).filter(word => !ingredient.includes(word))
+    return !extra.some(word => KIND_WORDS.has(word))
+  })
+}

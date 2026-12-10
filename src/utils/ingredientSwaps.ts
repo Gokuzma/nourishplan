@@ -30,6 +30,8 @@ export interface IngredientSwap {
   scratch_batches?: number | null
   /** That recipe's food lines for those batches, copied when the swap was made. */
   scratch_lines?: ScratchLine[] | null
+  /** Made by the planner from what is in the house (a close stand-in); the next plan replaces it. */
+  auto?: boolean
 }
 
 function sameName(a: string | null | undefined, b: string | null | undefined): boolean {

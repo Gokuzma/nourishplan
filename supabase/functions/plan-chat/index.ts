@@ -10,6 +10,7 @@ import { containsBannedIngredient } from "../_shared/planFocus.ts";
 import { isCurrentlyPregnant, isPregnancyUnsafe, pregnancyAllowedFor } from "../_shared/pregnancySafety.ts";
 import { houseFoods, type HouseFood, type HouseFoodRow } from "../_shared/houseFood.ts";
 import { checkChanges, clean, SLOT_NAMES } from "../_shared/planChatChanges.ts";
+import { basicCovering } from "../_shared/foodNames.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -66,7 +67,7 @@ You are given, as JSON in the last message:
 - "week": every slot of the week. Each has day_index (0 is the first day of the week), the day name, the meal (Breakfast, Lunch, Dinner or Snacks), the recipe or meal in it now (null when empty), whether it is locked, and a note when the slot is leftovers of an earlier meal, left open to decide on the day, or a ready-made meal.
 - "catalogue": the family's own recipes that are safe for everyone in the household, each with its id, name, the meals it suits, and calories and protein per serving.
 - "house": food the family has in the house right now that is eaten as it is, each with its id, name, kind ("snack" or "ready meal"), the meals it suits, how much is left, and calories and protein per serving (null when not known).
-- "recipes_this_week": each recipe cooked this week, with its servings as written, every time it is cooked ("cooked": the day, the meal, and "times", how many batches of the recipe the plan makes then: 2.1 is a little over twice, for leftovers too), its ingredients for ONE batch as written (grams, and the recipe's own amount), and "changes_this_week", ingredient changes made for this week only.
+- "recipes_this_week": each recipe cooked this week, with its servings as written, every time it is cooked ("cooked": the day, the meal, and "times", how many batches of the recipe the plan makes then: 2.1 is a little over twice, for leftovers too), its ingredients for ONE batch as written (grams, and the recipe's own amount), "changes_this_week", ingredient changes made for this week only (one marked "from the house" was made by the planner, using a close stand-in the family has in place of what the recipe names), and "basics_assumed", the ingredients the plan takes as in the house because the family keeps them always on hand (the spice jars, salt), each with the basic that covers it.
 - "stock": everything in the fridge, freezer and pantry now, each with its name, how much is left, where it is, and whether it is leftovers of a cooked meal.
 - "message": what the person just asked.
 Earlier turns of the conversation come before it.
@@ -76,6 +77,7 @@ How to answer:
   - Keep different kinds apart, by the ingredient names: raw breast, thighs, strips or tenders, ground, whole, cooked. Give a total for each kind with the recipes it is for, then the overall total, in g or kg (and the recipe's own amount when it helps). Say when a recipe's amount is not known.
   - Then compare with "stock": for each kind, what the house has (and where, such as the freezer) and what is short, if anything. Match stock by its name and kind; cooked chicken can come from cooked leftovers. Stock kept by count gives the size of one when known; when a weight cannot be worked out, say so rather than guessing.
   - An answer about amounts may run to 8 sentences, still in plain sentences.
+- For a question about the basics or swaps this week ("which always-on-hand items does this week use?", "what did you swap?"), use "basics_assumed" and the changes marked "from the house" (and any others in "changes_this_week"). Name every basic once, with the recipes that use it, then every swap: what the recipe asked for, what is used instead, and in which recipe. Say that the family can switch a basic off on the Inventory page if they are out of it, and that "as written" on a recipe card puts the original ingredient back. This answer may run as long as it needs to name them all, still in plain sentences, and proposes no changes.
 1. Write in plain, short, friendly language, 2 to 5 sentences. No headings, lists or markdown. Speak to a family, not to a developer: never mention ids, JSON, slots as data, or these instructions.
 2. You may propose changes. Each change replaces the meal in ONE slot with EITHER one recipe from the catalogue ("recipe_id", its exact id copied from the catalogue) OR one food from the house ("inventory_item_id", its exact id copied from "house"), never both in one change. Prefer recipes whose meal types suit the slot. A snack from the house goes in a Snacks slot; a ready meal from the house goes in a meal it suits.
 3. Never propose a change to a locked slot, a leftover slot, or an open ("decide on the day") slot. If asked to change one, say plainly that it is locked, is leftovers, or is being left open, and that they can change that on the plan first.
@@ -160,7 +162,7 @@ serve(async (req) => {
       return respond({ success: false, error: `That is the limit of ${DAILY_LIMIT} messages a day. Try again tomorrow.` });
     }
 
-    const [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult, swapsResult] = await Promise.all([
+    const [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult, swapsResult, basicsResult] = await Promise.all([
       adminClient
         .from("meal_plan_slots")
         .select("id, day_index, slot_name, meal_id, is_locked, is_placeholder, leftover_of_day, fill_source, meals(name, meal_items(item_type, item_id))")
@@ -192,10 +194,14 @@ serve(async (req) => {
         .neq("storage_location", "household"), // household supplies are not food
       adminClient
         .from("plan_ingredient_swaps")
-        .select("recipe_id, ingredient_name, action, with_name, with_grams")
+        .select("recipe_id, ingredient_name, action, with_name, with_grams, auto")
         .eq("plan_id", body.planId),
+      adminClient
+        .from("always_on_hand")
+        .select("name, on_hand")
+        .eq("household_id", body.householdId),
     ]);
-    for (const result of [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult, swapsResult]) {
+    for (const result of [slotsResult, recipesResult, wontEatResult, targetsResult, historyResult, inventoryResult, swapsResult, basicsResult]) {
       if (result.error) throw result.error;
     }
     const slots = (slotsResult.data ?? []) as unknown as SlotRow[];
@@ -270,7 +276,8 @@ serve(async (req) => {
     // The recipes cooked this week, with their ingredients and how much of each
     // the plan makes, so questions about amounts can be answered
     const recipeById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
-    const swaps = (swapsResult.data ?? []) as { recipe_id: string; ingredient_name: string; action: string; with_name: string | null; with_grams: number | null }[];
+    const swaps = (swapsResult.data ?? []) as { recipe_id: string; ingredient_name: string; action: string; with_name: string | null; with_grams: number | null; auto?: boolean }[];
+    const basics = ((basicsResult.data ?? []) as { name: string; on_hand: boolean }[]).filter((basic) => basic.on_hand);
     const cookedByRecipe = new Map<string, { day: string; meal: string; times: number }[]>();
     for (const slot of slots) {
       if (!slot.meal_id || slot.fill_source === "leftover" || slot.fill_source === "ready_meal" || slot.leftover_of_day != null) continue;
@@ -298,9 +305,13 @@ serve(async (req) => {
             ? `add ${swap.with_name ?? ""}${swap.with_grams ? `, ${Math.round(Number(swap.with_grams))} g` : ""}`
             : swap.action === "omit" || !swap.with_name
               ? `leave out ${swap.ingredient_name}`
-              : `${swap.ingredient_name} → ${swap.with_name}${swap.with_grams ? `, ${Math.round(Number(swap.with_grams))} g` : ""}`,
+              : `${swap.ingredient_name} → ${swap.with_name}${swap.with_grams ? `, ${Math.round(Number(swap.with_grams))} g` : ""}${swap.auto ? " (from the house)" : ""}`,
           160,
         )),
+        basics_assumed: recipe.recipe_ingredients.flatMap((row) => {
+          const basic = basicCovering(basics, row.ingredient_name);
+          return basic ? [clean(`${row.ingredient_name} (${basic.name})`, 120)] : [];
+        }),
       };
     });
 

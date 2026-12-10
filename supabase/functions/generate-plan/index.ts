@@ -7,7 +7,7 @@ import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
-import { buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
+import { basicsUsedBy, buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, swapsOf, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
 import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
@@ -1127,7 +1127,7 @@ serve(async (req) => {
           const slotName = capitalize(s.slot_name);
           // A locked meal keeps the freezer servings stored on it
           const servings = servingsToCook([...eaterIdsAt(s.day_index, slotName), ...linkedEaterIds(s.day_index, slotName)], s.freezer_portions ?? 0, week);
-          meals.push({ ingredients, scale: recipeScale(recipeId, servings) });
+          meals.push({ ingredients, scale: recipeScale(recipeId, servings), recipe_id: recipeId });
         }
         return meals;
       };
@@ -2121,7 +2121,7 @@ serve(async (req) => {
               (fill.extraPortions.get(key) ?? 0) + freezerPortionsAt(day_index, slotName),
               week,
             );
-            plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: recipeScale(recipeId, servings) });
+            plannedMeals.push({ ingredients: pricedIngredientsByRecipeId.get(recipeId) ?? [], scale: recipeScale(recipeId, servings), recipe_id: recipeId });
           }
         }
         // Locked meals first, as when their cost was taken off the model's budget.
@@ -2587,6 +2587,47 @@ serve(async (req) => {
         }),
       );
       const weekMeals = finalWeek.meals;
+
+      // ── House swaps ─────────────────────────────────────────────────────────
+      // Close stand-ins from the house (black beans for kidney beans) go on the
+      // recipes as this week's swaps, marked as the planner's, so the recipe
+      // card and the grocery list follow them. The last plan's swaps go first;
+      // a swap the household made by hand on an ingredient is never replaced.
+      const nameOfRecipe = new Map(allRecipesEnriched.map((r) => [r.id, r.name]));
+      const recipeNames = (ids: string[]) => [...new Set(ids.map((id) => nameOfRecipe.get(id)).filter((n): n is string => !!n))];
+      const houseSwaps = swapsOf(weekMeals, stock);
+      const basicsUsed = basicsUsedBy(weekMeals, stock);
+      let houseSwapRows: { from: string; to: string; recipes: string[] }[] = [];
+      {
+        const { error: clearSwapsError } = await adminClient.from("plan_ingredient_swaps").delete().eq("plan_id", planId).eq("auto", true);
+        if (clearSwapsError) console.error("[generate-plan] clearing the planner's swaps failed:", clearSwapsError);
+        const { data: ownSwaps } = await adminClient.from("plan_ingredient_swaps").select("recipe_id, ingredient_name").eq("plan_id", planId);
+        const taken = new Set((ownSwaps ?? []).map((row) => `${row.recipe_id}|${String(row.ingredient_name).toLowerCase()}`));
+        const rows: Record<string, unknown>[] = [];
+        for (const swap of houseSwaps.swaps) {
+          for (const recipeId of swap.recipeIds) {
+            const key = `${recipeId}|${swap.from.toLowerCase()}`;
+            if (taken.has(key)) continue;
+            taken.add(key);
+            rows.push({
+              household_id: householdId,
+              plan_id: planId,
+              recipe_id: recipeId,
+              ingredient_name: swap.from.slice(0, 200),
+              action: "swap",
+              with_name: swap.to.slice(0, 200),
+              auto: true,
+              created_by: triggeredByUserId,
+            });
+          }
+        }
+        if (rows.length > 0) {
+          const { error: swapInsertError } = await adminClient.from("plan_ingredient_swaps").insert(rows);
+          if (swapInsertError) console.error("[generate-plan] saving the planner's swaps failed:", swapInsertError);
+        }
+        houseSwapRows = houseSwaps.swaps.map((swap) => ({ from: swap.from, to: swap.to, recipes: recipeNames(swap.recipeIds) }));
+        console.log(`[generate-plan] house swaps: ${houseSwaps.swaps.length} made, ${houseSwaps.suggested.length} suggested, ${basicsUsed.length} basics used`);
+      }
       // The meals' ingredients still to buy, plus the household's own list items.
       const guessedToBuy = Math.round(guessedBuyCost(weekMeals, stock) * 100) / 100;
       const ownItems = Math.round(ownItemsCost * 100) / 100;
@@ -2624,6 +2665,9 @@ serve(async (req) => {
         droppedAssignments,
         skippedSlots,
         reusedFills,
+        houseSwaps: houseSwapRows,
+        suggestedSwaps: houseSwaps.suggested.slice(0, 30).map((swap) => ({ from: swap.from, to: swap.to.slice(0, 3), recipeIds: swap.recipeIds, recipes: recipeNames(swap.recipeIds) })),
+        basicsUsed: basicsUsed.map((basic) => ({ name: basic.name, recipes: recipeNames(basic.recipeIds) })),
         ...(onlyWhatWeHave
           ? { onlyWhatWeHave: { covered: recipeEnriched.length, of: allRecipesEnriched.length, swaps: stockSwapCount, emptied: stockEmptied } }
           : {}),

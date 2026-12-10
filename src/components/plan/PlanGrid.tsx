@@ -26,6 +26,7 @@ import { groupRecipesForSlot, orderHouseFoodsForSlot, typedMealName } from '../.
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
 import { planBudgetNote, shoppingListNote } from '../../utils/planBudgetNote'
 import { onlyWhatWeHaveNote } from '../../utils/onlyWhatWeHaveNote'
+import { HouseSwapsNote } from './HouseSwapsNote'
 import { LogMealModal } from '../log/LogMealModal'
 import { DayCard } from './DayCard'
 import { DayPills } from './DayPills'
@@ -1099,6 +1100,10 @@ export function PlanGrid({
               </ul>
             )}
           </div>
+        )}
+
+        {!generatePlan.isPending && (
+          <HouseSwapsNote planId={planId} snapshot={latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined} />
         )}
 
         {pregnancyUnchecked && (

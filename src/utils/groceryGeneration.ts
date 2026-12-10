@@ -2,7 +2,7 @@ import { getLowStockStaples, convertToGrams, itemGrams, type GramsEach } from '.
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
-import { basicCovering, isListedProductOf, stockName } from '../../supabase/functions/_shared/foodNames'
+import { basicCovering, isListedProductOf, isSameProduct, stockName } from '../../supabase/functions/_shared/foodNames'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -469,6 +469,11 @@ export function subtractInventory(
     if (matched.length === 0 && ANY_KIND.has(stockName(ingredient.food_name))) {
       matched = inventoryItems.filter(item => item.removed_at === null &&
         (isListedProductOf(ingredient.food_name, item.food_name) || isListedProductOf(ingredient.food_name, item.food_name.split(',')[0])))
+    }
+    // The same food under a brand name ("lemon juice" is ReaLemon Lemon Juice), as the planner matches it
+    if (stockOf(matched) === 0 && !matched.some(item => item.removed_at === null && item.quantity_remaining > 0)) {
+      const branded = inventoryItems.filter(item => item.removed_at === null && isSameProduct(ingredient.food_name, item.food_name))
+      if (branded.length > 0) matched = branded
     }
     // A jar or bag kept by count with no weight entered cannot be weighed
     // against a recipe. When the recipes ask by count too (4 cans), the counts

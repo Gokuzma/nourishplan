@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, isFreeIngredient, shortOf, stockAfter, typicalCostPer100g, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
+import { basicsUsedBy, buildStock, swapsOf, buyCost, fallbackCostPer100g, guessedBuyCost, isFreeIngredient, shortOf, stockAfter, typicalCostPer100g, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
 
 const stockItem = (food_name: string, quantity_remaining: number, unit = 'g', food_id: string | null = null): StockItem =>
   ({ food_id, food_name, quantity_remaining, unit })
@@ -118,5 +118,48 @@ describe('what the planner counts as in the house', () => {
   it('lists nothing short when everything is in the house, and never water', () => {
     const stock = buildStock([stockItem('White rice', 1, 'kg')])
     expect(shortOf([{ ingredients: [ing('white rice', 300, 0.3), ing('water', 450, null)], scale: 1 }], stock)).toEqual([])
+  })
+})
+
+describe('house swaps', () => {
+  it('finds the same food under a brand name without calling it a swap', () => {
+    const stock = buildStock([stockItem('ReaLemon Lemon Juice', 500)])
+    const meals = [{ ingredients: [ing('lemon juice', 30, 1)], scale: 1, recipe_id: 'r1' }]
+    expect(shortOf(meals, stock)).toEqual([])
+    expect(swapsOf(meals, stock).swaps).toEqual([])
+  })
+
+  it('does not take Ground Ginger for fresh ginger or Gram Flour for flour', () => {
+    const stock = buildStock([stockItem('Ground Ginger', 50), stockItem('Gram Flour', 900)])
+    const meals = [{ ingredients: [ing('fresh ginger', 10, 1), ing('all purpose flour', 200, 0.3)], scale: 1 }]
+    expect(shortOf(meals, stock).map(s => s.name)).toEqual(['fresh ginger', 'all purpose flour'])
+  })
+
+  it('uses black beans for kidney beans and records the swap on the recipe', () => {
+    const stock = buildStock([stockItem('Black Beans', 800)])
+    const meals = [{ ingredients: [ing('kidney beans', 400, 0.4)], scale: 1, recipe_id: 'chili' }]
+    expect(shortOf(meals, stock)).toEqual([])
+    expect(swapsOf(meals, stock).swaps).toEqual([{ from: 'kidney beans', to: 'Black Beans', recipeIds: ['chili'] }])
+  })
+
+  it('uses the real food first and a stand-in only for what is still short', () => {
+    const stock = buildStock([stockItem('Kidney Beans', 400), stockItem('Black Beans', 800)])
+    const meals = [{ ingredients: [ing('kidney beans', 400, 0.4)], scale: 1, recipe_id: 'chili' }]
+    expect(swapsOf(meals, stock).swaps).toEqual([])
+  })
+
+  it('only suggests a bigger swap, and leaves the food short', () => {
+    const stock = buildStock([stockItem('Chicken Thighs', 1000)])
+    const meals = [{ ingredients: [ing('chicken breast', 500, 1.4)], scale: 1, recipe_id: 'r1' }]
+    const result = swapsOf(meals, stock)
+    expect(result.swaps).toEqual([])
+    expect(result.suggested).toEqual([{ from: 'chicken breast', to: ['Chicken Thighs'], recipeIds: ['r1'] }])
+    expect(shortOf(meals, stock).map(s => s.name)).toEqual(['chicken breast'])
+  })
+
+  it('lists the basics the meals use', () => {
+    const stock = buildStock([], [{ name: 'Ground Cumin', on_hand: true }, { name: 'Table Salt', on_hand: true }])
+    const meals = [{ ingredients: [ing('ground cumin', 3, 1), ing('chicken breast', 500, 1.4)], scale: 1, recipe_id: 'r1' }]
+    expect(basicsUsedBy(meals, stock)).toEqual([{ name: 'Ground Cumin', recipeIds: ['r1'] }])
   })
 })
