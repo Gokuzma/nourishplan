@@ -163,18 +163,18 @@ async function verifyFoodResults(
   await Promise.allSettled(
     top5.map(async food => {
       const { data, error } = await supabase.functions.invoke('verify-nutrition', {
+        // The function checks the values it is given, under the name of their source
+        // (they used to be sent loose and were never looked at: audit 2026-12-10)
         body: {
           foodName: food.name,
-          calories: food.calories,
-          protein: food.protein,
-          fat: food.fat,
-          carbs: food.carbs,
+          [food.source === 'cnf' ? 'cnfValues' : 'usdaValues']: { calories: food.calories, protein: food.protein, fat: food.fat, carbs: food.carbs },
         },
       })
       if (!error && data) {
+        const warnings: string[] = Array.isArray(data.warnings) ? data.warnings : []
         results[food.id] = {
           verified: data.verified ?? false,
-          warning: data.warning ?? undefined,
+          warning: warnings[0] ?? undefined,
           reason: data.reason ?? undefined,
         }
       }
