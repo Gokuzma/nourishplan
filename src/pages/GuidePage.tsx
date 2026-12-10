@@ -377,6 +377,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     intro: 'Admins manage membership and roles. Households need at least one admin at all times — the system enforces it.',
     steps: [
       'Invite members from the Household page; choose their role (admin or member) when creating the invite.',
+      'New accounts can only be made while an invite link is open: a link lasts 7 days, until it is used. Someone new opens the link first, then signs up. Anyone signing up without one is told to ask for an invite.',
       'Promote, demote, or remove members from the Members list — the last admin can\'t be demoted or removed.',
       'Add managed profiles for children — they get targets, portions, and schedules without an account.',
       'Edit the household name and weekly budget on the Household page.',
