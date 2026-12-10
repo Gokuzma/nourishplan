@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useJoinHousehold } from '../../hooks/useHousehold'
 import { useAuth } from '../../hooks/useAuth'
@@ -41,10 +41,8 @@ export function JoinHousehold({ initialToken, onSuccess }: JoinHouseholdProps) {
   }, [initialToken])
 
   // Auto-join when arriving via invite link
-  useEffect(() => {
-    if (initialToken && !autoJoinAttempted.current) {
-      autoJoinAttempted.current = true
-      joinHousehold.mutate(initialToken, {
+  const autoJoin = useEffectEvent((token: string) => {
+      joinHousehold.mutate(token, {
         onSuccess: () => onSuccess?.(),
         onError: (err) => {
           // If the error looks auth-related (stale session, deleted account),
@@ -55,11 +53,16 @@ export function JoinHousehold({ initialToken, onSuccess }: JoinHouseholdProps) {
             msg.includes('violates foreign key')
           if (isAuthError) {
             signOut().then(() => {
-              navigate('/auth', { state: { from: { pathname: '/join', search: `?invite=${initialToken}` } }, replace: true })
+              navigate('/auth', { state: { from: { pathname: '/join', search: `?invite=${token}` } }, replace: true })
             })
           }
         },
       })
+  })
+  useEffect(() => {
+    if (initialToken && !autoJoinAttempted.current) {
+      autoJoinAttempted.current = true
+      autoJoin(initialToken)
     }
   }, [initialToken])
 

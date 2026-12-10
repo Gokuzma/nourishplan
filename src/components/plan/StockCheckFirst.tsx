@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDoneMarks } from '../../hooks/useDoneMarks'
-
-/** The mark a week's stock check leaves, done or skipped. */
-export const stockCheckKey = (weekStart: string) => `stock-check:${weekStart}`
+import { stockCheckKey } from '../../utils/stockCheck'
 
 /**
  * Before a week is planned, the stock is checked: the plan and the grocery list

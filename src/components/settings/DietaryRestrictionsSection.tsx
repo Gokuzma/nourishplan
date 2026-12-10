@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useRestrictions, useSaveRestrictions } from '../../hooks/useDietaryRestrictions'
 
 const PREDEFINED_CATEGORIES = [
@@ -28,12 +28,13 @@ export function DietaryRestrictionsSection({ householdId, memberId, memberType, 
   const [newCustom, setNewCustom] = useState('')
   const [aiMappingActive, setAiMappingActive] = useState(false)
 
-  useEffect(() => {
-    if (restriction) {
-      setPredefined(restriction.predefined ?? [])
-      setCustomEntries(restriction.custom_entries ?? [])
-    }
-  }, [restriction])
+  // Filled in from the saved restrictions when they load or change
+  const [filledFrom, setFilledFrom] = useState<typeof restriction>(undefined)
+  if (restriction && restriction !== filledFrom) {
+    setFilledFrom(restriction)
+    setPredefined(restriction.predefined ?? [])
+    setCustomEntries(restriction.custom_entries ?? [])
+  }
 
   function togglePredefined(category: string) {
     setPredefined(prev =>

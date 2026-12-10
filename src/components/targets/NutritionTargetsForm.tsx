@@ -56,6 +56,7 @@ export function NutritionTargetsForm({ householdId, memberId, memberType, canEdi
   useEffect(() => {
     if (!target) return
     const savedMode = target.macro_mode ?? 'grams'
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- fills the form from the saved targets when they load
     setMacroMode(savedMode)
     const gramsState = {
       calories: target.calories != null ? String(target.calories) : '',

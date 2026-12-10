@@ -361,13 +361,17 @@ function SearchTab({
   const { data, isLoading, error } = useFoodSearch(query)
   const [verificationMap, setVerificationMap] = useState<Record<string, VerificationResult>>({})
 
-  useEffect(() => {
-    if (!data || data.length === 0) {
-      setVerificationMap({})
-      return
-    }
+  // New results start unchecked; the check for older results is dropped
+  const [checkedFor, setCheckedFor] = useState(data)
+  if (data !== checkedFor) {
+    setCheckedFor(data)
     setVerificationMap({})
-    verifyFoodResults(data).then(results => setVerificationMap(results)).catch(() => {})
+  }
+  useEffect(() => {
+    if (!data || data.length === 0) return
+    let current = true
+    verifyFoodResults(data).then(results => { if (current) setVerificationMap(results) }).catch(() => {})
+    return () => { current = false }
   }, [data])
 
   if (query.length < 2) {

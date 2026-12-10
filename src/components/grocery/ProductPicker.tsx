@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { matchSuggestions, type SavedFood } from './ManualAddItemInput'
+import { matchSuggestions, type SavedFood } from '../../utils/savedFoods'
 
 interface ProductPickerProps {
   /** The placeholder's name: the first search. */

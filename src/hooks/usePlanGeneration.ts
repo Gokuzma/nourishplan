@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { PlanGeneration } from '../types/database'
-import type { RecipeMix } from '../components/plan/RecipeMixPanel'
+import type { RecipeMix } from '../utils/planSettings'
 
 // The planner function to call. A preview build sets VITE_PLAN_FN to the
 // preview copy (generate-plan-next) so planner changes can be tried while the

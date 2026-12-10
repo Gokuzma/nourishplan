@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useUnratedCookedMeals, useRateMeal } from '../../hooks/useRatings'
@@ -26,11 +26,8 @@ export function RateMealsCard() {
 
   const allRated = unratedMeals.length > 0 && unratedMeals.every(m => savedIds.has(m.recipeId))
 
-  useEffect(() => {
-    if (allRated) {
-      setFadeOut(true)
-    }
-  }, [allRated])
+  // Once every meal is rated the card fades away
+  if (allRated && !fadeOut) setFadeOut(true)
 
   function handleTransitionEnd() {
     if (fadeOut) {

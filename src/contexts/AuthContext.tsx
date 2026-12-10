@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })
 
     return () => subscription.unsubscribe()
-  }, [])
+  }, [queryClient])
 
   async function signOut() {
     await supabase.auth.signOut()
@@ -61,6 +61,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- tests mock useAuth through this module; moving it would bypass those mocks
 export function useAuth() {
   return useContext(AuthContext)
 }

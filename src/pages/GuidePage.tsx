@@ -394,15 +394,19 @@ export function GuidePage() {
   const location = useLocation()
   const [openSection, setOpenSection] = useState<string | null>(null)
 
+  // A link to a section (#basics-swaps) opens it and scrolls to it
+  const hash = location.hash.slice(1)
+  const [hashOpened, setHashOpened] = useState('')
+  if (hash !== hashOpened) {
+    setHashOpened(hash)
+    if (hash) setOpenSection(hash)
+  }
   useEffect(() => {
-    const hash = location.hash.slice(1)
-    if (hash) {
-      setOpenSection(hash)
-      requestAnimationFrame(() => {
-        document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' })
-      })
-    }
-  }, [location.hash])
+    if (!hash) return
+    requestAnimationFrame(() => {
+      document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth' })
+    })
+  }, [hash])
 
   const toggle = (id: string) => setOpenSection(prev => prev === id ? null : id)
 

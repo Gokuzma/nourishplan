@@ -162,7 +162,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
         return item ? [{ key: `${itemId}|${CLOSE_DAY_GROUPS.alsoUsed}`, group: CLOSE_DAY_GROUPS.alsoUsed as string, itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, closings, alsoUsedIds])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds])
 
   const stock = useMemo(
     () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),

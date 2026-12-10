@@ -68,6 +68,8 @@ export function CookModePage() {
   const { mealId, sessionId: routeSessionId } = useParams<{ mealId?: string; sessionId?: string }>()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  // Other cooks started in the last 12 hours, counted from when this page opened
+  const [pageOpenedAtMs] = useState(() => Date.now())
   const { session: authSession } = useAuth()
 
   const slotId = searchParams.get('slotId') ?? undefined
@@ -216,6 +218,7 @@ export function CookModePage() {
 
     // Resuming a specific session directly
     if (routeSessionId && routeSession) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- decides cook / resume / start once the sessions have loaded, and only until the cook has chosen (a ref)
       setActiveSessionId(routeSessionId)
       setFlowMode('cook')
       return
@@ -674,7 +677,7 @@ export function CookModePage() {
       completedSteps={completedSteps}
       totalSteps={totalSteps}
       hasProgress={hasProgress}
-      concurrentSessions={activeSessions.filter(other => other.step_state?.order?.length > 0 && Date.now() - new Date(other.started_at).getTime() < 12 * 3600 * 1000)}
+      concurrentSessions={activeSessions.filter(other => other.step_state?.order?.length > 0 && pageOpenedAtMs - new Date(other.started_at).getTime() < 12 * 3600 * 1000)}
       currentSessionId={activeSessionId}
       footer={
         // Before the cook starts the button at the foot starts it: there however long the steps run

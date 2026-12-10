@@ -81,6 +81,7 @@ export function AddInventoryItemModal({ isOpen, onClose, editItem, scanResult, l
   // Pre-fill from editItem, scanResult, or leftoverDefaults
   useEffect(() => {
     if (editItem) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- fills the form once from the item, scan or leftover it opened with; rewriting 40 setters is riskier than the extra render
       setFoodName(editItem.food_name)
       setBrand(editItem.brand ?? '')
       setQuantity(editItem.quantity_remaining)

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNotificationPermission, type NotificationPermissionState } from '../../hooks/useNotificationPermission'
 
 const COOLDOWN_KEY = 'cook-notification-dismissed-at'
@@ -9,6 +10,7 @@ interface NotificationPermissionBannerProps {
 
 export function NotificationPermissionBanner({ onPermissionChange }: NotificationPermissionBannerProps) {
   const { permission, request, dismiss } = useNotificationPermission()
+  const [shownAtMs] = useState(() => Date.now())
 
   // The hook manages the cooldown via its own dismiss(), but the plan spec requires
   // we also write cook-notification-dismissed-at for the parent to check.
@@ -43,7 +45,7 @@ export function NotificationPermissionBanner({ onPermissionChange }: Notificatio
       return null
     }
   })()
-  if (lastDismissed !== null && Date.now() - lastDismissed < COOLDOWN_MS) return null
+  if (lastDismissed !== null && shownAtMs - lastDismissed < COOLDOWN_MS) return null
 
   // Denied state — show blocked banner
   if (permission === 'denied') {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useSchedule, useSaveSchedule } from '../../hooks/useSchedule'
 import {
   buildGrid,
@@ -64,8 +64,10 @@ export function ScheduleSection({
 
   const [grid, setGrid] = useState<ScheduleGrid>(new Map())
 
-  useEffect(() => {
-    if (!slots) return
+  // Built from the saved schedule when it loads or changes
+  const [gridFrom, setGridFrom] = useState<{ slots: typeof slots; isChild: typeof isChild } | null>(null)
+  if (slots && (gridFrom?.slots !== slots || gridFrom?.isChild !== isChild)) {
+    setGridFrom({ slots, isChild })
     const loaded = buildGrid(slots)
     if (isChild) {
       for (const [key, status] of loaded) {
@@ -73,7 +75,7 @@ export function ScheduleSection({
       }
     }
     setGrid(loaded)
-  }, [slots, isChild])
+  }
 
   function handleStatusChange(dayOfWeek: number, slotName: string, next: ScheduleStatus) {
     const key = `${dayOfWeek}:${slotName}`

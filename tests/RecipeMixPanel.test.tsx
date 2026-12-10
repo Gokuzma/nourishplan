@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import React from 'react'
-import { RecipeMixPanel, getRecipeMix } from '../src/components/plan/RecipeMixPanel'
+import { RecipeMixPanel } from '../src/components/plan/RecipeMixPanel'
+import { getRecipeMix } from '../src/utils/planSettings'
 
 // localStorage shim — Node 25 ships a native localStorage missing .clear(),
 // which overrides the jsdom implementation. Stub here so tests work on any Node.

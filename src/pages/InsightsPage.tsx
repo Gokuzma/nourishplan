@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useHousehold } from '../hooks/useHousehold'
 import { useHouseholdInsights, useTriggerAnalysis } from '../hooks/useAITags'
@@ -46,6 +46,7 @@ export function InsightsPage() {
 
   const { data: insights, isPending } = useHouseholdInsights(householdId)
   const triggerAnalysis = useTriggerAnalysis()
+  const askForAnalysis = useEffectEvent((id: string) => triggerAnalysis.mutate({ householdId: id }))
 
   useEffect(() => {
     if (!householdId || !insights) return
@@ -60,7 +61,7 @@ export function InsightsPage() {
     const hoursSince = mostRecent ? (Date.now() - new Date(mostRecent).getTime()) / (1000 * 60 * 60) : Infinity
     if (hoursSince > 24) {
       localStorage.setItem(askedKey, String(Date.now()))
-      triggerAnalysis.mutate({ householdId })
+      askForAnalysis(householdId)
     }
   }, [householdId, insights])
 

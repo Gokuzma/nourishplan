@@ -9,13 +9,17 @@ interface GeneratePlanButtonProps {
 export function GeneratePlanButton({ onGenerate, isGenerating, isComplete }: GeneratePlanButtonProps) {
   const [showComplete, setShowComplete] = useState(false)
 
+  // "Plan ready" shows for two seconds each time a plan finishes
+  const [wasComplete, setWasComplete] = useState(false)
+  if (isComplete !== wasComplete) {
+    setWasComplete(isComplete)
+    if (isComplete) setShowComplete(true)
+  }
   useEffect(() => {
-    if (isComplete) {
-      setShowComplete(true)
-      const timer = setTimeout(() => setShowComplete(false), 2000)
-      return () => clearTimeout(timer)
-    }
-  }, [isComplete])
+    if (!showComplete) return
+    const timer = setTimeout(() => setShowComplete(false), 2000)
+    return () => clearTimeout(timer)
+  }, [showComplete])
 
   const label = isGenerating
     ? 'Generating...'

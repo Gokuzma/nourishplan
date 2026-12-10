@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BrowserMultiFormatReader } from '@zxing/browser'
 import { lookupBarcode } from '../../utils/barcodeLookup'
 import type { BarcodeProduct } from '../../utils/barcodeLookup'
@@ -13,7 +13,15 @@ type ScanStatus = 'scanning' | 'found' | 'not-found' | 'no-camera'
 
 export function BarcodeScanner({ isOpen, onClose, onBarcodeFound }: BarcodeScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
-  const [scanStatus, setScanStatus] = useState<ScanStatus>('scanning')
+  const [shownStatus, setScanStatus] = useState<ScanStatus>('scanning')
+  // A browser without camera access (or an insecure page) has no mediaDevices
+  const scanStatus: ScanStatus = navigator.mediaDevices ? shownStatus : 'no-camera'
+  // Each time the scanner opens it starts scanning afresh
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setScanStatus('scanning')
+  }
   const [manualBarcode, setManualBarcode] = useState('')
   const [isLookingUp, setIsLookingUp] = useState(false)
   const manualInputRef = useRef<HTMLInputElement>(null)
@@ -39,16 +47,15 @@ export function BarcodeScanner({ isOpen, onClose, onBarcodeFound }: BarcodeScann
     }
   }
 
+  // The camera keeps running across renders; it calls the latest handler
+  const onDetected = useEffectEvent((barcode: string) => handleBarcodeDetected(barcode))
+
   useEffect(() => {
     if (!isOpen) return
 
-    setScanStatus('scanning')
     hasDetectedRef.current = false
 
-    if (!navigator.mediaDevices) {
-      setScanStatus('no-camera')
-      return
-    }
+    if (!navigator.mediaDevices) return
 
     const codeReader = new BrowserMultiFormatReader()
 
@@ -60,7 +67,7 @@ export function BarcodeScanner({ isOpen, onClose, onBarcodeFound }: BarcodeScann
           async (result, err) => {
             if (result && !hasDetectedRef.current) {
               hasDetectedRef.current = true
-              await handleBarcodeDetected(result.getText())
+              await onDetected(result.getText())
             }
             // err is a normal part of scanning (no barcode in frame), ignore it
             void err

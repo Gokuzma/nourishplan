@@ -1,12 +1,7 @@
+import { getRecipeMix, type RecipeMix } from '../../utils/planSettings'
 import { useState } from 'react'
 
-export interface RecipeMix {
-  favorites: number
-  liked: number
-  novel: number
-}
 
-const DEFAULT_MIX: RecipeMix = { favorites: 50, liked: 30, novel: 20 }
 
 function round5(n: number): number {
   return Math.round(n / 5) * 5
@@ -14,19 +9,6 @@ function round5(n: number): number {
 
 function clamp100(n: number): number {
   return Math.max(0, Math.min(100, n))
-}
-
-function isValidMix(value: unknown): value is RecipeMix {
-  if (!value || typeof value !== 'object') return false
-  const v = value as Record<string, unknown>
-  return (
-    typeof v.favorites === 'number' &&
-    Number.isFinite(v.favorites) &&
-    typeof v.liked === 'number' &&
-    Number.isFinite(v.liked) &&
-    typeof v.novel === 'number' &&
-    Number.isFinite(v.novel)
-  )
 }
 
 function rebalance(prev: RecipeMix, key: keyof RecipeMix, newValue: number): RecipeMix {
@@ -194,22 +176,4 @@ export function RecipeMixPanel({ householdId, onMixChange }: RecipeMixPanelProps
       )}
     </div>
   )
-}
-
-export function getRecipeMix(householdId: string): RecipeMix {
-  try {
-    const stored = localStorage.getItem(`plan-recipe-mix-${householdId}`)
-    if (stored) {
-      const parsed = JSON.parse(stored) as unknown
-      if (isValidMix(parsed)) {
-        const sum = parsed.favorites + parsed.liked + parsed.novel
-        if (Math.abs(sum - 100) <= 1) {
-          return { favorites: parsed.favorites, liked: parsed.liked, novel: parsed.novel }
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return DEFAULT_MIX
 }

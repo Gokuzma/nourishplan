@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { estimateFill } from '../../utils/planProgress'
+import { useEffect, useState } from 'react'
 
 /*
  * Live generation progress driven by plan_generations.pass_count, which the
@@ -6,17 +7,13 @@ import { useEffect, useRef, useState } from 'react'
  * 1 = shortlist, 2 = assign, 3-5 = verify/correct. 0 means the job row
  * exists but constraint gathering hasn't reached pass 1 yet.
  */
-const PASS_FILL: Record<number, number> = { 0: 8, 1: 25, 2: 50, 3: 70, 4: 80, 5: 90 }
+
 
 function labelForPass(passCount: number): string {
   if (passCount <= 0) return 'Reading pantry, schedules and preferences...'
   if (passCount === 1) return 'Shortlisting recipes...'
   if (passCount === 2) return 'Choosing meals for each slot...'
   return `Fixing rule violations — check ${passCount - 2} of 3...`
-}
-
-export function estimateFill(passCount: number, elapsedS: number, typicalS: number): number {
-  return Math.max(PASS_FILL[passCount] ?? 90, Math.min(95, Math.round((elapsedS / typicalS) * 95)))
 }
 
 function formatElapsed(totalSeconds: number): string {
@@ -42,7 +39,7 @@ export function GenerationProgressBar({
   typicalSeconds = 45,
   pregnancyCheck,
 }: GenerationProgressBarProps) {
-  const mountedAtMs = useRef(Date.now())
+  const [mountedAtMs] = useState(() => Date.now())
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   useEffect(() => {
@@ -50,7 +47,7 @@ export function GenerationProgressBar({
     return () => clearInterval(id)
   }, [])
 
-  const startMs = startedAt ? new Date(startedAt).getTime() : mountedAtMs.current
+  const startMs = startedAt ? new Date(startedAt).getTime() : mountedAtMs
   const elapsedS = Math.max(0, Math.floor((nowMs - startMs) / 1000))
   const overTypical = elapsedS > typicalSeconds
 

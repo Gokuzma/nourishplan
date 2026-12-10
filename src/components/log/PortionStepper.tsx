@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { PortionUnit } from '../../utils/portionUnits'
 
 export type { PortionUnit }
@@ -31,9 +31,11 @@ export function PortionStepper({
   const hasUnits = units !== undefined && units.length > 0
   // Typed text is kept as typed ("0." on the way to "0.5") and follows the value when it changes elsewhere
   const [text, setText] = useState(String(value))
-  useEffect(() => {
+  const [textFor, setTextFor] = useState(value)
+  if (value !== textFor) {
+    setTextFor(value)
     setText(current => (parseFloat(current) === value ? current : String(value)))
-  }, [value])
+  }
 
   // Grams and millilitres step by 10; servings, spoons and cups by a quarter
   const resolvedStep = step ?? (hasUnits && selectedUnit && selectedUnit.grams === 1 ? 10 : 0.25)

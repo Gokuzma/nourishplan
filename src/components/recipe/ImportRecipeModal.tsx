@@ -15,12 +15,14 @@ export function ImportRecipeModal({ isOpen, onClose, onSuccess }: ImportRecipeMo
   const isPending = importRecipe.isPending
 
   // Reset state each time the modal opens
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
     if (isOpen) {
       setInput('')
       setError(null)
     }
-  }, [isOpen])
+  }
 
   // Close on Escape (unless a fetch is in flight)
   useEffect(() => {

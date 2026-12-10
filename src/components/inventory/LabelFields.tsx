@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { readTurning } from '../../utils/receiptImage'
-import { MICRO_FIELDS } from '../food/CustomFoodForm'
+import { MICRO_FIELDS } from '../../utils/microFields'
 import { SERVING_SIZE_UNITS, applyReadLabel, type ReadLabel, type ServingSizeUnit, type ServingText } from '../../utils/labelFields'
 
 const SERVING_NUTRIENTS: { key: 'calories' | 'protein' | 'carbs' | 'fat'; label: string }[] = [

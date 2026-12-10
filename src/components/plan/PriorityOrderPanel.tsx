@@ -1,3 +1,4 @@
+import { DEFAULT_PRIORITIES } from '../../utils/planSettings'
 import { useState, useEffect, useCallback } from 'react'
 import {
   DndContext,
@@ -15,7 +16,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 
-const DEFAULT_PRIORITIES = ['Nutrition', 'Preferences', 'Budget', 'Variety', 'Inventory']
+
 
 interface SortableItemProps {
   id: string
@@ -156,17 +157,4 @@ export function PriorityOrderPanel({ householdId, onOrderChange }: PriorityOrder
       )}
     </div>
   )
-}
-
-export function getPriorityOrder(householdId: string): string[] {
-  try {
-    const stored = localStorage.getItem(`plan-priority-order-${householdId}`)
-    if (stored) {
-      const parsed = JSON.parse(stored) as string[]
-      if (Array.isArray(parsed) && parsed.length === DEFAULT_PRIORITIES.length) return parsed
-    }
-  } catch {
-    // ignore
-  }
-  return DEFAULT_PRIORITIES
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 
 const DISMISS_KEY = 'cook-notification-dismissed-at'
 const COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000  // 7 days (UI-SPEC line 315)
@@ -27,10 +27,7 @@ function readDismissedAt(): number | null {
 export function useNotificationPermission() {
   const [permission, setPermission] = useState<NotificationPermissionState>(() => readCurrentPermission())
   const [dismissedAt, setDismissedAt] = useState<number | null>(() => readDismissedAt())
-
-  useEffect(() => {
-    setPermission(readCurrentPermission())
-  }, [])
+  const [mountedAtMs] = useState(() => Date.now())
 
   const request = useCallback(async (): Promise<NotificationPermissionState> => {
     if (typeof Notification === 'undefined') return 'unsupported'
@@ -55,8 +52,8 @@ export function useNotificationPermission() {
 
   const shouldShowPrompt = (() => {
     if (permission === 'granted' || permission === 'unsupported') return false
-    const now = Date.now()
-    if (dismissedAt !== null && now - dismissedAt < COOLDOWN_MS) return false
+    // A dismissal made since mounting is later than mountedAtMs: still hidden
+    if (dismissedAt !== null && mountedAtMs - dismissedAt < COOLDOWN_MS) return false
     return true
   })()
 

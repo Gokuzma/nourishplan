@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDoneMarks } from '../hooks/useDoneMarks'
-import { stockCheckKey } from '../components/plan/StockCheckFirst'
 import type { InventoryItem, StorageLocation } from '../types/database'
 import { useInventoryItems, useRemoveInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
-import { PARTS, splitCount, countedAmount, shareOf, partFromWeight, parseFraction } from '../utils/stockCheck'
+import { PARTS, splitCount, countedAmount, shareOf, partFromWeight, parseFraction, stockCheckKey } from '../utils/stockCheck'
 
 const PLACES: { value: StorageLocation; label: string }[] = [
   { value: 'fridge', label: 'Fridge' },

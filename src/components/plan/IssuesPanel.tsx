@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { IssueRow } from './IssueRow'
 import { SwapSuggestions } from './SwapSuggestions'
 import type { SlotViolation } from '../../hooks/usePlanViolations'
@@ -40,9 +40,11 @@ export function IssuesPanel({ violations, monotonyWarnings, hasAllergyViolation,
   const [expanded, setExpanded] = useState(hasAllergyViolation)
   // Something needed and not in the house is worth showing without a tap; it
   // arrives after the first render, once the grocery list has loaded.
-  useEffect(() => {
+  const [missingCount, setMissingCount] = useState(0)
+  if (missing.length !== missingCount) {
+    setMissingCount(missing.length)
     if (missing.length > 0) setExpanded(true)
-  }, [missing.length])
+  }
   // The repeated meal whose replacements are showing
   const [swapMealId, setSwapMealId] = useState<string | null>(null)
 

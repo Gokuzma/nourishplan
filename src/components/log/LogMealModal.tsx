@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { PortionStepper } from './PortionStepper'
-import { LoggedRecipeAmounts, changedTotals, useLoggedRecipe } from './LoggedRecipeAmounts'
+import { LoggedRecipeAmounts } from './LoggedRecipeAmounts'
+import { changedTotals, useLoggedRecipe } from '../../hooks/useLoggedRecipe'
 import type { IngredientGrams } from '../../utils/loggedRecipe'
 import { MealAmountStepper } from './MealAmountStepper'
 import { useInsertFoodLog } from '../../hooks/useFoodLogs'
@@ -62,6 +63,7 @@ export function LogMealModal({
   // update the stepper only if the user hasn't touched it yet.
   useEffect(() => {
     if (suggestedServings !== undefined && !hasUserEdited.current) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- follows late-arriving data only until the user has touched the stepper (a ref, not readable during render)
       setServings(Math.round(suggestedServings * 10) / 10)
     }
   }, [suggestedServings])

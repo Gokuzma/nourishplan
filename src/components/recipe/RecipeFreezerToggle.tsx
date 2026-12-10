@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useToggleFreezerFriendly, useUpdateShelfLifeWeeks } from '../../hooks/useFreezerClassification'
 
 interface RecipeFreezerToggleProps {
@@ -12,9 +12,12 @@ export function RecipeFreezerToggle({ recipeId, value, shelfLifeWeeks }: RecipeF
   const updateWeeks = useUpdateShelfLifeWeeks()
   const [localWeeks, setLocalWeeks] = useState<number>(shelfLifeWeeks ?? 4)
 
-  useEffect(() => {
+  // Follows the saved value when it changes
+  const [weeksFrom, setWeeksFrom] = useState(shelfLifeWeeks)
+  if (shelfLifeWeeks !== weeksFrom) {
+    setWeeksFrom(shelfLifeWeeks)
     setLocalWeeks(shelfLifeWeeks ?? 4)
-  }, [shelfLifeWeeks])
+  }
 
   const handleSelect = (next: boolean | null) => {
     toggle.mutate({ recipeId, value: next })

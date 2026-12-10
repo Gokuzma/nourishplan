@@ -30,11 +30,13 @@ const ONE_OFF_NOTE = 'one-off'
 import { defaultStorageForCategory } from '../utils/inventory'
 import { isOffTheList, MOVED_NOTE, REMOVED_NOTE } from '../utils/missingIngredients'
 import { CarryOverItems } from '../components/grocery/CarryOverItems'
-import { ListCharges, chargesTotal, useListCharges } from '../components/grocery/ListCharges'
+import { ListCharges } from '../components/grocery/ListCharges'
+import { chargesTotal, useListCharges } from '../hooks/useListCharges'
 import { ScreenshotImport } from '../components/grocery/ScreenshotImport'
 import { ProductPicker } from '../components/grocery/ProductPicker'
 import { isPlaceholder } from '../utils/groceryPlaceholder'
-import { ManualAddItemInput, type SavedPack } from '../components/grocery/ManualAddItemInput'
+import { ManualAddItemInput } from '../components/grocery/ManualAddItemInput'
+import type { SavedPack } from '../utils/savedFoods'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
 import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/database'
@@ -228,7 +230,7 @@ export function GroceryPage() {
         ].filter(Boolean).join(' · '),
       })),
     ],
-    [foodPrices],
+    [foodPrices, titledNotes],
   )
   const { data: referencePrices = [] } = useReferencePrices()
   // Products from store prices (past orders), offered when choosing a replacement

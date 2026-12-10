@@ -49,3 +49,6 @@ export function parseFraction(text: string): number | null {
   const value = fraction ? Number(fraction[1]) / Number(fraction[2]) : /^\d*\.?\d+$/.test(trimmed) ? Number(trimmed) : NaN
   return Number.isFinite(value) && value > 0 && value < 1 ? value : null
 }
+
+/** The mark a week's stock check leaves, done or skipped. */
+export const stockCheckKey = (weekStart: string) => `stock-check:${weekStart}`

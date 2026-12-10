@@ -31,7 +31,8 @@ import { InventorySummaryWidget } from '../components/inventory/InventorySummary
 import { LeftoverNudge } from '../components/inventory/LeftoverNudge'
 import { ThawNotices } from '../components/plan/ThawNotices'
 import { EaterDots } from '../components/plan/EaterDots'
-import { LoggedRecipeAmounts, changedTotals, useLoggedRecipe } from '../components/log/LoggedRecipeAmounts'
+import { LoggedRecipeAmounts } from '../components/log/LoggedRecipeAmounts'
+import { changedTotals, useLoggedRecipe } from '../hooks/useLoggedRecipe'
 import { loggedRecipeTotals, type IngredientGrams } from '../utils/loggedRecipe'
 import { MealAmountStepper } from '../components/log/MealAmountStepper'
 import { cookBreakdown, type PortionGroup } from '../utils/cookBreakdown'
@@ -294,6 +295,7 @@ export function HomePage() {
   const firstLocation = useRef(location.key)
   useEffect(() => {
     // The Today tab tapped again while on another day
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the Today tab tapped again: compared with the first visit, kept in a ref
     if (location.key !== firstLocation.current) setSelectedDate(todayString())
   }, [location.key])
   const chosenOn = useRef(todayString())

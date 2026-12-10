@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
-import { GenerationProgressBar, estimateFill } from '../src/components/plan/GenerationProgressBar'
+import { GenerationProgressBar } from '../src/components/plan/GenerationProgressBar'
+import { estimateFill } from '../src/utils/planProgress'
 
 describe('estimateFill', () => {
   it('creeps within a stage from elapsed time', () => {

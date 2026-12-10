@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { queryKeys } from '../../lib/queryKeys'
@@ -21,11 +21,16 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
   const { data: members = [] } = useHouseholdMembers()
   const { data: profiles = [] } = useMemberProfiles()
   const mine = targets.find(target => target.user_id === userId)
-  const [water, setWater] = useState('')
+  const waterGoal = mine?.custom_goals?.Water_ml
+  const [water, setWater] = useState(waterGoal != null ? String(waterGoal) : '')
+  // Follows the saved goal when it loads or changes
+  const [waterFrom, setWaterFrom] = useState(waterGoal)
+  if (waterGoal !== waterFrom) {
+    setWaterFrom(waterGoal)
+    setWater(waterGoal != null ? String(waterGoal) : '')
+  }
   const [saved, setSaved] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const waterGoal = mine?.custom_goals?.Water_ml
-  useEffect(() => { setWater(waterGoal != null ? String(waterGoal) : '') }, [waterGoal])
 
   async function save(updates: Record<string, unknown>, what: string) {
     setSaved(null)

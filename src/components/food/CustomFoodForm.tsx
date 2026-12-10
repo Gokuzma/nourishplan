@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { prepareReceiptImage } from '../../utils/receiptImage'
 import { useCreateCustomFood, useUpdateCustomFood } from '../../hooks/useCustomFoods'
 import type { CustomFood } from '../../types/database'
+import { MICRO_FIELDS } from '../../utils/microFields'
 
 interface CustomFoodFormProps {
   food?: CustomFood
@@ -11,15 +12,6 @@ interface CustomFoodFormProps {
   /** With it, a new food can be saved and logged in one go: told the food once it is saved. */
   onSaveAndLog?: (food: CustomFood) => void
 }
-
-export const MICRO_FIELDS = [
-  { key: 'vitamin_d', label: 'Vitamin D' },
-  { key: 'calcium', label: 'Calcium' },
-  { key: 'iron', label: 'Iron' },
-  { key: 'potassium', label: 'Potassium' },
-  { key: 'vitamin_c', label: 'Vitamin C' },
-  { key: 'vitamin_a', label: 'Vitamin A' },
-]
 
 function numericField(value: string): number | null {
   const n = parseFloat(value)

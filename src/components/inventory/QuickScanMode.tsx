@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { BrowserMultiFormatReader } from '@zxing/browser'
 import { lookupBarcode } from '../../utils/barcodeLookup'
 import type { BarcodeProduct } from '../../utils/barcodeLookup'
@@ -24,6 +24,12 @@ export function QuickScanMode({ isOpen, onClose }: QuickScanModeProps) {
   const lastBarcodeRef = useRef<string | null>(null)
   const lastBarcodeTimeRef = useRef<number>(0)
   const processingRef = useRef(false)
+  // Each time quick scan opens it starts with an empty list
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen)
+    if (isOpen) setScannedItems([])
+  }
 
   async function handleBarcodeScan(barcode: string) {
     setIsLookingUp(true)
@@ -56,10 +62,12 @@ export function QuickScanMode({ isOpen, onClose }: QuickScanModeProps) {
     })
   }
 
+  // The camera keeps running across renders; it calls the latest handler
+  const onScan = useEffectEvent((barcode: string) => handleBarcodeScan(barcode))
+
   useEffect(() => {
     if (!isOpen) return
 
-    setScannedItems([])
     lastBarcodeRef.current = null
     lastBarcodeTimeRef.current = 0
     processingRef.current = false
@@ -96,7 +104,7 @@ export function QuickScanMode({ isOpen, onClose }: QuickScanModeProps) {
             lastBarcodeTimeRef.current = now
             processingRef.current = true
 
-            await handleBarcodeScan(barcode)
+            await onScan(barcode)
 
             processingRef.current = false
           }
