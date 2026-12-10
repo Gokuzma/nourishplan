@@ -725,3 +725,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The test command's exit code was swallowed by the pipe, and the commit was not chained on the tests at all.
 **Rule:** Gate a commit on the test command itself: `npx vitest run > .tmp/vitest.log 2>&1 && git commit ...` (then grep the log), or check the summary for "failed" before committing. Never chain `git commit` after a piped test run.
 **Applies to:** Every commit made from a tool call in this repo.
+
+### L-110: Never give a table a second foreign key to a table it embeds by name
+**Bug:** Migration 127 added `meal_plan_slots.cook_servings_meal_id references meals(id)`. Every `meal_plan_slots` read that embeds `meals(...)` then failed with PGRST201 (two relationships, ambiguous), and the Plan and Today pages showed an empty week. Worse, the error comes back as HTTP 300, which browsers cache: after the key was dropped (migration 128) the browser kept replaying the cached 300 and the page stayed empty.
+**Root cause:** PostgREST picks an embed's relationship from the foreign keys; a second one to the same table makes every unhinted `meals(...)` ambiguous. And supabase-js used the browser's default HTTP cache.
+**Rule:** A column that only remembers another row's id for comparison stays a plain uuid, with no foreign key, when the table already links to that table and is embedded by name. Before adding any foreign key, grep for `<table>(` embeds of the target. The Supabase client now fetches with `cache: 'no-store'` (src/lib/supabase.ts): keep it.
+**Applies to:** `supabase/migrations/`, any PostgREST embed, `src/lib/supabase.ts`.
