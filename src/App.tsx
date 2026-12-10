@@ -1,6 +1,8 @@
 import { Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query'
+import { QueryClient, QueryCache, MutationCache } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { PERSIST_BUSTER, PERSIST_MAX_AGE_MS, queryPersister, shouldPersistQuery } from './lib/queryPersist'
 import { reportError } from './lib/errorReporting'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { useHousehold } from './hooks/useHousehold'
@@ -50,6 +52,8 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5,
+      // Kept in memory as long as the copy on the device is, so a restored page stays
+      gcTime: PERSIST_MAX_AGE_MS,
       retry: 1,
     },
   },
@@ -213,7 +217,15 @@ function App() {
   }, [])
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister: queryPersister,
+        maxAge: PERSIST_MAX_AGE_MS,
+        buster: PERSIST_BUSTER,
+        dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
+      }}
+    >
       <BrowserRouter>
         <AuthProvider>
           <AppRoutes />
@@ -221,7 +233,7 @@ function App() {
           <IdeasAndBugs />
         </AuthProvider>
       </BrowserRouter>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   )
 }
 

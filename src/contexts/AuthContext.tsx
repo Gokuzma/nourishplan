@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
+import { queryPersister } from '../lib/queryPersist'
 
 interface AuthContextValue {
   session: Session | null
@@ -21,22 +22,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // getSession() returns cached session from localStorage without server
-    // validation. Verify it's still valid by calling getUser() which hits
-    // the server. If the account was deleted, sign out to clear stale state.
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session) {
-        const { error } = await supabase.auth.getUser()
-        if (error) {
-          await supabase.auth.signOut()
-          queryClient.clear()
-          setSession(null)
-          setLoading(false)
-          return
-        }
-      }
+    // getSession() returns the session saved on this device without asking the
+    // server. Start with it straight away, so the pages begin loading at once,
+    // and check it with the server alongside (getUser). Only when the server
+    // says the account is gone (a 4xx, not a network failure or a slow server)
+    // sign out and clear what was loaded.
+    supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session)
       setLoading(false)
+      if (!session) return
+      supabase.auth.getUser().then(async ({ error }) => {
+        const status = (error as { status?: number } | null)?.status ?? 0
+        if (error && status >= 400 && status < 500) {
+          await supabase.auth.signOut()
+          queryClient.clear()
+          await queryPersister.removeClient()
+          setSession(null)
+        }
+      })
     })
 
     const {
@@ -51,6 +54,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function signOut() {
     await supabase.auth.signOut()
     queryClient.clear()
+    // The copy kept on this device goes too, so the next person to sign in starts clean
+    await queryPersister.removeClient()
     setSession(null)
   }
 
