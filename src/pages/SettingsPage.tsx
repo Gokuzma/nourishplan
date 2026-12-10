@@ -15,6 +15,7 @@ import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
 import { setMicrosShown, useMicrosShown } from '../utils/microsPref'
 import { MyPortionsSection } from '../components/settings/MyPortionsSection'
+import { SwapRulesPanel } from '../components/inventory/SwapRulesPanel'
 
 const fieldStyle: React.CSSProperties = {
   background: 'transparent',
@@ -29,6 +30,11 @@ export function SettingsPage() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const { data: profile } = useProfile()
+  // A link to a section (Settings#always-swaps) opens at it, once the household has loaded
+  useEffect(() => {
+    const id = window.location.hash.slice(1)
+    if (id && membership) document.getElementById(id)?.scrollIntoView({ block: 'start' })
+  }, [membership])
   const updateProfile = useUpdateProfile()
 
   // Theme state
@@ -366,6 +372,15 @@ export function SettingsPage() {
             <Rule variant="soft" />
             <MarketPricesSection />
           </div>
+        </section>
+      )}
+
+      {/* Swaps the household always makes */}
+      {membership && (
+        <section className="mt-6" id="always-swaps">
+          <SectionHead label="Always swaps" />
+          <Rule />
+          <SwapRulesPanel />
         </section>
       )}
 

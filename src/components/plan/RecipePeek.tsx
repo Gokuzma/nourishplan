@@ -638,7 +638,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                                 </button>
                               </>
                             )}
-                            {swap.rule_id && <span>{' · '}an always-swap: change it under Inventory, Always on hand</span>}
+                            {swap.rule_id && <span>{' · '}an always-swap: change it under Settings, Always swaps</span>}
                           </>
                         ) : (
                           <>

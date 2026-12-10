@@ -28,8 +28,7 @@ export function SwapRulesPanel() {
   }
 
   return (
-    <div className="mt-5" data-testid="swap-rules">
-      <p className="serif-italic" style={{ fontSize: 14 }}>Always swaps</p>
+    <div style={{ padding: '14px 0' }} data-testid="swap-rules">
       <p style={smallText}>Foods you always use in place of another. Every week's recipes, the planner and the grocery list follow them.</p>
       {rules.length > 0 && (
         <ul className="mt-2 flex flex-col gap-1">
