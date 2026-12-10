@@ -149,12 +149,8 @@ export function AlwaysOnHandPanel({ stock }: { stock: InventoryItem[] }) {
 
       {fromStock.length > 0 && (
         <div className="mt-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span style={smallText}>Sauces and spices in your stock</span>
-            <button type="button" className="btn btn-sm" onClick={() => add(fromStock)} disabled={addBasics.isPending}>
-              Add all {fromStock.length}
-            </button>
-          </div>
+          {/* One at a time: a jar of mayonnaise or a sauce is not always in the house the way salt is */}
+          <span style={smallText}>Sauces and spices in your stock, to add one by one</span>
           <div className="flex gap-1.5 flex-wrap mt-1">
             {fromStock.map(food => (
               <button key={food} type="button" className="btn btn-sm" onClick={() => add([food])} disabled={addBasics.isPending}>
