@@ -749,3 +749,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** A policy that is wrong blocks fonts, the database or the service worker for every user at once.
 **Rule:** New or changed policy goes out as `Content-Security-Policy-Report-Only`, is checked on every page of the live site (a `securitypolicyviolation` listener plus a deliberate probe to prove it is active), and only then is enforced. No inline `<script>` in `index.html`: put it in `public/` (see `public/theme-init.js`). A new outside address the browser calls (an API, a font, an image host) must be added to the policy in `vercel.json`.
 **Applies to:** `vercel.json`, `index.html`, `public/`, any new third-party call from the browser.
+
+### L-114: In a patch script, String.replace treats `$'`, `$&` and `` $` `` in the replacement as patterns
+**Bug:** (2026-12-10.) A patch script put `const tag = '$np_rows$'` into a file with `s.replace(old, new)`. The `$'` in the new text was read as "the rest of the file after the match", so the file came out with its tail duplicated mid-line and would not parse.
+**Root cause:** `String.prototype.replace` with a string replacement expands `$$`, `$&`, `` $` ``, `$'` and `$n`. SQL dollar-quoting and shell text often contain them.
+**Rule:** When the replacement text can contain `$`, use `s.split(old).join(new)` or a replacer function (`s.replace(old, () => new)`), or make the change with the Edit tool. After any patch script, `node --check` the file (or run tsc) before going on. And never chain `git commit` after a patch script with a plain newline: join them with `&&`, so a failed patch stops the commit.
+**Applies to:** every `$TMPDIR/*.mjs` patch script.
+
+### L-115: Look in `scripts/` and `docs/` for an existing tool before writing one
+**Bug:** (2026-12-10.) Asked to set up nightly backups, I wrote a new backup and restore tool in the private repo, scheduled it and took copies, then found `scripts/backup-db.mjs` and `docs/backup.md` already did it better (login records included, row-by-row verify). The new tool, its copies and its schedule were thrown away.
+**Root cause:** I checked the database and the private repo's `tools/`, not the app repo's `scripts/` and `docs/`.
+**Rule:** Before writing any operational tool (backup, import, export, migration helper), `ls scripts docs` and `grep -ril <topic> scripts docs ../nourishplan-private` first. Extend what is there.
+**Applies to:** `scripts/`, `docs/`, `../nourishplan-private/tools/`.

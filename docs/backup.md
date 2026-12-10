@@ -1,7 +1,27 @@
 # Backups and reverting
 
 The Supabase project has no automatic backups (free plan, no point-in-time
-recovery). Take a restore point before any change that alters or rewrites data.
+recovery). A copy of the data is taken every night on the Mac (below). Still
+take a restore point before any change that alters or rewrites data.
+
+## Nightly copy (Mac, since 2026-12-10)
+
+A launch agent, `~/Library/LaunchAgents/ca.gregok.nourishplan.backup.plist`,
+runs `node scripts/backup-db.mjs nightly ~/NourishPlan(Mac)/nourishplan-backups`
+at 3:00. It dumps into a folder named for the date and keeps the newest 14.
+If the Mac is asleep at 3:00 it runs on waking; if it is off, that night is
+skipped. The folder is readable by the Mac account only (mode 700).
+
+- Did it run? `tail ~/NourishPlan\(Mac\)/nourishplan-backups/backup.log`
+  (one `ok` or `FAILED` line a night; a failure also shows a notification).
+- Run it now: `launchctl kickstart gui/$(id -u)/ca.gregok.nourishplan.backup`.
+- Stop it: `launchctl bootout gui/$(id -u)/ca.gregok.nourishplan.backup`.
+- Check a copy loads back: `node scripts/backup-db.mjs verify <folder>`
+  (done for the first one: every table loaded back and matched live, except one
+  sign-in time that changed after the copy was taken).
+
+The copies stay on this Mac only, since they include login records. They
+cover a mistake or loss in the database, not the loss of the Mac.
 
 ## Take a restore point
 
@@ -10,15 +30,18 @@ recovery). Take a restore point before any change that alters or rewrites data.
 3. Dump the data to a folder **outside the repo**, then check it:
 
    ```
-   node scripts/backup-db.mjs dump   C:/Claude/nourishplan-backups/YYYY-MM-DD
-   node scripts/backup-db.mjs verify C:/Claude/nourishplan-backups/YYYY-MM-DD
+   node scripts/backup-db.mjs dump   ~/NourishPlan\(Mac\)/nourishplan-backups/restore-YYYY-MM-DD
+   node scripts/backup-db.mjs verify ~/NourishPlan\(Mac\)/nourishplan-backups/restore-YYYY-MM-DD
    ```
 
    `dump` writes one JSON file per table (every `public` table plus
    `auth.users` and `auth.identities`) and a `manifest.json` with row counts
    and the commit. `verify` loads the dump into a temporary side schema,
    compares every row with the live table and drops the schema. Each table is
-   read in its own query, so dump when nobody is using the app.
+   read in its own query, so dump when nobody is using the app. The management
+   API limits how many queries a minute it takes: the script waits and retries.
+   A restore point folder is not named like a date, so the nightly clean-up
+   leaves it alone.
 
 On Windows, limit the backup folder to your own account (done once for
 `C:\Claude\nourishplan-backups`; new dumps inside it inherit this):
