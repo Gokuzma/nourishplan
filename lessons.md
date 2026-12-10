@@ -737,3 +737,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Each rule checked who the caller was, not which household the row was for. The functions were written before the caller check became standard and deployed with `--no-verify-jwt`.
 **Rule:** A policy `with check` must tie the row to a household the caller may act in, never only to the caller. Joining and other multi-step membership changes go through a security-definer function that checks the secret (the invite token); the tables behind it stay unreadable. Every edge function checks its caller in code (`isSignedIn` in `_shared/signedIn.ts`, or the household membership check) unless it is cron-only with the internal secret. Never `with check (true)` on an update.
 **Applies to:** `supabase/migrations/` (132), `supabase/functions/*/index.ts`, `src/hooks/useHousehold.ts`.
+
+### L-112: A page's first download is the entry file plus everything it imports, and the first load after a deploy is slow
+**Bug:** (Audit follow-ups, 2026-12-10.) After splitting the app by page I reported the first download as 115 kB compressed, reading only `index-*.js` from the build output; the entry also pulled in the Supabase client and other shared files, so the real figure was about 215 kB. Minutes later the live site looked broken ("0 recipes", requests taking 7 s): the service worker was re-caching all 50 files of the new deploy, and pages show zero counts while their data loads.
+**Root cause:** The bundler moves shared code between the entry and side files from one version to the next, so one file's size says little. And a check made in the first seconds after a deploy measures the service worker's cache refresh, not the app.
+**Rule:** Measure first-load size as the entry file plus its static imports (or compare whole-build totals), never one file. After a deploy, reload twice and wait for the data before judging a live page; check the database directly before believing an empty page.
+**Applies to:** `src/App.tsx` (lazy pages), `vite.config.ts`, any live check after a deploy.
+
+### L-113: Bring in a content-security-policy in report-only mode first, and keep scripts out of the page
+**Bug:** None; a precaution that worked. The page had one inline script (the theme, before first paint), which a `script-src 'self'` policy would have blocked.
+**Root cause:** A policy that is wrong blocks fonts, the database or the service worker for every user at once.
+**Rule:** New or changed policy goes out as `Content-Security-Policy-Report-Only`, is checked on every page of the live site (a `securitypolicyviolation` listener plus a deliberate probe to prove it is active), and only then is enforced. No inline `<script>` in `index.html`: put it in `public/` (see `public/theme-init.js`). A new outside address the browser calls (an API, a font, an image host) must be added to the policy in `vercel.json`.
+**Applies to:** `vercel.json`, `index.html`, `public/`, any new third-party call from the browser.
