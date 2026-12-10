@@ -25,6 +25,7 @@ import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../
 import { groupRecipesForSlot, orderHouseFoodsForSlot, typedMealName } from '../../utils/recipePicker'
 import { computeSwapSuggestions } from '../../utils/swapSuggestions'
 import { planBudgetNote, shoppingListNote } from '../../utils/planBudgetNote'
+import { onlyWhatWeHaveNote } from '../../utils/onlyWhatWeHaveNote'
 import { LogMealModal } from '../log/LogMealModal'
 import { DayCard } from './DayCard'
 import { DayPills } from './DayPills'
@@ -488,6 +489,11 @@ export function PlanGrid({
     const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined
     return shoppingListNote(snapshot?.shoppingListCounted, snapshot?.shoppingListUsed)
   }, [latestGeneration])
+
+  const stockNote = useMemo(() => {
+    const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined
+    return onlyWhatWeHaveNote(snapshot?.onlyWhatWeHave, weekStart)
+  }, [latestGeneration, weekStart])
 
   // Suggestion data — fetched once for the whole grid
   const today = logDate ?? localToday()
@@ -1082,6 +1088,17 @@ export function PlanGrid({
 
         {!isGenerating && listNote && (
           <p className="text-xs font-sans text-text/60" data-testid="shopping-list-note">{listNote}</p>
+        )}
+
+        {!isGenerating && stockNote && (
+          <div className="text-xs font-sans text-text/60" data-testid="only-what-we-have-note">
+            <p>{stockNote.text}</p>
+            {stockNote.emptied.length > 0 && (
+              <ul className="list-disc pl-5 text-amber-700 dark:text-amber-400">
+                {stockNote.emptied.map(line => <li key={line}>{line}</li>)}
+              </ul>
+            )}
+          </div>
         )}
 
         {pregnancyUnchecked && (

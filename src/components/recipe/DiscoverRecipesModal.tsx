@@ -19,7 +19,7 @@ const BATCH_SIZE = 6
 
 const FOCUS_LABELS: [string, string, string] = ['Fun new recipes', 'Our usual taste', 'What we have']
 
-const FOCUS_HELP: Record<InventoryFocus, string> = {
+const FOCUS_HELP: Record<Exclude<InventoryFocus, 3>, string> = {
   0: 'Dishes and cuisines unlike what is already in your cookbook. Your inventory is not considered.',
   1: 'In the style of the recipes you have rated highly. Your inventory is not considered.',
   2: 'Built mainly from what is in your inventory, starting with what expires soonest.',
@@ -90,7 +90,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
 
   const [craving, setCraving] = useState('')
   const [slot, setSlot] = useState<RecipeType | undefined>(undefined)
-  const [inventoryFocus, setInventoryFocus] = useState<InventoryFocus>(1)
+  const [inventoryFocus, setInventoryFocus] = useState<Exclude<InventoryFocus, 3>>(1)
   const [proposals, setProposals] = useState<ProposedRecipe[]>([])
   const [addedNames, setAddedNames] = useState<Set<string>>(new Set())
   const [savingName, setSavingName] = useState<string | null>(null)
@@ -166,7 +166,7 @@ export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
         </div>
 
         <div className="mt-4">
-          <InventoryFocusSlider value={inventoryFocus} onChange={setInventoryFocus} labels={FOCUS_LABELS} disabled={busy} />
+          <InventoryFocusSlider value={inventoryFocus} onChange={value => setInventoryFocus(value === 3 ? 2 : value)} labels={FOCUS_LABELS} disabled={busy} />
           <p className="text-xs mt-1" style={{ color: 'var(--ink-dim)' }}>
             {FOCUS_HELP[inventoryFocus]} Budget is always kept in mind.
           </p>

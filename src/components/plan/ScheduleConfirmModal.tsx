@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { InventoryFocusSlider } from './InventoryFocusSlider'
+import { NoAmountCheck } from './NoAmountCheck'
 import type { InventoryFocus } from '../../../supabase/functions/_shared/planFocus'
 import { ModalCloseButton } from '../ModalCloseButton'
 
@@ -28,13 +29,17 @@ interface ScheduleConfirmModalProps {
   onClose: () => void
 }
 
-const FOCUS_LABELS: [string, string, string] = ['New recipes', 'Balanced', 'What we have']
+const FOCUS_LABELS = ['New recipes', 'Balanced', 'What we have', 'Only what we have']
 
 const FOCUS_HELP: Record<InventoryFocus, string> = {
   0: 'About half the week is recipes you have not cooked yet, and what is in the pantry is not used to pick meals (it still counts towards the budget). Leftovers and ready meals are still used.',
   1: 'Uses your priority order and recipe mix as they are set on this page.',
   2: 'Using up what is in the house comes first, ahead of your other priorities.',
+  3: 'Only meals the house already covers, with nothing to buy. Basics marked always on hand count as there. When two meals would need the same food, one is swapped for another the house covers; a meal is left empty, with what it is short of, only when nothing else fits.',
 }
+
+// Shopping-list food and cheaper swaps do not apply when nothing is to be bought
+const usesShopping = (focus: InventoryFocus) => focus !== 0 && focus !== 3
 
 function dayTitle(weekStart: string, dayIndex: number): string {
   const d = new Date(weekStart + 'T00:00:00Z')
@@ -115,12 +120,13 @@ export function ScheduleConfirmModal({
         <p className="text-xs text-text/60 mt-1">
           {FOCUS_HELP[inventoryFocus]} Budget is always taken into account.
         </p>
+        {inventoryFocus === 3 && <NoAmountCheck />}
 
         <label className="flex items-start gap-2 mt-4 cursor-pointer">
           <input
             type="checkbox"
-            checked={includeShoppingList && inventoryFocus !== 0}
-            disabled={inventoryFocus === 0}
+            checked={includeShoppingList && usesShopping(inventoryFocus)}
+            disabled={!usesShopping(inventoryFocus)}
             onChange={e => setIncludeShoppingList(e.target.checked)}
             className="mt-0.5"
           />
@@ -129,7 +135,7 @@ export function ScheduleConfirmModal({
             <span className="block text-xs text-text/60">
               Things you added to the grocery list yourself and have not ticked off (eggs you are about to buy)
               are planned with as if they were in the pantry. They still count towards the budget.
-              {inventoryFocus === 0 ? ' Not used with "New recipes".' : ' Untick to plan only from what is in the house now.'}
+              {inventoryFocus === 0 ? ' Not used with "New recipes".' : inventoryFocus === 3 ? ' Not used with "Only what we have".' : ' Untick to plan only from what is in the house now.'}
             </span>
           </span>
         </label>
@@ -137,8 +143,8 @@ export function ScheduleConfirmModal({
         <label className="flex items-start gap-2 mt-4 cursor-pointer">
           <input
             type="checkbox"
-            checked={cheaperSwaps && inventoryFocus !== 0}
-            disabled={inventoryFocus === 0}
+            checked={cheaperSwaps && usesShopping(inventoryFocus)}
+            disabled={!usesShopping(inventoryFocus)}
             onChange={e => setCheaperSwaps(e.target.checked)}
             className="mt-0.5"
           />
@@ -147,7 +153,7 @@ export function ScheduleConfirmModal({
             <span className="block text-xs text-text/60">
               After planning, up to four of the costliest meals are swapped for cheaper recipes of yours when a swap
               saves at least $1.50. Favourites (cooked before and rated 4 or more) and locked meals are never swapped.
-              {inventoryFocus === 0 ? ' Not used with "New recipes".' : ' Left unticked, meals are only swapped when the week is over your budget.'}
+              {inventoryFocus === 0 ? ' Not used with "New recipes".' : inventoryFocus === 3 ? ' Not used with "Only what we have".' : ' Left unticked, meals are only swapped when the week is over your budget.'}
             </span>
           </span>
         </label>
@@ -203,7 +209,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && inventoryFocus !== 0, cheaperSwaps: cheaperSwaps && inventoryFocus !== 0 })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && usesShopping(inventoryFocus), cheaperSwaps: cheaperSwaps && usesShopping(inventoryFocus) })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan

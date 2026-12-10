@@ -1,11 +1,12 @@
 // What the household asks for before a plan or a batch of suggestions is made:
 // a "new recipes ↔ what we have" choice, and free-text ideas for the week.
 
-// 0 = new recipes, 1 = balanced (the stored settings, unchanged), 2 = use what we have.
-export type InventoryFocus = 0 | 1 | 2;
+// 0 = new recipes, 1 = balanced (the stored settings, unchanged), 2 = use what
+// we have, 3 = only what we have (no recipe that needs anything bought).
+export type InventoryFocus = 0 | 1 | 2 | 3;
 
 export function parseInventoryFocus(raw: unknown): InventoryFocus {
-  return raw === 0 || raw === 2 ? raw : 1;
+  return raw === 0 || raw === 2 || raw === 3 ? raw : 1;
 }
 
 export interface RecipeMix {
@@ -28,7 +29,8 @@ export function applyInventoryFocus(
   if (focus === 1) return { priorityOrder, recipeMix, sendPantry: true };
 
   const others = priorityOrder.filter((p) => p.toLowerCase() !== "inventory");
-  if (focus === 2) {
+  // "Only what we have" leans the same way; the planner also keeps to the stock (generate-plan)
+  if (focus === 2 || focus === 3) {
     return { priorityOrder: ["Inventory", ...others], recipeMix, sendPantry: true };
   }
 

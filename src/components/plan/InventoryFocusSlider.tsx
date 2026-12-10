@@ -3,14 +3,15 @@ import type { InventoryFocus } from '../../../supabase/functions/_shared/planFoc
 interface InventoryFocusSliderProps {
   value: InventoryFocus
   onChange: (value: InventoryFocus) => void
-  /** Names of the three positions, left to right. */
-  labels: [string, string, string]
+  /** Names of the positions, left to right. */
+  labels: string[]
   disabled?: boolean
 }
 
 /**
- * Three-position slider between new recipes (left) and using what is already
- * in the house (right). Shared by Discover and the plan's Generate step.
+ * Slider between new recipes (left) and using what is already in the house
+ * (right). Shared by Discover (three positions) and the plan's Generate step
+ * (four: the last plans only from what is in the house).
  */
 export function InventoryFocusSlider({ value, onChange, labels, disabled }: InventoryFocusSliderProps) {
   return (
@@ -18,7 +19,7 @@ export function InventoryFocusSlider({ value, onChange, labels, disabled }: Inve
       <input
         type="range"
         min={0}
-        max={2}
+        max={labels.length - 1}
         step={1}
         value={value}
         disabled={disabled}
@@ -34,7 +35,7 @@ export function InventoryFocusSlider({ value, onChange, labels, disabled }: Inve
             type="button"
             disabled={disabled}
             onClick={() => onChange(position as InventoryFocus)}
-            className={`text-xs ${position === 1 ? 'text-center' : position === 2 ? 'text-right' : 'text-left'} ${
+            className={`text-xs ${position === 0 ? 'text-left' : position === labels.length - 1 ? 'text-right' : 'text-center'} ${
               value === position ? 'font-semibold text-text' : 'text-text/50'
             }`}
           >

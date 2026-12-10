@@ -80,15 +80,27 @@ function gramsOf(quantity: number, unit: string, unitSize?: number | null): numb
   return null;
 }
 
+// The weight of one of a food kept by count, from the household's saved prices
+// ("Eggs" and "egg" are the same food), as gramsEachFromPrices in src/utils/inventory.ts.
+export function gramsEachByName(prices: { food_name: string; grams_per_unit?: number | null }[]): Map<string, number> {
+  const byName = new Map<string, number>();
+  for (const price of prices) {
+    const grams = Number(price.grams_per_unit);
+    const name = price.food_name.trim().toLowerCase().replace(/s$/, "");
+    if (grams > 0 && !byName.has(name)) byName.set(name, grams);
+  }
+  return byName;
+}
+
 // Grams of each food in the house, by food id and by name, with the jars that
 // cannot be weighed and the basics the household always has.
-export function buildStock(items: StockItem[], basics: Basic[] = []): Stock {
+export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: Map<string, number> = new Map()): Stock {
   const byId = new Map<string, number>();
   const byName = new Map<string, number>();
   const unweighed = new Set<string>();
   for (const item of items) {
     const name = stockName(item.food_name);
-    const grams = gramsOf(Number(item.quantity_remaining), item.unit, item.unit_size);
+    const grams = gramsOf(Number(item.quantity_remaining), item.unit, item.unit_size ?? gramsEach.get(item.food_name.trim().toLowerCase().replace(/s$/, "")));
     if (grams === null) {
       if (name && Number(item.quantity_remaining) > 0 && !MEAT.test(name)) unweighed.add(name);
       continue;

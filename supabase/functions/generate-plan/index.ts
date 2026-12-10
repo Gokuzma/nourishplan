@@ -7,7 +7,7 @@ import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
-import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, stockAfter, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
+import { buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
 import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
@@ -246,6 +246,8 @@ serve(async (req) => {
     // The "new recipes ↔ what we have" choice adjusts the stored priority order
     // and recipe mix; everything below works from the adjusted values.
     const inventoryFocus = parseInventoryFocus(body.inventoryFocus);
+    // "Only what we have": no meal that needs anything bought
+    const onlyWhatWeHave = inventoryFocus === 3;
     const { priorityOrder, recipeMix, sendPantry } = applyInventoryFocus(
       inventoryFocus,
       Array.isArray(body.priorityOrder) ? body.priorityOrder : [],
@@ -476,7 +478,7 @@ serve(async (req) => {
         // Phase 24: food prices — drives cost_per_serving
         adminClient
           .from("food_prices")
-          .select("food_id, food_name, cost_per_100g, store")
+          .select("food_id, food_name, cost_per_100g, store, grams_per_unit")
           .eq("household_id", householdId),
         // Statistics Canada reference prices — fallback so cost_per_serving is
         // meaningful even for ingredients the household hasn't priced by hand.
@@ -591,7 +593,7 @@ serve(async (req) => {
       const slots: SlotRow[] = (slotsResult.data ?? []) as SlotRow[];
       const spendLogs: { recipe_id: string | null; log_date: string }[] =
         (spendLogsResult.data ?? []) as { recipe_id: string | null; log_date: string }[];
-      const foodPrices: { food_id: string; food_name: string; cost_per_100g: number; store?: string | null }[] =
+      const foodPrices: { food_id: string; food_name: string; cost_per_100g: number; store?: string | null; grams_per_unit?: number | null }[] =
         (foodPricesResult.data ?? []) as { food_id: string; food_name: string; cost_per_100g: number }[];
       const referencePrices: { ingredient_name: string; cost_per_100g: number }[] =
         (referencePricesResult.data ?? []) as { ingredient_name: string; cost_per_100g: number }[];
@@ -880,7 +882,7 @@ serve(async (req) => {
 
       // What is in the house, for costing what a meal still needs bought.
       // Cooked leftovers and ready meals are meals, not ingredients.
-      const houseStock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal && i.eat_as_is !== true), basics);
+      const houseStock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal && i.eat_as_is !== true), basics, gramsEachByName(foodPrices));
       const pricedIngredientsByRecipeId = new Map<string, PricedIngredient[]>();
       // Nothing is free: a food with no known price is costed at a typical
       // grocery price, the same one the grocery list uses.
@@ -1137,7 +1139,7 @@ serve(async (req) => {
       const mealBudget = Math.max(0, weeklyBudget - ownItemsCost);
       const budgetForModel = Math.max(0, Math.round(mealBudget - lockedBuyCost));
 
-      const recipeEnriched: EnrichedRecipe[] = recipes.map((r) => {
+      const allRecipesEnriched: EnrichedRecipe[] = recipes.map((r) => {
         const ings = r.recipe_ingredients ?? [];
         const ingsWithPrice = pricedIngredientsByRecipeId.get(r.id) ?? [];
         const { costPerServing } = computeRecipeCostPerServing(ingsWithPrice, r.servings || 1);
@@ -1175,6 +1177,22 @@ serve(async (req) => {
           meal_types: Array.isArray(r.meal_types) ? r.meal_types : [],
         };
       });
+
+      // "Only what we have": a recipe is a candidate only when the house covers
+      // it on its own, after the locked meals (the stock fit below makes the
+      // week as a whole fit). A recipe whose leftovers are in the fridge stays,
+      // so the leftovers can still be placed.
+      const coveredByHouse = (r: EnrichedRecipe): boolean =>
+        shortOf([{
+          ingredients: pricedIngredientsByRecipeId.get(r.id) ?? [],
+          scale: recipeScale(r.id, servingsToCook(rosterIds, 0, provisionalWeek)),
+        }], stockForCandidates).length === 0;
+      const recipeEnriched: EnrichedRecipe[] = onlyWhatWeHave
+        ? allRecipesEnriched.filter((r) =>
+          coveredByHouse(r) || leftoverNames.some((ln) => ln.toLowerCase().includes(r.name.toLowerCase()))
+        )
+        : allRecipesEnriched;
+      if (onlyWhatWeHave) console.log(`[generate-plan] only what we have: ${recipeEnriched.length} of ${allRecipesEnriched.length} recipes covered by the house`);
 
       const pregnancyUnsafeIds = new Set(
         pregnancyActive
@@ -2221,7 +2239,7 @@ serve(async (req) => {
       // (cooked before, rated 4 or more on average) is never swapped out to
       // save money; only the budget fit above, when the week is over the
       // budget, may replace one.
-      if (body.cheaperSwaps === true && weeklyBudget > 0 && memberCount > 0 && pass2Completed && inventoryFocus !== 0) {
+      if (body.cheaperSwaps === true && weeklyBudget > 0 && memberCount > 0 && pass2Completed && inventoryFocus !== 0 && !onlyWhatWeHave) {
         const fitSlots = fitSlotsNow();
         const startShortfall = worstProteinShortfall(weekFor(new Map(fitSlots.map((slot) => [slot.key, slot.recipe_id]))).week);
         const standaloneBuyCost = new Map(recipeEnriched.map((r) => [r.id, r.buy_cost]));
@@ -2252,6 +2270,74 @@ serve(async (req) => {
         if (thriftSwapCount > 0) {
           console.log(`[generate-plan] thrift made ${thriftSwapCount} swap(s), saving ~$${thriftSaved.toFixed(2)}`);
         }
+      }
+
+      // ── Only what we have (deterministic) ───────────────────────────────────
+      // Each candidate is covered by the house on its own; together they may
+      // not be (two meals counting the same chicken). Swap meals for others the
+      // stock still covers, then, only where no other meal fits, leave a slot
+      // empty and say what it was short of. Leftovers and ready meals take
+      // nothing from the stock. A week is scored by how many foods it is short
+      // of, then by how much.
+      const stockClearedKeys = new Set<string>();
+      const stockEmptied: { day_index: number; slot_name: string; recipe: string; short: string[] }[] = [];
+      let stockSwapCount = 0;
+      if (onlyWhatWeHave && memberCount > 0 && pass2Completed) {
+        const shortScore = (recipeIdByKey: Map<string, string | null>): number => {
+          const short = shortOf(weekMealsFor(recipeIdByKey), stock);
+          return short.length + short.reduce((sum, item) => sum + item.grams, 0) / 1e6;
+        };
+        const fit = fitToBudget({
+          slots: fitSlotsNow(),
+          budget: 0,
+          costOf: shortScore,
+          poolFor: swapPoolFor,
+          maxUsesPerRecipe: smallCatalog ? Infinity : 2,
+          minSaving: 0,
+        });
+        for (const swap of fit.swaps) {
+          for (const s of bestResult.slots) {
+            if (fillSlotKey(s.day_index, capSlot(s.slot_name)) !== swap.key) continue;
+            s.recipe_id = swap.to;
+            s.rationale = `Swapped so the house covers the week — ${recipeNameById.get(swap.from) ?? "the first choice"} needed more than was left`;
+          }
+        }
+        stockSwapCount = fit.swaps.length;
+
+        // What is still short: empty the meal whose going helps most, one at a time
+        const current = new Map(fitSlotsNow().map((slot) => [slot.key, slot.recipe_id]));
+        const emptiable = fitSlotsNow().filter((slot) => slot.recipe_id && !isLeftoverPlacement(slot.recipe_id, slot.slot_name));
+        let score = shortScore(current);
+        while (score >= 1) {
+          let best: { key: string; from: string; score: number } | null = null;
+          for (const slot of emptiable) {
+            const from = current.get(slot.key);
+            if (!from) continue;
+            current.set(slot.key, null);
+            const trial = shortScore(current);
+            current.set(slot.key, from);
+            if (best === null || trial < best.score) best = { key: slot.key, from, score: trial };
+          }
+          if (best === null || best.score >= score) break;
+          // What the meal was short of: what the week lacks less once it goes
+          const shortBefore = new Map(shortOf(weekMealsFor(current), stock).map((item) => [item.name, item.grams]));
+          current.set(best.key, null);
+          const shortAfter = new Map(shortOf(weekMealsFor(current), stock).map((item) => [item.name, item.grams]));
+          const short = [...shortBefore].filter(([name, grams]) => (shortAfter.get(name) ?? 0) < grams - 0.5).map(([name]) => name);
+          const where = emptiable.find((slot) => slot.key === best!.key)!;
+          const day = bestResult.slots.find((s) => fillSlotKey(s.day_index, capSlot(s.slot_name)) === best!.key)?.day_index ?? 0;
+          stockEmptied.push({ day_index: day, slot_name: where.slot_name, recipe: recipeNameById.get(best.from) ?? "", short });
+          score = best.score;
+        }
+        if (stockEmptied.length > 0) {
+          const emptiedKeys = new Set(stockEmptied.map((e) => fillSlotKey(e.day_index, capSlot(e.slot_name))));
+          bestResult.slots = bestResult.slots.filter((s) => !emptiedKeys.has(fillSlotKey(s.day_index, capSlot(s.slot_name))));
+          for (const e of stockEmptied) {
+            stockClearedKeys.add(`${e.day_index}|${capSlot(e.slot_name)}`);
+            skippedSlots.push({ day_index: e.day_index, slot_name: e.slot_name, reason: "not_enough_in_the_house" });
+          }
+        }
+        console.log(`[generate-plan] only what we have: ${stockSwapCount} swap(s), ${stockEmptied.length} slot(s) left empty`);
       }
 
       // The week as it stands before the fill rewrites any slots; the snapshot's
@@ -2469,6 +2555,8 @@ serve(async (req) => {
             (pregnancyModelClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
               !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
             (snackClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
+              !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
+            (stockClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
               !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`))
           )
         )
@@ -2536,6 +2624,9 @@ serve(async (req) => {
         droppedAssignments,
         skippedSlots,
         reusedFills,
+        ...(onlyWhatWeHave
+          ? { onlyWhatWeHave: { covered: recipeEnriched.length, of: allRecipesEnriched.length, swaps: stockSwapCount, emptied: stockEmptied } }
+          : {}),
         ...(pregnancyActive
           ? {
             pregnancyFilterRepairs,
