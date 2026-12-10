@@ -33,6 +33,15 @@ describe('User Guide (DOCS-01)', () => {
     expect(src).toMatch(/notifications/i);
   });
 
+  it('GuidePage documents basics, swaps and servings', async () => {
+    const fs = await import('fs');
+    const src = fs.readFileSync('src/pages/GuidePage.tsx', 'utf8');
+    expect(src).toContain("id: 'basics-swaps'");
+    for (const phrase of ['Always on hand', 'Only what we have', 'Always swaps', 'as written this week', 'change servings', 'Who gets how much']) {
+      expect(src).toContain(phrase);
+    }
+  });
+
   it('MobileDrawer has User Guide nav item', async () => {
     const fs = await import('fs');
     const src = fs.readFileSync('src/components/layout/MobileDrawer.tsx', 'utf8');
