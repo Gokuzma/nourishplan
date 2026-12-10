@@ -13,8 +13,13 @@ import { del, get, set } from 'idb-keyval'
 /** How long a kept copy stays usable; queries must live in memory at least as long. */
 export const PERSIST_MAX_AGE_MS = 1000 * 60 * 60 * 48
 
-/** A new build throws the old copy away, in case the shape of what it saved has changed. */
-export const PERSIST_BUSTER = typeof __APP_BUILT_AT__ === 'string' ? __APP_BUILT_AT__ : 'dev'
+/**
+ * Raise this when a query's data changes shape (a field renamed or removed,
+ * an array that becomes an object), so a copy in the old shape is thrown away
+ * instead of shown. Not tied to the build: a new deploy keeps the copy, and the
+ * page refreshes it from the server as it opens.
+ */
+export const PERSIST_BUSTER = 'v1'
 
 export const queryPersister = createAsyncStoragePersister({
   storage: {

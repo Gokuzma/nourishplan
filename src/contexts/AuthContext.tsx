@@ -16,10 +16,29 @@ const AuthContext = createContext<AuthContextValue>({
   signOut: async () => {},
 })
 
+/** Where supabase-js keeps the sign-in on this device (its default key). */
+const SAVED_SESSION_KEY = `sb-${new URL(import.meta.env.VITE_SUPABASE_URL as string).hostname.split('.')[0]}-auth-token`
+
+/**
+ * The sign-in saved on this device, read straight from storage. getSession()
+ * renews an expired one with the server first (the token lasts an hour), which
+ * held every page back for seconds when the app was opened after a while. The
+ * pages only need to know who it is to show what was kept on the device;
+ * their requests still wait for the renewed token.
+ */
+function savedSession(): Session | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SAVED_SESSION_KEY) ?? 'null')
+    return parsed?.user?.id && parsed?.refresh_token ? (parsed as Session) : null
+  } catch {
+    return null
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient()
-  const [session, setSession] = useState<Session | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [session, setSession] = useState<Session | null>(savedSession)
+  const [loading, setLoading] = useState(() => savedSession() === null)
 
   useEffect(() => {
     // getSession() returns the session saved on this device without asking the
@@ -27,10 +46,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // and check it with the server alongside (getUser). Only when the server
     // says the account is gone (a 4xx, not a network failure or a slow server)
     // sign out and clear what was loaded.
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const startedSignedIn = savedSession() !== null
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       setSession(session)
       setLoading(false)
-      if (!session) return
+      if (!session) {
+        // The saved sign-in could not be renewed: drop what was shown from it
+        if (startedSignedIn) {
+          queryClient.clear()
+          await queryPersister.removeClient()
+        }
+        return
+      }
       supabase.auth.getUser().then(async ({ error }) => {
         const status = (error as { status?: number } | null)?.status ?? 0
         if (error && status >= 400 && status < 500) {
