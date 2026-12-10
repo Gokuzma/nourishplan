@@ -69,16 +69,7 @@
       }
     </style>
 
-    <script>
-      // The appearance chosen in The Fine Print, put on before the first paint (light unless chosen).
-      try {
-        var choice = localStorage.getItem('theme-choice');
-        var dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', dark);
-      } catch (e) {
-        document.documentElement.classList.remove('dark');
-      }
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="splash">
