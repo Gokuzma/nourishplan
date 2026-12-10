@@ -2,6 +2,7 @@ import { getLowStockStaples, convertToGrams, itemGrams, type GramsEach } from '.
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
+import { basicCovering, isListedProductOf, stockName } from '../../supabase/functions/_shared/foodNames'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -406,56 +407,10 @@ export function ingredientSources(slots: ResolvedSlot[], cookedRecipeIds: Set<st
 
 // ─── subtractInventory ───────────────────────────────────────────────────────
 
-// Words that do not change which food a name means: "large egg" and "Eggs,
-// Medium" are eggs, "unsalted butter" and "Salted Butter" are butter.
-const NAME_NOISE = new Set([
-  'fresh', 'large', 'medium', 'small', 'lean', 'extra', 'unsalted', 'salted', 'whole', 'natural', 'organic',
-  'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
-  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw',
-])
-// Spices where "ground" says nothing: a recipe's "black pepper" is the jar of
-// Ground Black Pepper. Elsewhere it matters (ground beef, ground ginger and
-// fresh ginger, ground mustard and the yellow kind), so it stays.
+// Name matching lives in _shared so the planner agrees with the list
+export { stockName, isListedProductOf }
 // Foods a recipe can ask for by their plain name to mean any kind in the house
 const ANY_KIND = new Set(['bread'])
-
-const GROUND_SPICES = new Set(['black', 'white', 'pepper', 'cumin', 'cinnamon', 'nutmeg', 'cardamom', 'allspice', 'turmeric', 'paprika', 'sumac'])
-
-/**
- * A food's name cut down to what it is, for telling that a recipe's
- * ingredient and something in the house are the same food: lower case, no
- * punctuation, plurals and describing words dropped, words in a fixed order.
- * "Ground" goes only from the spices sold no other way (GROUND_SPICES).
- */
-export function stockName(name: string): string {
-  const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
-  return words
-    .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
-    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
-    .sort()
-    .join(' ')
-}
-
-/** A name's words in order, lower case, plurals and describing words dropped. */
-function nameWords(name: string): string[] {
-  return name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
-    .filter(word => !NAME_NOISE.has(word))
-    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
-}
-
-/**
- * Whether a product put on the list by hand is the food an ingredient names:
- * every word of the ingredient is in the product's name and both end on the
- * same word. "Greek yogurt" is "Kirkland Signature Plain Greek Yogurt" and
- * "rolled oats" is "Whole Grain Rolled Oats"; "chicken" is not "Chicken Broth".
- */
-export function isListedProductOf(ingredientName: string, productName: string): boolean {
-  const ingredient = nameWords(ingredientName)
-  const product = nameWords(productName)
-  if (ingredient.length === 0 || product.length === 0) return false
-  if (ingredient[ingredient.length - 1] !== product[product.length - 1]) return false
-  return ingredient.every(word => product.includes(word))
-}
 
 /**
  * Splits aggregated ingredients into needToBuy and alreadyHave lists
@@ -466,6 +421,8 @@ export function subtractInventory(
   inventoryItems: InventoryItem[],
   /** The weight of one item for foods kept by count, so 30 eggs count as stock. */
   gramsEach?: GramsEach,
+  /** The basics the household always has (salt, the spice jars): one switched on is in the house, whatever the stock says. */
+  basics: { name: string; on_hand: boolean }[] = [],
 ): { needToBuy: GroceryItemDraft[]; alreadyHave: GroceryItemDraft[] } {
   const needToBuy: GroceryItemDraft[] = []
   const alreadyHave: GroceryItemDraft[] = []
@@ -483,6 +440,17 @@ export function subtractInventory(
     items.reduce((sum, item) => sum + (remaining.get(item) ?? 0), 0)
 
   for (const ingredient of ingredients) {
+    if (basicCovering(basics, ingredient.food_name)) {
+      alreadyHave.push({
+        food_id: ingredient.food_id,
+        food_name: ingredient.food_name,
+        quantity_grams: ingredient.total_grams,
+        covered_grams: ingredient.total_grams,
+        total_needed_grams: ingredient.total_grams,
+        ...(ingredient.shop_unit != null && ingredient.shop_amount ? { shop_unit: ingredient.shop_unit, shop_amount: ingredient.shop_amount } : {}),
+      })
+      continue
+    }
     // Match by food_id first; fall back to case-insensitive name so AI-imported
     // recipe ingredients (random UUIDs, never in inventory) still see the pantry.
     let matched = ingredient.food_id

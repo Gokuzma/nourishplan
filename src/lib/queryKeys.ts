@@ -68,6 +68,9 @@ export const queryKeys = {
     /** The labels stock items have carried, used up or not, newest first, by name */
     pastLabels: (householdId: string | undefined) =>
       ['inventory', householdId, 'past-labels'] as const,
+    /** The basics always in the house (salt, the spice jars), with whether each is assumed */
+    alwaysOnHand: (householdId: string | undefined) =>
+      ['inventory', householdId, 'always-on-hand'] as const,
   },
   grocery: {
     list: (householdId: string | undefined, weekStart: string) =>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, isFreeIngredient, stockAfter, typicalCostPer100g, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
+import { buildStock, buyCost, fallbackCostPer100g, guessedBuyCost, isFreeIngredient, shortOf, stockAfter, typicalCostPer100g, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
 
 const stockItem = (food_name: string, quantity_remaining: number, unit = 'g', food_id: string | null = null): StockItem =>
   ({ food_id, food_name, quantity_remaining, unit })
@@ -87,5 +87,36 @@ describe('a price for food with no known price', () => {
     expect(guessedBuyCost([meal], buildStock([]))).toBeCloseTo(2.64)
     // broth already in the house is not a guess to buy
     expect(guessedBuyCost([meal], buildStock([stockItem('vegetable broth', 400)]))).toBeCloseTo(0.88)
+  })
+})
+
+describe('what the planner counts as in the house', () => {
+  it('matches the same food under another wording, as the grocery list does', () => {
+    const stock = buildStock([stockItem('3.25% Homogenized Milk', 2, 'L'), stockItem('Chicken Breasts', 500)])
+    const meal = [ing('whole milk', 250, 0.2), ing('chicken breast', 500, 1.4)]
+    expect(buyCost([{ ingredients: meal, scale: 1 }], stock)).toBeCloseTo(0, 5)
+  })
+
+  it('weighs stock kept by count by the size of one', () => {
+    const stock = buildStock([{ ...stockItem('Lean Ground Beef', 2, 'units'), unit_size: 454 }])
+    expect(shortOf([{ ingredients: [ing('ground beef', 1000, 1)], scale: 1 }], stock)).toEqual([{ name: 'ground beef', grams: 92 }])
+  })
+
+  it('takes a jar with no size to cover what a recipe needs, but not meat', () => {
+    const stock = buildStock([stockItem('Ground Cumin', 1, 'units'), stockItem('Italian Sausage', 5, 'units')])
+    const meal = [ing('cumin', 5, 5), ing('italian sausage', 400, 1.2)]
+    expect(shortOf([{ ingredients: meal, scale: 1 }], stock)).toEqual([{ name: 'italian sausage', grams: 400 }])
+  })
+
+  it('counts a switched-on basic as in the house whatever the stock says, and a switched-off one by the stock', () => {
+    const meal = [ing('kosher salt', 6, 0.3), ing('olive oil', 30, 1.5)]
+    const basics = [{ name: 'Salt', on_hand: true }, { name: 'Olive oil', on_hand: false }]
+    expect(shortOf([{ ingredients: meal, scale: 1 }], buildStock([], basics))).toEqual([{ name: 'olive oil', grams: 30 }])
+    expect(buyCost([{ ingredients: meal, scale: 1 }], buildStock([], basics))).toBeCloseTo(0.45, 5)
+  })
+
+  it('lists nothing short when everything is in the house, and never water', () => {
+    const stock = buildStock([stockItem('White rice', 1, 'kg')])
+    expect(shortOf([{ ingredients: [ing('white rice', 300, 0.3), ing('water', 450, null)], scale: 1 }], stock)).toEqual([])
   })
 })

@@ -56,6 +56,41 @@ export type Database = {
           },
         ]
       }
+      always_on_hand: {
+        Row: {
+          created_at: string
+          household_id: string
+          id: string
+          name: string
+          on_hand: boolean
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          household_id: string
+          id?: string
+          name: string
+          on_hand?: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          household_id?: string
+          id?: string
+          name?: string
+          on_hand?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "always_on_hand_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       away_meals: {
         Row: {
           calories: number

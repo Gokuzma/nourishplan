@@ -10,12 +10,16 @@ interface InventoryItemRowProps {
   onToggleUseUp?: (item: InventoryItem) => void
   /** Marks or unmarks the item as eaten as it is, so the planner does not cook with it. */
   onToggleEatAsIs?: (item: InventoryItem) => void
+  /** True when one of the household's always-on-hand basics covers this item. */
+  alwaysOnHand?: boolean
+  /** Puts the item on the always-on-hand list, or stops assuming it. */
+  onToggleAlwaysOnHand?: (item: InventoryItem) => void
   /** Splits a pack of different foods into an item for each. */
   onSplit?: (item: InventoryItem) => void
   isRemoving?: boolean
 }
 
-export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onToggleEatAsIs, onSplit, isRemoving }: InventoryItemRowProps) {
+export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onToggleEatAsIs, alwaysOnHand, onToggleAlwaysOnHand, onSplit, isRemoving }: InventoryItemRowProps) {
   const [expanded, setExpanded] = useState(false)
   // Household supplies are not food: no label to check, nothing to cook or use up
   const supply = item.storage_location === 'household'
@@ -72,6 +76,11 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               {item.is_staple && (
                 <span className="bg-primary/10 text-primary text-xs px-1.5 py-0.5 rounded-full">
                   Staple
+                </span>
+              )}
+              {alwaysOnHand && (
+                <span className="bg-primary/10 text-primary text-xs px-1.5 py-0.5 rounded-full" title="Always on hand: the planner and the grocery list count it as in the house">
+                  Always on hand
                 </span>
               )}
               {item.use_up && (
@@ -149,6 +158,15 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
             >
               {item.use_up ? 'Stop prioritising' : 'Use this up'}
+            </button>
+          )}
+          {onToggleAlwaysOnHand && !item.is_leftover && !supply && (
+            <button
+              onClick={e => { e.stopPropagation(); onToggleAlwaysOnHand(item) }}
+              aria-pressed={!!alwaysOnHand}
+              className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
+            >
+              {alwaysOnHand ? 'Stop assuming we have it' : 'Always have this'}
             </button>
           )}
           {onSplit && !item.is_leftover && !supply && (

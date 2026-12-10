@@ -1,0 +1,84 @@
+// Telling that a recipe's ingredient and something in the house are the same
+// food. The grocery list (src/utils/groceryGeneration.ts) and the planner both
+// use these, so they agree on what is in the house.
+
+// Words that do not change which food a name means: "large egg" and "Eggs,
+// Medium" are eggs, "unsalted butter" and "Salted Butter" are butter.
+const NAME_NOISE = new Set([
+  'fresh', 'large', 'medium', 'small', 'lean', 'extra', 'unsalted', 'salted', 'whole', 'natural', 'organic',
+  'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
+  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw',
+])
+
+// Spices where "ground" says nothing: a recipe's "black pepper" is the jar of
+// Ground Black Pepper. Elsewhere it matters (ground beef, ground ginger and
+// fresh ginger, ground mustard and the yellow kind), so it stays.
+const GROUND_SPICES = new Set(['black', 'white', 'pepper', 'cumin', 'cinnamon', 'nutmeg', 'cardamom', 'allspice', 'turmeric', 'paprika', 'sumac'])
+
+/**
+ * A food's name cut down to what it is, for telling that a recipe's
+ * ingredient and something in the house are the same food: lower case, no
+ * punctuation, plurals and describing words dropped, words in a fixed order.
+ * "Ground" goes only from the spices sold no other way (GROUND_SPICES).
+ */
+export function stockName(name: string): string {
+  const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  return words
+    .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
+    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+    .sort()
+    .join(' ')
+}
+
+/** A name's words in order, lower case, plurals and describing words dropped. */
+function nameWords(name: string): string[] {
+  return name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+    .filter(word => !NAME_NOISE.has(word))
+    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+}
+
+/**
+ * Whether a product put on the list by hand is the food an ingredient names:
+ * every word of the ingredient is in the product's name and both end on the
+ * same word. "Greek yogurt" is "Kirkland Signature Plain Greek Yogurt" and
+ * "rolled oats" is "Whole Grain Rolled Oats"; "chicken" is not "Chicken Broth".
+ */
+export function isListedProductOf(ingredientName: string, productName: string): boolean {
+  const ingredient = nameWords(ingredientName)
+  const product = nameWords(productName)
+  if (ingredient.length === 0 || product.length === 0) return false
+  if (ingredient[ingredient.length - 1] !== product[product.length - 1]) return false
+  return ingredient.every(word => product.includes(word))
+}
+
+// A recipe's plain "pepper" is black pepper
+const PLAIN_NAMES: Record<string, string> = { pepper: 'black pepper' }
+
+/**
+ * Whether one of the household's always-on-hand basics is the food a recipe
+ * asks for: the same food by name ("kosher salt" is Salt, "black pepper" and
+ * "pepper" are Ground Black Pepper), or by what is named before a comma
+ * ("Kosher Salt, Coarse" covers "salt"). Only the same food: a jar of Ground
+ * Ginger is not fresh ginger, Dried Parsley is not fresh parsley.
+ */
+export function isBasicFor(basicName: string, ingredientName: string): boolean {
+  const plain = stockName(ingredientName)
+  const ingredient = PLAIN_NAMES[plain] ?? plain
+  if (!ingredient) return false
+  return stockName(basicName) === ingredient || stockName(basicName.split(',')[0]) === ingredient
+}
+
+/**
+ * The basic that covers an ingredient, if any is switched on. "Salt and
+ * pepper" is covered when each of them is.
+ */
+export function basicCovering<T extends { name: string; on_hand: boolean }>(basics: T[], ingredientName: string | null | undefined): T | undefined {
+  if (!ingredientName) return undefined
+  const on = basics.filter(basic => basic.on_hand)
+  const whole = on.find(basic => isBasicFor(basic.name, ingredientName))
+  if (whole) return whole
+  const parts = ingredientName.split(/\s+(?:and|&)\s+|\s*&\s*/i).map(part => part.trim()).filter(Boolean)
+  if (parts.length < 2) return undefined
+  const covering = parts.map(part => on.find(basic => isBasicFor(basic.name, part)))
+  return covering.every(Boolean) ? covering[0] : undefined
+}

@@ -89,6 +89,7 @@ interface InventoryItemRow {
   food_id: string | null;
   quantity_remaining: number;
   unit: string;
+  unit_size?: number | null;
   storage_location: string;
   is_leftover: boolean;
   expires_at: string | null;
@@ -418,6 +419,7 @@ serve(async (req) => {
         referencePricesResult,
         scheduleExceptionsResult,
         householdResult,
+        basicsResult,
       ] = await Promise.all([
         adminClient
           .from("recipes")
@@ -438,7 +440,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("inventory_items")
-          .select("id, food_name, food_id, quantity_remaining, unit, storage_location, is_leftover, expires_at, use_up, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
+          .select("id, food_name, food_id, quantity_remaining, unit, unit_size, storage_location, is_leftover, expires_at, use_up, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
           .eq("household_id", householdId)
           .is("removed_at", null)
           .neq("storage_location", "household"), // household supplies are not food
@@ -495,6 +497,12 @@ serve(async (req) => {
           .select("weekly_budget, batch_freezer_portions, meal_cutoff_hours")
           .eq("id", householdId)
           .maybeSingle(),
+        // The basics the household always has (salt, the spice jars): one
+        // switched on is in the house whatever the stock says
+        adminClient
+          .from("always_on_hand")
+          .select("name, on_hand")
+          .eq("household_id", householdId),
       ]);
 
       // Dollars for the week; 0 = no budget set.
@@ -512,6 +520,8 @@ serve(async (req) => {
       const wontEat = wontEatResult.data ?? [];
       const scheduleSlots: ScheduleSlotRow[] = (scheduleResult.data ?? []) as ScheduleSlotRow[];
       const inventory: InventoryItemRow[] = (inventoryResult.data ?? []) as InventoryItemRow[];
+      // Before migration 124 the table is missing: no basics, as before
+      const basics = ((basicsResult.error ? [] : basicsResult.data ?? []) as { name: string; on_hand: boolean }[]).filter((basic) => basic.on_hand);
 
       // Things the household typed onto its grocery list and has not bought
       // yet. With includeShoppingList they are planned as food that will be in
@@ -818,7 +828,7 @@ serve(async (req) => {
       // and expiring lists are not sent, so they cannot steer the choice;
       // real leftovers and ready meals are still placed by the rules below.
       // Snacks eaten as they are (granola bars, cheese strings) are not offered to recipes
-      const inventoryNames = sendPantry ? [...inventory.filter((i) => i.eat_as_is !== true).map((i) => sanitizeString(i.food_name)), ...shoppingListNames] : [];
+      const inventoryNames = sendPantry ? [...inventory.filter((i) => i.eat_as_is !== true).map((i) => sanitizeString(i.food_name)), ...basics.map((basic) => sanitizeString(basic.name)), ...shoppingListNames] : [];
 
       // Leftovers and soon-to-expire items — soft constraints so food gets
       // eaten instead of dying in the fridge (sim finding #2).
@@ -870,7 +880,7 @@ serve(async (req) => {
 
       // What is in the house, for costing what a meal still needs bought.
       // Cooked leftovers and ready meals are meals, not ingredients.
-      const houseStock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal));
+      const houseStock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal && i.eat_as_is !== true), basics);
       const pricedIngredientsByRecipeId = new Map<string, PricedIngredient[]>();
       // Nothing is free: a food with no known price is costed at a typical
       // grocery price, the same one the grocery list uses.

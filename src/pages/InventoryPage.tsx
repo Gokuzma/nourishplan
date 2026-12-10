@@ -16,6 +16,9 @@ import { categorizeFoodName } from '../utils/groceryGeneration'
 import { SplitItemModal } from '../components/inventory/SplitItemModal'
 import { MyFoodsPanel } from '../components/food/MyFoodsPanel'
 import { useCustomFoods } from '../hooks/useCustomFoods'
+import { AlwaysOnHandPanel } from '../components/inventory/AlwaysOnHandPanel'
+import { useAlwaysOnHand, useAddAlwaysOnHand, useSetOnHand } from '../hooks/useAlwaysOnHand'
+import { basicCovering, isBasicFor } from '../../supabase/functions/_shared/foodNames'
 
 // The marks an item carries, then kinds of food worked out from its name the
 // way the grocery list files it
@@ -51,6 +54,11 @@ export function InventoryPage() {
   const [activeTab, setActiveTab] = useState<StorageLocation>('pantry')
   // The household's own foods are a fourth tab: not stock, so the stock's list and tools give way to them
   const [showFoods, setShowFoods] = useState(false)
+  // The basics always in the house, to run down and check: in place of the stock's list too
+  const [showBasics, setShowBasics] = useState(false)
+  const { data: basics = [] } = useAlwaysOnHand()
+  const addBasics = useAddAlwaysOnHand()
+  const setOnHand = useSetOnHand()
   const { data: myFoods = [] } = useCustomFoods()
   const updateItem = useUpdateInventoryItem()
   const [showAddModal, setShowAddModal] = useState(false)
@@ -255,10 +263,10 @@ export function InventoryPage() {
               type="button"
               id={`tab-${tab.value}`}
               role="tab"
-              aria-selected={!showFoods && activeTab === tab.value}
+              aria-selected={!showFoods && !showBasics && activeTab === tab.value}
               aria-controls={`panel-${tab.value}`}
-              onClick={() => { setShowFoods(false); setActiveTab(tab.value) }}
-              className={`t ${!showFoods && activeTab === tab.value ? 'active' : ''}`}
+              onClick={() => { setShowFoods(false); setShowBasics(false); setActiveTab(tab.value) }}
+              className={`t ${!showFoods && !showBasics && activeTab === tab.value ? 'active' : ''}`}
             >
               <Icon name={tab.icon} size={16} />
               <span>{tab.label}</span>
@@ -270,12 +278,22 @@ export function InventoryPage() {
           {/* The household's own foods: not stock, so apart from the Pantry, Fridge and Freezer tabs */}
           <button
             type="button"
-            onClick={() => setShowFoods(shown => !shown)}
+            onClick={() => { setShowBasics(false); setShowFoods(shown => !shown) }}
             aria-pressed={showFoods}
             className={`btn btn-sm ${showFoods ? 'btn-primary' : ''}`}
             data-testid="my-foods-button"
           >
             {showFoods ? '← Back to the stock' : `My foods (${myFoods.length})`}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setShowFoods(false); setShowBasics(shown => !shown) }}
+            aria-pressed={showBasics}
+            className={`btn btn-sm ${showBasics ? 'btn-primary' : ''}`}
+            data-testid="always-on-hand-button"
+            title="The basics you always have: check them off"
+          >
+            {showBasics ? '← Back to the stock' : `Always on hand (${basics.filter(basic => basic.on_hand).length})`}
           </button>
           <button
             type="button"
@@ -335,8 +353,9 @@ export function InventoryPage() {
       </div>
 
       {showFoods && <MyFoodsPanel />}
+      {showBasics && <AlwaysOnHandPanel stock={[...pantryItems, ...fridgeItems, ...freezerItems]} />}
 
-      <div style={{ display: showFoods ? 'none' : undefined }}>
+      <div style={{ display: showFoods || showBasics ? 'none' : undefined }}>
       {/* Section heading: column header row (eyebrows) — desktop only */}
       <div
         className="hidden md:grid mt-4"
@@ -429,6 +448,12 @@ export function InventoryPage() {
                   onRemove={handleRemove}
                   onToggleUseUp={target => updateItem.mutate({ id: target.id, updates: { use_up: !target.use_up } })}
                   onToggleEatAsIs={target => updateItem.mutate({ id: target.id, updates: { eat_as_is: !target.eat_as_is } })}
+                  alwaysOnHand={!!basicCovering(basics, item.food_name)}
+                  onToggleAlwaysOnHand={target => {
+                    const covering = basics.filter(basic => basic.on_hand && isBasicFor(basic.name, target.food_name))
+                    if (covering.length > 0) covering.forEach(basic => setOnHand.mutate({ id: basic.id, onHand: false }))
+                    else addBasics.mutate({ names: [target.food_name], existing: basics })
+                  }}
                   onSplit={setSplitItem}
                   isRemoving={removeItem.isPending && removeItem.variables?.id === item.id}
                 />

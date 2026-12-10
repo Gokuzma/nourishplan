@@ -255,6 +255,12 @@ export function useGenerateGroceryList() {
         .is('removed_at', null)
         .neq('storage_location', 'household') // household supplies are not food
       if (invError) throw invError
+      // The basics always in the house: one switched on never goes on the list
+      const { data: basics, error: basicsError } = await supabase
+        .from('always_on_hand')
+        .select('name, on_hand')
+        .eq('household_id', householdId)
+      if (basicsError) throw basicsError
 
       // 5. Fetch food prices (household + official reference fallback)
       const { data: savedPrices, error: priceError } = await supabase
@@ -281,7 +287,7 @@ export function useGenerateGroceryList() {
       // 7. Run generation algorithm
       const aggregated = aggregateIngredients(slots, cookedRecipeIds)
       const recipesByIngredient = ingredientSources(slots, cookedRecipeIds)
-      const { needToBuy, alreadyHave } = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[], gramsEachFromPrices(foodPrices ?? []))
+      const { needToBuy, alreadyHave } = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[], gramsEachFromPrices(foodPrices ?? []), basics ?? [])
       const categorizedNeedToBuy = assignCategories(needToBuy, previousItems ?? [])
 
       // 8. Add restock staples
