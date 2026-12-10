@@ -761,3 +761,15 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** I checked the database and the private repo's `tools/`, not the app repo's `scripts/` and `docs/`.
 **Rule:** Before writing any operational tool (backup, import, export, migration helper), `ls scripts docs` and `grep -ril <topic> scripts docs ../nourishplan-private` first. Extend what is there.
 **Applies to:** `scripts/`, `docs/`, `../nourishplan-private/tools/`.
+
+### L-116: USDA's food search randomly answers "400 Bad Request" from its nginx front server
+**Bug:** (2026-12-10.) The first food search often took about 10 s: `search-usda` gave up after USDA answered 400, the app retried, and the retry could fail the same way. Measured: about one USDA request in three came back as a bare nginx `400 Bad Request` page, and the identical request worked a moment later.
+**Root cause:** A 400 normally means our request is wrong, so the function treated it as final. Here it is USDA's front server misbehaving, not the query.
+**Rule:** Retry USDA 400s whose body is the nginx HTML page (and 429 / 5xx) a couple of times with a short wait; treat other 400s as final. When an outside API fails, return what it said (with any key stripped) so the failure can be read from the browser.
+**Applies to:** `supabase/functions/search-usda`, and any other call to `api.nal.usda.gov`.
+
+### L-117: To check phone size in Claude in Chrome, open a popup from a real click
+**Bug:** (2026-12-10.) `resize_window` to 390x844 reported success but the window stayed 1,123 px wide (Chrome will not shrink it), and `window.open` from a script was popup-blocked.
+**Root cause:** Chrome keeps a minimum width for normal windows, and only allows a popup from a user gesture.
+**Rule:** Add a temporary button to the page with `onclick = () => window.__phone = window.open(path, 'np_phone', 'popup,width=390,height=844')`, click it with the `computer` tool, then drive and measure `window.__phone` from the opener (same site). Check `document.documentElement.scrollWidth > innerWidth` on each page. Remove the button and close the popup afterwards.
+**Applies to:** phone-layout checks of the live site.
