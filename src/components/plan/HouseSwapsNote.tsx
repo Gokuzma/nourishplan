@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useIngredientSwaps, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
+import { useAddSwapRule } from '../../hooks/useSwapRules'
 
 // Under a generated plan: the always-on-hand basics the meals take as in the house, the close swaps the planner made from what is in the
 // house, and the bigger ones it could make, each with a button to make it.
@@ -24,6 +25,7 @@ export function HouseSwapsNote({ planId, snapshot }: { planId: string; snapshot:
   const { made, suggested, basics } = readHouseSwaps(snapshot)
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const setSwap = useSetIngredientSwap()
+  const addRule = useAddSwapRule()
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -81,6 +83,16 @@ export function HouseSwapsNote({ planId, snapshot }: { planId: string; snapshot:
                     {busy === `${s.from}|${to}` ? 'Saving…' : `Use ${to}`}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy !== null || addRule.isPending}
+                  onClick={() => addRule.mutate({ fromName: s.from, toName: s.to[0] })}
+                  aria-label={`Always use ${s.to[0]} for ${s.from}`}
+                  title={`Every week, ${s.to[0]} wherever a recipe says ${s.from}`}
+                >
+                  Always use {s.to[0]}
+                </button>
               </li>
             ))}
           </ul>

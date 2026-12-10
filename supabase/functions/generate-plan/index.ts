@@ -8,6 +8,7 @@ import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shar
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { basicsUsedBy, buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, swapsOf, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
+import { ruleFor, type SwapRule } from "../_shared/foodSwaps.ts";
 import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
 import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
@@ -425,6 +426,7 @@ serve(async (req) => {
         scheduleExceptionsResult,
         householdResult,
         basicsResult,
+        swapRulesResult,
       ] = await Promise.all([
         adminClient
           .from("recipes")
@@ -508,6 +510,10 @@ serve(async (req) => {
           .from("always_on_hand")
           .select("name, on_hand")
           .eq("household_id", householdId),
+        adminClient
+          .from("swap_rules")
+          .select("from_name, to_name")
+          .eq("household_id", householdId),
       ]);
 
       // Dollars for the week; 0 = no budget set.
@@ -527,6 +533,8 @@ serve(async (req) => {
       const inventory: InventoryItemRow[] = (inventoryResult.data ?? []) as InventoryItemRow[];
       // Before migration 124 the table is missing: no basics, as before
       const basics = ((basicsResult.error ? [] : basicsResult.data ?? []) as { name: string; on_hand: boolean }[]).filter((basic) => basic.on_hand);
+      // Swaps the household always makes (migration 129): Greek yogurt for sour cream
+      const swapRules = (swapRulesResult.error ? [] : swapRulesResult.data ?? []) as SwapRule[];
 
       // Things the household typed onto its grocery list and has not bought
       // yet. With includeShoppingList they are planned as food that will be in
@@ -891,7 +899,10 @@ serve(async (req) => {
       // grocery price, the same one the grocery list uses.
       const typicalCost = typicalCostPer100g(referencePrices.map((r) => Number(r.cost_per_100g)));
       const pricedIngredientsOf = (r: RecipeRow): PricedIngredient[] =>
-        (r.recipe_ingredients ?? []).map((i) => {
+        (r.recipe_ingredients ?? []).map((recipeIngredient) => {
+          // An always-swap: the recipe is bought for and checked against the stock as the household makes it
+          const rule = ruleFor(swapRules, recipeIngredient.ingredient_name);
+          const i = rule ? { ...recipeIngredient, ingredient_id: null, ingredient_name: rule.to_name } : recipeIngredient;
           // Household price wins; fall back to the StatCan reference by name.
           const known = (i.ingredient_id ? priceByFoodId.get(i.ingredient_id) ?? null : null)
             ?? (i.ingredient_name ? priceByName.get(i.ingredient_name.toLowerCase()) ?? null : null)

@@ -20,7 +20,7 @@ export function useIngredientSwaps(planId: string | undefined) {
     queryFn: async (): Promise<IngredientSwap[]> => {
       const { data, error } = await supabase
         .from('plan_ingredient_swaps')
-        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, at_scale, with_recipe_id, scratch_batches, scratch_lines, auto')
+        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, at_scale, with_recipe_id, scratch_batches, scratch_lines, auto, rule_id')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error

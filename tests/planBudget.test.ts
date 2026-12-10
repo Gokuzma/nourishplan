@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { ruleFor } from '../supabase/functions/_shared/foodSwaps'
 import { basicsUsedBy, buildStock, swapsOf, buyCost, fallbackCostPer100g, guessedBuyCost, isFreeIngredient, shortOf, stockAfter, typicalCostPer100g, type PricedIngredient, type StockItem } from '../supabase/functions/_shared/planBudget'
 
 const stockItem = (food_name: string, quantity_remaining: number, unit = 'g', food_id: string | null = null): StockItem =>
@@ -161,5 +162,19 @@ describe('house swaps', () => {
     const stock = buildStock([], [{ name: 'Ground Cumin', on_hand: true }, { name: 'Table Salt', on_hand: true }])
     const meals = [{ ingredients: [ing('ground cumin', 3, 1), ing('chicken breast', 500, 1.4)], scale: 1, recipe_id: 'r1' }]
     expect(basicsUsedBy(meals, stock)).toEqual([{ name: 'Ground Cumin', recipeIds: ['r1'] }])
+  })
+})
+
+describe('ruleFor', () => {
+  const rules = [{ from_name: 'sour cream', to_name: 'Greek yogurt' }]
+  it('finds the rule for the food and its kinds', () => {
+    for (const name of ['sour cream', 'Sour Cream', 'light sour cream', 'sour cream, for serving', 'sour cream (14%)']) {
+      expect(ruleFor(rules, name)?.to_name).toBe('Greek yogurt')
+    }
+  })
+  it('leaves other foods alone', () => {
+    for (const name of ['cream', 'sour cream and onion chips', 'Greek yogurt', 'heavy cream']) {
+      expect(ruleFor(rules, name)).toBeUndefined()
+    }
   })
 })

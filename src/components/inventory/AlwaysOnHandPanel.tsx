@@ -6,6 +6,7 @@ import { useRemoveInventoryItem } from '../../hooks/useInventory'
 import { usePlanWeekStart } from '../../hooks/useMealPlan'
 import { categorizeFoodName } from '../../utils/groceryGeneration'
 import { isBasicFor } from '../../../supabase/functions/_shared/foodNames'
+import { SwapRulesPanel } from './SwapRulesPanel'
 
 // Offered to add when they are not on the list yet
 const COMMON_BASICS = [
@@ -163,6 +164,7 @@ export function AlwaysOnHandPanel({ stock }: { stock: InventoryItem[] }) {
       {(addBasics.isError || setOnHand.isError || removeBasic.isError || addToList.isError) && (
         <p className="serif-italic mt-2" style={{ fontSize: 12, color: 'var(--tomato)' }}>Could not save. Try again.</p>
       )}
+      <SwapRulesPanel />
     </div>
   )
 }

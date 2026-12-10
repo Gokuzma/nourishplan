@@ -32,6 +32,8 @@ export interface IngredientSwap {
   scratch_lines?: ScratchLine[] | null
   /** Made by the planner from what is in the house (a close stand-in); the next plan replaces it. */
   auto?: boolean
+  /** Made by one of the household's always-swaps (swap_rules). */
+  rule_id?: string | null
 }
 
 function sameName(a: string | null | undefined, b: string | null | undefined): boolean {

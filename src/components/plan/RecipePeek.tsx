@@ -12,6 +12,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
 import { scratchLinesFor, scratchRecipeFor } from '../../utils/scratchRecipes'
+import { useAddSwapRule } from '../../hooks/useSwapRules'
 
 interface RecipePeekProps {
   recipeId: string
@@ -215,6 +216,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
 
   // The meal made the day before it is eaten: kept on its place in the plan
   const queryClient = useQueryClient()
+  const addRule = useAddSwapRule()
   const [dayBefore, setDayBefore] = useState(!!slot?.make_day_before)
   const [savingDayBefore, setSavingDayBefore] = useState(false)
   async function saveDayBefore(next: boolean) {
@@ -521,7 +523,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                               ? 'left out'
                               : swap.with_recipe_id
                                 ? `made from scratch: ${swap.with_name} (${batchText((swap.scratch_batches ?? 1) * scale)})`
-                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}${swap.auto ? ' (from the house)' : ''}`}
+                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}${swap.rule_id ? ' (always)' : swap.auto ? ' (from the house)' : ''}`}
                           </span>
                         )}
                       </span>
@@ -533,9 +535,20 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                     {canChange && changingId !== ing.id && scratchId !== ing.id && (
                       <div className="text-xs text-text/50 mt-0.5">
                         {swap ? (
-                          <button type="button" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(swap.id)} aria-label={`Use ${name} as the recipe says`}>
-                            as written
-                          </button>
+                          <>
+                            <button type="button" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(swap.id)} aria-label={`Use ${name} as the recipe says`}>
+                              as written{swap.rule_id ? ' this week' : ''}
+                            </button>
+                            {swap.action === 'swap' && swap.with_name && !swap.rule_id && !swap.with_recipe_id && (
+                              <>
+                                {' · '}
+                                <button type="button" style={linkStyle} disabled={addRule.isPending} onClick={() => addRule.mutate({ fromName: name, toName: swap.with_name! })} aria-label={`Always use ${swap.with_name} for ${name}`}>
+                                  always do this
+                                </button>
+                              </>
+                            )}
+                            {swap.rule_id && <span>{' · '}an always-swap: change it under Inventory, Always on hand</span>}
+                          </>
                         ) : (
                           <>
                             <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>

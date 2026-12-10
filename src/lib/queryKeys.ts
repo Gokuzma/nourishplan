@@ -71,6 +71,9 @@ export const queryKeys = {
     /** The basics always in the house (salt, the spice jars), with whether each is assumed */
     alwaysOnHand: (householdId: string | undefined) =>
       ['inventory', householdId, 'always-on-hand'] as const,
+    /** Swaps the household always makes (Greek yogurt for sour cream) */
+    swapRules: (householdId: string | undefined) =>
+      ['inventory', householdId, 'swap-rules'] as const,
   },
   grocery: {
     list: (householdId: string | undefined, weekStart: string) =>

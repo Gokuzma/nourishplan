@@ -91,3 +91,25 @@ export function suggestedSwapsFor(name: string): string[] {
   const close = closeByName.get(own) ?? new Set<string>()
   return [...(suggestedByName.get(own) ?? [])].filter(other => !close.has(other) && other !== own)
 }
+
+export interface SwapRule {
+  from_name: string;
+  to_name: string;
+}
+
+/**
+ * The household's always-swap for an ingredient, if any: its name before any
+ * comma or bracket ends with the rule's words ("light sour cream", "sour
+ * cream, to serve"), not just contains them ("sour cream and onion chips").
+ * As swap_rule_matches in migration 129.
+ */
+export function ruleFor<T extends SwapRule>(rules: T[], ingredientName: string | null | undefined): T | undefined {
+  const head = (ingredientName ?? '').split(',')[0].split('(')[0].replace(/\s+/g, ' ').trim().toLowerCase()
+  if (!head) return undefined
+  return rules.find(rule => {
+    const words = rule.from_name.replace(/\s+/g, ' ').trim().toLowerCase()
+    if (!words || head === rule.to_name.trim().toLowerCase()) return false
+    const escaped = words.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')
+    return new RegExp(`(^|[^a-z0-9])${escaped}(s|es)?$`).test(head)
+  })
+}

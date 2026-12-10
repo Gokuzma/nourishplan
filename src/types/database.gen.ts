@@ -91,6 +91,41 @@ export type Database = {
           },
         ]
       }
+      swap_rules: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          from_name: string
+          household_id: string
+          id: string
+          to_name: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          from_name: string
+          household_id: string
+          id?: string
+          to_name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          from_name?: string
+          household_id?: string
+          id?: string
+          to_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "swap_rules_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       away_meals: {
         Row: {
           calories: number
@@ -2208,6 +2243,7 @@ export type Database = {
           action: string
           at_scale?: number | null
           auto: boolean
+          rule_id: string | null
           created_at: string
           created_by: string | null
           household_id: string
@@ -2227,6 +2263,7 @@ export type Database = {
           action: string
           at_scale?: number | null
           auto?: boolean
+          rule_id?: string | null
           created_at?: string
           created_by?: string | null
           household_id: string
@@ -2246,6 +2283,7 @@ export type Database = {
           action?: string
           at_scale?: number | null
           auto?: boolean
+          rule_id?: string | null
           created_at?: string
           created_by?: string | null
           household_id?: string
@@ -2442,6 +2480,12 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_swap_rules: {
+        Args: {
+          p_plan_id: string
+        }
+        Returns: number
+      }
       can_write_away_meal: {
         Args: {
           p_household_id: string
