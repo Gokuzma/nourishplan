@@ -257,6 +257,39 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     queryClient.invalidateQueries({ queryKey: ['grocery'] })
   }
 
+  // One person's servings at one meal, set by hand ("1 serving, not 1.2"). Kept on the slot they
+  // eat at while it has this meal; what is made then follows (a total set by hand gives way).
+  const [editingPerson, setEditingPerson] = useState<string | null>(null)
+  const [personText, setPersonText] = useState('')
+  const [savingPerson, setSavingPerson] = useState(false)
+  const [personError, setPersonError] = useState<string | null>(null)
+  async function savePersonServings(group: PortionGroup, memberId: string, next: number | null) {
+    if (!group.slotId) return
+    const kept: Record<string, number> = {}
+    for (const person of group.people) {
+      if (person.memberId && person.plannedServings !== undefined && person.memberId !== memberId) kept[person.memberId] = person.servings
+    }
+    if (next !== null) kept[memberId] = next
+    const empty = Object.keys(kept).length === 0
+    setSavingPerson(true)
+    setPersonError(null)
+    const { error } = await supabase
+      .from('meal_plan_slots')
+      .update(empty ? { member_servings: null, member_servings_meal_id: null } : { member_servings: kept, member_servings_meal_id: group.mealId ?? null })
+      .eq('id', group.slotId)
+    if (!error && servingsSet !== null && slot) {
+      await supabase.from('meal_plan_slots').update({ cook_servings: null, cook_servings_meal_id: null }).eq('id', slot.id)
+    }
+    setSavingPerson(false)
+    if (error) {
+      setPersonError('That could not be saved. Try again.')
+      return
+    }
+    setEditingPerson(null)
+    queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
+    queryClient.invalidateQueries({ queryKey: ['grocery'] })
+  }
+
   // What in the house matches what is being typed, to tap: shown by the page itself, as a
   // phone does not show a text box's own list of suggestions. And whether what is typed is
   // something the house has, or a food it does not know
@@ -398,19 +431,76 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                     {group.people.map(person => {
                       const tenth = Math.round(person.servings * 10) / 10
                       const share = Math.round((person.servings / madeServings) * 100)
+                      const key = `${group.slotId ?? group.label}:${person.memberId ?? person.name}`
+                      const canChange = !!group.slotId && !!person.memberId && !!group.mealId
+                      const planned = person.plannedServings !== undefined ? Math.round(person.plannedServings * 10) / 10 : null
                       return (
-                        <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
-                          <span className="text-text">{person.name}</span>
-                          <span className="text-text/60 text-right">{tenth} serving{tenth === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of what you make</span></span>
+                        <li key={person.name} className="py-0.5" data-testid="recipe-peek-person">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="text-text">{person.name}</span>
+                            <span className="text-text/60 text-right">
+                              {tenth} serving{tenth === 1 ? '' : 's'}{' '}
+                              {planned !== null && <span className="text-text/40">(set by hand; the plan worked out {planned}) </span>}
+                              <span className="text-text/40">≈ {share}% of what you make</span>
+                              {canChange && editingPerson !== key && (
+                                <>
+                                  {' '}
+                                  <button
+                                    type="button"
+                                    style={linkStyle}
+                                    onClick={() => { setEditingPerson(key); setPersonText(String(tenth)); setPersonError(null) }}
+                                    aria-label={`Change ${person.name}'s servings at ${group.label}`}
+                                  >
+                                    change
+                                  </button>
+                                  {planned !== null && (
+                                    <>
+                                      {' · '}
+                                      <button type="button" style={linkStyle} disabled={savingPerson} onClick={() => savePersonServings(group, person.memberId!, null)}>
+                                        back to {planned}
+                                      </button>
+                                    </>
+                                  )}
+                                </>
+                              )}
+                            </span>
+                          </div>
+                          {editingPerson === key && (
+                            <form
+                              className="flex items-center justify-end gap-2 mt-1"
+                              onSubmit={event => {
+                                event.preventDefault()
+                                const value = Number(personText)
+                                if (!Number.isFinite(value) || value < 0 || value > 20) { setPersonError('Give a number of servings from 0 to 20.'); return }
+                                savePersonServings(group, person.memberId!, Math.round(value * 100) / 100)
+                              }}
+                            >
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                max={20}
+                                step={0.1}
+                                value={personText}
+                                onChange={event => setPersonText(event.target.value)}
+                                aria-label={`${person.name}'s servings at ${group.label}`}
+                                className="w-20 border border-text/20 rounded px-2 py-0.5 text-sm"
+                                autoFocus
+                              />
+                              <button type="submit" className="btn btn-sm" disabled={savingPerson}>{savingPerson ? 'Saving…' : 'Save'}</button>
+                              <button type="button" style={linkStyle} onClick={() => setEditingPerson(null)}>cancel</button>
+                            </form>
+                          )}
                         </li>
                       )
                     })}
                   </ul>
                 </div>
               ))}
+              {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
                 {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
-                Portions come from each person's targets.
+                Portions come from each person's targets. A change is for this meal only; what you make and the grocery list follow it.
               </p>
               {breadSlices != null && (
                 <p className="text-xs text-text/50 font-sans mt-1" data-testid="recipe-peek-sandwich">

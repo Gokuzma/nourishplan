@@ -20,6 +20,8 @@ export interface MemberPortion extends MemberWeek {
   memberName: string
   memberType: 'user' | 'profile'
   isChild?: boolean
+  /** At one meal, when this person's servings there were set by hand: what the plan worked out. */
+  plannedServings?: number
 }
 
 const NO_GAPS: WeeklyGap[] = []
@@ -64,7 +66,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       ...profiles.map(p => ({ id: p.id, isChild: !!p.is_child, type: 'profile' as const, name: p.name })),
     ]
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
-    const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot } = weekPortions(
+    const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot } = weekPortions(
       slots, table, weekStart, roster.map(r => r.id), targets,
       (awayMeals ?? []).map(meal => ({
         day_index: meal.day_index,
@@ -122,7 +124,11 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
         }))
       }
       if (!slot.meals) return
-      eatersBySlotId.set(slot.id, eaterIdsBySlot[index].map(id => portionById.get(id)).filter((m): m is MemberPortion => !!m))
+      // A person's servings set by hand at this meal replace their usual portion here
+      eatersBySlotId.set(slot.id, eaterIdsBySlot[index].map(id => portionById.get(id)).filter((m): m is MemberPortion => !!m).map(member => {
+        const set = memberServingsBySlot[index].get(member.memberId)
+        return set === undefined ? member : { ...member, servings: set, plannedServings: member.servings }
+      }))
       // Leftovers and ready meals are not cooked at this meal
       if (slot.fill_source === 'leftover' || slot.fill_source === 'ready_meal') return
       const recipeItem = slot.meals.meal_items.find(item => item.item_type === 'recipe')

@@ -84,6 +84,26 @@ describe('weekPortions', () => {
     expect(changed.servingsBySlot[sundayDinner]).toBeCloseTo(2.25)
   })
 
+  it('makes what each person was given by hand at a meal, at the meal its leftovers come from too', () => {
+    const slots = fullWeek()
+    const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')
+    const mondayLunch = slots.findIndex(s => s.day_index === 1 && s.slot_name === 'Lunch')
+    slots[sundayDinner] = { ...slots[sundayDinner], meal_id: 'chili', member_servings: { mum: 1 }, member_servings_meal_id: 'chili' }
+    slots[mondayLunch] = { ...slots[mondayLunch], meal_id: 'chili', leftover_of_day: 0, leftover_of_slot: 'Dinner', member_servings: { kid: 0.5 }, member_servings_meal_id: 'chili' }
+    const { week, servingsBySlot, plannedServingsBySlot, memberServingsBySlot } = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+    const mum = week.get('mum')!.servings
+    const kid = week.get('kid')!.servings
+    expect(plannedServingsBySlot[sundayDinner]).toBeCloseTo(2 * (mum + kid))
+    expect(servingsBySlot[sundayDinner]).toBeCloseTo(1 + kid + mum + 0.5)
+    expect(memberServingsBySlot[sundayDinner].get('mum')).toBe(1)
+
+    // Set for another meal: the plan's own
+    slots[sundayDinner] = { ...slots[sundayDinner], meal_id: 'tacos' }
+    slots[mondayLunch] = { ...slots[mondayLunch], meal_id: 'tacos' }
+    const changed = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+    expect(changed.servingsBySlot[sundayDinner]).toBeCloseTo(2 * (mum + kid))
+  })
+
   it('cooks a linked slot for itself while its source holds no meal', () => {
     const slots = fullWeek()
     const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')

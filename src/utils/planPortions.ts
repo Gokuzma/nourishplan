@@ -28,8 +28,24 @@ export interface PortionSlot {
   /** Servings to make set by hand on the meal's card, kept while the slot has the meal it was set for. */
   cook_servings?: number | null
   cook_servings_meal_id?: string | null
+  /** One person's servings at this meal, set by hand on the meal's card: { member id: servings }. */
+  member_servings?: unknown
+  member_servings_meal_id?: string | null
   meal_id?: string | null
   meals: { meal_items: MacroItem[] } | null
+}
+
+/** Each person's servings set by hand for a slot's meal, when they still apply to the meal in it. */
+export function memberServingsSet(slot: Pick<PortionSlot, 'member_servings' | 'member_servings_meal_id' | 'meal_id'>): Map<string, number> {
+  const set = new Map<string, number>()
+  if (!slot.meal_id || slot.member_servings_meal_id !== slot.meal_id) return set
+  const stored = slot.member_servings
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return set
+  for (const [memberId, value] of Object.entries(stored as Record<string, unknown>)) {
+    const servings = Number(value)
+    if (Number.isFinite(servings) && servings >= 0) set.set(memberId, servings)
+  }
+  return set
 }
 
 /** The servings set by hand for a slot's meal, when they still apply to the meal in it. */
@@ -75,6 +91,8 @@ export interface WeekPortions {
   servingsBySlot: number[]
   /** The same, as the plan works them out, before any servings set by hand. */
   plannedServingsBySlot: number[]
+  /** Each person's servings set by hand at each slot's meal, in the order of the slots given. */
+  memberServingsBySlot: Map<string, number>[]
 }
 
 /** One serving of a slot's meal: a recipe item is stored as 100 g at per-serving values. */
@@ -154,7 +172,25 @@ export function weekPortions(
     })
     return servingsToCook(eaterIds, slot.extra_portions + (slot.freezer_portions ?? 0), week)
   })
-  // Servings set by hand on the meal's card are what is made (and bought for)
-  const servingsBySlot = slots.map((slot, index) => plannedServingsBySlot[index] > 0 ? cookServingsSet(slot) ?? plannedServingsBySlot[index] : plannedServingsBySlot[index])
-  return { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot }
+  // One person's servings set by hand at a meal change what is cooked for it (at the meal its leftovers come from)
+  const memberServingsBySlot = slots.map(memberServingsSet)
+  const handSetChange = (index: number) => {
+    let change = 0
+    for (const id of eaterIdsBySlot[index]) {
+      const set = memberServingsBySlot[index].get(id)
+      if (set !== undefined) change += set - (week.get(id)?.servings ?? 1)
+    }
+    return change
+  }
+  const peopleServingsBySlot = plannedServingsBySlot.map((planned, index) => {
+    if (planned <= 0) return planned
+    let change = handSetChange(index)
+    sourceIndexBySlot.forEach((sourceIndex, linkedIndex) => {
+      if (sourceIndex === index) change += handSetChange(linkedIndex)
+    })
+    return Math.max(0, planned + change)
+  })
+  // Servings to make set by hand on the meal's card are what is made (and bought for)
+  const servingsBySlot = slots.map((slot, index) => plannedServingsBySlot[index] > 0 ? cookServingsSet(slot) ?? peopleServingsBySlot[index] : plannedServingsBySlot[index])
+  return { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot }
 }

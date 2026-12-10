@@ -1165,6 +1165,8 @@ export type Database = {
         Row: {
           cook_servings: number | null
           cook_servings_meal_id: string | null
+          member_servings: Json | null
+          member_servings_meal_id: string | null
           created_at: string
           day_index: number
           extra_portions: number
@@ -1190,6 +1192,8 @@ export type Database = {
         Insert: {
           cook_servings?: number | null
           cook_servings_meal_id?: string | null
+          member_servings?: Json | null
+          member_servings_meal_id?: string | null
           created_at?: string
           day_index: number
           extra_portions?: number
@@ -1215,6 +1219,8 @@ export type Database = {
         Update: {
           cook_servings?: number | null
           cook_servings_meal_id?: string | null
+          member_servings?: Json | null
+          member_servings_meal_id?: string | null
           created_at?: string
           day_index?: number
           extra_portions?: number
