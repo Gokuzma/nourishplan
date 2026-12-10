@@ -49,16 +49,17 @@ export function InsightsPage() {
 
   useEffect(() => {
     if (!householdId || !insights) return
+    // The analysis is an AI call: once a day at most. A household with no tags
+    // yet (nothing rated) was asked for on every visit, so the last ask is
+    // remembered on this device too.
+    const askedKey = `insights-analysis-asked:${householdId}`
+    const hoursSinceAsked = (Date.now() - Number(localStorage.getItem(askedKey) ?? 0)) / (1000 * 60 * 60)
+    if (hoursSinceAsked < 24) return
     const tags = insights.tags
-    if (tags.length === 0) {
-      triggerAnalysis.mutate({ householdId })
-      return
-    }
-    const mostRecent = tags.reduce((latest, t) => {
-      return t.generated_at > latest ? t.generated_at : latest
-    }, tags[0].generated_at)
-    const hoursSince = (Date.now() - new Date(mostRecent).getTime()) / (1000 * 60 * 60)
+    const mostRecent = tags.reduce((latest, t) => (t.generated_at > latest ? t.generated_at : latest), tags[0]?.generated_at ?? '')
+    const hoursSince = mostRecent ? (Date.now() - new Date(mostRecent).getTime()) / (1000 * 60 * 60) : Infinity
     if (hoursSince > 24) {
+      localStorage.setItem(askedKey, String(Date.now()))
       triggerAnalysis.mutate({ householdId })
     }
   }, [householdId, insights])

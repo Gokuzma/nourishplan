@@ -159,28 +159,30 @@ async function verifyFoodResults(
 ): Promise<Record<string, VerificationResult>> {
   const results: Record<string, VerificationResult> = {}
   const top5 = foods.slice(0, 5)
+  if (top5.length === 0) return results
 
-  await Promise.allSettled(
-    top5.map(async food => {
-      const { data, error } = await supabase.functions.invoke('verify-nutrition', {
-        // The function checks the values it is given, under the name of their source
-        // (they used to be sent loose and were never looked at: audit 2026-12-10)
-        body: {
-          foodName: food.name,
-          [food.source === 'cnf' ? 'cnfValues' : 'usdaValues']: { calories: food.calories, protein: food.protein, fat: food.fat, carbs: food.carbs },
-        },
-      })
-      if (!error && data) {
-        const warnings: string[] = Array.isArray(data.warnings) ? data.warnings : []
-        results[food.id] = {
-          verified: data.verified ?? false,
-          warning: warnings[0] ?? undefined,
-          reason: data.reason ?? undefined,
-        }
-      }
-    })
-  )
-
+  // One call checks all five (audit 2026-12-10: it was a call each). The function
+  // reads each food's values under the name of their source.
+  const { data, error } = await supabase.functions.invoke('verify-nutrition', {
+    body: {
+      foods: top5.map(food => ({
+        id: food.id,
+        foodName: food.name,
+        [food.source === 'cnf' ? 'cnfValues' : 'usdaValues']: { calories: food.calories, protein: food.protein, fat: food.fat, carbs: food.carbs },
+      })),
+    },
+  })
+  if (error || !data?.results) return results
+  for (const food of top5) {
+    const answer = data.results[food.id] as { verified?: boolean; reason?: string; warnings?: unknown } | undefined
+    if (!answer) continue
+    const warnings = Array.isArray(answer.warnings) ? answer.warnings.filter((warning): warning is string => typeof warning === 'string') : []
+    results[food.id] = {
+      verified: answer.verified ?? false,
+      warning: warnings[0] ?? undefined,
+      reason: answer.reason ?? undefined,
+    }
+  }
   return results
 }
 
