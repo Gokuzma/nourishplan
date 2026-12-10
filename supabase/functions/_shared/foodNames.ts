@@ -100,21 +100,29 @@ const KIND_WORDS = new Set([
   'flavoured', 'flavored', 'instant', 'protein', 'mix', 'blend', 'bar', 'chip', 'cracker', 'dressing', 'dip', 'soup', 'extract',
   'flake', 'seed', 'stick', 'syrup', 'candied', 'roasted', 'spread', 'jam', 'jelly', 'concentrate', 'drink', 'cocktail',
   'light', 'diet', 'low', 'fat', 'sodium', 'wheat', 'grain', 'quick', 'minute', 'noodle', 'cake', 'cookie', 'pie',
+  'sesame', 'chili', 'truffle', 'toasted', 'hot', 'spicy', 'garlic', 'herb', 'lemon', 'lime', 'vanilla', 'chocolate', 'maple', 'honey',
+])
+
+// For a one-word food ("spinach", "milk", "butter") more words make another
+// food: Peanut Butter, Cream Cheese, Sour Cream, Icing Sugar, Green Beans.
+const ONE_WORD_KIND_WORDS = new Set([
+  'peanut', 'cream', 'sour', 'icing', 'green', 'ice', 'wild', 'cottage', 'evaporated', 'condensed', 'sparkling', 'jelly',
+  'cashew', 'soy', 'oyster', 'fish', 'hoisin', 'tomato', 'apple', 'orange', 'grape', 'cider', 'wine', 'stock', 'broth',
 ])
 
 /**
  * Whether a product in the house is the food a recipe names, under its brand
- * or pack wording: "lemon juice" is ReaLemon Lemon Juice, "white flour" is
- * Best For Bread Homestyle White Flour. Only for names of two words or more
- * (a plain "chicken" or "flour" is too loose), and never when the product
- * has a word that makes it another food (KIND_WORDS).
+ * or pack wording: "lemon juice" is ReaLemon Lemon Juice, "spinach" is
+ * Farmer's Market Spinach. Never when the product has a word that makes it
+ * another food (KIND_WORDS; for a one-word food, ONE_WORD_KIND_WORDS too):
+ * Ground Ginger is not ginger, Peanut Butter is not butter.
  */
 export function isSameProduct(ingredientName: string, productName: string): boolean {
   const ingredient = nameWords(ingredientName)
-  if (ingredient.length < 2) return false
+  if (ingredient.length === 0) return false
   return [productName, productName.split(',')[0]].some(name => {
     if (!isListedProductOf(ingredientName, name)) return false
     const extra = nameWords(name).filter(word => !ingredient.includes(word))
-    return !extra.some(word => KIND_WORDS.has(word))
+    return !extra.some(word => KIND_WORDS.has(word) || (ingredient.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
   })
 }

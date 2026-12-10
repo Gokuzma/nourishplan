@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { basicCovering, isBasicFor, stockName } from '../supabase/functions/_shared/foodNames'
+import { basicCovering, isBasicFor, isSameProduct, stockName } from '../supabase/functions/_shared/foodNames'
 
 const on = (name: string) => ({ name, on_hand: true })
 
@@ -34,5 +34,22 @@ describe('one food under its plural or a describing word', () => {
     expect(stockName('Blueberries')).toBe(stockName('blueberry'))
     expect(stockName('Tomatoes')).toBe(stockName('tomato'))
     expect(stockName('Granulated Sugar')).toBe(stockName('sugar'))
+  })
+})
+
+describe('isSameProduct', () => {
+  it('finds a food under its brand or pack name', () => {
+    expect(isSameProduct('lemon juice', 'ReaLemon Lemon Juice')).toBe(true)
+    expect(isSameProduct('spinach', "Farmer's Market Spinach")).toBe(true)
+  })
+
+  it('never takes another food that shares a word', () => {
+    expect(isSameProduct('butter', 'Natural Creamy Peanut Butter')).toBe(false)
+    expect(isSameProduct('cheese', 'Cream Cheese')).toBe(false)
+    expect(isSameProduct('milk', 'Coconut Milk')).toBe(false)
+    expect(isSameProduct('ginger', 'Ground Ginger')).toBe(false)
+    expect(isSameProduct('garlic', 'Garlic Powder')).toBe(false)
+    expect(isSameProduct('oil', 'Toasted Sesame Oil')).toBe(false)
+    expect(isSameProduct('flour', 'Gram Flour')).toBe(false)
   })
 })

@@ -1,4 +1,4 @@
-import { basicCovering, isSameProduct, stockName } from "./foodNames.ts";
+import { basicCovering, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
 import { closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
 
 // What meals cost to buy: the price of the ingredients the household still
@@ -159,7 +159,8 @@ function houseMatches(stock: Stock, label: string): { key: string; swap: boolean
   for (const close of closeSwapsFor(label)) {
     for (const [key, product] of stock.names) {
       if (!seen.has(key) && (key === close || isSameProduct(close, product))) {
-        found.push({ key, swap: true });
+        // Any kind of the food a recipe names is not a swap: Baby Carrots for carrots, a yellow onion for onion
+        found.push({ key, swap: !isListedProductOf(label, product) });
         seen.add(key);
       }
     }
