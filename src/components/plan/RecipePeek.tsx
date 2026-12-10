@@ -525,7 +525,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
           )}
           {slot && recipe && slot.meal_id && (() => {
             const plannedServings = Math.round(servings * (plannedCookScale != null && plannedCookScale > 0 ? plannedCookScale : 1) * 100) / 100
-            const making = servingsSet ?? plannedServings
+            // What is made: a total set by hand, else what each person gets (some may be set by hand)
+            const making = servingsSet ?? Math.round(madeServings * 100) / 100
             const typed = Number(servingsText)
             return (
               <div className="mb-3 text-sm font-sans" data-testid="recipe-peek-servings">
