@@ -74,7 +74,7 @@ export function useUpsertNutritionTargets() {
       custom_goals?: Record<string, number>
       macro_mode?: 'grams' | 'percent'
     }): Promise<NutritionTarget> => {
-      const { memberId, macro_mode, ...rest } = params
+      const { memberId: _memberId, macro_mode, ...rest } = params
       const payload = { ...buildTargetUpsertPayload(rest), ...(macro_mode != null ? { macro_mode } : {}) }
 
       const conflictColumn = params.userId

@@ -25,6 +25,37 @@ export function QuickScanMode({ isOpen, onClose }: QuickScanModeProps) {
   const lastBarcodeTimeRef = useRef<number>(0)
   const processingRef = useRef(false)
 
+  async function handleBarcodeScan(barcode: string) {
+    setIsLookingUp(true)
+    const product = await lookupBarcode(barcode)
+    setIsLookingUp(false)
+
+    // Auto-add to inventory with defaults (D-16, D-17)
+    try {
+      await addInventoryItem.mutateAsync({
+        food_name: product?.food_name || barcode,
+        brand: product?.brand || undefined,
+        food_id: barcode,
+        quantity_remaining: 1,
+        unit: 'units',
+        storage_location: 'fridge',
+      })
+    } catch {
+      // Inventory add failure should not stop scanning
+    }
+
+    // Update scanned items display (D-17: always create new entry, but show count in UI)
+    setScannedItems(prev => {
+      const existing = prev.find(e => e.barcode === barcode)
+      if (existing) {
+        return prev.map(e =>
+          e.barcode === barcode ? { ...e, count: e.count + 1 } : e
+        )
+      }
+      return [{ barcode, product, count: 1 }, ...prev]
+    })
+  }
+
   useEffect(() => {
     if (!isOpen) return
 
@@ -81,37 +112,6 @@ export function QuickScanMode({ isOpen, onClose }: QuickScanModeProps) {
       BrowserMultiFormatReader.releaseAllStreams()
     }
   }, [isOpen])
-
-  async function handleBarcodeScan(barcode: string) {
-    setIsLookingUp(true)
-    const product = await lookupBarcode(barcode)
-    setIsLookingUp(false)
-
-    // Auto-add to inventory with defaults (D-16, D-17)
-    try {
-      await addInventoryItem.mutateAsync({
-        food_name: product?.food_name || barcode,
-        brand: product?.brand || undefined,
-        food_id: barcode,
-        quantity_remaining: 1,
-        unit: 'units',
-        storage_location: 'fridge',
-      })
-    } catch {
-      // Inventory add failure should not stop scanning
-    }
-
-    // Update scanned items display (D-17: always create new entry, but show count in UI)
-    setScannedItems(prev => {
-      const existing = prev.find(e => e.barcode === barcode)
-      if (existing) {
-        return prev.map(e =>
-          e.barcode === barcode ? { ...e, count: e.count + 1 } : e
-        )
-      }
-      return [{ barcode, product, count: 1 }, ...prev]
-    })
-  }
 
   if (!isOpen) return null
 

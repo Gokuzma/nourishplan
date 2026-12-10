@@ -117,7 +117,7 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
         aria-describedby={generation_rationale ? tooltipId : undefined}
       >
         <DragHandle
-          listeners={listeners as Record<string, Function>}
+          listeners={listeners as Record<string, (...args: never[]) => void>}
           attributes={attributes as unknown as Record<string, unknown>}
           ariaLabel={`Drag to reorder ${slotName}`}
         />

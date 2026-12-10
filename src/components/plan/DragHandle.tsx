@@ -1,5 +1,5 @@
 interface DragHandleProps {
-  listeners?: Record<string, Function>
+  listeners?: Record<string, (...args: never[]) => void>
   attributes?: Record<string, unknown>
   ariaLabel?: string
   className?: string

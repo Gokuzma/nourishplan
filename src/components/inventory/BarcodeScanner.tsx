@@ -19,6 +19,26 @@ export function BarcodeScanner({ isOpen, onClose, onBarcodeFound }: BarcodeScann
   const manualInputRef = useRef<HTMLInputElement>(null)
   const hasDetectedRef = useRef(false)
 
+  async function handleBarcodeDetected(barcode: string) {
+    setIsLookingUp(true)
+    const product = await lookupBarcode(barcode)
+    setIsLookingUp(false)
+
+    if (product && product.food_name) {
+      setScanStatus('found')
+      BrowserMultiFormatReader.releaseAllStreams()
+      setTimeout(() => {
+        onBarcodeFound(product, barcode)
+      }, 500)
+    } else {
+      setScanStatus('not-found')
+      BrowserMultiFormatReader.releaseAllStreams()
+      setTimeout(() => {
+        manualInputRef.current?.focus()
+      }, 100)
+    }
+  }
+
   useEffect(() => {
     if (!isOpen) return
 
@@ -57,26 +77,6 @@ export function BarcodeScanner({ isOpen, onClose, onBarcodeFound }: BarcodeScann
       BrowserMultiFormatReader.releaseAllStreams()
     }
   }, [isOpen])
-
-  async function handleBarcodeDetected(barcode: string) {
-    setIsLookingUp(true)
-    const product = await lookupBarcode(barcode)
-    setIsLookingUp(false)
-
-    if (product && product.food_name) {
-      setScanStatus('found')
-      BrowserMultiFormatReader.releaseAllStreams()
-      setTimeout(() => {
-        onBarcodeFound(product, barcode)
-      }, 500)
-    } else {
-      setScanStatus('not-found')
-      BrowserMultiFormatReader.releaseAllStreams()
-      setTimeout(() => {
-        manualInputRef.current?.focus()
-      }, 100)
-    }
-  }
 
   async function handleManualLookup() {
     if (!manualBarcode.trim()) return

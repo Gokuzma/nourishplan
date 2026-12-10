@@ -116,7 +116,6 @@ export function CookCornerTimer({ request, title, onDone }: CookCornerTimerProps
     for (const timer of ended) rungRef.current.add(timer.id)
     keep(timers.filter(timer => now < timer.endAt))
     for (const timer of ended) onDone(timer.label, timer.alarmId)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timers, now, onDone])
 
   const clock = (timer: RunningTimer) => {

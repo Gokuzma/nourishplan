@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA, sanitizeDisplayUnit } from "../_shared/displayUnits.ts";
+import { DISPLAY_UNIT_RULES, sanitizeDisplayUnit } from "../_shared/displayUnits.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS_HEADERS = {

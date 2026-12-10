@@ -245,7 +245,7 @@ serve(async (req) => {
 
     // Bridge meal_plan_slots → meals → recipe_id via meal_items
     const mealIds = slots.filter(s => s.meal_id).map(s => s.meal_id as string);
-    let mealToRecipe: Record<string, string> = {};
+    const mealToRecipe: Record<string, string> = {};
     if (mealIds.length > 0) {
       const { data: mealItems } = await adminClient
         .from("meal_items")

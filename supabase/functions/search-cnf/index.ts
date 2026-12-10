@@ -16,12 +16,6 @@ interface CnfNutrientAmount {
   nutrient_value: number;
 }
 
-interface CnfServingSize {
-  serving_description?: string;
-  // Field names vary — defensive access below
-  [key: string]: unknown;
-}
-
 interface PortionEntry {
   description: string;
   grams: number;
@@ -60,11 +54,6 @@ const CNF_NUTRIENT_IDS: Record<string, number> = {
   vitamin_c: 401,
   vitamin_a: 319,
 };
-
-// Reverse map: nutrient_name_id -> field name
-const NUTRIENT_ID_TO_FIELD = new Map<number, string>(
-  Object.entries(CNF_NUTRIENT_IDS).map(([field, id]) => [id, field]),
-);
 
 // Module-level cache for the full food list
 let cnfFoodsCache: CnfFood[] | null = null;

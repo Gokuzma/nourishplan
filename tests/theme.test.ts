@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 // Utility function to apply theme logic (extracted for testing)
 function applyTheme(stored: string | null, prefersDark: boolean) {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it } from 'vitest'
 
 describe('useWontEat hook', () => {
   it.todo('loads wont-eat entries for a specific member')

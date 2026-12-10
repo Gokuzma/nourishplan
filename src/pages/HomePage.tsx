@@ -690,6 +690,11 @@ export function HomePage() {
     </div>
   )
 
+  function handleMemberSelect(id: string, type: 'user' | 'profile') {
+    setSelectedMemberId(id)
+    setSelectedMemberType(type)
+  }
+
   // What the children were given today, whoever logged it
   const managedLogSection = (
     <ManagedMembersLog date={selectedDate} shownMemberId={selectedMemberId} onLogFor={profileId => handleMemberSelect(profileId, 'profile')} onEdit={log => setEditLog(log)} />
@@ -870,11 +875,6 @@ export function HomePage() {
       </div>
     </>
   )
-
-  function handleMemberSelect(id: string, type: 'user' | 'profile') {
-    setSelectedMemberId(id)
-    setSelectedMemberType(type)
-  }
 
   // The portion the plan gives the member whose journal is open, for a planned
   // meal: each person's share differs (a child's is smaller), so logging starts

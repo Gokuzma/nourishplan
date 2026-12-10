@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it } from 'vitest'
 
 describe('useRatings hook', () => {
   it.todo('returns empty array when no ratings exist for household')
