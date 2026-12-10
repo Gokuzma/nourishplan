@@ -7,10 +7,19 @@ take a restore point before any change that alters or rewrites data.
 ## Nightly copy (Mac, since 2026-12-10)
 
 A launch agent, `~/Library/LaunchAgents/ca.gregok.nourishplan.backup.plist`,
-runs `node scripts/backup-db.mjs nightly ~/NourishPlan(Mac)/nourishplan-backups`
-at 3:00. It dumps into a folder named for the date and keeps the newest 14.
-If the Mac is asleep at 3:00 it runs on waking; if it is off, that night is
-skipped. The folder is readable by the Mac account only (mode 700).
+runs `node scripts/backup-db.mjs nightly ~/NourishPlan(Mac)/nourishplan-backups --catch-up`
+at 3:00 and at login. It dumps into a folder named for the date and keeps the
+newest 14; `--catch-up` skips the run when today's copy is already there.
+If the Mac is asleep at 3:00 it runs on waking; if it was off, the copy is
+taken at the next login. The folder is readable by the Mac account only (mode 700).
+
+Each night also writes `nourishplan-<date>.json.gz` to iCloud Drive, folder
+`NourishPlan Backups` (newest 14 kept): the app's tables without the login
+records, so losing the Mac does not lose every copy. To use one, turn it back
+into a dump folder, then `load` or `verify` it as below:
+`node scripts/backup-db.mjs unpack <file.json.gz> <empty dir>`. Without the
+login records, households re-attach to their people by user id, which stays
+the same as long as the accounts themselves were not deleted.
 
 - Did it run? `tail ~/NourishPlan\(Mac\)/nourishplan-backups/backup.log`
   (one `ok` or `FAILED` line a night; a failure also shows a notification).
@@ -18,10 +27,12 @@ skipped. The folder is readable by the Mac account only (mode 700).
 - Stop it: `launchctl bootout gui/$(id -u)/ca.gregok.nourishplan.backup`.
 - Check a copy loads back: `node scripts/backup-db.mjs verify <folder>`
   (done for the first one: every table loaded back and matched live, except one
-  sign-in time that changed after the copy was taken).
+  sign-in time that changed after the copy was taken; and for the first iCloud
+  copy, unpacked: every table matched).
 
-The copies stay on this Mac only, since they include login records. They
-cover a mistake or loss in the database, not the loss of the Mac.
+The full copies stay on this Mac only, since they include login records.
+Supabase's Pro plan (daily backups kept 7 days, restored from the dashboard)
+would cover the times the Mac is off for days; it is a paid upgrade.
 
 ## Take a restore point
 

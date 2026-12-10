@@ -5,7 +5,10 @@
 //   node scripts/backup-db.mjs dump <dir>            write one JSON file per table
 //   node scripts/backup-db.mjs load <dir> <schema>   load a dump into a side schema
 //   node scripts/backup-db.mjs verify <dir>          load, compare with live, drop
-//   node scripts/backup-db.mjs nightly <root> [keep] dump to <root>/<date>, keep the newest 14
+//   node scripts/backup-db.mjs nightly <root> [keep] [--catch-up]
+//                                                    dump to <root>/<date> and a copy without
+//                                                    login records to iCloud Drive; keep 14
+//   node scripts/backup-db.mjs unpack <file.json.gz> <dir>  iCloud copy -> dump folder
 //
 // The dump holds every household's real data plus login records. Keep <dir>
 // outside the repo. Nothing here prints row contents. File modes are owner-only
@@ -15,9 +18,11 @@
 // Uses SUPABASE_ACCESS_TOKEN + VITE_SUPABASE_URL from .env.local.
 
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import zlib from 'node:zlib'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 // Login records needed to re-attach households to their users.
@@ -141,12 +146,51 @@ async function verify(dir) {
 // The scheduled copy: a dump into <root>/<date>, keeping the newest `keep`.
 // A line goes in <root>/backup.log either way; on failure a notification too
 // (macOS), since nobody watches it run.
-async function nightly(root, keep) {
+// The off-Mac copy: the app's tables (public schema) without the login
+// records, one gzipped file a night in iCloud Drive, so a lost Mac does not
+// take every copy with it. Restore from it with `unpack`, then `load`.
+const OFFSITE = path.join(os.homedir(), 'Library/Mobile Documents/com~apple~CloudDocs/NourishPlan Backups')
+const offsiteName = /^nourishplan-\d{4}-\d{2}-\d{2}(-\d+)?\.json\.gz$/
+
+function writeOffsite(dir, name, keep) {
+  const manifest = readManifest(dir)
+  const tables = manifest.tables.filter(t => t.schema === 'public')
+  const copy = {
+    ...manifest,
+    tables,
+    data: Object.fromEntries(tables.map(t => [t.table, JSON.parse(fs.readFileSync(path.join(dir, fileFor('public', t.table)), 'utf8'))])),
+  }
+  fs.mkdirSync(OFFSITE, { recursive: true })
+  const file = path.join(OFFSITE, `nourishplan-${name}.json.gz`)
+  fs.writeFileSync(file + '.part', zlib.gzipSync(JSON.stringify(copy)))
+  fs.renameSync(file + '.part', file)
+  const old = fs.readdirSync(OFFSITE).filter(f => offsiteName.test(f)).sort().reverse().slice(keep)
+  for (const f of old) fs.unlinkSync(path.join(OFFSITE, f))
+  return `${(fs.statSync(file).size / 1024).toFixed(0)} kB to iCloud Drive`
+}
+
+// Turns an off-Mac copy back into a dump folder that `load` and `verify` take
+function unpack(file, dir) {
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) throw new Error(`${dir} is not empty`)
+  const copy = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString('utf8'))
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  for (const { table } of copy.tables) {
+    fs.writeFileSync(path.join(dir, fileFor('public', table)), JSON.stringify(copy.data[table]), { mode: 0o600 })
+  }
+  const { data: _data, ...manifest } = copy
+  fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), { mode: 0o600 })
+  console.log(`${copy.tables.length} tables from ${copy.takenAt} -> ${dir} (no login records in this copy)`)
+}
+
+// catchUp: when a copy was already taken today, do nothing. The launch agent
+// runs at 3:00 and at login, so a night the Mac was off is made up next time.
+async function nightly(root, keep, catchUp) {
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
   const logLine = line => fs.appendFileSync(path.join(root, 'backup.log'), `${new Date().toISOString()} ${line}\n`, { mode: 0o600 })
   const dated = name => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(name)
   try {
     const day = new Date().toLocaleDateString('en-CA')
+    if (catchUp && fs.readdirSync(root).some(n => n === day || n.startsWith(day + '-'))) return
     let name = day
     for (let n = 2; fs.existsSync(path.join(root, name)); n++) name = `${day}-${n}`
     await dump(path.join(root, name))
@@ -157,7 +201,17 @@ async function nightly(root, keep) {
     const old = fs.readdirSync(root).filter(dated).sort().reverse().slice(keep)
     for (const dir of old) fs.rmSync(path.join(root, dir), { recursive: true, force: true })
     const total = manifest.tables.reduce((n, t) => n + t.rows, 0)
-    logLine(`ok ${name}: ${manifest.tables.length} tables, ${total} rows, ${count('recipes')} recipes${old.length ? `; removed ${old.join(', ')}` : ''}`)
+    // The Mac copy stands even if the iCloud one cannot be written
+    let offsite
+    try {
+      offsite = writeOffsite(path.join(root, name), name, keep)
+    } catch (error) {
+      offsite = `NOT copied to iCloud Drive: ${error.message}`
+      try {
+        execFileSync('osascript', ['-e', `display notification ${JSON.stringify(`Backup saved on the Mac but not to iCloud Drive: ${error.message.slice(0, 100)}`)} with title "NourishPlan backup"`])
+      } catch { /* not macOS, or notifications off */ }
+    }
+    logLine(`ok ${name}: ${manifest.tables.length} tables, ${total} rows, ${count('recipes')} recipes; ${offsite}${old.length ? `; removed ${old.join(', ')}` : ''}`)
   } catch (error) {
     logLine(`FAILED ${error.message}`)
     try {
@@ -169,12 +223,16 @@ async function nightly(root, keep) {
 
 const [cmd, dir, extra] = process.argv.slice(2)
 if (cmd === 'dump' && dir) await dump(path.resolve(dir))
-else if (cmd === 'nightly' && dir) await nightly(path.resolve(dir), Number(extra ?? 14))
+else if (cmd === 'nightly' && dir) {
+  const catchUp = process.argv.includes('--catch-up')
+  const keep = extra && extra !== '--catch-up' ? Number(extra) : 14
+  await nightly(path.resolve(dir), keep, catchUp)
+} else if (cmd === 'unpack' && dir && extra) unpack(path.resolve(dir), path.resolve(extra))
 else if (cmd === 'load' && dir && extra) {
   await load(path.resolve(dir), extra)
   console.log(`Loaded into schema ${extra}. Drop it when done: drop schema ${extra} cascade;`)
 } else if (cmd === 'verify' && dir) await verify(path.resolve(dir))
 else {
-  console.log('usage: node scripts/backup-db.mjs dump <dir> | nightly <root> [keep] | load <dir> <schema> | verify <dir>')
+  console.log('usage: node scripts/backup-db.mjs dump <dir> | nightly <root> [keep] [--catch-up] | unpack <file> <dir> | load <dir> <schema> | verify <dir>')
   process.exitCode = 1
 }
