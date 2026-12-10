@@ -51,7 +51,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
-      return { gaps: NO_GAPS, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY }
+      return { gaps: NO_GAPS, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, plannedCookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY }
     }
 
     const roster = [
@@ -64,7 +64,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       ...profiles.map(p => ({ id: p.id, isChild: !!p.is_child, type: 'profile' as const, name: p.name })),
     ]
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
-    const { week, eaterIdsBySlot, servingsBySlot } = weekPortions(
+    const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot } = weekPortions(
       slots, table, weekStart, roster.map(r => r.id), targets,
       (awayMeals ?? []).map(meal => ({
         day_index: meal.day_index,
@@ -108,6 +108,8 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     const servingsByRecipeId = new Map((recipes ?? []).map(recipe => [recipe.id, recipe.servings]))
     const eatersBySlotId = new Map<string, MemberPortion[]>()
     const cookScaleBySlotId = new Map<string, number>()
+    // What the plan itself works out, before servings set by hand on a meal's card
+    const plannedCookScaleBySlotId = new Map<string, number>()
     // A meal left open has no recipe to size: show what it should give each
     // person eating it instead (the slot's share of their daily targets).
     const targetsBySlotId = new Map<string, SlotTarget[]>()
@@ -125,7 +127,10 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       if (slot.fill_source === 'leftover' || slot.fill_source === 'ready_meal') return
       const recipeItem = slot.meals.meal_items.find(item => item.item_type === 'recipe')
       const makes = recipeItem ? servingsByRecipeId.get(recipeItem.item_id) : undefined
-      if (makes && makes > 0) cookScaleBySlotId.set(slot.id, servingsBySlot[index] / makes)
+      if (makes && makes > 0) {
+        cookScaleBySlotId.set(slot.id, servingsBySlot[index] / makes)
+        plannedCookScaleBySlotId.set(slot.id, plannedServingsBySlot[index] / makes)
+      }
     })
 
     // The meals each person is marked away for in their schedule this week
@@ -142,7 +147,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       }
     }
 
-    return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
+    return { gaps, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
   }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }

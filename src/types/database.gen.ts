@@ -1128,6 +1128,8 @@ export type Database = {
       }
       meal_plan_slots: {
         Row: {
+          cook_servings: number | null
+          cook_servings_meal_id: string | null
           created_at: string
           day_index: number
           extra_portions: number
@@ -1151,6 +1153,8 @@ export type Database = {
           slot_order: number
         }
         Insert: {
+          cook_servings?: number | null
+          cook_servings_meal_id?: string | null
           created_at?: string
           day_index: number
           extra_portions?: number
@@ -1174,6 +1178,8 @@ export type Database = {
           slot_order?: number
         }
         Update: {
+          cook_servings?: number | null
+          cook_servings_meal_id?: string | null
           created_at?: string
           day_index?: number
           extra_portions?: number

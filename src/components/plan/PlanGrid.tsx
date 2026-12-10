@@ -27,6 +27,7 @@ import { computeSwapSuggestions } from '../../utils/swapSuggestions'
 import { planBudgetNote, shoppingListNote } from '../../utils/planBudgetNote'
 import { onlyWhatWeHaveNote } from '../../utils/onlyWhatWeHaveNote'
 import { HouseSwapsNote } from './HouseSwapsNote'
+import { cookServingsSet } from '../../utils/planPortions'
 import { LogMealModal } from '../log/LogMealModal'
 import { DayCard } from './DayCard'
 import { DayPills } from './DayPills'
@@ -367,7 +368,7 @@ export function PlanGrid({
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
-  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId, targetsBySlotId, awaySlotsByMember } = useNutritionGaps(planId, weekStart)
+  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember } = useNutritionGaps(planId, weekStart)
 
   const swapSuggestions = useMemo(() => {
     if (gaps.length === 0 || !slots.length || !meals.length) return []
@@ -630,6 +631,7 @@ export function PlanGrid({
       return shown.map(slot => ({
         ...slot,
         cook_scale: cookScaleBySlotId?.get(slot.id),
+        cook_servings_set: cookServingsSet(slot),
         leftover_for: slot.meal_id ? leftoversFedBy(shown, slot, weekStart) : [],
         open_targets: targetsBySlotId?.get(slot.id),
       }))
@@ -1374,9 +1376,10 @@ export function PlanGrid({
         <RecipePeek
           recipeId={peekRecipeId}
           planId={planId}
-          cookScale={peekScale}
+          cookScale={peekSlot ? cookScaleBySlotId?.get(peekSlot.id) ?? peekScale : peekScale}
+          plannedCookScale={peekSlot ? plannedCookScaleBySlotId?.get(peekSlot.id) : undefined}
           portionGroups={peekPortions}
-          slot={peekSlot}
+          slot={peekSlot ? slots.find(slot => slot.id === peekSlot.id) ?? peekSlot : null}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

@@ -21,8 +21,10 @@ interface RecipePeekProps {
   cookScale?: number
   /** Who the cook feeds: the meal it is cooked at, then each meal eating its leftovers. */
   portionGroups?: PortionGroup[]
-  /** The planned meal the card was opened from: with it, the meal can be set to be made the day before. */
-  slot?: { id: string; make_day_before?: boolean } | null
+  /** What the plan itself works out to make, before servings set by hand on this card. */
+  plannedCookScale?: number
+  /** The planned meal the card was opened from: with it, the meal can be set to be made the day before, and its servings set by hand. */
+  slot?: { id: string; make_day_before?: boolean; meal_id?: string | null; cook_servings?: number | null; cook_servings_meal_id?: string | null } | null
   onOpenFull: () => void
   onClose: () => void
 }
@@ -64,7 +66,7 @@ function ScratchSteps({ recipeId, batches }: { recipeId: string; batches: number
  * recipe itself is not changed. "Open full recipe" goes to the recipe page for
  * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], slot, onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, portionGroups = [], slot, onOpenFull, onClose }: RecipePeekProps) {
   // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
   const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
   const scaleText = `×${Math.round(scale * 10) / 10}`
@@ -227,6 +229,30 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
       return
     }
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
+  }
+
+  // Servings to make, set by hand for this meal only: kept while the slot has this meal
+  const servingsSet = slot && Number(slot.cook_servings) > 0 && !!slot.meal_id && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null
+  const [servingsText, setServingsText] = useState('')
+  const [editingServings, setEditingServings] = useState(false)
+  const [savingServings, setSavingServings] = useState(false)
+  const [servingsError, setServingsError] = useState<string | null>(null)
+  async function saveServings(next: number | null) {
+    if (!slot) return
+    setSavingServings(true)
+    setServingsError(null)
+    const { error } = await supabase
+      .from('meal_plan_slots')
+      .update(next === null ? { cook_servings: null, cook_servings_meal_id: null } : { cook_servings: next, cook_servings_meal_id: slot.meal_id ?? null })
+      .eq('id', slot.id)
+    setSavingServings(false)
+    if (error) {
+      setServingsError('That could not be saved. Try again.')
+      return
+    }
+    setEditingServings(false)
+    queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
+    queryClient.invalidateQueries({ queryKey: ['grocery'] })
   }
 
   // What in the house matches what is being typed, to tap: shown by the page itself, as a
@@ -405,6 +431,56 @@ export function RecipePeek({ recipeId, planId, cookScale, portionGroups = [], sl
               </span>
             </label>
           )}
+          {slot && recipe && slot.meal_id && (() => {
+            const plannedServings = Math.round(servings * (plannedCookScale != null && plannedCookScale > 0 ? plannedCookScale : 1) * 100) / 100
+            const making = servingsSet ?? plannedServings
+            const typed = Number(servingsText)
+            return (
+              <div className="mb-3 text-sm font-sans" data-testid="recipe-peek-servings">
+                <p className="text-text">
+                  Making {making} serving{making === 1 ? '' : 's'}
+                  {servingsSet !== null && (
+                    <span className="text-xs ml-1" style={{ color: 'var(--tomato)' }} data-testid="servings-set-note">
+                      set by hand (the plan worked out {plannedServings})
+                    </span>
+                  )}
+                </p>
+                {editingServings ? (
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0.5}
+                      step={0.5}
+                      value={servingsText}
+                      onChange={event => setServingsText(event.target.value)}
+                      aria-label="Servings to make"
+                      className="w-20 px-2 py-1 text-sm rounded border border-accent/20 bg-transparent text-text"
+                    />
+                    <span className="text-xs text-text/60">servings</span>
+                    <button type="button" className="btn btn-sm" disabled={savingServings || !(typed > 0 && typed < 1000)} onClick={() => saveServings(Math.round(typed * 100) / 100)}>Save</button>
+                    <button type="button" style={linkStyle} className="text-xs" onClick={() => setEditingServings(false)}>cancel</button>
+                  </div>
+                ) : (
+                  <p className="text-xs text-text/50 mt-0.5">
+                    <button type="button" style={linkStyle} onClick={() => { setServingsText(String(servingsSet ?? Math.round(plannedServings))); setEditingServings(true) }}>
+                      change servings
+                    </button>
+                    {servingsSet !== null && (
+                      <>
+                        {' · '}
+                        <button type="button" style={linkStyle} disabled={savingServings} onClick={() => saveServings(null)}>
+                          back to the plan's {plannedServings}
+                        </button>
+                      </>
+                    )}
+                    {' '}For this meal only; the amounts below and the grocery list follow it.
+                  </p>
+                )}
+                {servingsError && <p role="alert" className="text-xs text-red-600 mt-1">{servingsError}</p>}
+              </div>
+            )
+          })()}
           <h4 className="text-xs font-semibold text-text/60 font-sans uppercase tracking-wide">Ingredients</h4>
           {planId && scale !== 1 && (
             <p className="text-xs text-text/60 font-sans mt-1" data-testid="cook-scale-note">

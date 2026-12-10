@@ -9,7 +9,7 @@ type FillFields = Pick<MealPlanSlot, 'fill_source' | 'fill_note' | 'extra_portio
   & Partial<Pick<MealPlanSlot, 'packed_source' | 'packed_for' | 'packed_note' | 'freezer_portions'>>
   // Worked out by PlanGrid: how many times the recipe has to be made, and the
   // later meals that eat this one's leftovers
-  & { cook_scale?: number; leftover_for?: string[] }
+  & { cook_scale?: number; leftover_for?: string[]; cook_servings_set?: number | null }
 
 // Labels for how the planner filled an "Eat" slot, for a cooked meal that
 // must be made with extra portions to provide those leftovers or to put in
@@ -30,7 +30,10 @@ export function slotFillLabels(slot: FillFields | null): FillLabel[] {
   } else if (slot.fill_source === 'make_ahead') {
     labels.push({ text: 'Make ahead', tooltip: "Nobody's cooking at this meal — prep it ahead of time" })
   }
-  if (slot.cook_scale !== undefined && slot.cook_scale > 0 && Math.abs(slot.cook_scale - 1) >= 0.1) {
+  if (slot.cook_servings_set != null && slot.cook_servings_set > 0) {
+    const n = Math.round(slot.cook_servings_set * 100) / 100
+    labels.push({ text: `Make ${n} serving${n === 1 ? '' : 's'} (set)`, tooltip: `Set by hand on the recipe card: ${n} serving${n === 1 ? '' : 's'} in place of the plan's own figure. The grocery list buys for it.` })
+  } else if (slot.cook_scale !== undefined && slot.cook_scale > 0 && Math.abs(slot.cook_scale - 1) >= 0.1) {
     const times = Number(slot.cook_scale.toFixed(1))
     labels.push({ text: `Make ×${times}`, tooltip: `Make ${times} times the recipe: that is what the people eating this meal need. The grocery list buys for it.` })
   }

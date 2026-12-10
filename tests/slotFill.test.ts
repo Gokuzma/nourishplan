@@ -77,4 +77,9 @@ describe('sanitizeReadyMealFields', () => {
     expect(sanitizeReadyMealFields({ is_ready_meal: true, serving_calories: -5, serving_grams: 0 }))
       .toMatchObject({ ready_meal_slots: ['Lunch', 'Dinner'], serving_calories: null, serving_grams: null })
   })
+
+  it('shows servings set by hand in place of the plan\'s figure', () => {
+    const labels = slotFillLabels({ fill_source: null, fill_note: null, extra_portions: 0, cook_scale: 1.1, cook_servings_set: 4 })
+    expect(labels.map(label => label.text)).toEqual(['Make 4 servings (set)'])
+  })
 })

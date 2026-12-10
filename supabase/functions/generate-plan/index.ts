@@ -70,6 +70,9 @@ interface SlotRow {
   is_override: boolean;
   // Extra servings the meal makes for the freezer (migration 071)
   freezer_portions: number;
+  // Servings to make set by hand on the meal's card, while it has that meal (migration 127)
+  cook_servings: number | null;
+  cook_servings_meal_id: string | null;
   // Set when the slot eats the leftovers of another slot (migration 048)
   leftover_of_day: number | null;
   leftover_of_slot: string | null;
@@ -466,7 +469,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("meal_plan_slots")
-          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, freezer_portions, leftover_of_day, leftover_of_slot")
+          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, freezer_portions, cook_servings, cook_servings_meal_id, leftover_of_day, leftover_of_slot")
           .eq("plan_id", planId),
         // Phase 24: cook history — drives cook_count, last_cooked_date
         adminClient
@@ -1126,7 +1129,9 @@ serve(async (req) => {
           if (!ingredients || memberCount <= 0) continue;
           const slotName = capitalize(s.slot_name);
           // A locked meal keeps the freezer servings stored on it
-          const servings = servingsToCook([...eaterIdsAt(s.day_index, slotName), ...linkedEaterIds(s.day_index, slotName)], s.freezer_portions ?? 0, week);
+          // Servings set by hand on the meal's card are what is made
+          const setByHand = Number(s.cook_servings) > 0 && s.meal_id && s.cook_servings_meal_id === s.meal_id ? Number(s.cook_servings) : null;
+          const servings = setByHand ?? servingsToCook([...eaterIdsAt(s.day_index, slotName), ...linkedEaterIds(s.day_index, slotName)], s.freezer_portions ?? 0, week);
           meals.push({ ingredients, scale: recipeScale(recipeId, servings), recipe_id: recipeId });
         }
         return meals;

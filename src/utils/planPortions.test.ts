@@ -71,6 +71,19 @@ describe('weekPortions', () => {
     expect(servingsBySlot[mondayLunch]).toBe(0)
   })
 
+  it('makes the servings set by hand while the slot has that meal, and the plan\'s own once the meal changes', () => {
+    const slots = fullWeek()
+    const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')
+    slots[sundayDinner] = { ...slots[sundayDinner], meal_id: 'chili', cook_servings: 3, cook_servings_meal_id: 'chili' }
+    const set = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+    expect(set.servingsBySlot[sundayDinner]).toBe(3)
+    expect(set.plannedServingsBySlot[sundayDinner]).toBeCloseTo(2.25)
+
+    slots[sundayDinner] = { ...slots[sundayDinner], meal_id: 'tacos' }
+    const changed = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets)
+    expect(changed.servingsBySlot[sundayDinner]).toBeCloseTo(2.25)
+  })
+
   it('cooks a linked slot for itself while its source holds no meal', () => {
     const slots = fullWeek()
     const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')
