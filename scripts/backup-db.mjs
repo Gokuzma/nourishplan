@@ -5,6 +5,7 @@
 //   node scripts/backup-db.mjs dump <dir>            write one JSON file per table
 //   node scripts/backup-db.mjs load <dir> <schema>   load a dump into a side schema
 //   node scripts/backup-db.mjs verify <dir>          load, compare with live, drop
+//   node scripts/backup-db.mjs nightly <root> [keep] dump to <root>/<date>, keep the newest 14
 //
 // The dump holds every household's real data plus login records. Keep <dir>
 // outside the repo. Nothing here prints row contents. File modes are owner-only
@@ -38,15 +39,21 @@ function loadEnv() {
 const env = loadEnv()
 const ref = new URL(env.VITE_SUPABASE_URL).hostname.split('.')[0]
 
+// The management API allows only so many queries a minute (429), and now and
+// then answers 5xx: wait and try again, up to six times
 async function sql(query) {
-  const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query }),
-  })
-  const text = await r.text()
-  if (!r.ok) throw new Error(`SQL failed (${r.status}): ${text.slice(0, 300)}`)
-  return JSON.parse(text)
+  for (let attempt = 1; ; attempt++) {
+    const r = await fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(60000),
+    })
+    const text = await r.text()
+    if (r.ok) return JSON.parse(text)
+    if ((r.status !== 429 && r.status < 500) || attempt >= 6) throw new Error(`SQL failed (${r.status}): ${text.slice(0, 300)}`)
+    await new Promise(done => setTimeout(done, 10000 * attempt))
+  }
 }
 
 const lit = s => `'${String(s).replace(/'/g, "''")}'`
@@ -131,13 +138,43 @@ async function verify(dir) {
   if (failed > 0) process.exitCode = 1
 }
 
+// The scheduled copy: a dump into <root>/<date>, keeping the newest `keep`.
+// A line goes in <root>/backup.log either way; on failure a notification too
+// (macOS), since nobody watches it run.
+async function nightly(root, keep) {
+  fs.mkdirSync(root, { recursive: true, mode: 0o700 })
+  const logLine = line => fs.appendFileSync(path.join(root, 'backup.log'), `${new Date().toISOString()} ${line}\n`, { mode: 0o600 })
+  const dated = name => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(name)
+  try {
+    const day = new Date().toLocaleDateString('en-CA')
+    let name = day
+    for (let n = 2; fs.existsSync(path.join(root, name)); n++) name = `${day}-${n}`
+    await dump(path.join(root, name))
+    const manifest = readManifest(path.join(root, name))
+    const count = table => manifest.tables.find(t => t.schema === 'public' && t.table === table)?.rows ?? 0
+    // An empty copy means a problem reading, not that the data is gone: keep the old ones
+    if (count('recipes') === 0 || count('households') === 0) throw new Error(`copy ${name} has no recipes or households`)
+    const old = fs.readdirSync(root).filter(dated).sort().reverse().slice(keep)
+    for (const dir of old) fs.rmSync(path.join(root, dir), { recursive: true, force: true })
+    const total = manifest.tables.reduce((n, t) => n + t.rows, 0)
+    logLine(`ok ${name}: ${manifest.tables.length} tables, ${total} rows, ${count('recipes')} recipes${old.length ? `; removed ${old.join(', ')}` : ''}`)
+  } catch (error) {
+    logLine(`FAILED ${error.message}`)
+    try {
+      execFileSync('osascript', ['-e', `display notification ${JSON.stringify(`Last night's backup failed: ${error.message.slice(0, 120)}`)} with title "NourishPlan backup"`])
+    } catch { /* not macOS, or notifications off */ }
+    throw error
+  }
+}
+
 const [cmd, dir, extra] = process.argv.slice(2)
 if (cmd === 'dump' && dir) await dump(path.resolve(dir))
+else if (cmd === 'nightly' && dir) await nightly(path.resolve(dir), Number(extra ?? 14))
 else if (cmd === 'load' && dir && extra) {
   await load(path.resolve(dir), extra)
   console.log(`Loaded into schema ${extra}. Drop it when done: drop schema ${extra} cascade;`)
 } else if (cmd === 'verify' && dir) await verify(path.resolve(dir))
 else {
-  console.log('usage: node scripts/backup-db.mjs dump <dir> | load <dir> <schema> | verify <dir>')
+  console.log('usage: node scripts/backup-db.mjs dump <dir> | nightly <root> [keep] | load <dir> <schema> | verify <dir>')
   process.exitCode = 1
 }
