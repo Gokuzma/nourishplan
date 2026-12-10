@@ -49,7 +49,6 @@ When you hit a mistake, unexpected failure, or non-obvious learning during a ses
 
 ## Workflow Expectations
 
-- Use GSD workflow for multi-step or complex tasks.
 - Make small, focused commits — one logical change per commit.
 - Inspect the repository structure before making changes.
 - Read relevant files before editing them.

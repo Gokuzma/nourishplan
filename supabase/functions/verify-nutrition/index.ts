@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { isSignedIn } from "../_shared/signedIn.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -87,6 +88,14 @@ serve(async (req) => {
     return new Response(null, { headers: CORS_HEADERS });
   }
 
+  // Signed-in users of the app only (audit 2026-12-10): it answered anyone before
+  if (!(await isSignedIn(req))) {
+    return new Response(
+      JSON.stringify({ error: "Sign in to use this" }),
+      { status: 401, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
+    );
+  }
+
   const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
   if (!apiKey) {
     return new Response(
@@ -109,7 +118,9 @@ serve(async (req) => {
     );
   }
 
-  const { foodName, usdaValues, cnfValues } = body;
+  const { usdaValues, cnfValues } = body;
+  // Goes into the AI prompt: one short line
+  const foodName = String(body.foodName ?? "").replace(/[\x00-\x1F\x7F"]/g, " ").trim().slice(0, 120);
 
   // Run outlier detection locally (independent of AI call)
   const localWarnings: string[] = [];

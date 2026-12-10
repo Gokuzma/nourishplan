@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { isSignedIn } from "../_shared/signedIn.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -90,6 +91,14 @@ function normalizeFood(food: UsdaFood): NormalizedFood {
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: CORS_HEADERS });
+  }
+
+  // Signed-in users of the app only (audit 2026-12-10): it answered anyone before
+  if (!(await isSignedIn(req))) {
+    return new Response(
+      JSON.stringify({ error: "Sign in to use this" }),
+      { status: 401, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
+    );
   }
 
   const apiKey = Deno.env.get("USDA_API_KEY");

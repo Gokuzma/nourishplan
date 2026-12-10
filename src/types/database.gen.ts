@@ -2513,6 +2513,21 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      invite_preview: {
+        Args: {
+          p_token: string
+        }
+        Returns: {
+          invite_role: Database["public"]["Enums"]["household_role"]
+          household_name: string
+        }[]
+      }
+      join_household_with_invite: {
+        Args: {
+          p_token: string
+        }
+        Returns: Json
+      }
       apply_swap_rules: {
         Args: {
           p_plan_id: string

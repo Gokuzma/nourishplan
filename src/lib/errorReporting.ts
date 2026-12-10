@@ -33,8 +33,13 @@ export function reportError(source: string, error: unknown, context: Record<stri
         ? error.message
         : plain && typeof plain.message === 'string'
           ? [plain.code, plain.message, plain.details, plain.hint].filter(part => typeof part === 'string' && part).join(' · ')
-          : String(error ?? '')
-      if (!message) return
+          // Any other object says nothing as a string ("[object Object]"): keep what it holds
+          : plain
+            ? JSON.stringify(plain).slice(0, 500)
+            : String(error ?? '')
+      if (!message || message === '{}') return
+      // Two tabs of the app taking turns at the sign-in lock: harmless, and it filled the log
+      if (message.includes("Lock broken by another request with the 'steal' option")) return
       // Check auth BEFORE spending a gate slot — unauthenticated errors can't be
       // reported (RLS), so counting them would burn the session budget on drops.
       const { data } = await supabase.auth.getSession()

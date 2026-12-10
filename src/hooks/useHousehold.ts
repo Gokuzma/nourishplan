@@ -100,48 +100,27 @@ export function useCreateHousehold() {
 }
 
 /**
- * Joins a household via an invite token.
- * a. Reads household_invites where token matches, not expired, not used
- * b. Inserts into household_members as 'member'
- * c. Marks invite as used
+ * Joins a household via an invite token. The database does it in one step
+ * (join_household_with_invite, migration 132): it checks the token, adds the
+ * caller in the invite's role and uses the invite up. The token is the only
+ * way in: invites cannot be listed, and members cannot be added directly.
  */
 export function useJoinHousehold() {
   const queryClient = useQueryClient()
   const { session } = useAuth()
 
   return useMutation({
-    mutationFn: async (token: string): Promise<HouseholdInvite> => {
+    mutationFn: async (token: string): Promise<{ household_id: string; role: 'admin' | 'member' }> => {
       const userId = session?.user.id
       if (!userId) throw new Error('Not authenticated')
 
-      const { data: invite, error: inviteError } = await supabase
-        .from('household_invites')
-        .select('*')
-        .eq('token', token)
-        .is('used_at', null)
-        .gt('expires_at', new Date().toISOString())
-        .maybeSingle()
-
-      if (inviteError) throw inviteError
-      if (!invite) throw new Error('Invalid or expired invite link.')
-
-      const { error: memberError } = await supabase
-        .from('household_members')
-        .insert({ household_id: invite.household_id, user_id: userId, role: invite.role ?? 'member' })
-
-      if (memberError) {
-        if (memberError.code === '23505') {
-          throw new Error('You are already a member of a household.')
-        }
-        throw memberError
+      const { data, error } = await supabase.rpc('join_household_with_invite', { p_token: token })
+      if (error) {
+        if (error.code === '23505') throw new Error('You are already a member of a household.')
+        if (error.code === 'P0002') throw new Error('Invalid or expired invite link.')
+        throw error
       }
-
-      const { error: updateError } = await supabase
-        .rpc('mark_invite_used' as never, { invite_id: invite.id } as never)
-
-      if (updateError) throw updateError
-
-      return invite
+      return data as { household_id: string; role: 'admin' | 'member' }
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['household'] })

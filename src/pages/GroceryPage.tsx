@@ -1146,7 +1146,7 @@ export function GroceryPage() {
                     — no ingredients to shop for —
                   </p>
                   <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)', marginTop: 8 }}>
-                    Add recipes to your meal plan to generate a list.
+                    Nothing to buy right now. If this week's plan has meals, tap Regenerate list to work out what they need.
                   </p>
                 </div>
               )}

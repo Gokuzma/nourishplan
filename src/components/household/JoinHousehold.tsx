@@ -27,22 +27,13 @@ export function JoinHousehold({ initialToken, onSuccess }: JoinHouseholdProps) {
   useEffect(() => {
     if (!initialToken) return
     let cancelled = false
+    // Invites cannot be listed: the database answers for this one token (migration 132)
     supabase
-      .from('household_invites')
-      .select('role, household_id, households(name)')
-      .eq('token', initialToken)
-      .is('used_at', null)
-      .gt('expires_at', new Date().toISOString())
-      .maybeSingle()
+      .rpc('invite_preview', { p_token: initialToken })
       .then(({ data }) => {
-        if (cancelled || !data) return
-        const rawRole = (data as { role?: 'admin' | 'member' }).role ?? 'member'
-        // The select joins households(name) — PostgREST returns it as an object OR array depending on shape.
-        const joined = (data as { households?: { name?: string | null } | Array<{ name?: string | null }> | null }).households
-        const householdName = Array.isArray(joined)
-          ? joined[0]?.name ?? null
-          : joined?.name ?? null
-        setInvitePreview({ role: rawRole, householdName })
+        const invite = data?.[0]
+        if (cancelled || !invite) return
+        setInvitePreview({ role: invite.invite_role, householdName: invite.household_name })
       })
     return () => {
       cancelled = true
