@@ -153,7 +153,7 @@ export function useCreateCookSession() {
           recipe_id: params.recipe_id ?? null,
           recipe_ids: params.recipe_ids,
           batch_prep_session_key: params.batch_prep_session_key ?? null,
-          step_state: { steps, order } as unknown as Json,
+          step_state: { steps, order } as unknown as NonNullable<Json>,
           status: 'in_progress',
           mode: params.mode,
         })
@@ -217,7 +217,7 @@ export function useUpdateCookStep() {
       }
       const { error } = await supabase
         .from('cook_sessions')
-        .update({ step_state: merged as unknown as Json, updated_at: new Date().toISOString() })
+        .update({ step_state: merged as unknown as NonNullable<Json>, updated_at: new Date().toISOString() })
         .eq('id', params.sessionId)
       if (error) throw error
     },

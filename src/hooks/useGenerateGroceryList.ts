@@ -85,7 +85,9 @@ export function useGenerateGroceryList() {
           // A plain thing to make has no recipe: there is nothing to buy for it
           .not('recipe_id', 'is', null)
         if (extrasError) throw extrasError
-        for (const extra of extrasData ?? []) recipeIds.add(extra.recipe_id)
+        // The query leaves out the ones with no recipe; this tells the types so
+        const extrasToBuy = (extrasData ?? []).flatMap(extra => (extra.recipe_id ? [{ ...extra, recipe_id: extra.recipe_id }] : []))
+        for (const extra of extrasToBuy) recipeIds.add(extra.recipe_id)
 
         // Recipes added to go with a meal are bought for too; typed ones are not
         const { data: sidesData, error: sidesError } = await supabase
@@ -215,7 +217,7 @@ export function useGenerateGroceryList() {
           }
         })
         slots.push(...extraBuySlots(
-          (extrasData ?? []).map(extra => ({ ...extra, batches: Number(extra.batches), name: nameByRecipeId.get(extra.recipe_id) })),
+          extrasToBuy.map(extra => ({ ...extra, batches: Number(extra.batches), name: nameByRecipeId.get(extra.recipe_id) })),
           recipeIngredientsMap,
         ))
         slots.push(...sideBuySlots(

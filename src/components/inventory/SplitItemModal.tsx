@@ -83,7 +83,7 @@ export function SplitItemModal({ item, onClose }: SplitItemModalProps) {
         serving_fiber_g: item.serving_fiber_g,
         serving_sugar_g: item.serving_sugar_g,
         serving_sodium_mg: item.serving_sodium_mg,
-        serving_micronutrients: item.serving_micronutrients,
+        serving_micronutrients: item.serving_micronutrients ?? {},
         nutrition_source: item.nutrition_source,
         servings_per_unit: item.servings_per_unit,
         piece_grams: item.piece_grams,

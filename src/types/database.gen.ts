@@ -23,6 +23,7 @@ export type Database = {
           recipe_id: string
           tag: string
         }
+        ComputedFields: never
         Insert: {
           confidence?: number | null
           generated_at?: string
@@ -65,6 +66,7 @@ export type Database = {
           on_hand: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           household_id: string
@@ -91,68 +93,6 @@ export type Database = {
           },
         ]
       }
-      swap_rule_skips: {
-        Row: {
-          created_at: string
-          household_id: string
-          id: string
-          plan_id: string
-          recipe_id: string
-          rule_id: string
-        }
-        Insert: {
-          created_at?: string
-          household_id: string
-          id?: string
-          plan_id: string
-          recipe_id: string
-          rule_id: string
-        }
-        Update: {
-          created_at?: string
-          household_id?: string
-          id?: string
-          plan_id?: string
-          recipe_id?: string
-          rule_id?: string
-        }
-        Relationships: []
-      }
-      swap_rules: {
-        Row: {
-          created_at: string
-          created_by: string | null
-          from_name: string
-          household_id: string
-          id: string
-          to_name: string
-        }
-        Insert: {
-          created_at?: string
-          created_by?: string | null
-          from_name: string
-          household_id: string
-          id?: string
-          to_name: string
-        }
-        Update: {
-          created_at?: string
-          created_by?: string | null
-          from_name?: string
-          household_id?: string
-          id?: string
-          to_name?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "swap_rules_household_id_fkey"
-            columns: ["household_id"]
-            isOneToOne: false
-            referencedRelation: "households"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       away_meals: {
         Row: {
           calories: number
@@ -170,6 +110,7 @@ export type Database = {
           protein_g: number
           slot_name: string
         }
+        ComputedFields: never
         Insert: {
           calories?: number
           carbs_g?: number
@@ -228,7 +169,7 @@ export type Database = {
       }
       client_errors: {
         Row: {
-          context: Json
+          context: NonNullable<Json>
           created_at: string
           household_id: string | null
           id: string
@@ -239,8 +180,9 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
-          context?: Json
+          context?: NonNullable<Json>
           created_at?: string
           household_id?: string | null
           id?: string
@@ -252,7 +194,7 @@ export type Database = {
           user_id: string
         }
         Update: {
-          context?: Json
+          context?: NonNullable<Json>
           created_at?: string
           household_id?: string | null
           id?: string
@@ -278,9 +220,10 @@ export type Database = {
           started_at: string
           started_by: string
           status: string
-          step_state: Json
+          step_state: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           batch_prep_session_key?: string | null
           completed_at?: string | null
@@ -293,7 +236,7 @@ export type Database = {
           started_at?: string
           started_by: string
           status?: string
-          step_state?: Json
+          step_state?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -308,7 +251,7 @@ export type Database = {
           started_at?: string
           started_by?: string
           status?: string
-          step_state?: Json
+          step_state?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -335,8 +278,46 @@ export type Database = {
           },
         ]
       }
+      cook_timer_alarms: {
+        Row: {
+          created_at: string
+          endpoint: string
+          fire_at: string
+          id: string
+          label: string
+          last_sent_at: string | null
+          title: string
+          url: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          endpoint: string
+          fire_at: string
+          id?: string
+          label?: string
+          last_sent_at?: string | null
+          title?: string
+          url?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          endpoint?: string
+          fire_at?: string
+          id?: string
+          label?: string
+          last_sent_at?: string | null
+          title?: string
+          url?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       custom_foods: {
         Row: {
+          brand: string | null
           calories_per_100g: number
           carbs_per_100g: number
           created_at: string
@@ -346,9 +327,10 @@ export type Database = {
           fiber_per_100g: number | null
           household_id: string
           id: string
-          micronutrients: Json
+          is_liquid: boolean
+          micronutrients: NonNullable<Json>
           name: string
-          portions: Json
+          portions: NonNullable<Json>
           protein_per_100g: number
           serving_description: string | null
           serving_grams: number
@@ -356,7 +338,9 @@ export type Database = {
           sugar_per_100g: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
+          brand?: string | null
           calories_per_100g: number
           carbs_per_100g: number
           created_at?: string
@@ -366,9 +350,10 @@ export type Database = {
           fiber_per_100g?: number | null
           household_id: string
           id?: string
-          micronutrients?: Json
+          is_liquid?: boolean
+          micronutrients?: NonNullable<Json>
           name: string
-          portions?: Json
+          portions?: NonNullable<Json>
           protein_per_100g: number
           serving_description?: string | null
           serving_grams: number
@@ -377,6 +362,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          brand?: string | null
           calories_per_100g?: number
           carbs_per_100g?: number
           created_at?: string
@@ -386,9 +372,10 @@ export type Database = {
           fiber_per_100g?: number | null
           household_id?: string
           id?: string
-          micronutrients?: Json
+          is_liquid?: boolean
+          micronutrients?: NonNullable<Json>
           name?: string
-          portions?: Json
+          portions?: NonNullable<Json>
           protein_per_100g?: number
           serving_description?: string | null
           serving_grams?: number
@@ -406,6 +393,45 @@ export type Database = {
           },
         ]
       }
+      day_closings: {
+        Row: {
+          closed_at: string
+          closed_by: string | null
+          day: string
+          household_id: string
+          id: string
+          items_changed: number
+          taken: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string
+          closed_by?: string | null
+          day: string
+          household_id: string
+          id?: string
+          items_changed?: number
+          taken?: NonNullable<Json>
+        }
+        Update: {
+          closed_at?: string
+          closed_by?: string | null
+          day?: string
+          household_id?: string
+          id?: string
+          items_changed?: number
+          taken?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "day_closings_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dietary_restrictions: {
         Row: {
           custom_entries: string[]
@@ -416,6 +442,7 @@ export type Database = {
           predefined: string[]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           custom_entries?: string[]
           household_id: string
@@ -455,7 +482,7 @@ export type Database = {
         Row: {
           author_email: string
           body: string
-          context: Json
+          context: NonNullable<Json>
           created_at: string
           household_id: string | null
           id: string
@@ -466,10 +493,11 @@ export type Database = {
           status: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           author_email: string
           body: string
-          context?: Json
+          context?: NonNullable<Json>
           created_at?: string
           household_id?: string | null
           id?: string
@@ -483,7 +511,7 @@ export type Database = {
         Update: {
           author_email?: string
           body?: string
-          context?: Json
+          context?: NonNullable<Json>
           created_at?: string
           household_id?: string | null
           id?: string
@@ -505,8 +533,9 @@ export type Database = {
           fat_per_serving: number
           household_id: string
           id: string
+          ingredient_grams: Json | null
           is_private: boolean
-          item_brand?: string | null
+          item_brand: string | null
           item_id: string | null
           item_name: string
           item_type: string | null
@@ -515,16 +544,16 @@ export type Database = {
           meal_id: string | null
           member_profile_id: string | null
           member_user_id: string | null
-          micronutrients: Json
+          micronutrients: NonNullable<Json>
           protein_per_serving: number
           serving_grams: number | null
-          ingredient_grams: Json | null
           serving_is_liquid: boolean | null
           serving_unit: string | null
           servings_logged: number
           slot_name: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           calories_per_serving: number
           carbs_per_serving: number
@@ -533,6 +562,7 @@ export type Database = {
           fat_per_serving: number
           household_id: string
           id?: string
+          ingredient_grams?: Json | null
           is_private?: boolean
           item_brand?: string | null
           item_id?: string | null
@@ -543,10 +573,9 @@ export type Database = {
           meal_id?: string | null
           member_profile_id?: string | null
           member_user_id?: string | null
-          micronutrients?: Json
+          micronutrients?: NonNullable<Json>
           protein_per_serving: number
           serving_grams?: number | null
-          ingredient_grams?: Json | null
           serving_is_liquid?: boolean | null
           serving_unit?: string | null
           servings_logged: number
@@ -561,6 +590,7 @@ export type Database = {
           fat_per_serving?: number
           household_id?: string
           id?: string
+          ingredient_grams?: Json | null
           is_private?: boolean
           item_brand?: string | null
           item_id?: string | null
@@ -571,10 +601,9 @@ export type Database = {
           meal_id?: string | null
           member_profile_id?: string | null
           member_user_id?: string | null
-          micronutrients?: Json
+          micronutrients?: NonNullable<Json>
           protein_per_serving?: number
           serving_grams?: number | null
-          ingredient_grams?: Json | null
           serving_is_liquid?: boolean | null
           serving_unit?: string | null
           servings_logged?: number
@@ -615,7 +644,6 @@ export type Database = {
           food_id: string
           food_name: string
           grams_per_unit: number | null
-          unit_size_unit: string | null
           household_id: string
           id: string
           pack_count: number | null
@@ -624,8 +652,10 @@ export type Database = {
           source_date: string | null
           source_note: string | null
           store: string
+          unit_size_unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
           cost_per_100g: number
@@ -635,7 +665,6 @@ export type Database = {
           food_id: string
           food_name: string
           grams_per_unit?: number | null
-          unit_size_unit?: string | null
           household_id: string
           id?: string
           pack_count?: number | null
@@ -644,6 +673,7 @@ export type Database = {
           source_date?: string | null
           source_note?: string | null
           store?: string
+          unit_size_unit?: string | null
           updated_at?: string
         }
         Update: {
@@ -655,7 +685,6 @@ export type Database = {
           food_id?: string
           food_name?: string
           grams_per_unit?: number | null
-          unit_size_unit?: string | null
           household_id?: string
           id?: string
           pack_count?: number | null
@@ -664,6 +693,7 @@ export type Database = {
           source_date?: string | null
           source_note?: string | null
           store?: string
+          unit_size_unit?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -679,20 +709,6 @@ export type Database = {
       grocery_items: {
         Row: {
           brand: string | null
-          unit_size: number | null
-          unit_size_unit: string | null
-          serving_description: string | null
-          serving_unit: string | null
-          serving_grams: number | null
-          servings_per_unit: number | null
-          serving_calories: number | null
-          serving_protein_g: number | null
-          serving_carbs_g: number | null
-          serving_fat_g: number | null
-          serving_fiber_g: number | null
-          serving_sugar_g: number | null
-          serving_sodium_mg: number | null
-          serving_micronutrients: Json
           category: string
           category_source: string
           checked_at: string | null
@@ -700,8 +716,8 @@ export type Database = {
           created_at: string
           estimated_cost: number | null
           food_id: string | null
-          for_recipes: string[] | null
           food_name: string
+          for_recipes: string[] | null
           household_id: string
           id: string
           is_checked: boolean
@@ -710,25 +726,26 @@ export type Database = {
           list_id: string
           notes: string | null
           quantity: number | null
+          serving_calories: number | null
+          serving_carbs_g: number | null
+          serving_description: string | null
+          serving_fat_g: number | null
+          serving_fiber_g: number | null
+          serving_grams: number | null
+          serving_micronutrients: NonNullable<Json>
+          serving_protein_g: number | null
+          serving_sodium_mg: number | null
+          serving_sugar_g: number | null
+          serving_unit: string | null
+          servings_per_unit: number | null
           unit: string | null
+          unit_size: number | null
+          unit_size_unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           brand?: string | null
-          unit_size?: number | null
-          unit_size_unit?: string | null
-          serving_description?: string | null
-          serving_unit?: string | null
-          serving_grams?: number | null
-          servings_per_unit?: number | null
-          serving_calories?: number | null
-          serving_protein_g?: number | null
-          serving_carbs_g?: number | null
-          serving_fat_g?: number | null
-          serving_fiber_g?: number | null
-          serving_sugar_g?: number | null
-          serving_sodium_mg?: number | null
-          serving_micronutrients?: Json
           category?: string
           category_source?: string
           checked_at?: string | null
@@ -736,8 +753,8 @@ export type Database = {
           created_at?: string
           estimated_cost?: number | null
           food_id?: string | null
-          for_recipes?: string[] | null
           food_name: string
+          for_recipes?: string[] | null
           household_id: string
           id?: string
           is_checked?: boolean
@@ -746,25 +763,25 @@ export type Database = {
           list_id: string
           notes?: string | null
           quantity?: number | null
+          serving_calories?: number | null
+          serving_carbs_g?: number | null
+          serving_description?: string | null
+          serving_fat_g?: number | null
+          serving_fiber_g?: number | null
+          serving_grams?: number | null
+          serving_micronutrients?: NonNullable<Json>
+          serving_protein_g?: number | null
+          serving_sodium_mg?: number | null
+          serving_sugar_g?: number | null
+          serving_unit?: string | null
+          servings_per_unit?: number | null
           unit?: string | null
+          unit_size?: number | null
+          unit_size_unit?: string | null
           updated_at?: string
         }
         Update: {
           brand?: string | null
-          unit_size?: number | null
-          unit_size_unit?: string | null
-          serving_description?: string | null
-          serving_unit?: string | null
-          serving_grams?: number | null
-          servings_per_unit?: number | null
-          serving_calories?: number | null
-          serving_protein_g?: number | null
-          serving_carbs_g?: number | null
-          serving_fat_g?: number | null
-          serving_fiber_g?: number | null
-          serving_sugar_g?: number | null
-          serving_sodium_mg?: number | null
-          serving_micronutrients?: Json
           category?: string
           category_source?: string
           checked_at?: string | null
@@ -772,8 +789,8 @@ export type Database = {
           created_at?: string
           estimated_cost?: number | null
           food_id?: string | null
-          for_recipes?: string[] | null
           food_name?: string
+          for_recipes?: string[] | null
           household_id?: string
           id?: string
           is_checked?: boolean
@@ -782,7 +799,21 @@ export type Database = {
           list_id?: string
           notes?: string | null
           quantity?: number | null
+          serving_calories?: number | null
+          serving_carbs_g?: number | null
+          serving_description?: string | null
+          serving_fat_g?: number | null
+          serving_fiber_g?: number | null
+          serving_grams?: number | null
+          serving_micronutrients?: NonNullable<Json>
+          serving_protein_g?: number | null
+          serving_sodium_mg?: number | null
+          serving_sugar_g?: number | null
+          serving_unit?: string | null
+          servings_per_unit?: number | null
           unit?: string | null
+          unit_size?: number | null
+          unit_size_unit?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -813,6 +844,7 @@ export type Database = {
           list_id: string
           store: string | null
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -852,50 +884,84 @@ export type Database = {
       }
       grocery_lists: {
         Row: {
-          generated_at: string
           discount_amount: number
           discount_label: string | null
           fees_amount: number
           fees_label: string | null
           fees_logged_at: string | null
+          generated_at: string
           generated_by: string
-          tax_amount: number
-          tax_label: string | null
           household_id: string
           id: string
+          tax_amount: number
+          tax_label: string | null
           week_start: string
         }
+        ComputedFields: never
         Insert: {
-          generated_at?: string
           discount_amount?: number
           discount_label?: string | null
           fees_amount?: number
           fees_label?: string | null
           fees_logged_at?: string | null
+          generated_at?: string
           generated_by: string
-          tax_amount?: number
-          tax_label?: string | null
           household_id: string
           id?: string
+          tax_amount?: number
+          tax_label?: string | null
           week_start: string
         }
         Update: {
-          generated_at?: string
           discount_amount?: number
           discount_label?: string | null
           fees_amount?: number
           fees_label?: string | null
           fees_logged_at?: string | null
+          generated_at?: string
           generated_by?: string
-          tax_amount?: number
-          tax_label?: string | null
           household_id?: string
           id?: string
+          tax_amount?: number
+          tax_label?: string | null
           week_start?: string
         }
         Relationships: [
           {
             foreignKeyName: "grocery_lists_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      household_done_marks: {
+        Row: {
+          created_at: string
+          done_by: string | null
+          household_id: string
+          id: string
+          key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          done_by?: string | null
+          household_id: string
+          id?: string
+          key: string
+        }
+        Update: {
+          created_at?: string
+          done_by?: string | null
+          household_id?: string
+          id?: string
+          key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "household_done_marks_household_id_fkey"
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
@@ -914,6 +980,7 @@ export type Database = {
           token: string
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -952,6 +1019,7 @@ export type Database = {
           role: Database["public"]["Enums"]["household_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           household_id: string
           id?: string
@@ -983,8 +1051,48 @@ export type Database = {
           },
         ]
       }
+      household_notes: {
+        Row: {
+          body: string
+          created_at: string
+          household_id: string
+          id: string
+          is_system: boolean
+          pushed_at: string | null
+          written_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          created_at?: string
+          household_id: string
+          id?: string
+          is_system?: boolean
+          pushed_at?: string | null
+          written_by?: string | null
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          household_id?: string
+          id?: string
+          is_system?: boolean
+          pushed_at?: string | null
+          written_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "household_notes_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       households: {
         Row: {
+          appliances: NonNullable<Json>
           auto_draft_enabled: boolean
           batch_freezer_portions: number | null
           created_at: string
@@ -994,7 +1102,9 @@ export type Database = {
           week_start_day: number
           weekly_budget: number | null
         }
+        ComputedFields: never
         Insert: {
+          appliances?: NonNullable<Json>
           auto_draft_enabled?: boolean
           batch_freezer_portions?: number | null
           created_at?: string
@@ -1005,6 +1115,7 @@ export type Database = {
           weekly_budget?: number | null
         }
         Update: {
+          appliances?: NonNullable<Json>
           auto_draft_enabled?: boolean
           batch_freezer_portions?: number | null
           created_at?: string
@@ -1033,7 +1144,7 @@ export type Database = {
           is_staple: boolean
           leftover_from_recipe_id: string | null
           nutrition_source: string | null
-          piece_grams?: number | null
+          piece_grams: number | null
           purchase_price: number | null
           purchased_at: string
           quantity_remaining: number
@@ -1042,9 +1153,15 @@ export type Database = {
           removed_reason: string | null
           serving_calories: number | null
           serving_carbs_g: number | null
+          serving_description: string | null
           serving_fat_g: number | null
+          serving_fiber_g: number | null
           serving_grams: number | null
+          serving_micronutrients: NonNullable<Json>
           serving_protein_g: number | null
+          serving_sodium_mg: number | null
+          serving_sugar_g: number | null
+          serving_unit: string | null
           servings_per_unit: number | null
           storage_location: string
           unit: string
@@ -1053,6 +1170,7 @@ export type Database = {
           updated_at: string
           use_up: boolean
         }
+        ComputedFields: never
         Insert: {
           added_by: string
           brand?: string | null
@@ -1078,9 +1196,15 @@ export type Database = {
           removed_reason?: string | null
           serving_calories?: number | null
           serving_carbs_g?: number | null
+          serving_description?: string | null
           serving_fat_g?: number | null
+          serving_fiber_g?: number | null
           serving_grams?: number | null
+          serving_micronutrients?: NonNullable<Json>
           serving_protein_g?: number | null
+          serving_sodium_mg?: number | null
+          serving_sugar_g?: number | null
+          serving_unit?: string | null
           servings_per_unit?: number | null
           storage_location: string
           unit: string
@@ -1114,9 +1238,15 @@ export type Database = {
           removed_reason?: string | null
           serving_calories?: number | null
           serving_carbs_g?: number | null
+          serving_description?: string | null
           serving_fat_g?: number | null
+          serving_fiber_g?: number | null
           serving_grams?: number | null
+          serving_micronutrients?: NonNullable<Json>
           serving_protein_g?: number | null
+          serving_sodium_mg?: number | null
+          serving_sugar_g?: number | null
+          serving_unit?: string | null
           servings_per_unit?: number | null
           storage_location?: string
           unit?: string
@@ -1150,6 +1280,7 @@ export type Database = {
           quantity_grams: number
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           calories_per_100g: number
           carbs_per_100g: number
@@ -1192,8 +1323,6 @@ export type Database = {
         Row: {
           cook_servings: number | null
           cook_servings_meal_id: string | null
-          member_servings: Json | null
-          member_servings_meal_id: string | null
           created_at: string
           day_index: number
           extra_portions: number
@@ -1205,10 +1334,12 @@ export type Database = {
           is_locked: boolean
           is_override: boolean
           is_placeholder: boolean
-          make_day_before?: boolean
           leftover_of_day: number | null
           leftover_of_slot: string | null
+          make_day_before: boolean
           meal_id: string | null
+          member_servings: Json | null
+          member_servings_meal_id: string | null
           packed_for: string | null
           packed_note: string | null
           packed_source: string | null
@@ -1216,11 +1347,10 @@ export type Database = {
           slot_name: string
           slot_order: number
         }
+        ComputedFields: never
         Insert: {
           cook_servings?: number | null
           cook_servings_meal_id?: string | null
-          member_servings?: Json | null
-          member_servings_meal_id?: string | null
           created_at?: string
           day_index: number
           extra_portions?: number
@@ -1232,10 +1362,12 @@ export type Database = {
           is_locked?: boolean
           is_override?: boolean
           is_placeholder?: boolean
-          make_day_before?: boolean
           leftover_of_day?: number | null
           leftover_of_slot?: string | null
+          make_day_before?: boolean
           meal_id?: string | null
+          member_servings?: Json | null
+          member_servings_meal_id?: string | null
           packed_for?: string | null
           packed_note?: string | null
           packed_source?: string | null
@@ -1246,8 +1378,6 @@ export type Database = {
         Update: {
           cook_servings?: number | null
           cook_servings_meal_id?: string | null
-          member_servings?: Json | null
-          member_servings_meal_id?: string | null
           created_at?: string
           day_index?: number
           extra_portions?: number
@@ -1259,10 +1389,12 @@ export type Database = {
           is_locked?: boolean
           is_override?: boolean
           is_placeholder?: boolean
-          make_day_before?: boolean
           leftover_of_day?: number | null
           leftover_of_slot?: string | null
+          make_day_before?: boolean
           meal_id?: string | null
+          member_servings?: Json | null
+          member_servings_meal_id?: string | null
           packed_for?: string | null
           packed_note?: string | null
           packed_source?: string | null
@@ -1296,6 +1428,7 @@ export type Database = {
           slot_order: number
           template_id: string
         }
+        ComputedFields: never
         Insert: {
           day_index: number
           id?: string
@@ -1337,6 +1470,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1367,13 +1501,16 @@ export type Database = {
           created_by: string
           household_id: string
           id: string
+          reminder_day: number | null
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
           household_id: string
           id?: string
+          reminder_day?: number | null
           week_start: string
         }
         Update: {
@@ -1381,6 +1518,7 @@ export type Database = {
           created_by?: string
           household_id?: string
           id?: string
+          reminder_day?: number | null
           week_start?: string
         }
         Relationships: [
@@ -1403,6 +1541,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1440,6 +1579,7 @@ export type Database = {
           read_at: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           household_id: string
@@ -1476,6 +1616,7 @@ export type Database = {
           managed_by: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           birth_year?: number | null
           created_at?: string
@@ -1516,6 +1657,7 @@ export type Database = {
           status: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day_of_week: number
@@ -1566,6 +1708,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           day_of_week: number
           household_id: string
@@ -1610,7 +1753,7 @@ export type Database = {
           calories: number | null
           carbs_g: number | null
           created_at: string
-          custom_goals: Json
+          custom_goals: NonNullable<Json>
           due_date: string | null
           fat_g: number | null
           height_cm: number | null
@@ -1619,9 +1762,9 @@ export type Database = {
           is_pregnant: boolean
           macro_mode: string
           member_profile_id: string | null
-          micronutrients: Json
+          micronutrients: NonNullable<Json>
           notes: string | null
-          portion_same_as?: string | null
+          portion_same_as: string | null
           pre_pregnancy_weight_kg: number | null
           pregnancy_allowed: string[]
           protein_g: number | null
@@ -1631,13 +1774,14 @@ export type Database = {
           user_id: string | null
           weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           activity_level?: string | null
           birth_date?: string | null
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
-          custom_goals?: Json
+          custom_goals?: NonNullable<Json>
           due_date?: string | null
           fat_g?: number | null
           height_cm?: number | null
@@ -1646,7 +1790,7 @@ export type Database = {
           is_pregnant?: boolean
           macro_mode?: string
           member_profile_id?: string | null
-          micronutrients?: Json
+          micronutrients?: NonNullable<Json>
           notes?: string | null
           portion_same_as?: string | null
           pre_pregnancy_weight_kg?: number | null
@@ -1664,7 +1808,7 @@ export type Database = {
           calories?: number | null
           carbs_g?: number | null
           created_at?: string
-          custom_goals?: Json
+          custom_goals?: NonNullable<Json>
           due_date?: string | null
           fat_g?: number | null
           height_cm?: number | null
@@ -1673,7 +1817,7 @@ export type Database = {
           is_pregnant?: boolean
           macro_mode?: string
           member_profile_id?: string | null
-          micronutrients?: Json
+          micronutrients?: NonNullable<Json>
           notes?: string | null
           portion_same_as?: string | null
           pre_pregnancy_weight_kg?: number | null
@@ -1704,7 +1848,7 @@ export type Database = {
       }
       plan_chat_messages: {
         Row: {
-          changes: Json
+          changes: NonNullable<Json>
           content: string
           created_at: string
           household_id: string
@@ -1713,8 +1857,9 @@ export type Database = {
           role: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
-          changes?: Json
+          changes?: NonNullable<Json>
           content: string
           created_at?: string
           household_id: string
@@ -1724,7 +1869,7 @@ export type Database = {
           user_id?: string | null
         }
         Update: {
-          changes?: Json
+          changes?: NonNullable<Json>
           content?: string
           created_at?: string
           household_id?: string
@@ -1760,9 +1905,12 @@ export type Database = {
           id: string
           made_at: string | null
           note: string | null
-          plan_id: string
-          recipe_id: string
+          plan_id: string | null
+          recipe_id: string | null
+          title: string | null
+          week_start: string
         }
+        ComputedFields: never
         Insert: {
           batches?: number
           created_at?: string
@@ -1772,8 +1920,10 @@ export type Database = {
           id?: string
           made_at?: string | null
           note?: string | null
-          plan_id: string
-          recipe_id: string
+          plan_id?: string | null
+          recipe_id?: string | null
+          title?: string | null
+          week_start: string
         }
         Update: {
           batches?: number
@@ -1784,8 +1934,10 @@ export type Database = {
           id?: string
           made_at?: string | null
           note?: string | null
-          plan_id?: string
-          recipe_id?: string
+          plan_id?: string | null
+          recipe_id?: string | null
+          title?: string | null
+          week_start?: string
         }
         Relationships: [
           {
@@ -1814,7 +1966,7 @@ export type Database = {
       plan_generations: {
         Row: {
           completed_at: string | null
-          constraint_snapshot: Json
+          constraint_snapshot: NonNullable<Json>
           created_at: string
           error_message: string | null
           household_id: string
@@ -1826,9 +1978,10 @@ export type Database = {
           status: string
           triggered_by: string
         }
+        ComputedFields: never
         Insert: {
           completed_at?: string | null
-          constraint_snapshot?: Json
+          constraint_snapshot?: NonNullable<Json>
           created_at?: string
           error_message?: string | null
           household_id: string
@@ -1842,7 +1995,7 @@ export type Database = {
         }
         Update: {
           completed_at?: string | null
-          constraint_snapshot?: Json
+          constraint_snapshot?: NonNullable<Json>
           created_at?: string
           error_message?: string | null
           household_id?: string
@@ -1871,6 +2024,152 @@ export type Database = {
           },
         ]
       }
+      plan_ingredient_swaps: {
+        Row: {
+          action: string
+          at_scale: number | null
+          auto: boolean
+          created_at: string
+          created_by: string | null
+          household_id: string
+          id: string
+          ingredient_name: string
+          plan_id: string
+          recipe_id: string
+          rule_id: string | null
+          scratch_batches: number | null
+          scratch_lines: Json | null
+          with_amount: number | null
+          with_grams: number | null
+          with_name: string | null
+          with_recipe_id: string | null
+          with_unit: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          at_scale?: number | null
+          auto?: boolean
+          created_at?: string
+          created_by?: string | null
+          household_id: string
+          id?: string
+          ingredient_name: string
+          plan_id: string
+          recipe_id: string
+          rule_id?: string | null
+          scratch_batches?: number | null
+          scratch_lines?: Json | null
+          with_amount?: number | null
+          with_grams?: number | null
+          with_name?: string | null
+          with_recipe_id?: string | null
+          with_unit?: string | null
+        }
+        Update: {
+          action?: string
+          at_scale?: number | null
+          auto?: boolean
+          created_at?: string
+          created_by?: string | null
+          household_id?: string
+          id?: string
+          ingredient_name?: string
+          plan_id?: string
+          recipe_id?: string
+          rule_id?: string | null
+          scratch_batches?: number | null
+          scratch_lines?: Json | null
+          with_amount?: number | null
+          with_grams?: number | null
+          with_name?: string | null
+          with_recipe_id?: string | null
+          with_unit?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_ingredient_swaps_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_ingredient_swaps_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_ingredient_swaps_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_ingredient_swaps_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "swap_rules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_ingredient_swaps_with_recipe_id_fkey"
+            columns: ["with_recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      plan_slot_skips: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          household_id: string
+          id: string
+          log_date: string
+          member_id: string | null
+          slot_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          household_id: string
+          id?: string
+          log_date: string
+          member_id?: string | null
+          slot_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          household_id?: string
+          id?: string
+          log_date?: string
+          member_id?: string | null
+          slot_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plan_slot_skips_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "plan_slot_skips_slot_id_fkey"
+            columns: ["slot_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plan_slots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -1878,6 +2177,7 @@ export type Database = {
           display_name: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -1889,83 +2189,51 @@ export type Database = {
           created_at?: string
           display_name?: string | null
           id?: string
-        }
-        Relationships: []
-      }
-      cook_timer_alarms: {
-        Row: {
-          created_at: string
-          endpoint: string
-          fire_at: string
-          id: string
-          label: string
-          last_sent_at: string | null
-          title: string
-          url: string
-          user_id: string
-        }
-        Insert: {
-          created_at?: string
-          endpoint: string
-          fire_at: string
-          id?: string
-          label?: string
-          last_sent_at?: string | null
-          title?: string
-          url?: string
-          user_id?: string
-        }
-        Update: {
-          created_at?: string
-          endpoint?: string
-          fire_at?: string
-          id?: string
-          label?: string
-          last_sent_at?: string | null
-          title?: string
-          url?: string
-          user_id?: string
         }
         Relationships: []
       }
       push_subscriptions: {
         Row: {
           auth: string
-          close_day_hour?: number | null
-          evening_hour?: number | null
-          morning_hour?: number | null
-          time_zone?: string | null
+          close_day_hour: number | null
           created_at: string
           endpoint: string
+          evening_hour: number | null
           household_id: string
           id: string
+          morning_hour: number | null
+          notes_on: boolean
           p256dh: string
+          time_zone: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           close_day_hour?: number | null
-          evening_hour?: number | null
-          morning_hour?: number | null
-          time_zone?: string | null
           created_at?: string
           endpoint: string
+          evening_hour?: number | null
           household_id: string
           id?: string
+          morning_hour?: number | null
+          notes_on?: boolean
           p256dh: string
+          time_zone?: string | null
           user_id: string
         }
         Update: {
           auth?: string
           close_day_hour?: number | null
-          evening_hour?: number | null
-          morning_hour?: number | null
-          time_zone?: string | null
           created_at?: string
           endpoint?: string
+          evening_hour?: number | null
           household_id?: string
           id?: string
+          morning_hour?: number | null
+          notes_on?: boolean
           p256dh?: string
+          time_zone?: string | null
           user_id?: string
         }
         Relationships: []
@@ -1977,17 +2245,18 @@ export type Database = {
           created_at: string
           household_id: string
           id: string
-          recipes: Json
+          recipes: NonNullable<Json>
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           cleared_at?: string | null
           content: string
           created_at?: string
           household_id: string
           id?: string
-          recipes?: Json
+          recipes?: NonNullable<Json>
           role: string
           user_id: string
         }
@@ -1997,7 +2266,7 @@ export type Database = {
           created_at?: string
           household_id?: string
           id?: string
-          recipes?: Json
+          recipes?: NonNullable<Json>
           role?: string
           user_id?: string
         }
@@ -2030,6 +2299,7 @@ export type Database = {
           sort_order: number
           weight_state: string
         }
+        ComputedFields: never
         Insert: {
           calories_per_100g?: number | null
           carbs_per_100g?: number | null
@@ -2078,7 +2348,10 @@ export type Database = {
       }
       recipe_ratings: {
         Row: {
+          addressed_at: string | null
           created_at: string
+          delete_requested: boolean
+          feedback: string | null
           household_id: string
           id: string
           rated_at: string
@@ -2088,8 +2361,12 @@ export type Database = {
           recipe_id: string
           recipe_name: string
         }
+        ComputedFields: never
         Insert: {
+          addressed_at?: string | null
           created_at?: string
+          delete_requested?: boolean
+          feedback?: string | null
           household_id: string
           id?: string
           rated_at?: string
@@ -2100,7 +2377,10 @@ export type Database = {
           recipe_name: string
         }
         Update: {
+          addressed_at?: string | null
           created_at?: string
+          delete_requested?: boolean
+          feedback?: string | null
           household_id?: string
           id?: string
           rated_at?: string
@@ -2136,12 +2416,13 @@ export type Database = {
       }
       recipes: {
         Row: {
+          cooked_grams_per_serving: number | null
           created_at: string
           created_by: string
           deleted_at: string | null
+          description: string | null
           freezer_friendly: boolean | null
           freezer_shelf_life_weeks: number | null
-          description: string | null
           household_id: string
           id: string
           instructions: Json | null
@@ -2149,19 +2430,20 @@ export type Database = {
           name: string
           notes: string | null
           prep_ahead: boolean
-          prep_ahead_kind?: string | null
-          cooked_grams_per_serving: number | null
+          prep_ahead_kind: string | null
           servings: number
           source_url: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
+          cooked_grams_per_serving?: number | null
           created_at?: string
           created_by: string
           deleted_at?: string | null
+          description?: string | null
           freezer_friendly?: boolean | null
           freezer_shelf_life_weeks?: number | null
-          description?: string | null
           household_id: string
           id?: string
           instructions?: Json | null
@@ -2170,18 +2452,18 @@ export type Database = {
           notes?: string | null
           prep_ahead?: boolean
           prep_ahead_kind?: string | null
-          cooked_grams_per_serving?: number | null
           servings?: number
           source_url?: string | null
           updated_at?: string
         }
         Update: {
+          cooked_grams_per_serving?: number | null
           created_at?: string
           created_by?: string
           deleted_at?: string | null
+          description?: string | null
           freezer_friendly?: boolean | null
           freezer_shelf_life_weeks?: number | null
-          description?: string | null
           household_id?: string
           id?: string
           instructions?: Json | null
@@ -2190,7 +2472,6 @@ export type Database = {
           notes?: string | null
           prep_ahead?: boolean
           prep_ahead_kind?: string | null
-          cooked_grams_per_serving?: number | null
           servings?: number
           source_url?: string | null
           updated_at?: string
@@ -2217,6 +2498,7 @@ export type Database = {
           statcan_product_id: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cost_per_100g: number
           id?: string
@@ -2241,99 +2523,6 @@ export type Database = {
         }
         Relationships: []
       }
-      day_closings: {
-        Row: {
-          closed_at: string
-          closed_by: string | null
-          day: string
-          household_id: string
-          id: string
-          items_changed: number
-          taken: Json
-        }
-        Insert: {
-          closed_at?: string
-          closed_by?: string | null
-          day: string
-          household_id: string
-          id?: string
-          items_changed?: number
-          taken?: Json
-        }
-        Update: {
-          closed_at?: string
-          closed_by?: string | null
-          day?: string
-          household_id?: string
-          id?: string
-          items_changed?: number
-          taken?: Json
-        }
-        Relationships: []
-      }
-      plan_ingredient_swaps: {
-        Row: {
-          action: string
-          at_scale?: number | null
-          auto: boolean
-          rule_id: string | null
-          created_at: string
-          created_by: string | null
-          household_id: string
-          id: string
-          ingredient_name: string
-          plan_id: string
-          recipe_id: string
-          scratch_batches: number | null
-          scratch_lines: Json | null
-          with_amount: number | null
-          with_grams: number | null
-          with_name: string | null
-          with_recipe_id: string | null
-          with_unit: string | null
-        }
-        Insert: {
-          action: string
-          at_scale?: number | null
-          auto?: boolean
-          rule_id?: string | null
-          created_at?: string
-          created_by?: string | null
-          household_id: string
-          id?: string
-          ingredient_name: string
-          plan_id: string
-          recipe_id: string
-          scratch_batches?: number | null
-          scratch_lines?: Json | null
-          with_amount?: number | null
-          with_grams?: number | null
-          with_name?: string | null
-          with_recipe_id?: string | null
-          with_unit?: string | null
-        }
-        Update: {
-          action?: string
-          at_scale?: number | null
-          auto?: boolean
-          rule_id?: string | null
-          created_at?: string
-          created_by?: string | null
-          household_id?: string
-          id?: string
-          ingredient_name?: string
-          plan_id?: string
-          recipe_id?: string
-          scratch_batches?: number | null
-          scratch_lines?: Json | null
-          with_amount?: number | null
-          with_grams?: number | null
-          with_name?: string | null
-          with_recipe_id?: string | null
-          with_unit?: string | null
-        }
-        Relationships: []
-      }
       slot_sides: {
         Row: {
           calories: number
@@ -2345,13 +2534,14 @@ export type Database = {
           fat_g: number
           household_id: string
           id: string
-          make_day_before?: boolean
-          not_for?: string[]
+          make_day_before: boolean
+          not_for: string[]
           plan_id: string
           protein_g: number
           recipe_id: string | null
           slot_name: string
         }
+        ComputedFields: never
         Insert: {
           calories?: number
           carbs_g?: number
@@ -2414,45 +2604,135 @@ export type Database = {
         Row: {
           amount: number
           created_at: string
+          deductions: Json | null
           household_id: string
           id: string
-          deductions: Json | null
           is_partial: boolean
           log_date: string
           logged_by: string
           recipe_id: string | null
+          slot_ids: string[] | null
           source: string
           week_start: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
+          deductions?: Json | null
           household_id: string
           id?: string
-          deductions?: Json | null
           is_partial?: boolean
           log_date: string
           logged_by: string
           recipe_id?: string | null
+          slot_ids?: string[] | null
           source: string
           week_start: string
         }
         Update: {
           amount?: number
           created_at?: string
+          deductions?: Json | null
           household_id?: string
           id?: string
-          deductions?: Json | null
           is_partial?: boolean
           log_date?: string
           logged_by?: string
           recipe_id?: string | null
+          slot_ids?: string[] | null
           source?: string
           week_start?: string
         }
         Relationships: [
           {
             foreignKeyName: "spend_logs_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      swap_rule_skips: {
+        Row: {
+          created_at: string
+          household_id: string
+          id: string
+          plan_id: string
+          recipe_id: string
+          rule_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          household_id: string
+          id?: string
+          plan_id: string
+          recipe_id: string
+          rule_id: string
+        }
+        Update: {
+          created_at?: string
+          household_id?: string
+          id?: string
+          plan_id?: string
+          recipe_id?: string
+          rule_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "swap_rule_skips_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "swap_rule_skips_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "meal_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "swap_rule_skips_rule_id_fkey"
+            columns: ["rule_id"]
+            isOneToOne: false
+            referencedRelation: "swap_rules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      swap_rules: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          from_name: string
+          household_id: string
+          id: string
+          to_name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          from_name: string
+          household_id: string
+          id?: string
+          to_name: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          from_name?: string
+          household_id?: string
+          id?: string
+          to_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "swap_rules_household_id_fkey"
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
@@ -2471,6 +2751,7 @@ export type Database = {
           source: string
           strength: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           food_name: string
@@ -2513,27 +2794,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      invite_preview: {
-        Args: {
-          p_token: string
-        }
-        Returns: {
-          invite_role: Database["public"]["Enums"]["household_role"]
-          household_name: string
-        }[]
-      }
-      join_household_with_invite: {
-        Args: {
-          p_token: string
-        }
-        Returns: Json
-      }
-      apply_swap_rules: {
-        Args: {
-          p_plan_id: string
-        }
-        Returns: number
-      }
+      apply_swap_rules: { Args: { p_plan_id: string }; Returns: number }
       can_write_away_meal: {
         Args: {
           p_household_id: string
@@ -2550,14 +2811,37 @@ export type Database = {
         }
         Returns: undefined
       }
-      get_user_household_id: { Args: never; Returns: string }
-      get_user_household_role: { Args: never; Returns: string }
+      get_user_household_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_user_household_role: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       has_valid_invite: { Args: { p_household_id: string }; Returns: boolean }
-      leave_household: { Args: never; Returns: undefined }
+      household_is_empty: { Args: { p_household_id: string }; Returns: boolean }
+      invite_preview: {
+        Args: { p_token: string }
+        Returns: {
+          household_name: string
+          invite_role: Database["public"]["Enums"]["household_role"]
+        }[]
+      }
+      join_household_with_invite: { Args: { p_token: string }; Returns: Json }
+      leave_household: { Args: Record<PropertyKey, never>; Returns: undefined }
       mark_invite_used: { Args: { invite_id: string }; Returns: undefined }
+      order_ingredients_by_steps: {
+        Args: { p_recipe_id: string }
+        Returns: undefined
+      }
       remove_household_member: {
         Args: { member_row_id: string }
         Returns: undefined
+      }
+      swap_rule_matches: {
+        Args: { ingredient_name: string; rule_name: string }
+        Returns: boolean
       }
     }
     Enums: {

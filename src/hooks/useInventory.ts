@@ -260,9 +260,11 @@ export function useUpdateInventoryItem() {
 
   return useMutation({
     mutationFn: async ({ id, updates }: { id: string; updates: Partial<InventoryItem> }) => {
+      // The micronutrient column is never null in the database: an empty set, not null
+      const { serving_micronutrients: micronutrients, ...otherUpdates } = updates
       const { data, error } = await supabase
         .from('inventory_items')
-        .update(updates)
+        .update({ ...otherUpdates, ...(micronutrients !== undefined ? { serving_micronutrients: micronutrients ?? {} } : {}) })
         .eq('id', id)
         .select()
         .single()

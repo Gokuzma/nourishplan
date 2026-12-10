@@ -52,7 +52,7 @@ export function reportError(source: string, error: unknown, context: Record<stri
         message: message.slice(0, 1000),
         stack: error instanceof Error && error.stack ? error.stack.slice(0, 4000) : null,
         // Round-trip guarantees the payload is valid Json (drops undefined etc.)
-        context: JSON.parse(JSON.stringify(context)) as Json,
+        context: (JSON.parse(JSON.stringify(context)) ?? {}) as NonNullable<Json>,
         url: window.location.href,
         user_agent: navigator.userAgent,
       })
