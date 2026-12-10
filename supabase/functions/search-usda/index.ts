@@ -131,29 +131,45 @@ serve(async (req) => {
   const url = `https://api.nal.usda.gov/fdc/v1/foods/search?${params.toString()}`;
   let data: { foods?: UsdaFood[] } | undefined;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Why the first search was slow (audit 2026-12-10): USDA's front server
+  // rejects about one request in three with a bare nginx "400 Bad Request"
+  // page, and the same search works a moment later. With a 5 s limit and one
+  // retry, that often failed twice and the app retried the whole thing.
+  // So: retry those quick failures (and busy / server errors) up to twice,
+  // and give a slow answer up to 10 s instead of cutting it off at 5.
+  let lastError = "";
+  const attempts = 3;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
       const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
-
       if (!response.ok) {
-        throw new Error(`USDA API returned ${response.status}`);
+        const said = (await response.text()).replace(/api_key=[^&\s"]+/g, 'api_key=…').replace(/\s+/g, ' ').slice(0, 160);
+        lastError = `USDA returned ${response.status}: ${said}`;
+        const flaky = response.status === 400 && said.includes("nginx");
+        if (attempt < attempts - 1 && (flaky || response.status === 429 || response.status >= 500)) {
+          await new Promise((r) => setTimeout(r, 300 + attempt * 400));
+          continue;
+        }
+        break;
       }
-
       data = await response.json();
       break;
-    } catch {
-      if (attempt < 1) {
-        await new Promise((r) => setTimeout(r, 1000));
-        continue;
-      }
-      return new Response(
-        JSON.stringify({ error: "USDA search unavailable" }),
-        { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
-      );
+    } catch (error) {
+      lastError = controller.signal.aborted ? "USDA took too long" : `USDA unreachable: ${(error as Error).message}`;
+      if (controller.signal.aborted) break;
+    } finally {
+      clearTimeout(timeout);
     }
+  }
+
+  if (!data) {
+    console.error(`search-usda "${query}": ${lastError}`);
+    return new Response(
+      JSON.stringify({ error: "USDA search unavailable", detail: lastError }),
+      { status: 502, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
+    );
   }
 
   const foods = (data?.foods) ?? [];

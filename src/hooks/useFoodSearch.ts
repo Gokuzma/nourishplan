@@ -52,8 +52,9 @@ export function useFoodSearch(query: string) {
     },
     enabled: query.length >= 2,
     staleTime: 5 * 60 * 1000,
-    retry: 2,
-    retryDelay: (attempt) => attempt * 1500,
+    // The function already waits up to 10 s and retries quick failures itself
+    retry: 1,
+    retryDelay: 1500,
   })
 
   const cnfQuery = useQuery({
