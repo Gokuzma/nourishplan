@@ -319,6 +319,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Check items off as you shop; the list syncs live, so two people can split the store.',
       'After shopping, tap "Add purchased to inventory" — items are routed by store section (dairy to the fridge, frozen to the freezer) with a sensible expiry, so expiry tracking works without any retyping.',
       'Regenerate after plan changes — cooked or removed meals drop their ingredients automatically.',
+      'Next week\'s list: at the top of the Grocery page, switch between "This week" and "Next week". Next week\'s list holds anything you moved there with "Next week" on an item, and anything you add to it. Once next week is planned you can generate its list there too, ahead of time.',
       'Amounts follow who is eating and how much: each meal buys the servings its eaters need (their portions from the Plan page) over the servings the recipe makes. A meal with someone Away buys less, a meal marked "+1 portion" buys more, and a recipe that serves 2 is bought twice for four average portions. Change the schedule or the targets, then regenerate.',
     ],
     tips: [

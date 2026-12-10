@@ -5,12 +5,6 @@ import { useHousehold } from './useHousehold'
 import { MOVED_NOTE } from '../utils/missingIngredients'
 import type { GroceryItem } from '../types/database'
 
-function weekAfter(weekStart: string): string {
-  const d = new Date(weekStart + 'T00:00:00Z')
-  d.setUTCDate(d.getUTCDate() + 7)
-  return d.toISOString().slice(0, 10)
-}
-
 const LABEL_COLUMNS = ['brand', 'unit_size', 'unit_size_unit', 'serving_description', 'serving_unit', 'serving_grams', 'servings_per_unit', 'serving_calories', 'serving_protein_g', 'serving_carbs_g', 'serving_fat_g', 'serving_fiber_g', 'serving_sugar_g', 'serving_sodium_mg', 'serving_micronutrients'] as const
 
 /**
@@ -25,10 +19,11 @@ export function useMoveToNextWeek() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async ({ item, weekStart }: { item: GroceryItem; weekStart: string }) => {
+    // toWeekStart: the week the Grocery page shows as next week
+    mutationFn: async ({ item, toWeekStart }: { item: GroceryItem; toWeekStart: string }) => {
       const { data: nextList, error: listError } = await supabase
         .from('grocery_lists')
-        .upsert({ household_id: householdId!, week_start: weekAfter(weekStart), generated_by: session!.user.id }, { onConflict: 'household_id,week_start', ignoreDuplicates: false })
+        .upsert({ household_id: householdId!, week_start: toWeekStart, generated_by: session!.user.id }, { onConflict: 'household_id,week_start', ignoreDuplicates: false })
         .select('id')
         .single()
       if (listError) throw listError

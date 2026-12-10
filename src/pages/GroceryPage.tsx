@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useHousehold } from '../hooks/useHousehold'
 import { useGroceryList } from '../hooks/useGroceryList'
@@ -112,11 +112,44 @@ function storeOfItem(item: GroceryItem, foodPrices: { food_id: string; food_name
   return price?.store || 'No store yet'
 }
 
+function daysAfter(date: string, days: number): string {
+  const d = new Date(date + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
+function shortDate(date: string): string {
+  return new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
 export function GroceryPage() {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const weeklyBudget = membership?.households?.weekly_budget ?? null
-  const weekStart = usePlanWeekStart()
+  const thisWeekStart = usePlanWeekStart()
+  // Next week's list can be looked at, added to and built ahead of time. It is
+  // the week of the next plan when there is one, or seven days on, which is
+  // where "Next week" on an item puts it.
+  const [viewNext, setViewNext] = useState(false)
+  const sevenDaysOn = daysAfter(thisWeekStart, 7)
+  const { data: nextPlanStart } = useQuery({
+    queryKey: ['meal-plan', householdId, 'after', thisWeekStart],
+    queryFn: async (): Promise<string | null> => {
+      const { data, error } = await supabase
+        .from('meal_plans')
+        .select('week_start')
+        .eq('household_id', householdId!)
+        .gt('week_start', thisWeekStart)
+        .lte('week_start', sevenDaysOn)
+        .order('week_start', { ascending: false })
+        .limit(1)
+      if (error) throw error
+      return data?.[0]?.week_start ?? null
+    },
+    enabled: !!householdId,
+  })
+  const nextWeekStart = nextPlanStart ?? sevenDaysOn
+  const weekStart = viewNext ? nextWeekStart : thisWeekStart
 
   const { data: list, isPending: listLoading } = useGroceryList(weekStart)
   const { data: items = [] } = useGroceryItems(list?.id)
@@ -605,7 +638,7 @@ export function GroceryPage() {
       {/* Nameplate */}
       <div className="hidden md:block">
         <Nameplate
-          left={list ? `For week of ${new Date(weekStart + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : 'No list yet'}
+          left={list ? `For week of ${shortDate(weekStart)}` : 'No list yet'}
           title={<>The <span className="amp">List</span></>}
           right={items.length > 0 ? `${needToBuy.length} items · ${categories.length} aisles` : '—'}
         />
@@ -616,6 +649,21 @@ export function GroceryPage() {
         byline={list && estimatedTotal > 0 ? `${formatCost(estimatedTotal)} estimated\n${checkedCount} of ${needToBuy.length} checked` : null}
         size="sm"
       />
+
+      {/* Which week's list */}
+      <div className="flex gap-1 mt-3" role="group" aria-label="Which week's list" data-testid="grocery-week-switch">
+        {[false, true].map(next => (
+          <button
+            key={next ? 'next' : 'this'}
+            type="button"
+            onClick={() => setViewNext(next)}
+            aria-pressed={viewNext === next}
+            className={`btn btn-sm ${viewNext === next ? 'btn-primary' : ''}`}
+          >
+            {next ? 'Next week' : 'This week'} · {shortDate(next ? nextWeekStart : thisWeekStart)}
+          </button>
+        ))}
+      </div>
 
       {/* Regenerate confirmation banner */}
       {showRegenerateConfirm && (
@@ -652,8 +700,12 @@ export function GroceryPage() {
       {/* Empty states */}
       {!mealPlan && !planLoading && (
         <div className="py-16 text-center">
-          <p className="serif-italic" style={{ fontSize: 20, color: 'var(--ink-soft)', marginBottom: 12 }}>— no active meal plan —</p>
-          <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)', marginBottom: 16 }}>Create a meal plan for this week to generate your grocery list.</p>
+          <p className="serif-italic" style={{ fontSize: 20, color: 'var(--ink-soft)', marginBottom: 12 }}>{viewNext ? '— next week is not planned yet —' : '— no active meal plan —'}</p>
+          <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)', marginBottom: 16 }}>
+            {viewNext
+              ? 'Plan next week and its grocery list can be made here. Things you move to next week, or add below, wait on this list until then.'
+              : 'Create a meal plan for this week to generate your grocery list.'}
+          </p>
           <Link to="/plan" className="btn btn-primary btn-sm">Go to Plan</Link>
         </div>
       )}
@@ -680,9 +732,9 @@ export function GroceryPage() {
       {!list && !listLoading && householdId && (
         <div className="max-w-md mx-auto" data-testid="pre-list-add">
           <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)' }}>
-            Already know something you will buy this week? Add it here. Generate Plan can count it as food you will have.
+            Already know something you will buy {viewNext ? 'next week' : 'this week'}? Add it here. Generate Plan can count it as food you will have.
           </p>
-          <CarryOverItems weekStart={weekStart} />
+          {!viewNext && <CarryOverItems weekStart={weekStart} />}
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
           <ScreenshotImport weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} placeholders={placeholders} />
         </div>
@@ -995,10 +1047,10 @@ export function GroceryPage() {
                             </div>
                             {(isPlaceholder(item) || !isNonFoodCategory(item.category) || !isDone) && (
                               <div className="flex gap-3 flex-wrap" style={{ paddingLeft: 42, marginTop: -8, paddingBottom: 8 }}>
-                                {!isDone && (
+                                {!isDone && !viewNext && (
                                   <button
                                     type="button"
-                                    onClick={() => moveToNextWeek.mutate({ item, weekStart })}
+                                    onClick={() => moveToNextWeek.mutate({ item, toWeekStart: nextWeekStart })}
                                     disabled={moveToNextWeek.isPending}
                                     data-testid="next-week"
                                     className="mono"
@@ -1153,7 +1205,7 @@ export function GroceryPage() {
 
               {/* Manual add */}
               <div className="mt-4">
-                <CarryOverItems weekStart={weekStart} listId={list?.id} />
+                {!viewNext && <CarryOverItems weekStart={weekStart} listId={list?.id} />}
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
           <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} placeholders={placeholders} />
                 {list && <ListCharges listId={list.id} charges={charges} knownStores={knownStores} />}
