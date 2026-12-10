@@ -846,8 +846,11 @@
   font-family: var(--font-mono);
 }
 @media (max-width: 480px) {
-  .tabs .t { padding: 14px 8px; }
-  .tabs .t .n { margin-left: 4px; }
+  /* Four tabs with icons were 500 px wide and pushed a phone's page sideways
+     (audit 2026-12-10): the labels and counts are enough on a phone */
+  .tabs .t { padding: 14px 6px; letter-spacing: 0.06em; gap: 4px; }
+  .tabs .t svg { display: none; }
+  .tabs .t .n { margin-left: 2px; }
 }
 .tabs .t.active {
   color: var(--tomato);

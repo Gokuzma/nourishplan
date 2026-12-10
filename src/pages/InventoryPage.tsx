@@ -256,7 +256,7 @@ export function InventoryPage() {
 
       {/* TABS + Add */}
       <div className="flex items-end justify-between gap-2 flex-wrap mt-4">
-        <div role="tablist" className="tabs" style={{ flex: '1 0 auto' }}>
+        <div role="tablist" className="tabs" style={{ flex: '1 1 auto', minWidth: 0 }}>
           {TABS.map(tab => (
             <button
               key={tab.value}
