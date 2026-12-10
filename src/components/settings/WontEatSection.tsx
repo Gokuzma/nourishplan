@@ -61,7 +61,9 @@ export function WontEatSection({ householdId, memberId, memberType, memberName }
         </button>
       </div>
 
-      {!entries || entries.length === 0 ? (
+      {entries === undefined ? (
+        <p className="mt-3 text-sm text-text/50">Loading…</p>
+      ) : entries.length === 0 ? (
         <div className="mt-3">
           <p className="text-sm text-text/50">No items added yet.</p>
           <p className="text-xs text-text/40">Type a food you won't eat and tap Add food.</p>

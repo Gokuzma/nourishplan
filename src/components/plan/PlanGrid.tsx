@@ -98,6 +98,8 @@ function shortWeekRange(weekStart: string): string {
 
 interface RecipePickerProps {
   recipes: { id: string; name: string; servings: number; meal_types: string[] }[]
+  /** True until the recipes have been read: no "No recipes yet" before then. */
+  recipesLoading?: boolean
   slotName: string
   macrosById?: Map<string, MacroSummary>
   onSelect: (recipeId: string) => void
@@ -138,7 +140,7 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [showLeftovers, setShowLeftovers] = useState(false)
@@ -265,7 +267,9 @@ function RecipePicker({ recipes, slotName, macrosById, onSelect, houseFoods, onS
               ))}
             </div>
           )}
-          {recipes.length === 0 ? (
+          {recipesLoading ? (
+            <p className="text-sm text-text/50 font-sans text-center py-8">Loading recipes…</p>
+          ) : recipes.length === 0 ? (
             <div className="text-center py-8">
               <p className="text-sm text-text/50 font-sans">No recipes yet.</p>
               <button
@@ -337,7 +341,7 @@ export function PlanGrid({
 }: PlanGridProps) {
   const { data: slots = [] } = useMealPlanSlots(planId)
   const { data: meals = [] } = useMeals()
-  const { data: allRecipes = [] } = useRecipes()
+  const { data: allRecipes = [], isPending: recipesLoading } = useRecipes()
   const { data: recipeMacros } = useRecipeMacros()
   const { data: inventoryItems = [] } = useInventoryItems()
   const pickerHouseFoods = useMemo(() => houseFoods(inventoryItems, todayString()), [inventoryItems])
@@ -1331,6 +1335,7 @@ export function PlanGrid({
       {pickerState && (
         <RecipePicker
           recipes={allRecipes}
+          recipesLoading={recipesLoading}
           slotName={pickerState.slotName}
           macrosById={recipeMacros}
           onSelect={handleRecipeSelect}

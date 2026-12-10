@@ -44,7 +44,7 @@ export function StandaloneCookPickerPage() {
   const [search, setSearch] = useState('')
 
   const { data: cookSessions = [] } = useActiveCookSessions()
-  const { data: recipes = [] } = useRecipes()
+  const { data: recipes = [], isPending: recipesLoading } = useRecipes()
 
   const filtered = recipes.filter(r =>
     r.name.toLowerCase().includes(search.toLowerCase()),
@@ -93,7 +93,8 @@ export function StandaloneCookPickerPage() {
             className="w-full bg-background border border-accent/30 rounded-[--radius-btn] px-3 py-2.5 text-sm font-sans text-text placeholder:text-text/40 focus:outline-none focus:border-primary/50 mb-4"
           />
 
-          {filtered.length === 0 && (
+          {recipesLoading && <p className="text-text/60 font-sans text-center py-8">Loading recipes…</p>}
+          {!recipesLoading && filtered.length === 0 && (
             <div className="text-center py-8">
               {recipes.length === 0 ? (
                 <>

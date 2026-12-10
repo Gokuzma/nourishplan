@@ -640,7 +640,7 @@ export function GroceryPage() {
       {/* Nameplate */}
       <div className="hidden md:block">
         <Nameplate
-          left={list ? `For week of ${shortDate(weekStart)}` : 'No list yet'}
+          left={list ? `For week of ${shortDate(weekStart)}` : listLoading ? 'Loading…' : 'No list yet'}
           title={<>The <span className="amp">List</span></>}
           right={items.length > 0 ? `${needToBuy.length} items · ${categories.length} aisles` : '—'}
         />
@@ -697,6 +697,11 @@ export function GroceryPage() {
           </div>
           {clearError && <p role="alert" className="mt-2 text-xs text-red-600">The list could not be cleared. Try again.</p>}
         </div>
+      )}
+
+      {/* While the week's plan and list are read (slow right after an update) */}
+      {isLoading && (
+        <p className="serif-italic py-16 text-center" style={{ fontSize: 16, color: 'var(--ink-soft)' }} data-testid="grocery-loading">Loading the list…</p>
       )}
 
       {/* Empty states */}

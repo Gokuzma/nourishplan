@@ -434,7 +434,7 @@ export function FoodSearchOverlay({
 
   const { session } = useAuth()
   const { data: membership } = useHousehold()
-  const { data: customFoods, isLoading: customLoading } = useCustomFoods()
+  const { data: customFoods, isPending: customLoading } = useCustomFoods()
   const { data: inventoryItems } = useInventoryItems()
   const deleteFood = useDeleteCustomFood()
   const insertLog = useInsertFoodLog()
