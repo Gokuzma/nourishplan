@@ -12,7 +12,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
 import { scratchLinesFor, scratchRecipeFor } from '../../utils/scratchRecipes'
-import { useAddSwapRule } from '../../hooks/useSwapRules'
+import { useAddSwapRule, useSkipSwapRule, useSwapRules, useSwapRuleSkips, useUnskipSwapRule } from '../../hooks/useSwapRules'
+import { ruleFor } from '../../../supabase/functions/_shared/foodSwaps'
 
 interface RecipePeekProps {
   recipeId: string
@@ -217,6 +218,11 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   // The meal made the day before it is eaten: kept on its place in the plan
   const queryClient = useQueryClient()
   const addRule = useAddSwapRule()
+  // Always-swaps, and the ones this week's recipe is made without ("sour cream this time")
+  const { data: swapRules = [] } = useSwapRules()
+  const { data: ruleSkips = [] } = useSwapRuleSkips(planId)
+  const skipRule = useSkipSwapRule()
+  const unskipRule = useUnskipSwapRule()
   const [dayBefore, setDayBefore] = useState(!!slot?.make_day_before)
   const [savingDayBefore, setSavingDayBefore] = useState(false)
   async function saveDayBefore(next: boolean) {
@@ -602,6 +608,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                 const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale, asCooked ? breadSlices : null))
                 const name = ing.ingredient_name ?? 'Ingredient'
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
+                const skippedRule = swap ? undefined : ruleFor(swapRules.filter(rule => ruleSkips.some(skip => skip.recipe_id === recipeId && skip.rule_id === rule.id)), ing.ingredient_name)
+                const skip = skippedRule ? ruleSkips.find(candidate => candidate.recipe_id === recipeId && candidate.rule_id === skippedRule.id) : undefined
                 const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name
                 return (
                   <li key={ing.id} className="py-1.5 text-sm font-sans">
@@ -627,7 +635,15 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                       <div className="text-xs text-text/50 mt-0.5">
                         {swap ? (
                           <>
-                            <button type="button" style={linkStyle} disabled={busy} onClick={() => removeSwap.mutate(swap.id)} aria-label={`Use ${name} as the recipe says`}>
+                            <button
+                              type="button"
+                              style={linkStyle}
+                              disabled={busy || skipRule.isPending}
+                              onClick={() => swap.rule_id && planId
+                                ? skipRule.mutate({ planId, recipeId, ruleId: swap.rule_id, swapId: swap.id })
+                                : removeSwap.mutate(swap.id)}
+                              aria-label={`Use ${name} as the recipe says${swap.rule_id ? ' this week' : ''}`}
+                            >
                               as written{swap.rule_id ? ' this week' : ''}
                             </button>
                             {swap.action === 'swap' && swap.with_name && !swap.rule_id && !swap.with_recipe_id && (
@@ -642,6 +658,15 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           </>
                         ) : (
                           <>
+                            {skippedRule && skip && planId && (
+                              <span data-testid="rule-skipped">
+                                as written this week, not your usual {skippedRule.to_name}{' · '}
+                                <button type="button" style={linkStyle} disabled={unskipRule.isPending} onClick={() => unskipRule.mutate({ planId, skipId: skip.id })} aria-label={`Use ${skippedRule.to_name} for ${name} this week`}>
+                                  use {skippedRule.to_name}
+                                </button>
+                                {' · '}
+                              </span>
+                            )}
                             <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
                               change
                             </button>

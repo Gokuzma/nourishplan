@@ -112,3 +112,62 @@ export function useRemoveSwapRule() {
     onSuccess: refresh,
   })
 }
+
+/** A recipe made as written for one week despite an always-swap. */
+export interface SwapRuleSkip {
+  id: string
+  recipe_id: string
+  rule_id: string
+}
+
+/** The recipes of one week made as written despite an always-swap. */
+export function useSwapRuleSkips(planId: string | undefined) {
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+
+  return useQuery({
+    queryKey: queryKeys.inventory.swapRuleSkips(householdId, planId),
+    queryFn: async (): Promise<SwapRuleSkip[]> => {
+      const { data, error } = await supabase
+        .from('swap_rule_skips')
+        .select('id, recipe_id, rule_id')
+        .eq('plan_id', planId!)
+      if (error) throw error
+      return data ?? []
+    },
+    enabled: !!householdId && !!planId,
+  })
+}
+
+/** Makes a recipe as written this week, despite an always-swap; other weeks follow the rule. */
+export function useSkipSwapRule() {
+  const { data: membership } = useHousehold()
+  const refresh = useRefresh()
+
+  return useMutation({
+    mutationFn: async ({ planId, recipeId, ruleId, swapId }: { planId: string; recipeId: string; ruleId: string; swapId: string }) => {
+      const householdId = membership?.household_id
+      if (!householdId) throw new Error('No household found')
+      const { error } = await supabase.from('swap_rule_skips').upsert({ household_id: householdId, plan_id: planId, recipe_id: recipeId, rule_id: ruleId }, { onConflict: 'plan_id,recipe_id,rule_id', ignoreDuplicates: true })
+      if (error) throw error
+      const { error: swapError } = await supabase.from('plan_ingredient_swaps').delete().eq('id', swapId)
+      if (swapError) throw swapError
+    },
+    onSuccess: refresh,
+  })
+}
+
+/** Puts an always-swap back on a recipe made as written this week. */
+export function useUnskipSwapRule() {
+  const refresh = useRefresh()
+
+  return useMutation({
+    mutationFn: async ({ planId, skipId }: { planId: string; skipId: string }) => {
+      const { error } = await supabase.from('swap_rule_skips').delete().eq('id', skipId)
+      if (error) throw error
+      const { error: applyError } = await supabase.rpc('apply_swap_rules', { p_plan_id: planId })
+      if (applyError) throw applyError
+    },
+    onSuccess: refresh,
+  })
+}

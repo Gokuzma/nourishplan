@@ -429,6 +429,7 @@ serve(async (req) => {
         householdResult,
         basicsResult,
         swapRulesResult,
+        swapRuleSkipsResult,
       ] = await Promise.all([
         adminClient
           .from("recipes")
@@ -514,8 +515,12 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("swap_rules")
-          .select("from_name, to_name")
+          .select("id, from_name, to_name")
           .eq("household_id", householdId),
+        adminClient
+          .from("swap_rule_skips")
+          .select("recipe_id, rule_id")
+          .eq("plan_id", planId),
       ]);
 
       // Dollars for the week; 0 = no budget set.
@@ -536,7 +541,9 @@ serve(async (req) => {
       // Before migration 124 the table is missing: no basics, as before
       const basics = ((basicsResult.error ? [] : basicsResult.data ?? []) as { name: string; on_hand: boolean }[]).filter((basic) => basic.on_hand);
       // Swaps the household always makes (migration 129): Greek yogurt for sour cream
-      const swapRules = (swapRulesResult.error ? [] : swapRulesResult.data ?? []) as SwapRule[];
+      const swapRules = (swapRulesResult.error ? [] : swapRulesResult.data ?? []) as (SwapRule & { id: string })[];
+      // Recipes made as written this week despite a rule (migration 131)
+      const swapRuleSkips = (swapRuleSkipsResult.error ? [] : swapRuleSkipsResult.data ?? []) as { recipe_id: string; rule_id: string }[];
 
       // Things the household typed onto its grocery list and has not bought
       // yet. With includeShoppingList they are planned as food that will be in
@@ -903,7 +910,7 @@ serve(async (req) => {
       const pricedIngredientsOf = (r: RecipeRow): PricedIngredient[] =>
         (r.recipe_ingredients ?? []).map((recipeIngredient) => {
           // An always-swap: the recipe is bought for and checked against the stock as the household makes it
-          const rule = ruleFor(swapRules, recipeIngredient.ingredient_name);
+          const rule = ruleFor(swapRules.filter((candidate) => !swapRuleSkips.some((skip) => skip.recipe_id === r.id && skip.rule_id === candidate.id)), recipeIngredient.ingredient_name);
           const i = rule ? { ...recipeIngredient, ingredient_id: null, ingredient_name: rule.to_name } : recipeIngredient;
           // Household price wins; fall back to the StatCan reference by name.
           const known = (i.ingredient_id ? priceByFoodId.get(i.ingredient_id) ?? null : null)

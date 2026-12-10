@@ -91,6 +91,33 @@ export type Database = {
           },
         ]
       }
+      swap_rule_skips: {
+        Row: {
+          created_at: string
+          household_id: string
+          id: string
+          plan_id: string
+          recipe_id: string
+          rule_id: string
+        }
+        Insert: {
+          created_at?: string
+          household_id: string
+          id?: string
+          plan_id: string
+          recipe_id: string
+          rule_id: string
+        }
+        Update: {
+          created_at?: string
+          household_id?: string
+          id?: string
+          plan_id?: string
+          recipe_id?: string
+          rule_id?: string
+        }
+        Relationships: []
+      }
       swap_rules: {
         Row: {
           created_at: string

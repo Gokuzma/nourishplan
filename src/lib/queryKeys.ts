@@ -74,6 +74,9 @@ export const queryKeys = {
     /** Swaps the household always makes (Greek yogurt for sour cream) */
     swapRules: (householdId: string | undefined) =>
       ['inventory', householdId, 'swap-rules'] as const,
+    /** A week's recipes made as written despite an always-swap */
+    swapRuleSkips: (householdId: string | undefined, planId: string | undefined) =>
+      ['inventory', householdId, 'swap-rule-skips', planId] as const,
   },
   grocery: {
     list: (householdId: string | undefined, weekStart: string) =>
