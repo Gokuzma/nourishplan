@@ -2431,6 +2431,8 @@ export type Database = {
           notes: string | null
           prep_ahead: boolean
           prep_ahead_kind: string | null
+          needs_side: string | null
+          side_kind: string | null
           servings: number
           source_url: string | null
           updated_at: string
@@ -2452,6 +2454,8 @@ export type Database = {
           notes?: string | null
           prep_ahead?: boolean
           prep_ahead_kind?: string | null
+          needs_side?: string | null
+          side_kind?: string | null
           servings?: number
           source_url?: string | null
           updated_at?: string
@@ -2472,6 +2476,8 @@ export type Database = {
           notes?: string | null
           prep_ahead?: boolean
           prep_ahead_kind?: string | null
+          needs_side?: string | null
+          side_kind?: string | null
           servings?: number
           source_url?: string | null
           updated_at?: string
@@ -2536,6 +2542,7 @@ export type Database = {
           id: string
           make_day_before: boolean
           not_for: string[]
+          picked_by_planner: boolean
           plan_id: string
           protein_g: number
           recipe_id: string | null
@@ -2554,6 +2561,7 @@ export type Database = {
           id?: string
           make_day_before?: boolean
           not_for?: string[]
+          picked_by_planner?: boolean
           plan_id: string
           protein_g?: number
           recipe_id?: string | null
@@ -2571,6 +2579,7 @@ export type Database = {
           id?: string
           make_day_before?: boolean
           not_for?: string[]
+          picked_by_planner?: boolean
           plan_id?: string
           protein_g?: number
           recipe_id?: string | null

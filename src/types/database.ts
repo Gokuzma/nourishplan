@@ -81,6 +81,9 @@ export interface RecipeStep {
   equipment: string[]                            // AI-detected equipment names
 }
 
+export type SideNeed = 'none' | 'carb' | 'veggie' | 'both'
+export type SideKind = 'carb' | 'veggie'
+
 export interface Recipe {
   id: string
   household_id: string
@@ -101,6 +104,10 @@ export interface Recipe {
   prep_ahead_kind?: 'make' | 'start' | null
   /** Grams in one serving once cooked, when a batch has been weighed. */
   cooked_grams_per_serving?: number | null
+  /** What a main needs alongside it; null = not decided yet (migration 135). */
+  needs_side?: SideNeed | null
+  /** What a side recipe is, for the planner to pick one; null = not picked automatically. */
+  side_kind?: SideKind | null
   deleted_at: string | null
   created_at: string
   updated_at: string
