@@ -7,8 +7,17 @@
 const NAME_NOISE = new Set([
   'fresh', 'large', 'medium', 'small', 'lean', 'extra', 'unsalted', 'salted', 'whole', 'natural', 'organic',
   'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
-  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw',
+  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw', 'granulated',
 ])
+
+// One of a food: "bay leaves" is a bay leaf, "berries" a berry, "tomatoes" a
+// tomato, "carrots" a carrot ("ss" stays: "swiss" is not plural)
+function singular(word: string): string {
+  if (word === 'leaves') return 'leaf'
+  if (word.length > 4 && word.endsWith('ies')) return word.slice(0, -3) + 'y'
+  if (word.length > 4 && word.endsWith('oes')) return word.slice(0, -2)
+  return word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word
+}
 
 // Spices where "ground" says nothing: a recipe's "black pepper" is the jar of
 // Ground Black Pepper. Elsewhere it matters (ground beef, ground ginger and
@@ -25,7 +34,7 @@ export function stockName(name: string): string {
   const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
   return words
     .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
-    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+    .map(singular)
     .sort()
     .join(' ')
 }
@@ -34,7 +43,7 @@ export function stockName(name: string): string {
 function nameWords(name: string): string[] {
   return name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
     .filter(word => !NAME_NOISE.has(word))
-    .map(word => (word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word))
+    .map(singular)
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { basicCovering, isBasicFor } from '../supabase/functions/_shared/foodNames'
+import { basicCovering, isBasicFor, stockName } from '../supabase/functions/_shared/foodNames'
 
 const on = (name: string) => ({ name, on_hand: true })
 
@@ -25,5 +25,14 @@ describe('which always-on-hand basic a recipe ingredient is', () => {
     expect(basicCovering([on('Salt'), on('Ground Black Pepper')], 'Salt and pepper')).toBeTruthy()
     expect(basicCovering([on('Salt')], 'salt & pepper')).toBeUndefined()
     expect(basicCovering([{ name: 'Salt', on_hand: false }], 'salt')).toBeUndefined()
+  })
+})
+
+describe('one food under its plural or a describing word', () => {
+  it('reads leaves, -ies and -oes plurals as one of the food', () => {
+    expect(stockName('Bay Leaves')).toBe(stockName('bay leaf'))
+    expect(stockName('Blueberries')).toBe(stockName('blueberry'))
+    expect(stockName('Tomatoes')).toBe(stockName('tomato'))
+    expect(stockName('Granulated Sugar')).toBe(stockName('sugar'))
   })
 })
