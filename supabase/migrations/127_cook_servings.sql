@@ -4,6 +4,6 @@
 -- recipe put in that slot later goes back to the plan's own figure.
 alter table public.meal_plan_slots
   add column cook_servings numeric check (cook_servings is null or (cook_servings > 0 and cook_servings < 1000)),
-  add column cook_servings_meal_id uuid references public.meals(id) on delete set null;
+  add column cook_servings_meal_id uuid;
 
 notify pgrst, 'reload schema';

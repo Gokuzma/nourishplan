@@ -27,7 +27,13 @@ const gate = createReportGate(20)
 export function reportError(source: string, error: unknown, context: Record<string, unknown> = {}) {
   void (async () => {
     try {
-      const message = error instanceof Error ? error.message : String(error ?? '')
+      // A Supabase error is a plain object, not an Error: keep its message and code
+      const plain = error && typeof error === 'object' && !(error instanceof Error) ? error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown } : null
+      const message = error instanceof Error
+        ? error.message
+        : plain && typeof plain.message === 'string'
+          ? [plain.code, plain.message, plain.details, plain.hint].filter(part => typeof part === 'string' && part).join(' · ')
+          : String(error ?? '')
       if (!message) return
       // Check auth BEFORE spending a gate slot — unauthenticated errors can't be
       // reported (RLS), so counting them would burn the session budget on drops.
