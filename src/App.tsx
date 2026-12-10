@@ -1,32 +1,43 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@tanstack/react-query'
 import { reportError } from './lib/errorReporting'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { useHousehold } from './hooks/useHousehold'
 import { AuthPage } from './pages/AuthPage'
-import { HouseholdSetup } from './pages/HouseholdSetup'
-import { HouseholdPage } from './pages/HouseholdPage'
 import { HomePage } from './pages/HomePage'
-import { RecipesPage } from './pages/RecipesPage'
-import { RecipePage } from './pages/RecipePage'
-import { SettingsPage } from './pages/SettingsPage'
-import { MemberTargetsPage } from './pages/MemberTargetsPage'
-import { PlanPage } from './pages/PlanPage'
 import NotFoundPage from './pages/NotFoundPage'
+import { lazyPage } from './lib/lazyPage'
 import OfflinePage from './pages/OfflinePage'
-import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { GuidePage } from './pages/GuidePage'
-import { InventoryPage } from './pages/InventoryPage'
-import { StockCheckPage } from './pages/StockCheckPage'
-import { GroceryPage } from './pages/GroceryPage'
-import { InsightsPage } from './pages/InsightsPage'
-import { CookModePage } from './pages/CookModePage'
-import { StandaloneCookPickerPage } from './pages/StandaloneCookPickerPage'
 import { AppShell } from './components/layout/AppShell'
 import { JoinHousehold } from './components/household/JoinHousehold'
 import { InstallPrompt } from './components/log/InstallPrompt'
 import { IdeasAndBugs } from './components/feedback/IdeasAndBugs'
+
+// Pages other than sign-in and Today are fetched the first time they are opened
+const HouseholdSetup = lazyPage(() => import('./pages/HouseholdSetup').then(module => module.HouseholdSetup))
+const HouseholdPage = lazyPage(() => import('./pages/HouseholdPage').then(module => module.HouseholdPage))
+const RecipesPage = lazyPage(() => import('./pages/RecipesPage').then(module => module.RecipesPage))
+const RecipePage = lazyPage(() => import('./pages/RecipePage').then(module => module.RecipePage))
+const SettingsPage = lazyPage(() => import('./pages/SettingsPage').then(module => module.SettingsPage))
+const MemberTargetsPage = lazyPage(() => import('./pages/MemberTargetsPage').then(module => module.MemberTargetsPage))
+const PlanPage = lazyPage(() => import('./pages/PlanPage').then(module => module.PlanPage))
+const ResetPasswordPage = lazyPage(() => import('./pages/ResetPasswordPage').then(module => module.ResetPasswordPage))
+const GuidePage = lazyPage(() => import('./pages/GuidePage').then(module => module.GuidePage))
+const InventoryPage = lazyPage(() => import('./pages/InventoryPage').then(module => module.InventoryPage))
+const StockCheckPage = lazyPage(() => import('./pages/StockCheckPage').then(module => module.StockCheckPage))
+const GroceryPage = lazyPage(() => import('./pages/GroceryPage').then(module => module.GroceryPage))
+const InsightsPage = lazyPage(() => import('./pages/InsightsPage').then(module => module.InsightsPage))
+const CookModePage = lazyPage(() => import('./pages/CookModePage').then(module => module.CookModePage))
+const StandaloneCookPickerPage = lazyPage(() => import('./pages/StandaloneCookPickerPage').then(module => module.StandaloneCookPickerPage))
+
+function PageLoading() {
+  return (
+    <div className="min-h-screen bg-background flex items-center justify-center">
+      <p className="serif-italic text-2xl text-text/60">Loading…</p>
+    </div>
+  )
+}
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
@@ -114,6 +125,7 @@ function JoinPage() {
 
 function AppRoutes() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Routes>
       {/* Guest-only */}
       <Route
@@ -187,6 +199,7 @@ function AppRoutes() {
       {/* Catch-all */}
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
+    </Suspense>
   )
 }
 
