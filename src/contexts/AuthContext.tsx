@@ -82,7 +82,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut()
     queryClient.clear()
     // The copy kept on this device goes too, so the next person to sign in starts clean
-    await queryPersister.removeClient()
+    // A browser without device storage (some private windows) still signs out
+    try {
+      await queryPersister.removeClient()
+    } catch {
+      // nothing kept to remove
+    }
     setSession(null)
   }
 
