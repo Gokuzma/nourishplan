@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evenShares, isPlatePiece, piecesWords, rebalanceShares, shareChoices, shareWords } from './portionShares'
+import { evenShares, isPlatePiece, pieceCount, piecesWords, portionWords, rebalanceShares, servingPiece, shareChoices, shareWords } from './portionShares'
 
 describe('shareWords', () => {
   it('says plain fractions, "about" when close, and a percent otherwise', () => {
@@ -32,6 +32,41 @@ describe('isPlatePiece', () => {
   it('counts things served whole whatever the dish is called', () => {
     expect(isPlatePiece({ ingredient_name: 'Flour tortillas', display_amount: 8, display_unit: '' }, 'Chicken Fajitas')).toBe(true)
     expect(isPlatePiece({ ingredient_name: 'Butter', display_amount: 1.5, display_unit: 'tbsp' }, 'Scrambled Eggs')).toBe(false)
+  })
+})
+
+describe('isPlatePiece and the dish name', () => {
+  it('does not count bacon cooked into pulled pork', () => {
+    expect(isPlatePiece({ ingredient_name: 'Bacon', display_amount: 8, display_unit: '' }, 'Slow Cooker Apple Bacon BBQ Pulled Pork')).toBe(false)
+  })
+})
+
+describe('servingPiece and pieceCount', () => {
+  it('knows a recipe made as pieces, and says how many', () => {
+    expect(servingPiece('No-Bake Peanut Butter Oat Protein Balls')).toEqual({ one: 'ball', many: 'balls' })
+    expect(servingPiece('Gingerbread Cookies')).toEqual({ one: 'cookie', many: 'cookies' })
+    expect(servingPiece('Classic Ham Sandwich')).toEqual({ one: 'sandwich', many: 'sandwiches' })
+    expect(pieceCount(2, { one: 'ball', many: 'balls' })).toBe('2 balls')
+    expect(pieceCount(0.5, { one: 'sandwich', many: 'sandwiches' })).toBe('½ sandwich')
+  })
+  it('leaves dishes alone, meatballs included', () => {
+    expect(servingPiece('Swedish Meatballs')).toBeNull()
+    expect(servingPiece('Slow Cooker Apple Bacon BBQ Pulled Pork')).toBeNull()
+    expect(servingPiece('Banana Yogurt Parfaits with Granola Bars')).toBeNull()
+  })
+})
+
+describe('portionWords', () => {
+  const eggs = { ingredient: { ingredient_name: 'Eggs', display_amount: 3, display_unit: '' }, made: 5 }
+  const bread = { ingredient: { ingredient_name: 'bread', display_amount: 2, display_unit: 'slice' }, made: 3 }
+  const tortillas = { ingredient: { ingredient_name: 'Flour tortillas', display_amount: 8, display_unit: '' }, made: 8 }
+  it('says one thing per recipe: pieces, eggs and toast, or a share', () => {
+    expect(portionWords(2, 16, 'No-Bake Peanut Butter Oat Protein Balls', [])).toBe('2 balls')
+    expect(portionWords(1, 3, 'Classic Scrambled Eggs with Toast', [eggs, bread])).toBe('about 1½ eggs and 1 slice of bread')
+    expect(portionWords(2, 6, 'Slow Cooker Apple Bacon BBQ Pulled Pork', [])).toBe('a third')
+  })
+  it('uses a share, not tortillas, for fajitas', () => {
+    expect(portionWords(1, 4, 'Chicken Fajitas', [tortillas])).toBe('a quarter')
   })
 })
 

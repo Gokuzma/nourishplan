@@ -8,7 +8,7 @@ import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwa
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
-import { evenShares, isPlatePiece, piecesWords, rebalanceShares, shareChoices, shareWords } from '../../utils/portionShares'
+import { evenShares, isPlatePiece, pieceCount, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
@@ -135,6 +135,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const breadSlices = sandwichSlices(recipe?.name, portionGroups.flatMap(group => group.people))
   const spokenFor = portionGroups.reduce((sum, group) => sum + group.people.reduce((groupSum, person) => groupSum + person.servings, 0), 0)
   const spareShare = Math.round((1 - spokenFor / madeServings) * 100)
+  // A recipe made as pieces (protein balls, muffins) is shared out in pieces: a serving is one
+  const servedAsPieces = servingPiece(recipe?.name ?? '')
   // Things counted whole are rounded, so the cook is a little more or less than planned
   const rounded = (ingredients ?? []).flatMap(ingredient => {
     const times = cookScale != null && cookScale > 0 ? cookScale : 1
@@ -474,8 +476,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
                   <ul className="text-sm font-sans">
                     {group.people.map(person => {
-                      const fraction = person.servings / madeServings
-                      const pieces = piecesWords(fraction, platePieces)
+                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces)
                       const key = person.memberId ? shareKey(group, person.memberId) : `${group.label}:${person.name}`
                       const canChange = !!group.slotId && !!group.mealId && !!person.memberId && changeable.length > 1
                       const tenth = Math.round(person.servings * 10) / 10
@@ -484,9 +485,15 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           <div className="flex items-baseline justify-between gap-3">
                             <span className="text-text">{person.name}</span>
                             <span className="text-text/60 text-right">
-                              {shareWords(fraction)}
-                              {pieces && <> · {pieces}</>}
-                              {' '}<span className="text-text/40">({tenth} serving{tenth === 1 ? '' : 's'}{person.plannedServings !== undefined ? `; plan: ${shareWords(person.plannedServings / madeServings)}` : ''})</span>
+                              {said}
+                              {(!servedAsPieces || person.plannedServings !== undefined) && (
+                                <>
+                                  {' '}<span className="text-text/40">({[
+                                    servedAsPieces ? '' : `${tenth} serving${tenth === 1 ? '' : 's'}`,
+                                    person.plannedServings !== undefined ? `plan: ${portionWords(person.plannedServings, madeServings, recipe.name ?? '', platePieces)}` : '',
+                                  ].filter(Boolean).join('; ')})</span>
+                                </>
+                              )}
                               {canChange && editingPerson !== key && (
                                 <>
                                   {' '}
@@ -505,7 +512,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           {editingPerson === key && (
                             <div className="flex flex-wrap items-center justify-end gap-1 mt-1" data-testid="recipe-peek-share-choices">
                               <span className="text-xs text-text/60">{person.name} gets</span>
-                              {shareChoices(shareRoom / madeServings).map(choice => (
+                              {!servedAsPieces && shareChoices(shareRoom / madeServings).map(choice => (
                                 <button
                                   key={choice.words}
                                   type="button"
@@ -525,7 +532,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                             const exact = Math.round(typed * 100) / 100
                             return (
                               <div className="flex flex-wrap items-center justify-end gap-1 mt-1" data-testid="recipe-peek-exact-servings">
-                                <span className="text-xs text-text/60">or exactly</span>
+                                <span className="text-xs text-text/60">{servedAsPieces ? 'exactly' : 'or exactly'}</span>
                                 <input
                                   type="number"
                                   inputMode="decimal"
@@ -536,7 +543,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                                   aria-label={`Servings for ${person.name}`}
                                   className="w-16 px-2 py-0.5 text-xs rounded border border-accent/20 bg-transparent text-text"
                                 />
-                                <span className="text-xs text-text/60">serving{exact === 1 ? '' : 's'}</span>
+                                <span className="text-xs text-text/60">{servedAsPieces ? (exact === 1 ? servedAsPieces.one : servedAsPieces.many) : `serving${exact === 1 ? '' : 's'}`}</span>
                                 <button type="button" className="btn btn-sm" disabled={savingPerson || !ok} onClick={() => saveExactServings(key, person.memberId!, exact, false)}>
                                   {changeableGroups.length > 1 ? 'this day' : 'Save'}
                                 </button>
@@ -579,7 +586,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               )}
               {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
-                {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
+                {spareShare >= 5 && (servedAsPieces
+                  ? `${pieceCount(madeServings - spokenFor, servedAsPieces)} spare (extra or freezer portions). `
+                  : `About ${spareShare}% is spare (extra or freezer portions). `)}
                 Shares come from each person's targets. Picking a share for one person changes the others' to make up the rest; typing an exact number of servings changes only that person, and anything left over stays spare. What you make and the grocery list stay the same.
               </p>
               {breadSlices != null && (

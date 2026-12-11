@@ -1,5 +1,5 @@
-// Each person's portion as their share of what is made ("a third"), and what that
-// share comes to in things counted one at a time ("about 1½ eggs").
+// Each person's portion, said the way that suits the recipe: pieces ("2 balls"), what goes
+// on the plate counted ("about 1½ eggs"), or a share of what is made ("a third").
 
 import { roundsWhole, isWholeCount } from './cookScale'
 
@@ -55,8 +55,53 @@ export function isPlatePiece(ingredient: Piece, recipeName: string): boolean {
   if (SERVED_WHOLE.test(name) || SERVED_WHOLE.test(unit)) return true
   // Bread by the slice, in a dish of toast
   if (/bread|sourdough|loaf/.test(name) && /toast/.test(dish)) return true
-  // Named in the dish itself: the eggs of "Scrambled Eggs"
-  return name.split(/[^a-z]+/).some(word => word.length >= 3 && dish.split(/[^a-z]+/).some(dishWord => singular(dishWord) === singular(word)))
+  return isTheDish(ingredient, recipeName)
+}
+
+/**
+ * True when the ingredient is what the dish is: the eggs of "Scrambled Eggs with Toast". Only the
+ * last word of each part of the name before "with" counts, so the bacon of "Apple Bacon BBQ
+ * Pulled Pork" is not.
+ */
+function isTheDish(ingredient: Piece, recipeName: string): boolean {
+  const name = (ingredient.ingredient_name ?? '').toLowerCase()
+  const heads = recipeName.toLowerCase().split(/\s+with\s+/)[0].split(/\s+and\s+|&|,/).map(part => part.trim().split(/[^a-z]+/).filter(Boolean).pop() ?? '')
+  return name.split(/[^a-z]+/).some(word => word.length >= 3 && heads.some(head => singular(head) === singular(word)))
+}
+
+// Recipes whose servings are pieces: 16 servings of protein balls are 16 balls
+const MADE_AS_PIECES = /\b(balls?|bites?|muffins?|cupcakes?|cookies?|bars?|scones?|biscuits?|doughnuts?|donuts?|buns?|rolls?|turnovers?|pastry|pastries|burritos?|naans?|truffles?|brownies?|claws?|crackers?|sandwich|sandwiches|wraps?)\b/gi
+
+/** What one serving of a recipe is, when it is made as pieces ("ball", "muffin"); null when a serving is a portion of a dish. */
+export function servingPiece(recipeName: string): { one: string; many: string } | null {
+  const head = recipeName.split(/\s+with\s+/i)[0]
+  const found = head.match(MADE_AS_PIECES)
+  if (!found) return null
+  const word = found[found.length - 1].toLowerCase()
+  const one = /pastries$/.test(word) ? 'pastry' : /ches$/.test(word) ? word.slice(0, -2) : /s$/.test(word) ? word.slice(0, -1) : word
+  const many = one === 'pastry' ? 'pastries' : one === 'naan' ? 'naan' : /ch$/.test(one) ? `${one}es` : `${one}s`
+  return { one, many }
+}
+
+/** "2 balls", "1 muffin", "½ sandwich": servings of a recipe made as pieces, to the half. */
+export function pieceCount(servings: number, piece: { one: string; many: string }): string {
+  const count = Math.round(servings * 2) / 2
+  if (count <= 0) return 'none'
+  return `${halves(count)} ${count > 1 ? piece.many : piece.one}`
+}
+
+/**
+ * A person's portion, said one way, mostly as a share of what is made ("a third"). In pieces when
+ * the recipe is made as pieces ("2 balls"), and in what goes on the plate counted only when the
+ * dish is that thing ("about 1½ eggs and 1 slice of bread" for scrambled eggs on toast): not the
+ * tortillas of fajitas or the thighs of a rice bowl. Asked for on 2026-12-11.
+ */
+export function portionWords(servings: number, madeServings: number, recipeName: string, platePieces: { ingredient: Piece; made: number }[]): string {
+  const piece = servingPiece(recipeName)
+  if (piece) return pieceCount(servings, piece)
+  const fraction = madeServings > 0 ? servings / madeServings : 0
+  const counted = platePieces.some(({ ingredient }) => isTheDish(ingredient, recipeName)) ? piecesWords(fraction, platePieces) : ''
+  return counted || shareWords(fraction)
 }
 
 /** 1.5 → "1½", 0.5 → "½" */

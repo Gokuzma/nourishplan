@@ -41,7 +41,7 @@ import { useIngredientSwaps } from '../hooks/useIngredientSwaps'
 import { useInventoryItems } from '../hooks/useInventory'
 import { applyIngredientSwaps, swapsForCook } from '../utils/ingredientSwaps'
 import { scaledIngredient, sandwichSlices } from '../utils/cookScale'
-import { isPlatePiece, piecesWords, shareWords } from '../utils/portionShares'
+import { isPlatePiece, portionWords, servingPiece } from '../utils/portionShares'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
@@ -727,17 +727,17 @@ export function CookModePage() {
               <ul className="text-sm font-sans">
                 {group.people.map(person => {
                   const tenth = Math.round(person.servings * 10) / 10
-                  const fraction = person.servings / ((cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale)
-                  // Said in what goes on the plate too: "about 1½ eggs and 1 slice of bread"
+                  const made = (cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale
+                  // Said one way: a share ("a third"), pieces ("2 balls") or, for eggs and toast, "about 1½ eggs"
                   const sandwich = sandwichSlices(cookingRecipe.name, portionGroups.flatMap(each => each.people)) != null
-                  const pieces = piecesWords(fraction, (cookingIngredients ?? [])
+                  const said = portionWords(person.servings, made, cookingRecipe.name ?? '', (cookingIngredients ?? [])
                     .filter(ingredient => isPlatePiece(ingredient, cookingRecipe.name ?? ''))
                     .filter(ingredient => !(sandwich && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
                     .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })))
                   return (
                     <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
                       <span className="text-text">{person.name}</span>
-                      <span className="text-text/60 text-right">{shareWords(fraction)}{pieces && <> · {pieces}</>} <span className="text-text/40">({tenth} serving{tenth === 1 ? '' : 's'})</span></span>
+                      <span className="text-text/60 text-right">{said}{!servingPiece(cookingRecipe.name ?? '') && <> <span className="text-text/40">({tenth} serving{tenth === 1 ? '' : 's'})</span></>}</span>
                     </li>
                   )
                 })}
