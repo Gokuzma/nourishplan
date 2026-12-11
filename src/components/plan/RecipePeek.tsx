@@ -73,10 +73,19 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
   const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
   const scaleText = `×${Math.round(scale * 10) / 10}`
-  const wholeCook = (swap: { with_amount?: number | null; with_unit?: string | null }): string => {
-    if (swap.with_amount == null || !swap.with_unit) return ''
-    const amount = swap.with_amount * scale
-    if (swap.with_unit === 'each') return `${Math.round(amount * 10) / 10}`
+  // An amount typed for this cook comes back as typed while the cook is about the size it was
+  // then: the plan's sizes move a little whenever anyone's portions change (L-123). Once the cook
+  // is more than 5% bigger or smaller, the amount follows it
+  const cookAmount = (swap: { with_amount?: number | null; at_scale?: number | null }): number | null => {
+    if (swap.with_amount == null) return null
+    const typedAt = swap.at_scale != null && swap.at_scale > 0 ? swap.at_scale : null
+    return typedAt != null && Math.abs(scale - typedAt) <= typedAt * 0.05 ? swap.with_amount * typedAt : swap.with_amount * scale
+  }
+  const wholeCook = (swap: { with_amount?: number | null; with_unit?: string | null; at_scale?: number | null }): string => {
+    const amount = cookAmount(swap)
+    if (amount == null || !swap.with_unit) return ''
+    // Counted things (slices, eggs) to the nearest half
+    if (swap.with_unit === 'each') return `${Math.max(0.5, Math.round(amount * 2) / 2)}`
     if (swap.with_unit === 'serving' || swap.with_unit === 'package') return `${Math.round(amount * 100) / 100} ${swap.with_unit}${Math.abs(amount - 1) < 0.005 ? '' : 's'}`
     return `${Math.round(amount)} ${swap.with_unit}`
   }
@@ -842,7 +851,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                         setEditingAdditionId(addition.id)
                         setWithText(addition.ingredient_name)
                         setAmountUnit(addition.with_unit ?? 'g')
-                        setAmountText(addition.with_amount != null ? String(Math.round(addition.with_amount * scale * 100) / 100) : '')
+                        setAmountText(addition.with_amount != null ? String(Math.round(cookAmount(addition)! * 100) / 100) : '')
                       }}
                       aria-label={`Change how much ${addition.ingredient_name}`}
                     >

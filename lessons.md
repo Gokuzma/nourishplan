@@ -803,3 +803,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** After each push only the Vercel commit status was checked; a local `npx vitest run` printed "1 error" under all-passing counts and it was read as a pass.
 **Rule:** After pushing, check the CI run too (`gh run list --limit 3`), not only the Vercel status. Treat Vitest's "Errors N" line as a failure even when every test passed.
 **Applies to:** every push to main; `src/contexts/AuthContext.tsx` and anything else awaiting device storage.
+
+### L-123: A typed amount must come back as typed while the cook is the same size
+**Bug:** (2026-12-11.) Stacy changed the pulled pork's bacon to 5 slices on the recipe card; it came back as "using 4.9 Bacon". The swap stores the amount per making of the recipe (typed ÷ cook scale, with `at_scale` kept, L-091), and the card multiplied it back by the current cook scale. The plan's cook scale had moved from 0.627 to 0.614: portions are sized from each person's targets across the whole week, so any change to the week shifts every cook a little.
+**Root cause:** Showing `with_amount × scale` ignored `at_scale`, so a 2% drift in a derived number changed a number the person typed; counted units were also shown to a tenth ("4.9" slices).
+**Rule:** Show a typed swap amount as `with_amount × at_scale` while the cook scale is within 5% of `at_scale` (`cookAmount` in `RecipePeek`); only beyond that does it follow the cook. Show counted units ('each') to the nearest half, never tenths.
+**Applies to:** `RecipePeek` (`cookAmount`, `wholeCook`, the edit box's starting value); any new place that shows a swap's amount for a cook.
