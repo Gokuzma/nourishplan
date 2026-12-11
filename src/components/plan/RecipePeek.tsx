@@ -8,6 +8,7 @@ import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwa
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
+import { evenShares, isPlatePiece, piecesWords, rebalanceShares, shareChoices, shareWords } from '../../utils/portionShares'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
@@ -138,6 +139,13 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   // An amount typed for the whole cook stays what was typed, however the plan's portions have moved since
   const changes = swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), scale)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
+  // What is put on each plate counted (eggs, slices of toast, tortillas), as made for the whole cook:
+  // a person's share is also said in these. Sandwich bread is said on its own line; changed ones are left out
+  const platePieces = (ingredients ?? [])
+    .filter(ingredient => isPlatePiece(ingredient, recipe?.name ?? ''))
+    .filter(ingredient => !(breadSlices != null && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
+    .filter(ingredient => !recipeSwaps.some(swap => swap.ingredient_name.trim().toLowerCase() === (ingredient.ingredient_name ?? '').trim().toLowerCase()))
+    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale != null && cookScale > 0 ? cookScale : 1).display_amount ?? 0 }))
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan
   const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, foodName => {
     const name = foodName.trim().toLowerCase()
@@ -273,36 +281,41 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     queryClient.invalidateQueries({ queryKey: ['grocery'] })
   }
 
-  // One person's servings at one meal, set by hand ("1 serving, not 1.2"). Kept on the slot they
-  // eat at while it has this meal. It changes only their portion: what is made stays as it is.
+  // Each person's share of what is made, changed by hand. Kept as servings on the slot each person
+  // eats at while it has this meal. Changing one person's share makes up the rest from the others,
+  // so the shares always come to what is made; what is made and the grocery list stay the same.
   const [editingPerson, setEditingPerson] = useState<string | null>(null)
-  const [personText, setPersonText] = useState('')
   const [savingPerson, setSavingPerson] = useState(false)
   const [personError, setPersonError] = useState<string | null>(null)
-  async function savePersonServings(group: PortionGroup, memberId: string, next: number | null) {
-    if (!group.slotId) return
-    const kept: Record<string, number> = {}
-    for (const person of group.people) {
-      if (person.memberId && person.plannedServings !== undefined && person.memberId !== memberId) kept[person.memberId] = person.servings
-    }
-    if (next !== null) kept[memberId] = next
-    const empty = Object.keys(kept).length === 0
+  const shareKey = (group: PortionGroup, memberId: string) => `${group.slotId}:${memberId}`
+  const changeableGroups = portionGroups.filter(group => !!group.slotId && !!group.mealId)
+  const changeable = changeableGroups.flatMap(group => group.people.filter(person => !!person.memberId).map(person => ({ id: shareKey(group, person.memberId!), servings: person.servings })))
+  const changeableTotal = changeable.reduce((sum, person) => sum + person.servings, 0)
+  // What the people who can be changed may have together: no more than is made, and any spare
+  // (extra or freezer portions) stays spare
+  const shareRoom = Math.max(0, Math.min(changeableTotal, madeServings - (spokenFor - changeableTotal)))
+  const sharesChanged = portionGroups.some(group => group.people.some(person => person.plannedServings !== undefined))
+  async function saveShares(next: Map<string, number> | null) {
     setSavingPerson(true)
     setPersonError(null)
-    const updates = empty ? { member_servings: null, member_servings_meal_id: null } : { member_servings: kept, member_servings_meal_id: group.mealId ?? null }
-    const { error } = await supabase
-      .from('meal_plan_slots')
-      .update(updates)
-      .eq('id', group.slotId)
+    const saves = changeableGroups.map(async group => {
+      const kept: Record<string, number> = {}
+      for (const person of group.people) {
+        if (person.memberId) kept[person.memberId] = next?.get(shareKey(group, person.memberId)) ?? person.servings
+      }
+      const updates = next === null ? { member_servings: null, member_servings_meal_id: null } : { member_servings: kept, member_servings_meal_id: group.mealId ?? null }
+      const { error } = await supabase.from('meal_plan_slots').update(updates).eq('id', group.slotId!)
+      if (!error) showSaved(group.slotId!, updates)
+      return error
+    })
+    const failed = (await Promise.all(saves)).some(Boolean)
     setSavingPerson(false)
-    if (error) {
+    if (failed) {
       setPersonError('That could not be saved. Try again.')
       return
     }
-    showSaved(group.slotId, updates)
     setEditingPerson(null)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
-    queryClient.invalidateQueries({ queryKey: ['grocery'] })
   }
 
   // What in the house matches what is being typed, to tap: shown by the page itself, as a
@@ -444,67 +457,50 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
                   <ul className="text-sm font-sans">
                     {group.people.map(person => {
+                      const fraction = person.servings / madeServings
+                      const pieces = piecesWords(fraction, platePieces)
+                      const key = person.memberId ? shareKey(group, person.memberId) : `${group.label}:${person.name}`
+                      const canChange = !!group.slotId && !!group.mealId && !!person.memberId && changeable.length > 1
                       const tenth = Math.round(person.servings * 10) / 10
-                      const share = Math.round((person.servings / madeServings) * 100)
-                      const key = `${group.slotId ?? group.label}:${person.memberId ?? person.name}`
-                      const canChange = !!group.slotId && !!person.memberId && !!group.mealId
-                      const planned = person.plannedServings !== undefined ? Math.round(person.plannedServings * 10) / 10 : null
                       return (
                         <li key={person.name} className="py-0.5" data-testid="recipe-peek-person">
                           <div className="flex items-baseline justify-between gap-3">
                             <span className="text-text">{person.name}</span>
                             <span className="text-text/60 text-right">
-                              {tenth} serving{tenth === 1 ? '' : 's'}{' '}
-                              {planned !== null && <span className="text-text/40">(set by hand; the plan worked out {planned}) </span>}
-                              <span className="text-text/40">≈ {share}% of what you make</span>
+                              {shareWords(fraction)}
+                              {pieces && <> · {pieces}</>}
+                              {' '}<span className="text-text/40">({tenth} serving{tenth === 1 ? '' : 's'}{person.plannedServings !== undefined ? `; plan: ${shareWords(person.plannedServings / madeServings)}` : ''})</span>
                               {canChange && editingPerson !== key && (
                                 <>
                                   {' '}
                                   <button
                                     type="button"
                                     style={linkStyle}
-                                    onClick={() => { setEditingPerson(key); setPersonText(String(tenth)); setPersonError(null) }}
-                                    aria-label={`Change ${person.name}'s servings at ${group.label}`}
+                                    onClick={() => { setEditingPerson(key); setPersonError(null) }}
+                                    aria-label={`Change ${person.name}'s share at ${group.label}`}
                                   >
                                     change
                                   </button>
-                                  {planned !== null && (
-                                    <>
-                                      {' · '}
-                                      <button type="button" style={linkStyle} disabled={savingPerson} onClick={() => savePersonServings(group, person.memberId!, null)}>
-                                        back to {planned}
-                                      </button>
-                                    </>
-                                  )}
                                 </>
                               )}
                             </span>
                           </div>
                           {editingPerson === key && (
-                            <form
-                              className="flex items-center justify-end gap-2 mt-1"
-                              onSubmit={event => {
-                                event.preventDefault()
-                                const value = Number(personText)
-                                if (!Number.isFinite(value) || value < 0 || value > 20) { setPersonError('Give a number of servings from 0 to 20.'); return }
-                                savePersonServings(group, person.memberId!, Math.round(value * 100) / 100)
-                              }}
-                            >
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                max={20}
-                                step={0.1}
-                                value={personText}
-                                onChange={event => setPersonText(event.target.value)}
-                                aria-label={`${person.name}'s servings at ${group.label}`}
-                                className="w-20 border border-text/20 rounded px-2 py-0.5 text-sm"
-                                autoFocus
-                              />
-                              <button type="submit" className="btn btn-sm" disabled={savingPerson}>{savingPerson ? 'Saving…' : 'Save'}</button>
-                              <button type="button" style={linkStyle} onClick={() => setEditingPerson(null)}>cancel</button>
-                            </form>
+                            <div className="flex flex-wrap items-center justify-end gap-1 mt-1" data-testid="recipe-peek-share-choices">
+                              <span className="text-xs text-text/60">{person.name} gets</span>
+                              {shareChoices(shareRoom / madeServings).map(choice => (
+                                <button
+                                  key={choice.words}
+                                  type="button"
+                                  className="text-xs border border-accent/40 rounded-full px-2 py-0.5 text-text/80 hover:border-primary"
+                                  disabled={savingPerson}
+                                  onClick={() => saveShares(rebalanceShares(changeable, key, choice.fraction * madeServings, shareRoom))}
+                                >
+                                  {choice.words}
+                                </button>
+                              ))}
+                              <button type="button" style={linkStyle} className="text-xs" onClick={() => setEditingPerson(null)}>cancel</button>
+                            </div>
                           )}
                         </li>
                       )
@@ -512,10 +508,33 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   </ul>
                 </div>
               ))}
+              {(sharesChanged || changeable.length > 1) && (
+                <p className="text-xs font-sans mt-1">
+                  {changeable.length > 1 && (
+                    <button type="button" style={linkStyle} disabled={savingPerson} onClick={() => saveShares(evenShares(changeable, shareRoom))}>
+                      share it evenly
+                    </button>
+                  )}
+                  {sharesChanged && (
+                    <>
+                      {changeable.length > 1 && ' · '}
+                      <button type="button" style={linkStyle} disabled={savingPerson} onClick={() => saveShares(null)}>
+                        back to the plan's shares
+                      </button>
+                    </>
+                  )}
+                  {savingPerson && <span className="text-text/50"> Saving…</span>}
+                </p>
+              )}
+              {spokenFor > madeServings * 1.02 && (
+                <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }} data-testid="recipe-peek-over">
+                  These portions come to more than you are making. Change someone's share, or "change servings" below to make more.
+                </p>
+              )}
               {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
                 {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
-                Portions come from each person's targets. A change is for that person at this meal only; what you make and the grocery list stay the same.
+                Shares come from each person's targets. Changing one person's share changes the others' to make up the rest; what you make and the grocery list stay the same.
               </p>
               {breadSlices != null && (
                 <p className="text-xs text-text/50 font-sans mt-1" data-testid="recipe-peek-sandwich">

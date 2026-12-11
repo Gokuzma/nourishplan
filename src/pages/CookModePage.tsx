@@ -40,7 +40,8 @@ import { supabase } from '../lib/supabase'
 import { useIngredientSwaps } from '../hooks/useIngredientSwaps'
 import { useInventoryItems } from '../hooks/useInventory'
 import { applyIngredientSwaps, swapsForCook } from '../utils/ingredientSwaps'
-import { scaledIngredient } from '../utils/cookScale'
+import { scaledIngredient, sandwichSlices } from '../utils/cookScale'
+import { isPlatePiece, piecesWords, shareWords } from '../utils/portionShares'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
@@ -726,11 +727,17 @@ export function CookModePage() {
               <ul className="text-sm font-sans">
                 {group.people.map(person => {
                   const tenth = Math.round(person.servings * 10) / 10
-                  const share = Math.round((person.servings / ((cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale)) * 100)
+                  const fraction = person.servings / ((cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale)
+                  // Said in what goes on the plate too: "about 1½ eggs and 1 slice of bread"
+                  const sandwich = sandwichSlices(cookingRecipe.name, portionGroups.flatMap(each => each.people)) != null
+                  const pieces = piecesWords(fraction, (cookingIngredients ?? [])
+                    .filter(ingredient => isPlatePiece(ingredient, cookingRecipe.name ?? ''))
+                    .filter(ingredient => !(sandwich && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
+                    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })))
                   return (
                     <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
                       <span className="text-text">{person.name}</span>
-                      <span className="text-text/60 text-right">{tenth} serving{tenth === 1 ? '' : 's'} <span className="text-text/40">≈ {share}% of what you make</span></span>
+                      <span className="text-text/60 text-right">{shareWords(fraction)}{pieces && <> · {pieces}</>} <span className="text-text/40">({tenth} serving{tenth === 1 ? '' : 's'})</span></span>
                     </li>
                   )
                 })}

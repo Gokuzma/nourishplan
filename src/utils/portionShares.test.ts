@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { evenShares, isPlatePiece, piecesWords, rebalanceShares, shareChoices, shareWords } from './portionShares'
+
+describe('shareWords', () => {
+  it('says plain fractions, "about" when close, and a percent otherwise', () => {
+    expect(shareWords(1 / 3)).toBe('a third')
+    expect(shareWords(0.5)).toBe('half')
+    expect(shareWords(1.1 / 3)).toBe('about a third')
+    expect(shareWords(0.42)).toBe('42%')
+    expect(shareWords(0)).toBe('none')
+  })
+})
+
+describe('shareChoices', () => {
+  it('offers the fractions up to the most one person can have, smallest first', () => {
+    expect(shareChoices(0.5).map(choice => choice.words)).toEqual(['a sixth', 'a fifth', 'a quarter', 'a third', 'half'])
+  })
+})
+
+describe('isPlatePiece', () => {
+  const eggs = { ingredient_name: 'Eggs', display_amount: 3, display_unit: '' }
+  const bread = { ingredient_name: 'bread', display_amount: 2, display_unit: 'slice' }
+  it('counts the eggs of scrambled eggs and the bread of toast', () => {
+    expect(isPlatePiece(eggs, 'Classic Scrambled Eggs with Toast')).toBe(true)
+    expect(isPlatePiece(bread, 'Classic Scrambled Eggs with Toast')).toBe(true)
+  })
+  it('leaves out eggs baked into something, an onion, and garlic cloves', () => {
+    expect(isPlatePiece(eggs, 'Banana Muffins')).toBe(false)
+    expect(isPlatePiece({ ingredient_name: 'Onion', display_amount: 1, display_unit: '' }, 'Beef Chili')).toBe(false)
+    expect(isPlatePiece({ ingredient_name: 'Garlic', display_amount: 2, display_unit: 'clove' }, 'Garlic Chicken')).toBe(false)
+  })
+  it('counts things served whole whatever the dish is called', () => {
+    expect(isPlatePiece({ ingredient_name: 'Flour tortillas', display_amount: 8, display_unit: '' }, 'Chicken Fajitas')).toBe(true)
+    expect(isPlatePiece({ ingredient_name: 'Butter', display_amount: 1.5, display_unit: 'tbsp' }, 'Scrambled Eggs')).toBe(false)
+  })
+})
+
+describe('piecesWords', () => {
+  it('says what a share comes to, to the half', () => {
+    const pieces = [
+      { ingredient: { ingredient_name: 'Eggs', display_amount: 3, display_unit: '' }, made: 5 },
+      { ingredient: { ingredient_name: 'bread', display_amount: 2, display_unit: 'slice' }, made: 3 },
+    ]
+    expect(piecesWords(1 / 3, pieces)).toBe('about 1½ eggs and 1 slice of bread')
+    expect(piecesWords(0.2, pieces)).toBe('about 1 egg and ½ slice of bread')
+    expect(piecesWords(0.5, [])).toBe('')
+  })
+})
+
+describe('rebalanceShares', () => {
+  const people = [{ id: 'mum', servings: 1.1 }, { id: 'dad', servings: 1.1 }, { id: 'kid', servings: 0.8 }]
+  it('gives one person their share and the others the rest, keeping their sizes to one another', () => {
+    const next = rebalanceShares(people, 'mum', 1.5, 3)
+    expect(next.get('mum')).toBe(1.5)
+    expect(next.get('dad')).toBeCloseTo(0.87, 2)
+    expect(next.get('kid')).toBeCloseTo(0.63, 1)
+    expect([...next.values()].reduce((a, b) => a + b, 0)).toBeCloseTo(3, 1)
+  })
+  it('never gives one person more than there is', () => {
+    const next = rebalanceShares(people, 'mum', 5, 3)
+    expect(next.get('mum')).toBe(3)
+    expect(next.get('dad')).toBe(0)
+  })
+  it('shares the rest evenly when the others had none', () => {
+    const next = rebalanceShares([{ id: 'mum', servings: 3 }, { id: 'dad', servings: 0 }, { id: 'kid', servings: 0 }], 'mum', 1, 3)
+    expect(next.get('dad')).toBe(1)
+    expect(next.get('kid')).toBe(1)
+  })
+})
+
+describe('evenShares', () => {
+  it('shares what there is evenly', () => {
+    expect([...evenShares([{ id: 'a' }, { id: 'b' }, { id: 'c' }], 3).values()]).toEqual([1, 1, 1])
+  })
+})
