@@ -167,8 +167,14 @@ export function RecipesPage() {
           className="btn btn-sm"
           data-testid="recipes-side-needs"
           title="Say which meals need a side dish; Generate Plan adds one to those meals"
+          // Meals still to decide: a count badge, like "Recipes to fix"
+          style={sidesToCheck > 0 ? { borderColor: 'var(--sky)' } : undefined}
         >
-          {sidesToCheck > 0 ? `Which meals need a side (${sidesToCheck})` : 'Which meals need a side'}
+          {sidesToCheck > 0 && (
+            <span aria-hidden="true" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: 18, height: 18, padding: '0 5px', borderRadius: 9, background: 'var(--sky)', color: 'var(--on-accent-dark)', fontSize: 11, fontWeight: 700, marginRight: 6 }}>{sidesToCheck}</span>
+          )}
+          Which meals need a side
+          {sidesToCheck > 0 && <span className="sr-only"> ({sidesToCheck} to decide)</span>}
         </button>
         <button
           onClick={() => setHelperOpen(true)}
