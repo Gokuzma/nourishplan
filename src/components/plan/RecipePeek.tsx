@@ -140,11 +140,12 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const changes = swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), scale)
   const recipeSwaps = changes.filter(swap => swap.action !== 'add')
   // What is put on each plate counted (eggs, slices of toast, tortillas), as made for the whole cook:
-  // a person's share is also said in these. Sandwich bread is said on its own line; changed ones are left out
+  // a person's share is also said in these. Sandwich bread is said on its own line. One left out this
+  // week is not counted; one swapped for the house's own keeps the recipe's name and count
   const platePieces = (ingredients ?? [])
     .filter(ingredient => isPlatePiece(ingredient, recipe?.name ?? ''))
     .filter(ingredient => !(breadSlices != null && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
-    .filter(ingredient => !recipeSwaps.some(swap => swap.ingredient_name.trim().toLowerCase() === (ingredient.ingredient_name ?? '').trim().toLowerCase()))
+    .filter(ingredient => swapFor(recipeSwaps, recipeId, ingredient.ingredient_name)?.action !== 'omit')
     .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale != null && cookScale > 0 ? cookScale : 1).display_amount ?? 0 }))
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan
   const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, foodName => {
