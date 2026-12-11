@@ -158,8 +158,9 @@ export function SideNeedsPage() {
       )}
 
       <div
-        className="sticky bottom-[64px] md:bottom-0 py-3 mt-2 flex items-center justify-end gap-3 no-print"
-        style={{ background: 'var(--paper)', borderTop: '1px solid var(--rule-c)', zIndex: 20 }}
+        className="bottom-[64px] md:bottom-0 py-3 mt-2 flex items-center justify-end gap-3 no-print"
+        // Inline: the page's paper style makes its children position: relative
+        style={{ position: 'sticky', background: 'var(--paper)', borderTop: '1px solid var(--rule-c)', zIndex: 20 }}
       >
         {message && <span role="status" className="text-sm" style={{ color: 'var(--ink-dim)' }}>{message}</span>}
         <button type="button" className="btn btn-primary btn-sm" disabled={saving || toSave.length === 0} onClick={saveAll} data-testid="save-side-needs">

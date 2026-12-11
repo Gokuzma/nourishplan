@@ -779,3 +779,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The free-tier server box is slow under a burst of requests (not the database: it is 41 MB, 99.99 % cache hits, nothing waiting). The cause on the box could not be read: its metrics need a dashboard sign-in.
 **Rule:** Show what was loaded last time at once and refresh behind. The query cache is kept in IndexedDB (`src/lib/queryPersist.ts`, 48 h, dropped on sign-out; only JSON-safe data). It is kept across deploys: **raise `PERSIST_BUSTER` whenever a query's data changes shape** (field renamed or removed, array becomes object), or the page briefly gets the old shape. The app also starts from the sign-in saved in localStorage instead of waiting for `getSession()` to renew an expired token. Do not put server round trips in front of the first render: the sign-in check runs alongside, and only a 4xx from it signs out. Measure a slow page in the browser with `performance.getEntriesByType('resource')` (start and duration per request) before blaming queries.
 **Applies to:** `src/App.tsx`, `src/contexts/AuthContext.tsx`, any new query whose data is not plain JSON (a Map, Set or Date is not kept on the device).
+
+### L-119: A `sticky` (or `absolute`) child of a `.paper` page comes out `position: relative`
+**Bug:** (2026-12-10.) The Save bar on "Which meals need a side" had Tailwind's `sticky bottom-0` but scrolled away with the list.
+**Root cause:** `src/styles/global.css` has `.paper > *:not(.fixed) { position: relative; z-index: 1; }`, which beats the `sticky` utility class.
+**Rule:** For a direct child of a `.paper` page that must be sticky or absolute, set `position` in the inline `style` (or nest it one level deeper). Check with `getComputedStyle(el).position` in the browser, not by reading the class list.
+**Applies to:** every page whose root has the `paper` class.
