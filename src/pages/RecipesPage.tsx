@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useIngredientUnitBackfill } from '../hooks/useIngredientUnitBackfill'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useHousehold } from '../hooks/useHousehold'
 import { useRecipes, useCreateRecipe, useDeleteRecipe } from '../hooks/useRecipes'
@@ -161,6 +161,15 @@ export function RecipesPage() {
             {fixOnly ? 'Show all recipes' : `${toFix.size === 1 ? 'Recipe' : 'Recipes'} to fix`}
           </button>
         )}
+        {/* Which meals need a side dish, so Generate Plan can add one */}
+        <button
+          onClick={() => navigate('/recipes/sides')}
+          className="btn btn-sm"
+          data-testid="recipes-side-needs"
+          title="Say which meals need a side dish; Generate Plan adds one to those meals"
+        >
+          {sidesToCheck > 0 ? `Which meals need a side (${sidesToCheck})` : 'Which meals need a side'}
+        </button>
         <button
           onClick={() => setHelperOpen(true)}
           className="btn btn-sm"
@@ -193,16 +202,6 @@ export function RecipesPage() {
           {createRecipe.isPending ? 'Creating…' : '+ New recipe'}
         </button>
       </div>
-
-      {/* Which meals need a side, so Generate Plan can add one */}
-      <p className="text-sm mb-2 no-print" style={{ color: 'var(--ink-dim)' }} data-testid="recipes-side-needs">
-        {sidesToCheck > 0
-          ? `${sidesToCheck} ${sidesToCheck === 1 ? 'meal does not say' : 'meals don\'t say'} yet whether ${sidesToCheck === 1 ? 'it needs' : 'they need'} a side dish, so Generate Plan won't add one. `
-          : 'Generate Plan adds a side dish to meals marked as needing one. '}
-        <Link to="/recipes/sides" className="underline" style={{ color: 'var(--ink)' }}>
-          {sidesToCheck > 0 ? 'Mark which meals need a side' : 'Change which meals need a side'}
-        </Link>
-      </p>
 
       <Rule />
 
