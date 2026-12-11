@@ -797,3 +797,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `HomePage` stored `peekPortions`, `peekScale` and a cut-down `peekSlot` in `useState` at click time; the Plan page already worked them out on each render from the slot id.
 **Rule:** For a panel opened over a page, keep only the id in state and work out everything it shows from the current query data on each render (as `PlanGrid` and now `HomePage` do). Never pass a hand-built partial row where the component reads more fields than you copied.
 **Applies to:** `RecipePeek` and any other panel fed from a page's query data.
+
+### L-122: A green Vercel deploy is not a green CI run
+**Bug:** (2026-12-11.) GitHub's CI workflow failed on 24 pushes from 2026-07 to 2026-12-11, emailing a "run failed" notice each time, while every deploy went out fine. All 1,082 tests passed; Vitest failed the run on one unhandled rejection: `AuthContext.signOut` awaited `queryPersister.removeClient()`, which throws `indexedDB is not defined` in the test environment (and in browsers without device storage), so sign-out could also stop before clearing the session.
+**Root cause:** After each push only the Vercel commit status was checked; a local `npx vitest run` printed "1 error" under all-passing counts and it was read as a pass.
+**Rule:** After pushing, check the CI run too (`gh run list --limit 3`), not only the Vercel status. Treat Vitest's "Errors N" line as a failure even when every test passed.
+**Applies to:** every push to main; `src/contexts/AuthContext.tsx` and anything else awaiting device storage.
