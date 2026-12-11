@@ -318,6 +318,13 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     setEditingPerson(null)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
   }
+  // An exact number of servings for one person, on this day or on every day this cook feeds.
+  // Nobody else changes: anything not handed out stays spare (extra or freezer portions)
+  const [personText, setPersonText] = useState('')
+  function saveExactServings(key: string, memberId: string, servings: number, everyDay: boolean) {
+    const isThem = (id: string) => (everyDay ? id.endsWith(`:${memberId}`) : id === key)
+    saveShares(new Map(changeable.map(person => [person.id, isThem(person.id) ? servings : person.servings])))
+  }
 
   // What in the house matches what is being typed, to tap: shown by the page itself, as a
   // phone does not show a text box's own list of suggestions. And whether what is typed is
@@ -477,7 +484,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                                   <button
                                     type="button"
                                     style={linkStyle}
-                                    onClick={() => { setEditingPerson(key); setPersonError(null) }}
+                                    onClick={() => { setEditingPerson(key); setPersonError(null); setPersonText(String(tenth)) }}
                                     aria-label={`Change ${person.name}'s share at ${group.label}`}
                                   >
                                     change
@@ -503,6 +510,35 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                               <button type="button" style={linkStyle} className="text-xs" onClick={() => setEditingPerson(null)}>cancel</button>
                             </div>
                           )}
+                          {editingPerson === key && person.memberId && (() => {
+                            const typed = Number(personText)
+                            const ok = personText.trim() !== '' && typed >= 0 && typed < 1000
+                            const exact = Math.round(typed * 100) / 100
+                            return (
+                              <div className="flex flex-wrap items-center justify-end gap-1 mt-1" data-testid="recipe-peek-exact-servings">
+                                <span className="text-xs text-text/60">or exactly</span>
+                                <input
+                                  type="number"
+                                  inputMode="decimal"
+                                  min={0}
+                                  step={0.5}
+                                  value={personText}
+                                  onChange={event => setPersonText(event.target.value)}
+                                  aria-label={`Servings for ${person.name}`}
+                                  className="w-16 px-2 py-0.5 text-xs rounded border border-accent/20 bg-transparent text-text"
+                                />
+                                <span className="text-xs text-text/60">serving{exact === 1 ? '' : 's'}</span>
+                                <button type="button" className="btn btn-sm" disabled={savingPerson || !ok} onClick={() => saveExactServings(key, person.memberId!, exact, false)}>
+                                  {changeableGroups.length > 1 ? 'this day' : 'Save'}
+                                </button>
+                                {changeableGroups.length > 1 && (
+                                  <button type="button" className="btn btn-sm" disabled={savingPerson || !ok} onClick={() => saveExactServings(key, person.memberId!, exact, true)}>
+                                    every day
+                                  </button>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </li>
                       )
                     })}
@@ -535,7 +571,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
                 {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
-                Shares come from each person's targets. Changing one person's share changes the others' to make up the rest; what you make and the grocery list stay the same.
+                Shares come from each person's targets. Picking a share for one person changes the others' to make up the rest; typing an exact number of servings changes only that person, and anything left over stays spare. What you make and the grocery list stay the same.
               </p>
               {breadSlices != null && (
                 <p className="text-xs text-text/50 font-sans mt-1" data-testid="recipe-peek-sandwich">
