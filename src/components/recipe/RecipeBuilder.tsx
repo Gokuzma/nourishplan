@@ -870,7 +870,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
 
   return (
     <>
-      <div className="paper px-4 md:px-8 pt-4 md:pt-6 pb-24 md:pb-8 font-sans">
+      {/* Room at the bottom for the per-serving bar (and the tab bar on a phone) */}
+      <div className="paper px-4 md:px-8 pt-4 md:pt-6 pb-28 md:pb-16 font-sans">
         {/* Back to the screen this recipe was opened from */}
         <button
           type="button"
