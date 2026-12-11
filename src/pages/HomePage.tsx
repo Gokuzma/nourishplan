@@ -445,17 +445,28 @@ export function HomePage() {
     ?? null
   const tonightSlot = nextUpSlot ?? (eveningSlot && isCookedAlready(eveningSlot) ? null : eveningSlot)
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
-  const { cookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  const { cookScaleBySlotId, plannedCookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
   const { data: mealSides = [] } = useSlotSides(mealPlan?.id)
-  const { cookScaleBySlotId: nextWeekScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
+  const { cookScaleBySlotId: nextWeekScales, plannedCookScaleBySlotId: nextWeekPlannedScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
   // How much of each recipe is cooked, for this week's meals and next week's
   const aheadScales = useMemo(() => new Map([...cookScaleBySlotId, ...nextWeekScales]), [cookScaleBySlotId, nextWeekScales])
+  // The same as the plan works it out, before servings set by hand on a meal's card
+  const aheadPlannedScales = useMemo(() => new Map([...(plannedCookScaleBySlotId ?? []), ...(nextWeekPlannedScales ?? [])]), [plannedCookScaleBySlotId, nextWeekPlannedScales])
   // A meal's name opens its recipe over the page, as "view recipe" does on the Plan page
   const navigate = useNavigate()
   const [peekRecipeId, setPeekRecipeId] = useState<string | null>(null)
+  // For a recipe that is not a planned meal (something also being made, a side): how much is made
   const [peekScale, setPeekScale] = useState<number | undefined>(undefined)
-  const [peekPortions, setPeekPortions] = useState<PortionGroup[]>([])
-  const [peekSlot, setPeekSlot] = useState<{ id: string; make_day_before?: boolean } | null>(null)
+  // A planned meal's card is worked out afresh from the plan each time, so a servings
+  // change made on it shows at once, and the card knows which meal the slot has
+  const [peekMealSlotId, setPeekMealSlotId] = useState<string | null>(null)
+  const peekMealSlot = peekMealSlotId ? aheadSlots.find(slot => slot.id === peekMealSlotId) : undefined
+  const peekBreakdown = peekMealSlot ? cookBreakdown(peekMealSlot, aheadSlots, eatersBySlotId, weekStart) : null
+  const peekCooked = peekBreakdown?.cooked
+  const peekPortions: PortionGroup[] = peekBreakdown?.groups ?? []
+  const peekSlot = peekCooked && isCookedSlot(peekCooked) ? peekCooked : null
+  const peekCookScale = peekCooked ? aheadScales.get(peekCooked.id) : peekScale
+  const peekPlannedScale = peekCooked ? aheadPlannedScales.get(peekCooked.id) : undefined
   const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
     const recipeId = slotRecipeId(slot)
     const name = slot.meals?.name ?? fallback
@@ -464,11 +475,9 @@ export function HomePage() {
       <button
         type="button"
         onClick={() => {
-          // The whole cook: this meal and the meals that eat its leftovers
-          const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart)
-          setPeekScale(aheadScales.get(cooked.id))
-          setPeekPortions(groups)
-          setPeekSlot(isCookedSlot(cooked) ? { id: cooked.id, make_day_before: cooked.make_day_before } : null)
+          // The whole cook: this meal and the meals that eat its leftovers (worked out above)
+          setPeekScale(undefined)
+          setPeekMealSlotId(slot.id)
           setPeekRecipeId(recipeId)
         }}
         aria-label={`View recipe for ${name}`}
@@ -819,7 +828,7 @@ export function HomePage() {
                   <span className={extra.made_at ? 'line-through' : undefined}>
                     <button
                       type="button"
-                      onClick={() => { setPeekScale(extra.batches); setPeekPortions([]); setPeekSlot(null); setPeekRecipeId(recipeId) }}
+                      onClick={() => { setPeekScale(extra.batches); setPeekMealSlotId(null); setPeekRecipeId(recipeId) }}
                       aria-label={`View recipe for ${extra.recipes?.name ?? 'Recipe'}`}
                       style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
                     >
@@ -855,7 +864,7 @@ export function HomePage() {
             <span className={cooked ? 'line-through' : undefined}>
               <button
                 type="button"
-                onClick={() => { setPeekScale(scale); setPeekPortions([]); setPeekSlot(null); setPeekRecipeId(recipeId) }}
+                onClick={() => { setPeekScale(scale); setPeekMealSlotId(null); setPeekRecipeId(recipeId) }}
                 aria-label={`View recipe for ${side.description}`}
                 style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'var(--ink)', textDecoration: 'underline', cursor: 'pointer' }}
               >
@@ -1481,7 +1490,8 @@ export function HomePage() {
         <RecipePeek
           recipeId={peekRecipeId}
           planId={mealPlan?.id}
-          cookScale={peekScale}
+          cookScale={peekCookScale}
+          plannedCookScale={peekPlannedScale}
           portionGroups={peekPortions}
           slot={peekSlot}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}

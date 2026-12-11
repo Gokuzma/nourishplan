@@ -791,3 +791,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** PostgREST's `max_rows` (1,000 on this project) cuts a response short silently.
 **Rule:** A query over a whole household's child rows (ingredients, items, logs) must either fetch one row per parent with the children embedded (`recipes.select('id, recipe_ingredients(...)')`) or page with `.range()` until a short page. A week's worth is fine; a cookbook's or a year's is not.
 **Applies to:** any `.from(<child table>).in(<parent id>, allParentIds)` in `src/hooks/`.
+
+### L-121: A card opened over a page must read the live data, not a copy taken when it opened
+**Bug:** (2026-12-11.) On the Today page, changing one person's servings on a meal's recipe card saved, but the open card kept showing the old figure. Its portions, servings and slot were copied into state when the card opened. The slot copy also had no `meal_id`, so "change servings" saved from Today would have been stored against no meal and never applied.
+**Root cause:** `HomePage` stored `peekPortions`, `peekScale` and a cut-down `peekSlot` in `useState` at click time; the Plan page already worked them out on each render from the slot id.
+**Rule:** For a panel opened over a page, keep only the id in state and work out everything it shows from the current query data on each render (as `PlanGrid` and now `HomePage` do). Never pass a hand-built partial row where the component reads more fields than you copied.
+**Applies to:** `RecipePeek` and any other panel fed from a page's query data.
