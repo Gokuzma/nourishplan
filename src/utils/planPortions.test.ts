@@ -84,7 +84,7 @@ describe('weekPortions', () => {
     expect(changed.servingsBySlot[sundayDinner]).toBeCloseTo(2.25)
   })
 
-  it('makes what each person was given by hand at a meal, at the meal its leftovers come from too', () => {
+  it('keeps what is made as planned when a person is given their own servings at a meal', () => {
     const slots = fullWeek()
     const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')
     const mondayLunch = slots.findIndex(s => s.day_index === 1 && s.slot_name === 'Lunch')
@@ -94,7 +94,7 @@ describe('weekPortions', () => {
     const mum = week.get('mum')!.servings
     const kid = week.get('kid')!.servings
     expect(plannedServingsBySlot[sundayDinner]).toBeCloseTo(2 * (mum + kid))
-    expect(servingsBySlot[sundayDinner]).toBeCloseTo(1 + kid + mum + 0.5)
+    expect(servingsBySlot[sundayDinner]).toBeCloseTo(plannedServingsBySlot[sundayDinner])
     expect(memberServingsBySlot[sundayDinner].get('mum')).toBe(1)
 
     // Set for another meal: the plan's own

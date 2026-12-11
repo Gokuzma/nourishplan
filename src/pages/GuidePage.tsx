@@ -242,7 +242,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Want the original one week? On the recipe card tap "as written this week" beside the swapped ingredient. That recipe is made as written for that week only, and "use Greek yogurt" switches it back. Other weeks, and other meals the same week, keep the rule.',
       'Change any ingredient for one week: open a planned meal\'s recipe card and tap "change" beside an ingredient to use something else or leave it out. "always do this" turns a swap you made by hand into an always-swap.',
       'How much to make: the recipe card says "Making N servings". Tap "change servings" to set the total for that meal only. The card shows it was set by hand and what the plan worked out, with a way back.',
-      'One person eating more or less? Under "Who gets how much" tap "change" beside their name and give their servings for that meal (1 in place of 1.2). The total made and the grocery list follow. It is for that meal only, and "back to" returns to the plan\'s figure.',
+      'One person eating more or less? Under "Who gets how much" tap "change" beside their name and give their servings for that meal (1 in place of 1.2). It changes only their portion: what is made and the grocery list stay the same. To make more or less, use "change servings" for the whole meal. It is for that meal only, and "back to" returns to the plan\'s figure.',
       'Asking what was assumed: in "Talk it through" tap "Basics and swaps this week" for the basics taken as in the house and the swaps made, recipe by recipe.',
     ],
     tips: [

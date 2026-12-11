@@ -1155,14 +1155,9 @@ serve(async (req) => {
           // A locked meal keeps the freezer servings stored on it
           // Servings set by hand on the meal's card are what is made
           const setByHand = Number(s.cook_servings) > 0 && s.meal_id && s.cook_servings_meal_id === s.meal_id ? Number(s.cook_servings) : null;
-          // One person's servings set by hand at this meal change what is made
+          // One person's servings set by hand at this meal change only their portion, not what is made
           const eaterIds = eaterIdsAt(s.day_index, slotName);
-          const personSet = s.meal_id && s.member_servings_meal_id === s.meal_id && s.member_servings ? s.member_servings : {};
-          const personChange = eaterIds.reduce((sum, id) => {
-            const set = Number(personSet[id]);
-            return personSet[id] !== undefined && Number.isFinite(set) ? sum + set - (week.get(id)?.servings ?? 1) : sum;
-          }, 0);
-          const servings = setByHand ?? Math.max(0, servingsToCook([...eaterIds, ...linkedEaterIds(s.day_index, slotName)], s.freezer_portions ?? 0, week) + personChange);
+          const servings = setByHand ?? servingsToCook([...eaterIds, ...linkedEaterIds(s.day_index, slotName)], s.freezer_portions ?? 0, week);
           meals.push({ ingredients, scale: recipeScale(recipeId, servings), recipe_id: recipeId });
         }
         return meals;

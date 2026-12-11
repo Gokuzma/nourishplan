@@ -274,7 +274,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   }
 
   // One person's servings at one meal, set by hand ("1 serving, not 1.2"). Kept on the slot they
-  // eat at while it has this meal; what is made then follows (a total set by hand gives way).
+  // eat at while it has this meal. It changes only their portion: what is made stays as it is.
   const [editingPerson, setEditingPerson] = useState<string | null>(null)
   const [personText, setPersonText] = useState('')
   const [savingPerson, setSavingPerson] = useState(false)
@@ -294,10 +294,6 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
       .from('meal_plan_slots')
       .update(updates)
       .eq('id', group.slotId)
-    if (!error && servingsSet !== null && slot) {
-      await supabase.from('meal_plan_slots').update({ cook_servings: null, cook_servings_meal_id: null }).eq('id', slot.id)
-      showSaved(slot.id, { cook_servings: null, cook_servings_meal_id: null })
-    }
     setSavingPerson(false)
     if (error) {
       setPersonError('That could not be saved. Try again.')
@@ -519,7 +515,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
                 {spareShare >= 5 && `About ${spareShare}% is spare (extra or freezer portions). `}
-                Portions come from each person's targets. A change is for this meal only; what you make and the grocery list follow it.
+                Portions come from each person's targets. A change is for that person at this meal only; what you make and the grocery list stay the same.
               </p>
               {breadSlices != null && (
                 <p className="text-xs text-text/50 font-sans mt-1" data-testid="recipe-peek-sandwich">
