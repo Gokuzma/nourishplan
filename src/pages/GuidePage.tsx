@@ -162,6 +162,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Add notes or let the AI generate structured cooking steps for Cook Mode.',
       'Ingredients are listed in the order the steps use them, so you can gather them as you read down. Anything no step mentions goes at the end.',
       'Mark freezer-friendly recipes — batch-prep suggestions and leftover handling use it.',
+      'Add your own tags on a recipe\'s page (Christmas, Family Recipe). They are only for finding recipes: the planner ignores them.',
+      'Vegetarian and vegan are worked out from the ingredients: meat, poultry or fish (stock, fish sauce and gelatin too) make a recipe neither; dairy, eggs or honey make it vegetarian. A plain broth or curry paste it cannot be sure of keeps it out until you say. The recipe page shows why, and you can correct it there; your choice stays when the ingredients change.',
+      'To find recipes, tap Filters on the Recipes page and tick Vegetarian, Vegan, 25 g+ protein, Freezer-friendly or any of your tags. Everything ticked must match, together with the meal chosen (Breakfast, Dinner…).',
     ],
     tips: [
       'Tip: Enter an ingredient\'s price once and it\'s remembered — recipe cost per serving and the weekly budget both build on it.',
