@@ -16,16 +16,17 @@ export function useRecipeFacts(recipeIds: string[]): RecipeFacts {
   const idsKey = useMemo(() => [...recipeIds].sort().join(','), [recipeIds])
 
   const { data: ingredients } = useQuery({
-    queryKey: ['recipe-facts', householdId, 'ingredients', idsKey],
+    queryKey: ['recipe-facts', householdId, 'ingredient-names', idsKey],
     queryFn: async () => {
+      // One row per recipe with its ingredients inside: the server returns at
+      // most 1,000 rows, and a cookbook has far more ingredients than that
       const { data, error } = await supabase
-        .from('recipe_ingredients')
-        .select('recipe_id, ingredient_name')
-        .in('recipe_id', recipeIds)
+        .from('recipes')
+        .select('id, recipe_ingredients(ingredient_name)')
+        .in('id', recipeIds)
       if (error) throw error
-      const byRecipe = new Map<string, string[]>()
-      for (const row of data ?? []) byRecipe.set(row.recipe_id, [...(byRecipe.get(row.recipe_id) ?? []), row.ingredient_name ?? ''])
-      return byRecipe
+      const rows = (data ?? []) as { id: string; recipe_ingredients: { ingredient_name: string | null }[] | null }[]
+      return new Map(rows.map(row => [row.id, (row.recipe_ingredients ?? []).map(ing => ing.ingredient_name ?? '')]))
     },
     enabled: !!householdId && recipeIds.length > 0,
   })

@@ -785,3 +785,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `src/styles/global.css` has `.paper > *:not(.fixed) { position: relative; z-index: 1; }`, which beats the `sticky` utility class.
 **Rule:** For a direct child of a `.paper` page that must be sticky or absolute, set `position` in the inline `style` (or nest it one level deeper). Check with `getComputedStyle(el).position` in the browser, not by reading the class list.
 **Applies to:** every page whose root has the `paper` class.
+
+### L-120: A Supabase select returns at most 1,000 rows, with no error
+**Bug:** (2026-12-10.) The Cookbook's Vegan filter showed 10 of the 73 vegan recipes. `useRecipeFacts` read `recipe_ingredients` for all recipes with `.in('recipe_id', ids)`: the household has 3,103 ingredient rows, the server sent the first 1,000, and the other recipes had no ingredients, so searching by ingredient had been missing them too.
+**Root cause:** PostgREST's `max_rows` (1,000 on this project) cuts a response short silently.
+**Rule:** A query over a whole household's child rows (ingredients, items, logs) must either fetch one row per parent with the children embedded (`recipes.select('id, recipe_ingredients(...)')`) or page with `.range()` until a short page. A week's worth is fine; a cookbook's or a year's is not.
+**Applies to:** any `.from(<child table>).in(<parent id>, allParentIds)` in `src/hooks/`.
