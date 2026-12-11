@@ -6,11 +6,11 @@ interface NutritionBarProps {
 
 /**
  * Sticky bottom bar showing per-serving macro summary.
- * Positioned above the TabBar (bottom-16 on mobile, bottom-0 on md+).
+ * Positioned above the TabBar (bottom-16 on mobile, bottom-0 on md+), and beside the 220px sidebar on md+.
  */
 export function NutritionBar({ macros }: NutritionBarProps) {
   return (
-    <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-30 bg-surface border-t border-secondary/60 shadow-sm px-4 py-2.5 md:left-64">
+    <div className="fixed bottom-16 md:bottom-0 left-0 right-0 z-30 bg-surface border-t border-secondary/60 shadow-sm px-4 py-2.5 md:left-[220px]">
       <p className="text-sm text-text/70 text-center font-sans">
         <span className="font-semibold text-text">Per serving:</span>
         {' '}
