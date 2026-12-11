@@ -56,6 +56,31 @@ export function useRecipeMacros() {
 }
 
 /**
+ * Each recipe's ingredient names and weights, by recipe id. A plain object so
+ * the copy kept on the device can hold it.
+ */
+export function useRecipeIngredientLists() {
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+
+  return useQuery({
+    queryKey: queryKeys.recipes.ingredientLists(householdId),
+    queryFn: async (): Promise<Record<string, { ingredient_name: string | null; quantity_grams: number | null }[]>> => {
+      const { data, error } = await supabase
+        .from('recipes')
+        .select('id, recipe_ingredients(ingredient_name, quantity_grams)')
+        .eq('household_id', householdId!)
+        .is('deleted_at', null)
+
+      if (error) throw error
+      const rows = (data ?? []) as { id: string; recipe_ingredients: { ingredient_name: string | null; quantity_grams: number | null }[] }[]
+      return Object.fromEntries(rows.map((r) => [r.id, r.recipe_ingredients ?? []]))
+    },
+    enabled: !!householdId,
+  })
+}
+
+/**
  * Returns a single recipe by id.
  */
 export function useRecipe(id: string) {

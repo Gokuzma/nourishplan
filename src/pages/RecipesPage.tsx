@@ -118,6 +118,11 @@ export function RecipesPage() {
     }
   }
 
+  // Mains not yet marked with what they need on the side
+  const sidesToCheck = (recipes ?? []).filter(recipe =>
+    !recipe.needs_side && !(recipe.meal_types ?? []).some(type => type === 'Side' || type === 'Dessert' || type === 'Ingredient')
+  ).length
+
   function canDelete(createdBy: string) {
     return isAdmin || createdBy === session?.user.id
   }
@@ -156,6 +161,14 @@ export function RecipesPage() {
             {fixOnly ? 'Show all recipes' : `${toFix.size === 1 ? 'Recipe' : 'Recipes'} to fix`}
           </button>
         )}
+        {/* Which meals need a side, for Generate Plan */}
+        <button
+          onClick={() => navigate('/recipes/sides')}
+          className="btn btn-sm"
+          data-testid="recipes-side-needs"
+        >
+          {sidesToCheck > 0 ? `Sides to check (${sidesToCheck})` : 'Sides'}
+        </button>
         <button
           onClick={() => setHelperOpen(true)}
           className="btn btn-sm"

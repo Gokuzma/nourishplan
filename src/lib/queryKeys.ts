@@ -14,6 +14,8 @@ export const queryKeys = {
     detail: (id: string) => ['recipe', id] as const,
     ingredients: (recipeId: string) => ['recipe-ingredients', recipeId] as const,
     macros: (householdId: string | undefined) => ['recipes', householdId, 'macros'] as const,
+    /** Each recipe's ingredient names and weights, for suggesting which meals need a side */
+    ingredientLists: (householdId: string | undefined) => ['recipes', householdId, 'ingredient-lists'] as const,
   },
   meals: {
     list: (householdId: string | undefined) => ['meals', householdId] as const,

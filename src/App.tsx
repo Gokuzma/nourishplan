@@ -21,6 +21,7 @@ const HouseholdSetup = lazyPage(() => import('./pages/HouseholdSetup').then(modu
 const HouseholdPage = lazyPage(() => import('./pages/HouseholdPage').then(module => module.HouseholdPage))
 const RecipesPage = lazyPage(() => import('./pages/RecipesPage').then(module => module.RecipesPage))
 const RecipePage = lazyPage(() => import('./pages/RecipePage').then(module => module.RecipePage))
+const SideNeedsPage = lazyPage(() => import('./pages/SideNeedsPage').then(module => module.SideNeedsPage))
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage').then(module => module.SettingsPage))
 const MemberTargetsPage = lazyPage(() => import('./pages/MemberTargetsPage').then(module => module.MemberTargetsPage))
 const PlanPage = lazyPage(() => import('./pages/PlanPage').then(module => module.PlanPage))
@@ -171,6 +172,7 @@ function AppRoutes() {
         <Route path="/" element={<Navigate to="/today" replace />} />
         <Route path="/today" element={<HomePage />} />
         <Route path="/recipes" element={<RecipesPage />} />
+        <Route path="/recipes/sides" element={<SideNeedsPage />} />
         <Route path="/recipes/:id" element={<RecipePage />} />
         <Route path="/household" element={<HouseholdPage />} />
         <Route path="/plan" element={<PlanPage />} />
