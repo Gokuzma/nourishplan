@@ -119,6 +119,13 @@ export function RecipeHelperPanel({ onClose }: RecipeHelperPanelProps) {
   const savedByName = new Map((savedRecipes ?? []).map(recipe => [recipe.name.trim().toLowerCase(), recipe.id]))
   const [failed, setFailed] = useState<Set<string>>(new Set())
   const listRef = useRef<HTMLDivElement>(null)
+  // The message box is ready to type in when the panel opens, and again after each reply
+  // (it is turned off while a reply is coming, which loses the cursor)
+  const draftRef = useRef<HTMLTextAreaElement>(null)
+  const waiting = sendChat.isPending
+  useEffect(() => {
+    if (!waiting) draftRef.current?.focus()
+  }, [waiting])
 
   useEffect(() => {
     const list = listRef.current
@@ -260,6 +267,7 @@ export function RecipeHelperPanel({ onClose }: RecipeHelperPanelProps) {
           )}
           <div className="flex items-end gap-2">
             <textarea
+              ref={draftRef}
               value={draft}
               onChange={e => setDraft(e.target.value)}
               onKeyDown={e => {
