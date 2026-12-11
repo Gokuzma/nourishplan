@@ -14,6 +14,7 @@ import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
 import { fitToProtein } from "../_shared/proteinFit.ts";
 import { overDishLimit } from "../_shared/dishKind.ts";
+import { pickSides, sideMacrosPerServing, type SideNeed, type SideOption, type SideSlot } from "../_shared/sidePicker.ts";
 import { planWeek, servingsToCook, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
 
 const CORS_HEADERS = {
@@ -50,6 +51,9 @@ interface RecipeRow {
   name: string;
   servings: number;
   meal_types: string[] | null;
+  // Migration 135: what a main needs on the side, and what kind of side a side recipe is
+  needs_side?: SideNeed | null;
+  side_kind?: "carb" | "veggie" | null;
   recipe_ingredients: {
     ingredient_name: string;
     ingredient_id: string | null;
@@ -433,7 +437,7 @@ serve(async (req) => {
       ] = await Promise.all([
         adminClient
           .from("recipes")
-          .select("id, name, servings, meal_types, recipe_ingredients(ingredient_name, ingredient_id, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g)")
+          .select("id, name, servings, meal_types, needs_side, side_kind, recipe_ingredients(ingredient_name, ingredient_id, quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g)")
           .eq("household_id", householdId)
           .is("deleted_at", null),
         adminClient
@@ -913,9 +917,9 @@ serve(async (req) => {
           const rule = ruleFor(swapRules.filter((candidate) => !swapRuleSkips.some((skip) => skip.recipe_id === r.id && skip.rule_id === candidate.id)), recipeIngredient.ingredient_name);
           const i = rule ? { ...recipeIngredient, ingredient_id: null, ingredient_name: rule.to_name } : recipeIngredient;
           // Household price wins; fall back to the StatCan reference by name.
-          const known = (i.ingredient_id ? priceByFoodId.get(i.ingredient_id) ?? null : null)
-            ?? (i.ingredient_name ? priceByName.get(i.ingredient_name.toLowerCase()) ?? null : null)
-            ?? getReferencePriceForIngredient(referencePrices, i.ingredient_name);
+          const knownById = i.ingredient_id ? priceByFoodId.get(i.ingredient_id) : undefined;
+          const knownByName = i.ingredient_name ? priceByName.get(i.ingredient_name.toLowerCase()) : undefined;
+          const known = knownById ?? knownByName ?? getReferencePriceForIngredient(referencePrices, i.ingredient_name);
           return {
             ingredient_id: i.ingredient_id,
             ingredient_name: i.ingredient_name,
@@ -2620,6 +2624,80 @@ serve(async (req) => {
       );
       const weekMeals = finalWeek.meals;
 
+      // ── Sides ───────────────────────────────────────────────────────────────
+      // A main marked as needing a carb, a veggie or both gets a side recipe of
+      // that kind on each slot this run planned (the slot's old additions were
+      // removed above). Sides the household can't or won't eat are never used.
+      const sideMeals: CostedMeal[] = [];
+      let sidesAdded = 0;
+      {
+        const allRecipes = (recipesResult.data ?? []) as RecipeRow[];
+        const recipeOf = new Map(allRecipes.map((r) => [r.id, r]));
+        const banned = [...allergenNames, ...wontEatNames];
+        const stockForSides = stockAfter(weekMeals, stock);
+        const sideCandidates = allRecipes.filter((r) => {
+          if (r.side_kind !== "carb" && r.side_kind !== "veggie") return false;
+          const names = (r.recipe_ingredients ?? []).map((i) => i.ingredient_name ?? "");
+          if (containsBannedIngredient([r.name, ...names], banned)) return false;
+          return !(pregnancyActive && isPregnancyUnsafe(r.name, names, pregnancyAllowed));
+        });
+        const sideOptions: SideOption[] = sideCandidates.map((r) => ({
+          id: r.id,
+          name: r.name,
+          kind: r.side_kind as "carb" | "veggie",
+          buyCostPerServing: buyCost([{ ingredients: pricedIngredientsOf(r), scale: 1 / (r.servings > 0 ? r.servings : 1) }], stockForSides),
+        }));
+        const planned = bestResult.slots
+          .filter((s) => s.recipe_id && upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`))
+          .map((s) => ({ s, slotName: capSlot(s.slot_name), fill: eatFill.fills.get(fillSlotKey(s.day_index, capSlot(s.slot_name))) }));
+        const sideSlots: SideSlot[] = planned.map(({ s, slotName, fill }) => {
+          const key = `${s.day_index}|${slotName}`;
+          const order = slotOrderMap[slotName] ?? 0;
+          // Leftovers: the latest earlier slot cooking the same recipe
+          let leftoverOf: string | undefined;
+          if (fill?.fill_source === "leftover") {
+            const source = planned
+              .filter((other) => other.s.recipe_id === s.recipe_id && other.fill?.fill_source !== "leftover" &&
+                (other.s.day_index < s.day_index || (other.s.day_index === s.day_index && (slotOrderMap[other.slotName] ?? 0) < order)))
+              .sort((a, b) => b.s.day_index - a.s.day_index || (slotOrderMap[b.slotName] ?? 0) - (slotOrderMap[a.slotName] ?? 0))[0];
+            leftoverOf = source ? `${source.s.day_index}|${source.slotName}` : undefined;
+          }
+          const main = recipeOf.get(s.recipe_id);
+          return { key, dayIndex: s.day_index, slotOrder: order, mainName: main?.name ?? "", need: main?.needs_side ?? null, leftoverOf };
+        });
+        const picks = pickSides(sideSlots, sideOptions);
+        const rows: Record<string, unknown>[] = [];
+        for (const [key, sides] of picks) {
+          const [dayStr, slotName] = key.split("|");
+          const dayIndex = Number(dayStr);
+          const resolved = resolvedByKey[`${dayIndex}_${slotName}`];
+          const eaters = resolved ? mealEaters(resolved) : memberCount;
+          for (const side of sides) {
+            const recipe = recipeOf.get(side.id);
+            if (!recipe) continue;
+            const macros = sideMacrosPerServing(recipe.recipe_ingredients ?? [], recipe.servings);
+            rows.push({
+              household_id: householdId,
+              plan_id: planId,
+              day_index: dayIndex,
+              slot_name: slotName,
+              description: sanitizeString(recipe.name).slice(0, 200),
+              ...macros,
+              recipe_id: recipe.id,
+              picked_by_planner: true,
+              created_by: triggeredByUserId,
+            });
+            if (eaters > 0) sideMeals.push({ ingredients: pricedIngredientsOf(recipe), scale: eaters / (recipe.servings > 0 ? recipe.servings : eaters) });
+          }
+        }
+        if (rows.length > 0) {
+          const { error: sidesError } = await adminClient.from("slot_sides").insert(rows);
+          if (sidesError) console.error("[generate-plan] adding sides failed:", sidesError);
+          else sidesAdded = rows.length;
+        }
+        console.log(`[generate-plan] sides: ${sidesAdded} added from ${sideOptions.length} side recipe(s)`);
+      }
+
       // ── House swaps ─────────────────────────────────────────────────────────
       // Close stand-ins from the house (black beans for kidney beans) go on the
       // recipes as this week's swaps, marked as the planner's, so the recipe
@@ -2661,10 +2739,11 @@ serve(async (req) => {
         console.log(`[generate-plan] house swaps: ${houseSwaps.swaps.length} made, ${houseSwaps.suggested.length} suggested, ${basicsUsed.length} basics used`);
       }
       // The meals' ingredients still to buy, plus the household's own list items.
-      const guessedToBuy = Math.round(guessedBuyCost(weekMeals, stock) * 100) / 100;
+      // The sides the planner added are bought for too.
+      const guessedToBuy = Math.round(guessedBuyCost([...weekMeals, ...sideMeals], stock) * 100) / 100;
       const ownItems = Math.round(ownItemsCost * 100) / 100;
-      const estimatedToBuy = Math.round((buyCost(weekMeals, stock) + ownItemsCost) * 100) / 100;
-      const fullIngredientCost = Math.round(buyCost(weekMeals, buildStock([])) * 100) / 100;
+      const estimatedToBuy = Math.round((buyCost([...weekMeals, ...sideMeals], stock) + ownItemsCost) * 100) / 100;
+      const fullIngredientCost = Math.round(buyCost([...weekMeals, ...sideMeals], buildStock([])) * 100) / 100;
 
       constraintSnapshotSummary = {
         ...constraintSnapshotSummary,
@@ -2698,6 +2777,7 @@ serve(async (req) => {
         skippedSlots,
         reusedFills,
         houseSwaps: houseSwapRows,
+        sidesAdded,
         suggestedSwaps: houseSwaps.suggested.slice(0, 30).map((swap) => ({ from: swap.from, to: swap.to.slice(0, 3), recipeIds: swap.recipeIds, recipes: recipeNames(swap.recipeIds) })),
         basicsUsed: basicsUsed.map((basic) => ({ name: basic.name, recipes: recipeNames(basic.recipeIds) })),
         ...(onlyWhatWeHave
