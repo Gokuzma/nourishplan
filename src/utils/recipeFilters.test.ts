@@ -49,4 +49,30 @@ describe('filterRecipes', () => {
     expect(activeFilterCount(NO_FILTERS)).toBe(0)
     expect(activeFilterCount({ ...NO_FILTERS, search: 'x', freezerOnly: true, sort: 'newest' })).toBe(2)
   })
+
+  it('keeps vegetarian and vegan recipes, from the ingredients or a correction', () => {
+    const more = [
+      { id: 'v', name: 'Lentil Dal', meal_types: ['Dinner'], created_at: '2026-01-01' },
+      { id: 'g', name: 'Cheese Omelette', meal_types: ['Breakfast'], created_at: '2026-01-01' },
+      { id: 's', name: 'Mushroom Soup', meal_types: ['Lunch'], created_at: '2026-01-01', diet_override: 'vegan' as const },
+      { id: 'm', name: 'Beef Stew', meal_types: ['Dinner'], created_at: '2026-01-01' },
+    ]
+    const dietFacts = { ingredients: new Map([['v', ['red lentils', 'onion']], ['g', ['eggs', 'cheddar']], ['s', ['mushrooms', 'broth']], ['m', ['beef chuck']]]) }
+    expect(names(filterRecipes(more, { ...NO_FILTERS, vegetarianOnly: true }, dietFacts))).toEqual(['Cheese Omelette', 'Lentil Dal', 'Mushroom Soup'])
+    expect(names(filterRecipes(more, { ...NO_FILTERS, veganOnly: true }, dietFacts))).toEqual(['Lentil Dal', 'Mushroom Soup'])
+    // With a meal chosen, only those meals that fit
+    expect(names(filterRecipes(more, { ...NO_FILTERS, vegetarianOnly: true, mealType: 'Breakfast' }, dietFacts))).toEqual(['Cheese Omelette'])
+  })
+
+  it('keeps recipes with every chosen tag, whatever the capitals', () => {
+    const tagged = [
+      { id: '1', name: 'Turkey', tags: ['Christmas', 'Family Recipe'], created_at: '2026-01-01' },
+      { id: '2', name: 'Shortbread', tags: ['christmas'], created_at: '2026-01-01' },
+      { id: '3', name: 'Pierogi', tags: ['Family Recipe'], created_at: '2026-01-01' },
+    ]
+    expect(names(filterRecipes(tagged, { ...NO_FILTERS, tags: ['Christmas'] }))).toEqual(['Shortbread', 'Turkey'])
+    expect(names(filterRecipes(tagged, { ...NO_FILTERS, tags: ['christmas', 'family recipe'] }))).toEqual(['Turkey'])
+    expect(names(filterRecipes(tagged, { ...NO_FILTERS, search: 'family' }))).toEqual(['Pierogi', 'Turkey'])
+    expect(activeFilterCount({ ...NO_FILTERS, tags: ['Christmas', 'Family Recipe'], veganOnly: true })).toBe(3)
+  })
 })

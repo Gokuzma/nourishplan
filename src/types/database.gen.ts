@@ -2433,6 +2433,8 @@ export type Database = {
           prep_ahead_kind: string | null
           needs_side: string | null
           side_kind: string | null
+          tags: string[]
+          diet_override: string | null
           servings: number
           source_url: string | null
           updated_at: string
@@ -2456,6 +2458,8 @@ export type Database = {
           prep_ahead_kind?: string | null
           needs_side?: string | null
           side_kind?: string | null
+          tags?: string[]
+          diet_override?: string | null
           servings?: number
           source_url?: string | null
           updated_at?: string
@@ -2478,6 +2482,8 @@ export type Database = {
           prep_ahead_kind?: string | null
           needs_side?: string | null
           side_kind?: string | null
+          tags?: string[]
+          diet_override?: string | null
           servings?: number
           source_url?: string | null
           updated_at?: string

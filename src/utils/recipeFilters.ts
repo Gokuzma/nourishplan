@@ -1,11 +1,16 @@
 // Search, filters and sorting for the Recipes page.
 
+import type { Diet } from '../types/database'
+import { recipeDiet } from './recipeDiet'
+
 export interface FilterableRecipe {
   id: string
   name: string
   notes?: string | null
   meal_types?: string[] | null
   freezer_friendly?: boolean | null
+  tags?: string[] | null
+  diet_override?: Diet | null
   created_at: string
 }
 
@@ -21,11 +26,17 @@ export interface RecipeFilters {
   favouritesOnly: boolean
   /** At least HIGH_PROTEIN_GRAMS of protein a serving. */
   highProteinOnly: boolean
+  /** Vegetarian or vegan, from the ingredients or the household's correction. */
+  vegetarianOnly: boolean
+  veganOnly: boolean
+  /** The household's own tags; a recipe must have all of them. */
+  tags: string[]
   sort: RecipeSort
 }
 
 export const NO_FILTERS: RecipeFilters = {
-  search: '', mealType: null, freezerOnly: false, favouritesOnly: false, highProteinOnly: false, sort: 'name',
+  search: '', mealType: null, freezerOnly: false, favouritesOnly: false, highProteinOnly: false,
+  vegetarianOnly: false, veganOnly: false, tags: [], sort: 'name',
 }
 
 export const HIGH_PROTEIN_GRAMS = 25
@@ -40,10 +51,17 @@ export interface RecipeFacts {
   ratings?: Map<string, number>
 }
 
-export function activeFilterCount(filters: RecipeFilters): number {
-  return [filters.search.trim() !== '', filters.mealType !== null, filters.freezerOnly, filters.favouritesOnly, filters.highProteinOnly]
-    .filter(Boolean).length
+/** The filters kept behind the Filters button: the cooking ones and the tags. */
+export function moreFilterCount(filters: RecipeFilters): number {
+  return [filters.vegetarianOnly, filters.veganOnly, filters.highProteinOnly, filters.freezerOnly].filter(Boolean).length + (filters.tags ?? []).length
 }
+
+export function activeFilterCount(filters: RecipeFilters): number {
+  return [filters.search.trim() !== '', filters.mealType !== null, filters.favouritesOnly].filter(Boolean).length + moreFilterCount(filters)
+}
+
+/** The same tag whatever its capitals or spaces. */
+export const tagKey = (tag: string) => tag.trim().toLowerCase()
 
 /**
  * The recipes that match, in the chosen order. A recipe with no meal types set
@@ -53,7 +71,7 @@ export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters:
   const words = filters.search.toLowerCase().split(/\s+/).filter(Boolean)
   const matches = recipes.filter(recipe => {
     if (words.length > 0) {
-      const text = [recipe.name, recipe.notes ?? '', ...(facts.ingredients?.get(recipe.id) ?? [])].join(' ').toLowerCase()
+      const text = [recipe.name, recipe.notes ?? '', ...(recipe.tags ?? []), ...(facts.ingredients?.get(recipe.id) ?? [])].join(' ').toLowerCase()
       if (!words.every(word => text.includes(word))) return false
     }
     if (filters.mealType) {
@@ -63,6 +81,16 @@ export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters:
     if (filters.freezerOnly && recipe.freezer_friendly !== true) return false
     if (filters.favouritesOnly && !((facts.ratings?.get(recipe.id) ?? 0) >= FAVOURITE_RATING)) return false
     if (filters.highProteinOnly && !((facts.macros?.get(recipe.id)?.protein ?? 0) >= HIGH_PROTEIN_GRAMS)) return false
+    if (filters.vegetarianOnly || filters.veganOnly) {
+      const diet = recipeDiet(recipe, facts.ingredients?.get(recipe.id))
+      if (filters.veganOnly && diet !== 'vegan') return false
+      if (filters.vegetarianOnly && diet !== 'vegan' && diet !== 'vegetarian') return false
+    }
+    const wanted = (filters.tags ?? []).map(tagKey)
+    if (wanted.length > 0) {
+      const has = new Set((recipe.tags ?? []).map(tagKey))
+      if (!wanted.every(tag => has.has(tag))) return false
+    }
     return true
   })
 

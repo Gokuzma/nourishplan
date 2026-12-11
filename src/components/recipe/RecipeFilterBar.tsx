@@ -1,12 +1,23 @@
+import { useEffect, useRef, useState } from 'react'
 import { RECIPE_TYPES } from '../../utils/recipeSupply'
-import { HIGH_PROTEIN_GRAMS, NO_FILTERS, activeFilterCount, type RecipeFilters, type RecipeSort } from '../../utils/recipeFilters'
+import { HIGH_PROTEIN_GRAMS, NO_FILTERS, activeFilterCount, moreFilterCount, tagKey, type RecipeFilters, type RecipeSort } from '../../utils/recipeFilters'
 
 interface RecipeFilterBarProps {
   filters: RecipeFilters
   onChange: (filters: RecipeFilters) => void
   shown: number
   total: number
+  /** The household's tags and how many recipes have each, most used first. */
+  tagCounts?: { tag: string; count: number }[]
 }
+
+type CookingFilter = 'vegetarianOnly' | 'veganOnly' | 'highProteinOnly' | 'freezerOnly'
+const COOKING: { key: CookingFilter; label: string }[] = [
+  { key: 'vegetarianOnly', label: 'Vegetarian' },
+  { key: 'veganOnly', label: 'Vegan' },
+  { key: 'highProteinOnly', label: `${HIGH_PROTEIN_GRAMS} g+ protein` },
+  { key: 'freezerOnly', label: 'Freezer-friendly' },
+]
 
 const SORTS: { value: RecipeSort; label: string }[] = [
   { value: 'name', label: 'Name' },
@@ -15,12 +26,26 @@ const SORTS: { value: RecipeSort; label: string }[] = [
   { value: 'calories', label: 'Fewest calories' },
 ]
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function FilterHeading({ children }: { children: React.ReactNode }) {
+  return <div className="mono mt-1 mb-1" style={{ fontSize: 9.5, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>{children}</div>
+}
+
+function FilterCheck({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
+  return (
+    <label className="flex items-center gap-2 text-sm py-1" style={{ color: 'var(--ink)', cursor: 'pointer' }}>
+      <input type="checkbox" checked={checked} onChange={onChange} />
+      <span>{children}</span>
+    </label>
+  )
+}
+
+function Chip({ active, onClick, children, expanded }: { active: boolean; onClick: () => void; children: React.ReactNode; expanded?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={active}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
       className="mono"
       style={{
         fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '6px 10px', cursor: 'pointer',
@@ -35,9 +60,32 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 /** Search box, filter chips and sort order for the Recipes page. */
-export function RecipeFilterBar({ filters, onChange, shown, total }: RecipeFilterBarProps) {
+export function RecipeFilterBar({ filters, onChange, shown, total, tagCounts = [] }: RecipeFilterBarProps) {
   const set = (patch: Partial<RecipeFilters>) => onChange({ ...filters, ...patch })
   const active = activeFilterCount(filters)
+  const more = moreFilterCount(filters)
+  const chosenTags = filters.tags ?? []
+  const hasTag = (tag: string) => chosenTags.some(chosen => tagKey(chosen) === tagKey(tag))
+  const toggleTag = (tag: string) => set({ tags: hasTag(tag) ? chosenTags.filter(chosen => tagKey(chosen) !== tagKey(tag)) : [...chosenTags, tag] })
+  // The one filter on, by name; more than one, how many
+  const onNames = [...COOKING.filter(item => filters[item.key]).map(item => item.label), ...chosenTags]
+  const buttonLabel = more === 0 ? 'Filters' : more === 1 ? `Filters: ${onNames[0]}` : `Filters (${more})`
+
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const closeOutside = (event: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(event.target as Node)) setOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
 
   return (
     <div className="py-3" data-testid="recipe-filters">
@@ -57,8 +105,50 @@ export function RecipeFilterBar({ filters, onChange, shown, total }: RecipeFilte
           </Chip>
         ))}
         <Chip active={filters.favouritesOnly} onClick={() => set({ favouritesOnly: !filters.favouritesOnly })}>Favourites</Chip>
-        <Chip active={filters.highProteinOnly} onClick={() => set({ highProteinOnly: !filters.highProteinOnly })}>{HIGH_PROTEIN_GRAMS} g+ protein</Chip>
-        <Chip active={filters.freezerOnly} onClick={() => set({ freezerOnly: !filters.freezerOnly })}>Freezer-friendly</Chip>
+        {/* Vegetarian, vegan, protein, freezer and the household's tags, kept in one list */}
+        <div ref={boxRef} style={{ position: 'relative' }}>
+          <Chip active={more > 0} onClick={() => setOpen(isOpen => !isOpen)} expanded={open}>{buttonLabel} ▾</Chip>
+          {open && (
+            <div
+              role="dialog"
+              aria-label="Filters"
+              data-testid="recipe-more-filters"
+              style={{
+                position: 'absolute', top: 'calc(100% + 4px)', left: 0, zIndex: 30, minWidth: 240, maxWidth: 'min(320px, 85vw)',
+                background: 'var(--paper)', border: '1px solid var(--rule-c)', padding: '10px 12px', boxShadow: '0 6px 18px rgba(0,0,0,0.18)',
+              }}
+            >
+              <FilterHeading>Cooking</FilterHeading>
+              {COOKING.map(item => (
+                <FilterCheck key={item.key} checked={filters[item.key]} onChange={() => set({ [item.key]: !filters[item.key] })}>{item.label}</FilterCheck>
+              ))}
+              <FilterHeading>Tags</FilterHeading>
+              {tagCounts.length === 0 ? (
+                <p className="text-xs" style={{ color: 'var(--ink-dim)' }}>No tags yet. Add them on a recipe's page.</p>
+              ) : (
+                <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+                  {tagCounts.map(({ tag, count }) => (
+                    <FilterCheck key={tagKey(tag)} checked={hasTag(tag)} onChange={() => toggleTag(tag)}>{tag} <span style={{ color: 'var(--ink-soft)' }}>({count})</span></FilterCheck>
+                  ))}
+                </div>
+              )}
+              <div className="flex justify-between mt-2">
+                <button
+                  type="button"
+                  className="text-xs underline"
+                  disabled={more === 0}
+                  onClick={() => set({ vegetarianOnly: false, veganOnly: false, highProteinOnly: false, freezerOnly: false, tags: [] })}
+                  style={{ background: 'none', border: 0, cursor: more === 0 ? 'default' : 'pointer', color: 'var(--ink-dim)', opacity: more === 0 ? 0.5 : 1 }}
+                >
+                  Clear
+                </button>
+                <button type="button" className="text-xs underline" onClick={() => setOpen(false)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'var(--ink)' }}>
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
       <div className="flex items-center justify-between gap-3 mt-2">
         <span className="mono" style={{ fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }} role="status">

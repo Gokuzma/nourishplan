@@ -83,6 +83,7 @@ export interface RecipeStep {
 
 export type SideNeed = 'none' | 'carb' | 'veggie' | 'both'
 export type SideKind = 'carb' | 'veggie'
+export type Diet = 'vegan' | 'vegetarian' | 'neither'
 
 export interface Recipe {
   id: string
@@ -108,6 +109,10 @@ export interface Recipe {
   needs_side?: SideNeed | null
   /** What a side recipe is, for the planner to pick one; null = not picked automatically. */
   side_kind?: SideKind | null
+  /** The household's own tags, for finding recipes (migration 136). */
+  tags?: string[]
+  /** A correction to the vegetarian/vegan worked out from the ingredients; null = as worked out. */
+  diet_override?: Diet | null
   deleted_at: string | null
   created_at: string
   updated_at: string

@@ -13,7 +13,8 @@ import { RecipeHelperPanel } from '../components/recipe/RecipeHelperPanel'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
 import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
-import { NO_FILTERS, filterRecipes, type RecipeFilters } from '../utils/recipeFilters'
+import { NO_FILTERS, filterRecipes, tagKey, type RecipeFilters } from '../utils/recipeFilters'
+import { DIET_LABEL, recipeDiet } from '../utils/recipeDiet'
 import { postSystemNote } from '../utils/systemNote'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -117,6 +118,19 @@ export function RecipesPage() {
       // The confirmation stays open and says so (see below): a failed delete is never silent
     }
   }
+
+  // The household's tags, most used first; one entry per tag whatever its capitals
+  const tagCounts = useMemo(() => {
+    const byKey = new Map<string, { tag: string; count: number }>()
+    for (const recipe of recipes ?? []) {
+      for (const tag of new Set((recipe.tags ?? []).map(tagKey))) {
+        const original = (recipe.tags ?? []).find(t => tagKey(t) === tag) ?? tag
+        const entry = byKey.get(tag) ?? { tag: original.trim(), count: 0 }
+        byKey.set(tag, { ...entry, count: entry.count + 1 })
+      }
+    }
+    return [...byKey.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
+  }, [recipes])
 
   // Mains not yet marked with what they need on the side
   const sidesToCheck = (recipes ?? []).filter(recipe =>
@@ -233,7 +247,7 @@ export function RecipesPage() {
         </div>
       ) : (
         <div role="list" className="mt-1">
-          <RecipeFilterBar filters={filters} onChange={setFilters} shown={shownRecipes.length} total={recipes.length} />
+          <RecipeFilterBar filters={filters} onChange={setFilters} shown={shownRecipes.length} total={recipes.length} tagCounts={tagCounts} />
           <Rule variant="soft" />
           {shownRecipes.length === 0 && (
             <p className="serif-italic py-8 text-center" style={{ fontSize: 15, color: 'var(--ink-dim)' }}>
@@ -266,8 +280,17 @@ export function RecipesPage() {
                       const rating = facts.ratings?.get(recipe.id)
                       return rating ? ` · ★ ${rating.toFixed(1)}` : ''
                     })()}
+                    {(() => {
+                      const diet = recipeDiet(recipe, facts.ingredients?.get(recipe.id))
+                      return diet && diet !== 'neither' ? ` · ${DIET_LABEL[diet]}` : ''
+                    })()}
                     {' '}· created {relativeTime(recipe.created_at)}
                   </p>
+                  {(recipe.tags ?? []).length > 0 && (
+                    <div className="flex gap-1 flex-wrap mt-1" data-testid="recipe-tags">
+                      {(recipe.tags ?? []).map(tag => <span key={tagKey(tag)} className="chip">{tag}</span>)}
+                    </div>
+                  )}
                   {recipe.notes && (
                     <p className="text-xs mt-1 truncate" style={{ color: 'var(--ink-soft)' }}>{recipe.notes}</p>
                   )}
