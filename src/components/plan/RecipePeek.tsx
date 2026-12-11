@@ -239,6 +239,14 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
   }
 
+  // A saved change shows at once: the plan's copy of the slot is updated before it is read again
+  // from the server, which can take a few seconds
+  function showSaved(slotId: string, updates: Record<string, unknown>) {
+    queryClient.setQueriesData<{ id: string }[]>({ queryKey: ['meal-plan-slots'] }, rows =>
+      Array.isArray(rows) ? rows.map(row => (row.id === slotId ? { ...row, ...updates } : row)) : rows,
+    )
+  }
+
   // Servings to make, set by hand for this meal only: kept while the slot has this meal
   const servingsSet = slot && Number(slot.cook_servings) > 0 && !!slot.meal_id && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null
   const [servingsText, setServingsText] = useState('')
@@ -249,15 +257,17 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     if (!slot) return
     setSavingServings(true)
     setServingsError(null)
+    const updates = next === null ? { cook_servings: null, cook_servings_meal_id: null } : { cook_servings: next, cook_servings_meal_id: slot.meal_id ?? null }
     const { error } = await supabase
       .from('meal_plan_slots')
-      .update(next === null ? { cook_servings: null, cook_servings_meal_id: null } : { cook_servings: next, cook_servings_meal_id: slot.meal_id ?? null })
+      .update(updates)
       .eq('id', slot.id)
     setSavingServings(false)
     if (error) {
       setServingsError('That could not be saved. Try again.')
       return
     }
+    showSaved(slot.id, updates)
     setEditingServings(false)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
     queryClient.invalidateQueries({ queryKey: ['grocery'] })
@@ -279,18 +289,21 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     const empty = Object.keys(kept).length === 0
     setSavingPerson(true)
     setPersonError(null)
+    const updates = empty ? { member_servings: null, member_servings_meal_id: null } : { member_servings: kept, member_servings_meal_id: group.mealId ?? null }
     const { error } = await supabase
       .from('meal_plan_slots')
-      .update(empty ? { member_servings: null, member_servings_meal_id: null } : { member_servings: kept, member_servings_meal_id: group.mealId ?? null })
+      .update(updates)
       .eq('id', group.slotId)
     if (!error && servingsSet !== null && slot) {
       await supabase.from('meal_plan_slots').update({ cook_servings: null, cook_servings_meal_id: null }).eq('id', slot.id)
+      showSaved(slot.id, { cook_servings: null, cook_servings_meal_id: null })
     }
     setSavingPerson(false)
     if (error) {
       setPersonError('That could not be saved. Try again.')
       return
     }
+    showSaved(group.slotId, updates)
     setEditingPerson(null)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
     queryClient.invalidateQueries({ queryKey: ['grocery'] })
