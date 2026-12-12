@@ -146,6 +146,30 @@ export function thawNotices(
 }
 
 /** "600 g" or "1.2 kg"; empty when the recipe gave no weight. */
+/**
+ * How much of a frozen item to move to the fridge for meals that need `grams`
+ * of it: `null` moves the whole item (its weight is not known, or the meals
+ * need nearly all of it, 90% or more); otherwise the amount to move and the
+ * amount left in the freezer, both in the item's own unit.
+ */
+export function thawSplit(
+  item: { quantity_remaining: number; unit?: string | null; unit_size?: number | null; unit_size_unit?: string | null },
+  grams: number,
+): { move: number; keep: number } | null {
+  const quantity = Number(item.quantity_remaining)
+  const perUnit = item.unit === 'g' ? 1
+    : item.unit === 'kg' ? 1000
+    : item.unit === 'units' && item.unit_size_unit === 'g' && Number(item.unit_size) > 0 ? Number(item.unit_size)
+    : null
+  if (perUnit === null || !(grams > 0) || !(quantity > 0)) return null
+  if (grams >= quantity * perUnit * 0.9) return null
+  const decimals = item.unit === 'g' ? 0 : item.unit === 'kg' ? 3 : 2
+  const factor = 10 ** decimals
+  const move = Math.round((grams / perUnit) * factor) / factor
+  if (!(move > 0)) return null
+  return { move, keep: Math.round((quantity - move) * factor) / factor }
+}
+
 export function thawAmount(grams: number): string {
   if (!(grams > 0)) return ''
   return grams >= 1000 ? `${Math.round(grams / 100) / 10} kg` : `${Math.round(grams / 10) * 10} g`

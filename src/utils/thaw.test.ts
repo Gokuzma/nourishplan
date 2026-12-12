@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { thawAmount, thawNotices } from './thaw'
+import { thawAmount, thawNotices, thawSplit } from './thaw'
 
 const slot = (day_index: number, recipeId: string, name: string, over: object = {}) => ({
   id: `slot-${day_index}-${recipeId}`,
@@ -74,5 +74,20 @@ describe('thawNotices', () => {
   it('skips a meal that is leftovers of another', () => {
     const leftovers = [slot(1, 'r1', 'Tacos', { fill_source: 'leftover' })]
     expect(thawNotices(leftovers, ingredients, freezer, 1, '2026-11-30')).toEqual([])
+  })
+})
+
+describe('thawSplit', () => {
+  it('moves part of a bag when the meals need less than 90% of it', () => {
+    expect(thawSplit({ quantity_remaining: 700, unit: 'g' }, 350)).toEqual({ move: 350, keep: 350 })
+    expect(thawSplit({ quantity_remaining: 0.7, unit: 'kg' }, 350)).toEqual({ move: 0.35, keep: 0.35 })
+    expect(thawSplit({ quantity_remaining: 2, unit: 'units', unit_size: 500, unit_size_unit: 'g' }, 500)).toEqual({ move: 1, keep: 1 })
+  })
+
+  it('moves the whole item when the meals need nearly all of it or its weight is unknown', () => {
+    expect(thawSplit({ quantity_remaining: 1, unit: 'units', unit_size: 582, unit_size_unit: 'g' }, 560)).toBeNull()
+    expect(thawSplit({ quantity_remaining: 0.35, unit: 'kg' }, 400)).toBeNull()
+    expect(thawSplit({ quantity_remaining: 3, unit: 'units' }, 300)).toBeNull()
+    expect(thawSplit({ quantity_remaining: 700, unit: 'g' }, 0)).toBeNull()
   })
 })

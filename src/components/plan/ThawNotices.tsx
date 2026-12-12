@@ -5,7 +5,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
-import { thawAmount, thawNotices, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
+import { thawAmount, thawNotices, thawSplit, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
@@ -28,8 +28,10 @@ interface ThawNoticesProps {
 /**
  * "Take out of the freezer" on the Today page: the frozen meat and fish that
  * the meals of the next two days need, each with how much and the meal it is
- * for. "Done" ends a notice for the whole household; so does moving the item to the fridge in
- * the Inventory.
+ * for. "Done" asks whether to move what was taken out to the fridge in the
+ * Inventory (the amount the meals need, or all of it), then ends the notice
+ * for the whole household; moving the item to the fridge in the Inventory
+ * ends it too.
  */
 const DONE_KEY = 'thaw-done'
 
@@ -51,6 +53,10 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
   // Notices marked done, as "<week>:<inventory item>:<day of the meal>"
   const [done, setDone] = useState<string[]>(readDone)
   const shared = useDoneMarks('thaw:')
+  // The notice whose Done was tapped: asking whether to move it to the fridge
+  const [asking, setAsking] = useState<string | null>(null)
+  const [moving, setMoving] = useState(false)
+  const [moveError, setMoveError] = useState<string | null>(null)
 
   const recipeIds = useMemo(
     () => [...new Set(
@@ -109,6 +115,55 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
     }
   }
 
+  // Moves `move` of the item to the fridge (all of it when null): a part is a
+  // new fridge row with the same food, and the freezer row keeps the rest.
+  async function moveToFridge(itemId: string, split: { move: number; keep: number } | null): Promise<boolean> {
+    const item = inventory.find(candidate => candidate.id === itemId)
+    if (!item) return false
+    if (split === null) {
+      const { error } = await supabase.from('inventory_items').update({ storage_location: 'fridge' }).eq('id', itemId)
+      if (error) return false
+    } else {
+      const { id: _id, created_at: _created, updated_at: _updated, ...copy } = item
+      const total = Number(item.quantity_remaining)
+      const { error: insertError } = await supabase.from('inventory_items').insert({
+        ...copy,
+        added_by: session?.user.id ?? item.added_by,
+        quantity_remaining: split.move,
+        storage_location: 'fridge',
+        serving_micronutrients: item.serving_micronutrients ?? {},
+        purchase_price: item.purchase_price != null && total > 0
+          ? Math.round((item.purchase_price * split.move / total) * 100) / 100
+          : null,
+      })
+      if (insertError) return false
+      const { error: updateError } = await supabase.from('inventory_items').update({
+        quantity_remaining: split.keep,
+        purchase_price: item.purchase_price != null && total > 0
+          ? Math.round((item.purchase_price * split.keep / total) * 100) / 100
+          : null,
+      }).eq('id', itemId)
+      if (updateError) return false
+    }
+    await queryClient.invalidateQueries({ queryKey: ['inventory', membership?.household_id] })
+    return true
+  }
+
+  async function answer(key: string, itemId: string, itemName: string, mealName: string, split: { move: number; keep: number } | null | 'stay') {
+    setMoveError(null)
+    if (split !== 'stay') {
+      setMoving(true)
+      const moved = await moveToFridge(itemId, split)
+      setMoving(false)
+      if (!moved) {
+        setMoveError('Could not move it. Try again, or move it in Inventory.')
+        return
+      }
+    }
+    setAsking(null)
+    markDone(key, itemName, mealName)
+  }
+
   if (notices.length === 0) return null
 
   return (
@@ -118,6 +173,9 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
       <div className="py-2">
         {notices.map(notice => {
           const amount = thawAmount(notice.grams)
+          const key = `${weekStart}:${notice.item.id}:${notice.dayIndex}`
+          const stock = inventory.find(candidate => candidate.id === notice.item.id)
+          const split = stock ? thawSplit(stock, notice.grams) : null
           return (
             <div key={notice.item.id} style={{ padding: '6px 0' }}>
               <div style={{ fontSize: 14 }}>
@@ -129,14 +187,37 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                className="btn btn-sm mt-1"
-                onClick={() => markDone(`${weekStart}:${notice.item.id}:${notice.dayIndex}`, notice.item.food_name, notice.meal)}
-                aria-label={`${notice.item.food_name} is taken out`}
-              >
-                Done
-              </button>
+              {asking === key ? (
+                <div data-testid="thaw-move-ask" className="mt-1">
+                  <div style={{ fontSize: 13 }}>Move it to the fridge in Inventory?</div>
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    {split && amount && (
+                      <button type="button" className="btn btn-sm" disabled={moving}
+                        onClick={() => answer(key, notice.item.id, notice.item.food_name, notice.meal, split)}>
+                        Move {amount}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-sm" disabled={moving}
+                      onClick={() => answer(key, notice.item.id, notice.item.food_name, notice.meal, null)}>
+                      {split ? 'Move all of it' : 'Move to the fridge'}
+                    </button>
+                    <button type="button" className="btn btn-sm" disabled={moving}
+                      onClick={() => answer(key, notice.item.id, notice.item.food_name, notice.meal, 'stay')}>
+                      Leave it
+                    </button>
+                  </div>
+                  {moveError && <div role="alert" style={{ fontSize: 12, color: 'var(--tomato)' }}>{moveError}</div>}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-sm mt-1"
+                  onClick={() => { setMoveError(null); setAsking(key) }}
+                  aria-label={`${notice.item.food_name} is taken out`}
+                >
+                  Done
+                </button>
+              )}
             </div>
           )
         })}
