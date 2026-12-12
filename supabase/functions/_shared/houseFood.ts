@@ -3,7 +3,7 @@
 // planner, the slot picker on the Plan page and the plan chat all describe
 // such an item, and the meal that stands for it on the plan, through here.
 
-import { readyMealServings } from "./eatSlotFill.ts";
+import { readyMealServings, stillUsable } from "./eatSlotFill.ts";
 
 export interface HouseFoodRow {
   id: string;
@@ -13,6 +13,7 @@ export interface HouseFoodRow {
   storage_location: string;
   is_leftover?: boolean | null;
   expires_at: string | null;
+  use_up?: boolean | null;
   removed_at?: string | null;
   eat_as_is?: boolean | null;
   is_ready_meal?: boolean | null;
@@ -81,7 +82,8 @@ export function readyMealItemRow(
 }
 
 // The ready meals and snacks in the house that can be put on a slot: not
-// removed, some left, not leftovers, not past their date. `today` is YYYY-MM-DD.
+// removed, some left, not leftovers, not past their date (unless marked "use
+// this up"). `today` is YYYY-MM-DD.
 export function houseFoods(rows: HouseFoodRow[], today: string): HouseFood[] {
   return rows
     .filter((i) =>
@@ -89,7 +91,7 @@ export function houseFoods(rows: HouseFoodRow[], today: string): HouseFood[] {
       Number(i.quantity_remaining) > 0 &&
       !i.is_leftover &&
       (i.is_ready_meal === true || isSnackItem(i)) &&
-      (!i.expires_at || i.expires_at >= today)
+      stillUsable(i, today)
     )
     .map((i) => {
       const quantity = Math.round(Number(i.quantity_remaining) * 100) / 100;

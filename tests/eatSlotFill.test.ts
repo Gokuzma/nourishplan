@@ -164,6 +164,12 @@ describe('fillEatSlots dates', () => {
     const past = fillEatSlots([slot(0, 'Lunch', 'consume', 'r-x')], [beefRice], DAYS, safe, dates, '2026-11-18')
     expect(past.fills.get('0|Lunch')?.fill_source).toBe('make_ahead')
   })
+
+  it('places a ready meal past its date when it is marked "use this up"', () => {
+    const checked: ReadyMealInput = { ...beefRice, storage_location: 'fridge', expires_at: '2026-11-17', use_up: true }
+    const r = fillEatSlots([slot(4, 'Lunch', 'consume', 'r-x')], [checked], DAYS, safe, dates, '2026-11-16')
+    expect(r.fills.get('4|Lunch')?.fill_source).toBe('ready_meal')
+  })
 })
 
 describe('readyMealServings per unit', () => {

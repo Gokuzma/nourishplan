@@ -188,7 +188,7 @@ serve(async (req) => {
         .limit(HISTORY_ROWS),
       adminClient
         .from("inventory_items")
-        .select("id, food_name, quantity_remaining, unit, unit_size, unit_size_unit, storage_location, is_leftover, expires_at, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
+        .select("id, food_name, quantity_remaining, unit, unit_size, unit_size_unit, storage_location, is_leftover, expires_at, use_up, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
         .eq("household_id", body.householdId)
         .is("removed_at", null)
         .neq("storage_location", "household"), // household supplies are not food

@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { isCurrentlyPregnant, isPregnancyUnsafe, pregnancyAllowedFor, pregnancyAvoidRule } from "../_shared/pregnancySafety.ts";
-import { fillEatSlots, readyMealServings, slotKey as fillSlotKey } from "../_shared/eatSlotFill.ts";
+import { fillEatSlots, readyMealServings, slotKey as fillSlotKey, stillUsable } from "../_shared/eatSlotFill.ts";
 import { isSnackItem, readyMealItemRow, readyMealSlotsFor } from "../_shared/houseFood.ts";
 import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
@@ -868,8 +868,8 @@ serve(async (req) => {
       // Items the household marked "use this up" count as expiring, whatever
       // their date and whichever way the week leans: marking one is a request.
       const markedUseUp = inventory
-        .filter((i) => i.use_up === true && i.eat_as_is !== true && !i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
-        .map((i) => `${sanitizeString(i.food_name)} (the household wants this used up)`);
+        .filter((i) => i.use_up === true && i.eat_as_is !== true && !i.is_leftover)
+        .map((i) => `${sanitizeString(i.food_name)} (the household wants this used up${i.expires_at && i.expires_at < todayStr ? "; past its best-before date but checked and still good" : ""})`);
       const expiringSoonNames = [
         ...markedUseUp,
         ...(!sendPantry ? [] : inventory
@@ -1383,7 +1383,7 @@ serve(async (req) => {
       // The same for items the household marked "use this up": recipes that use
       // one are always among the candidates, so the model can place them.
       const useUpNames = inventory
-        .filter((i) => i.use_up === true && !i.is_leftover && (!i.expires_at || i.expires_at >= todayStr))
+        .filter((i) => i.use_up === true && !i.is_leftover)
         .map((i) => sanitizeString(i.food_name).toLowerCase());
       if (useUpNames.length > 0) {
         const usable = recipeEnriched
@@ -2068,7 +2068,7 @@ serve(async (req) => {
       // Snacks in the house that are eaten as they are (granola bars, cheese
       // strings) are offered to the Snacks slot the way ready meals are offered
       // to lunch and dinner.
-      const readyMealRows = inventory.filter((i) => (i.is_ready_meal || isSnackItem(i)) && (!i.expires_at || i.expires_at >= todayStr));
+      const readyMealRows = inventory.filter((i) => (i.is_ready_meal || isSnackItem(i)) && stillUsable(i, todayStr));
       const readyMealInputs = readyMealRows.map((i) => ({
         id: i.id,
         name: i.food_name,
@@ -2076,6 +2076,7 @@ serve(async (req) => {
         slots: readyMealSlotsFor(i),
         servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
         expires_at: i.expires_at,
+        use_up: i.use_up,
       }));
       // Unsafe = pregnancy banned term, allergen or won't-eat in the name.
       const isUnsafeReadyMealName = (name: string) =>

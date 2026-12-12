@@ -107,4 +107,12 @@ describe('houseFoods', () => {
     ]
     expect(houseFoods(rows, TODAY).map(food => food.id)).toEqual(['today'])
   })
+
+  it('keeps an item past its date when it is marked "use this up"', () => {
+    const rows = [
+      row({ id: 'expired', eat_as_is: true, expires_at: '2026-11-30' }),
+      row({ id: 'checked', eat_as_is: true, expires_at: '2026-11-30', use_up: true }),
+    ]
+    expect(houseFoods(rows, TODAY).map(food => food.id)).toEqual(['checked'])
+  })
 })

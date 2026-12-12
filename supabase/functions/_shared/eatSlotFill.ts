@@ -31,6 +31,14 @@ export interface ReadyMealInput {
   slots: string[];
   servings: number;
   expires_at: string | null;
+  use_up?: boolean | null;
+}
+
+// Still fine to plan with on `day` (YYYY-MM-DD): no date, not yet past it, or
+// marked "use this up". A best-before date is not a spoil date, and marking an
+// item past its date says the household checked it and it is still good.
+export function stillUsable(item: { expires_at: string | null; use_up?: boolean | null }, day: string): boolean {
+  return item.use_up === true || !item.expires_at || item.expires_at >= day;
 }
 
 export interface SlotFill {
@@ -104,7 +112,7 @@ export function fillEatSlots(
     const slotDate = slotDates?.[slot.day_index];
     if (slotDate && today && slotDate < today) return null;
     const candidates = readyMeals.filter((m) =>
-      (!slotDate || !m.expires_at || m.expires_at >= slotDate) &&
+      (!slotDate || stillUsable(m, slotDate)) &&
       m.slots.includes(slot.slot_name) &&
       m.servings - (readyMealServingsUsed.get(m.id) ?? 0) >= needed &&
       !isUnsafe(m.name)
