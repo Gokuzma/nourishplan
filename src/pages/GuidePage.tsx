@@ -206,7 +206,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'On a meal\'s "Suggest alternative" list each recipe shows what a serving costs; tick "Cheaper only" to see just the ones that cost less than the meal you have.',
       'On a recipe page, "Suggest changes" offers ways to cook it with what is in the house, or to make it cheaper. They are suggestions; the recipe is not changed.',
       'Eating out? On a day your schedule marks you away for a meal, the Plan page offers "Away for dinner? Add what you will have". It counts towards your day, you are left out of the meal cooked at home, and nothing is bought for it.',
-      'Something about to go off? Open it in Inventory and tap "Use this up". The next plan favours recipes that use it.',
+      'Something about to go off? Open it in Inventory and tap "Use this up". The next plan favours recipes that use it. Past its best-before date but still good? Mark it "Use this up" and the plan still counts it; anything past its date and not marked is left out.',
       'Want to talk a change through? "Talk it through" on the Plan page lets you ask for changes in your own words. It suggests specific swaps, and nothing changes until you accept one.',
       'Want a favourite on a certain night? Put it in the slot and lock it before you generate; the planner builds the rest of the week around it.',
       'Sides: on the Recipes page tap "Which meals need a side" and say what each main needs alongside it: nothing, a carb (rice, potatoes, bread), a veggie, or both. Each comes with a guess; change any that are wrong and save. A recipe page has the same setting under "Needs a side", and a side recipe says there whether it is a carb or a veggie.',
