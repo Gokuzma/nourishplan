@@ -358,6 +358,26 @@ serve(async (req) => {
       );
     }
 
+    // A plan still being made for this week is followed, not started again:
+    // two runs at once write over each other's meals. A run older than the
+    // platform's 150 s limit is over, whatever its row says.
+    const { data: runningJob } = await adminClient
+      .from("plan_generations")
+      .select("id")
+      .eq("plan_id", planId)
+      .eq("kind", "plan")
+      .eq("status", "running")
+      .gt("created_at", new Date(Date.now() - 160 * 1000).toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (runningJob) {
+      return new Response(
+        JSON.stringify({ success: true, jobId: runningJob.id, alreadyRunning: true }),
+        { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
+      );
+    }
+
     // Create job row
     const { data: jobRow, error: jobError } = await adminClient
       .from("plan_generations")
@@ -398,6 +418,13 @@ serve(async (req) => {
     const ASSIGN_RETRY_ABORT_AT_MS = 105000;
     const msUntil = (at: number) => at - (Date.now() - startTime);
     const startTime = Date.now();
+    // Where the time goes: each stage's second, written to the job row as it is
+    // reached, so a run the platform cuts off still shows where it was.
+    const stages: [string, number][] = [];
+    const markStage = async (name: string) => {
+      stages.push([name, Math.round((Date.now() - startTime) / 100) / 10]);
+      await adminClient.from("plan_generations").update({ constraint_snapshot: { _stages: stages } }).eq("id", jobId);
+    };
     function hasTimeLeft(): boolean {
       return Date.now() - startTime < WALL_CLOCK_BUDGET_MS;
     }
@@ -1270,6 +1297,7 @@ serve(async (req) => {
         meal_types: r.meal_types,
       }));
 
+      await markStage("setup");
       // Pass 1 — Shortlist (Haiku)
       let shortlistedIds: string[] = recipes.map((r) => r.id);
 
@@ -1443,6 +1471,7 @@ serve(async (req) => {
       const assignModel =
         memberCount <= 2 && !hasActiveRestrictions ? SMALL_MODEL : LARGE_MODEL;
 
+      await markStage("shortlist");
       // Pass 2 — Assign
       if (hasTimeLeft() && shortlistedRecipes.length > 0 && slotsToFill.length > 0) {
         passCount++;
@@ -1573,6 +1602,7 @@ serve(async (req) => {
         }
       }
 
+      await markStage("assign");
       // Pregnancy safety review. Unsafe recipes by the rules were never offered;
       // the recipes chosen for the week are checked once more by the model, and
       // any it names are swapped out by the pregnancy filter below. Only the
@@ -1619,6 +1649,7 @@ serve(async (req) => {
         }
       }
 
+      await markStage("review");
       // Passes 3-5 — Verify and Correct, while violations remain
       for (let pass = 3; pass <= 5; pass++) {
         if (!hasTimeLeft()) {
@@ -1918,6 +1949,7 @@ serve(async (req) => {
         }
       }
 
+      await markStage("corrections");
       // ── Hard slot-matching guardrail (deterministic) ─────────────────────────
       // Pass 2 only *prefers* slot-appropriate recipes and the model does not
       // reliably honor it (observed: a Dinner-only recipe placed at Breakfast even
@@ -2225,6 +2257,7 @@ serve(async (req) => {
       };
       const weekMealsFor = (recipeIdByKey: Map<string, string | null>): CostedMeal[] => weekFor(recipeIdByKey).meals;
 
+      await markStage("guardrails");
       // ── Budget fit (deterministic) ──────────────────────────────────────────
       // The model does not reliably keep the week inside the budget, so swap in
       // cheaper meals one at a time (biggest saving first) until the week fits.
@@ -2368,6 +2401,7 @@ serve(async (req) => {
         }
       }
 
+      await markStage("budget-protein");
       // ── Only what we have (deterministic) ───────────────────────────────────
       // Each candidate is covered by the house on its own; together they may
       // not be (two meals counting the same chicken). Swap meals for others the
@@ -2436,6 +2470,7 @@ serve(async (req) => {
         console.log(`[generate-plan] only what we have: ${stockSwapCount} swap(s), ${stockEmptied.length} slot(s) left empty`);
       }
 
+      await markStage("only-what-we-have");
       // ── Same-day guardrail (deterministic) ──────────────────────────────────
       // A recipe is not two meals of one day ("the same thing lunch, dinner and
       // the next lunch"). Dinner keeps it; the other meal gets the least-used
@@ -2485,6 +2520,7 @@ serve(async (req) => {
         if (sameDayRepairs > 0) console.log(`[generate-plan] same-day guardrail swapped ${sameDayRepairs} meal(s)`);
       }
 
+      await markStage("same-day");
       // The week as it stands before the fill rewrites any slots; the snapshot's
       // figures are computed from this, with the same function the fit used.
       const finalRecipeIdByKey = new Map<string, string | null>(
@@ -2731,6 +2767,7 @@ serve(async (req) => {
       );
       const weekMeals = finalWeek.meals;
 
+      await markStage("saved");
       // ── Sides ───────────────────────────────────────────────────────────────
       // A main marked as needing a carb, a veggie or both gets a side recipe of
       // that kind on each slot this run planned (the slot's old additions were
@@ -2852,8 +2889,10 @@ serve(async (req) => {
       const estimatedToBuy = Math.round((buyCost([...weekMeals, ...sideMeals], stock) + ownItemsCost) * 100) / 100;
       const fullIngredientCost = Math.round(buyCost([...weekMeals, ...sideMeals], buildStock([])) * 100) / 100;
 
+      stages.push(["done", Math.round((Date.now() - startTime) / 100) / 10]);
       constraintSnapshotSummary = {
         ...constraintSnapshotSummary,
+        _stages: stages,
         budget: {
           weekly: weeklyBudget > 0 ? weeklyBudget : null,
           lockedToBuy: Math.round(lockedBuyCost * 100) / 100,

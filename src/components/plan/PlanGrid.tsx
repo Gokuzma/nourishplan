@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo, useCallback, useEffect } from 'react'
+import { Fragment, useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import {
   DndContext,
@@ -423,6 +423,7 @@ export function PlanGrid({
   useEffect(() => {
     if (activeJob?.status === 'done' || activeJob?.status === 'partial' || activeJob?.status === 'timeout' || activeJob?.status === 'error') {
       queryClient.invalidateQueries({ queryKey: ['meal-plan-slots', planId] })
+      queryClient.invalidateQueries({ queryKey: ['plan-generation'] })
       if (activeJob.status === 'error') {
         setGenerationError('Plan generation failed. Try again.')
       }
@@ -434,6 +435,19 @@ export function PlanGrid({
   // status, leaving the row stuck in 'running' and the progress bar spinning
   // forever. Fail it once it exceeds the wall-clock budget with margin.
   const MAX_GENERATION_MS = 5 * 60 * 1000
+  // A plan still being made (the app was reloaded or put away mid-run) is
+  // followed again, so the page shows its progress instead of a Generate
+  // button that would start a second run.
+  const followedJobIds = useRef(new Set<string>())
+  useEffect(() => {
+    if (activeJobId) followedJobIds.current.add(activeJobId)
+  }, [activeJobId])
+  useEffect(() => {
+    if (activeJobId || latestGeneration?.status !== 'running') return
+    if (followedJobIds.current.has(latestGeneration.id)) return
+    if (Date.now() - new Date(latestGeneration.created_at).getTime() > 160 * 1000) return
+    setActiveJobId(latestGeneration.id)
+  }, [activeJobId, latestGeneration?.status, latestGeneration?.created_at, latestGeneration?.id])
   useEffect(() => {
     if (activeJob?.status !== 'running' || !activeJob.created_at) return
     const age = Date.now() - new Date(activeJob.created_at).getTime()
