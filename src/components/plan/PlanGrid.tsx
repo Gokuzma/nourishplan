@@ -1350,9 +1350,9 @@ export function PlanGrid({
               const { data, error } = await supabase.functions.invoke('create-recipe-from-suggestion', {
                 body: { name: suggestion.name, description: suggestion.description },
               })
-              if (error || !data?.success) return
+              if (error || !data?.success) return false
               queryClient.invalidateQueries({ queryKey: ['recipes'] })
-              navigate(`/recipes/${data.recipeId}`)
+              return true
             }}
           />
         </div>
