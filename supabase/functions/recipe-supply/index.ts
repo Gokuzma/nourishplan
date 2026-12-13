@@ -218,7 +218,12 @@ serve(async (req) => {
       // support a dish. Each request features its own foods (see pantryPick).
       const pantry = ((pantryRes.data ?? []) as { food_name: string; expires_at: string | null; storage_location: string | null; is_leftover: boolean; is_ready_meal: boolean }[])
         .filter((item) => !item.is_leftover && !item.is_ready_meal);
-      const pantryGroups = groupPantry(pantry, new Date().toISOString().slice(0, 10));
+      // Off: no food leads for being due soon; the whole house is drawn on evenly
+      const useSoonFirst = payload.useSoonFirst !== false;
+      const sortedPantry = groupPantry(pantry, new Date().toISOString().slice(0, 10));
+      const pantryGroups = useSoonFirst
+        ? sortedPantry
+        : { ...sortedPantry, useSoon: [], mains: [...sortedPantry.useSoon, ...sortedPantry.mains] };
       const pantryNames = [...pantryGroups.useSoon, ...pantryGroups.mains];
       const requestCount = Math.ceil(count / RECIPES_PER_CALL);
       const featured = featuresPerRequest(pantryGroups, requestCount, RECIPES_PER_CALL + 1);
@@ -231,7 +236,7 @@ serve(async (req) => {
             ? `Sauces and seasonings in the cupboard, to use only where they suit the dish (never the star, never in the dish name): ${shuffled(pantryGroups.flavourings).slice(0, 30).join(", ")}.`
             : "",
           mine.length
-            ? `Build each recipe around one or two of these foods from the house that suit the meal (the first ones are due soonest): ${mine.join(", ")}. Fill out the dish from the rest of the house where you can, so little extra shopping is needed.`
+            ? `Build each recipe around one or two of these foods from the house that suit the meal${useSoonFirst && pantryGroups.useSoon.some((food) => mine.includes(food)) ? " (the first ones are due soonest, so use them)" : ""}: ${mine.join(", ")}. Fill out the dish from the rest of the house where you can, so little extra shopping is needed.`
             : "Build each recipe mainly from the food in the house, so little extra shopping is needed.",
           others.length ? `Other suggestions are already built around ${others.join(", ")}: do not make those the main part of yours.` : "",
           "Name dishes the way a person would (\"Pork Tenderloin with Roasted Apples\"), not after a product or a sauce.",

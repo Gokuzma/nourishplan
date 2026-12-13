@@ -124,7 +124,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       'Head to the Recipes page and tap "Discover".',
       'Type what you\'re in the mood for — "cozy soups", "high-protein, kid-friendly", "15-minute dinners" — and optionally pick a meal slot.',
-      'Set the slider: "Fun new recipes" for dishes unlike your cookbook, "Our usual taste" for more of what you rate highly, or "What we have" to build from your inventory. Your weekly budget is kept in mind at every setting.',
+      'Set the slider: "Fun new recipes" for dishes unlike your cookbook, "Our usual taste" for more of what you rate highly, or "What we have" to build from your inventory; with "Use soon first" ticked, fresh food due this week leads, and unticked, any food in the house is drawn on. Your weekly budget is kept in mind at every setting.',
       'Tap "Suggest recipes". Suggestions are tailored to your household: they respect dietary restrictions and allergies, avoid won\'t-eat foods, lean toward the tastes of your highly-rated recipes, and never duplicate what you already have.',
       'Each card shows why the family will love it, per-serving calories and macros, and an expandable ingredient list.',
       'Tap "+ Add to book" on anything that sparks something — it lands in your cookbook tagged with the right meal slot, ready to plan.',

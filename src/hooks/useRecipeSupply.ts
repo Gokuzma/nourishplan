@@ -69,11 +69,11 @@ export function usePreviewGapRecipes() {
 export function useDiscoverRecipes() {
   const { session, householdId } = useReady()
   return useMutation({
-    mutationFn: async ({ slot, count, craving, inventoryFocus }: { slot?: RecipeType; count: number; craving?: string; inventoryFocus?: number }): Promise<ProposedRecipe[]> => {
+    mutationFn: async ({ slot, count, craving, inventoryFocus, useSoonFirst }: { slot?: RecipeType; count: number; craving?: string; inventoryFocus?: number; useSoonFirst?: boolean }): Promise<ProposedRecipe[]> => {
       if (!session) throw new Error('Not authenticated')
       if (!householdId) throw new Error('No household found')
       const { data, error } = await supabase.functions.invoke('recipe-supply', {
-        body: { mode: 'discover', slot, count, craving, inventoryFocus },
+        body: { mode: 'discover', slot, count, craving, inventoryFocus, useSoonFirst },
       })
       if (error) throw error
       const res = data as PreviewResponse

@@ -21,12 +21,13 @@ interface DiscoverRecipesModalProps {
 
 const BATCH_SIZE = 6
 
+const USE_SOON_KEY = 'discover-use-soon-first'
 const FOCUS_LABELS: [string, string, string] = ['Fun new recipes', 'Our usual taste', 'What we have']
 
 const FOCUS_HELP: Record<Exclude<InventoryFocus, 3>, string> = {
   0: 'Dishes and cuisines unlike what is already in your cookbook. Your inventory is not considered.',
   1: 'In the style of the recipes you have rated highly. Your inventory is not considered.',
-  2: 'Built mainly from what is in your inventory, starting with what expires soonest.',
+  2: 'Built mainly from what is in your inventory.',
 }
 
 function SuggestionCard({
@@ -95,6 +96,8 @@ export function DiscoverRecipesModal({ onClose, initialCraving = '', initialFocu
   const [craving, setCraving] = useState(initialCraving)
   const [slot, setSlot] = useState<RecipeType | undefined>(undefined)
   const [inventoryFocus, setInventoryFocus] = useState<Exclude<InventoryFocus, 3>>(initialFocus)
+  // "What we have": start from the food due soonest, or draw on the whole house evenly (remembered)
+  const [useSoonFirst, setUseSoonFirst] = useState(() => localStorage.getItem(USE_SOON_KEY) !== 'off')
   const [proposals, setProposals] = useState<ProposedRecipe[]>([])
   const [addedNames, setAddedNames] = useState<Set<string>>(new Set())
   const [savingName, setSavingName] = useState<string | null>(null)
@@ -105,7 +108,7 @@ export function DiscoverRecipesModal({ onClose, initialCraving = '', initialFocu
   async function handleGenerate(append: boolean) {
     setError(null)
     try {
-      const batch = await discover.mutateAsync({ slot, count: BATCH_SIZE, craving: craving || undefined, inventoryFocus })
+      const batch = await discover.mutateAsync({ slot, count: BATCH_SIZE, craving: craving || undefined, inventoryFocus, useSoonFirst })
       setProposals((prev) => (append ? [...prev, ...batch] : batch))
       if (batch.length === 0) setError('No suggestions came back. Try a different craving or slot.')
     } catch (err) {
@@ -174,6 +177,24 @@ export function DiscoverRecipesModal({ onClose, initialCraving = '', initialFocu
           <p className="text-xs mt-1" style={{ color: 'var(--ink-dim)' }}>
             {FOCUS_HELP[inventoryFocus]} Budget is always kept in mind.
           </p>
+          {inventoryFocus === 2 && (
+            <label className="flex items-center gap-2 text-sm mt-2" style={{ color: 'var(--ink)' }}>
+              <input
+                type="checkbox"
+                checked={useSoonFirst}
+                disabled={busy}
+                onChange={event => {
+                  setUseSoonFirst(event.target.checked)
+                  localStorage.setItem(USE_SOON_KEY, event.target.checked ? 'on' : 'off')
+                }}
+                data-testid="discover-use-soon"
+              />
+              Use soon first
+              <span className="text-xs" style={{ color: 'var(--ink-dim)' }}>
+                {useSoonFirst ? 'fresh food due this week leads' : 'any food in the house, mixed up'}
+              </span>
+            </label>
+          )}
         </div>
 
         <button
