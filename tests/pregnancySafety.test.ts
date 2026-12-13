@@ -166,7 +166,6 @@ describe('generate-plan pregnancy wiring', () => {
   it('passes pregnancySafety constraints and records it in the snapshot', () => {
     expect(source).toContain('pregnancySafety')
     expect(source).toContain('If constraints.pregnancySafety is present it is a HARD rule like allergens.')
-    expect(source).toContain('PREGNANT_ASSIGN_DEADLINE_MS = 100000')
     expect(source).toContain('pregnancyFilterRepairs')
   })
 
@@ -187,10 +186,17 @@ describe('generate-plan pregnancy wiring', () => {
     expect(source.indexOf('shortlistedIds = [...toppedUpIds];')).toBeLessThan(source.indexOf('const shortlistedSet = new Set(shortlistedIds);'))
   })
 
-  it('accepts the forced safety re-check without comparing violation counts', () => {
-    const block = source.slice(source.indexOf('const acceptForcedCheck'), source.indexOf('if (acceptForcedCheck ||'))
-    expect(block).toContain('(parsed.slots.length > 0 || clearedByForcedPass.length > 0)')
-    expect(block).not.toContain('violations')
+  it('reviews only the chosen recipes, quickly, before the correction passes', () => {
+    const review = source.slice(source.indexOf('// Pregnancy safety review.'), source.indexOf('// Passes 3-5'))
+    expect(review).toContain('chosenIds.has(r.id)')
+    expect(review).toContain('model: SMALL_MODEL')
+    expect(review).toContain('max_tokens: 1024')
+    // A recipe the review names is swapped out by the pregnancy filter
+    expect(review).toContain('pregnancyUnsafeIds.add(flag.id)')
+    expect(review).toContain('pregnancySafetyChecked = true')
+    // The week is not re-planned just to re-check it
+    expect(source).not.toContain('forcePregnancyCheck')
+    expect(source.indexOf('// Pregnancy safety review.')).toBeLessThan(source.indexOf('if (!slot.recipe_id || !pregnancyUnsafeIds.has(slot.recipe_id)) continue;'))
   })
 
   it('screens suggested recipe descriptions, not just names', () => {

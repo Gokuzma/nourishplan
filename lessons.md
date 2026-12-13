@@ -852,3 +852,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The grocery categoriser only knew "pet food", "dog food", "cat food" and "cat litter" as household supplies; a treat named after a meat was filed by the meat.
 **Rule:** Pet treats and chews are household supplies (`Household` keywords), and the recipe builder drops pet items whatever their storage (`PET` in `_shared/pantryPick.ts`). Match pet words with what follows ("dog treats"), never bare "dog", or hot dogs become supplies.
 **Applies to:** `src/utils/groceryGeneration.ts` CATEGORY_KEYWORDS, `supabase/functions/_shared/pantryPick.ts`.
+
+### L-131: The pregnancy "re-check" re-planned the whole week and pushed the planner past its time limit
+**Bug:** (2026-12-13.) "Why does the pregnancy safety check take so long?" With someone pregnant, every plan sat on "Extra safety check for pregnancy" for a minute or more; one run went to pass 5, was cut off at the 150 s platform limit, and left next week empty with its job stuck on "running".
+**Root cause:** The mandatory check was a full correction pass: the model re-assigned all 28 slots (about 4,000 tokens out) just to re-check safety, though unsafe recipes were already kept out of the candidates and a rule filter repaired any that slipped through. It could start as late as 100 s in, so correction passes after it ran past the limit.
+**Rule:** A safety review sends only what was chosen and asks only for what is wrong (ids back, `max_tokens` 1024), then lets the deterministic repair act on the answer (`pregnancyUnsafeIds.add`). Never re-generate a whole result to verify one property of it.
+**Applies to:** `supabase/functions/generate-plan` (pregnancy review before passes 3–5), `GenerationProgressBar`.

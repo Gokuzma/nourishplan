@@ -382,9 +382,6 @@ serve(async (req) => {
     // Pass 1 (Haiku shortlist, ~3s) + Pass 2 (Haiku/Sonnet assign, max_tokens=4096, ~5-15s)
     // + passes 3-5 (Haiku correction, ~3-8s each if violations) fit comfortably in 90s.
     const WALL_CLOCK_BUDGET_MS = 90000;
-    // When a member is pregnant the pregnancy-safety verify pass is mandatory, so
-    // pass 3 may start up to 100s in (still inside the 150s platform timeout).
-    const PREGNANT_ASSIGN_DEADLINE_MS = 100000;
     // Verify/correct calls are aborted at 125s (min 5s each) so DB writes still
     // finish before the 150s platform timeout.
     const VERIFY_ABORT_AT_MS = 125000;
@@ -644,8 +641,6 @@ serve(async (req) => {
       }
       const pregnancyActive = pregnancyUnknown || nutritionTargets.some((r) => isCurrentlyPregnant(r, new Date()));
       let pregnancySafetyChecked = false;
-      // `${day_index}|${Slot}` keys the forced safety pass explicitly cleared
-      const pregnancyModelClearedKeys = new Set<string>();
       const pregnancySystemSuffix = pregnancyActive
         ? " If constraints.pregnancySafety is present it is a HARD rule like allergens."
         : "";
@@ -1556,28 +1551,59 @@ serve(async (req) => {
         }
       }
 
-      // Passes 3-5 — Verify and Correct (if violations exist, or always once
-      // when a member is pregnant)
-      for (let pass = 3; pass <= 5; pass++) {
-        const forcePregnancyCheck = pregnancyActive && pass2Completed && !pregnancySafetyChecked;
-        if (forcePregnancyCheck) {
-          if (Date.now() - startTime >= PREGNANT_ASSIGN_DEADLINE_MS) {
-            correctionPassesSkippedForTime = true;
-            break;
+      // Pregnancy safety review. Unsafe recipes by the rules were never offered;
+      // the recipes chosen for the week are checked once more by the model, and
+      // any it names are swapped out by the pregnancy filter below. Only the
+      // chosen recipes go and only their ids come back, so this takes seconds,
+      // where re-planning the whole week to re-check it took about a minute.
+      if (pregnancyActive && pass2Completed && !pregnancyRule) pregnancySafetyChecked = true;
+      if (pregnancyActive && pass2Completed && pregnancyRule) {
+        const chosenIds = new Set(bestResult.slots.map((s) => s.recipe_id).filter((id): id is string => !!id));
+        const chosen = recipeEnriched
+          .filter((r) => chosenIds.has(r.id))
+          .map((r) => ({ id: r.id, name: r.name, ingredients: r.ingredient_names }));
+        try {
+          const reviewResponse = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            signal: AbortSignal.timeout(30000),
+            headers: {
+              "x-api-key": apiKey,
+              "anthropic-version": "2023-06-01",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              model: SMALL_MODEL,
+              max_tokens: 1024,
+              system:
+                `You check recipes for a household where someone is pregnant. ${pregnancyRule} Judge each recipe by its name and ingredients, and flag only a recipe that breaks one of these rules; ordinary cooked food is safe. Return ONLY JSON: { "unsafe": [{ "id": string, "reason": string }] }, with an empty list when every recipe is safe.`,
+              messages: [{ role: "user", content: JSON.stringify({ recipes: chosen }) }],
+            }),
+          });
+          if (reviewResponse.ok) {
+            const reviewMatch = replyText(await reviewResponse.json()).match(/\{[\s\S]*\}/);
+            if (reviewMatch) {
+              const review = JSON.parse(reviewMatch[0]) as { unsafe?: { id?: unknown; reason?: unknown }[] };
+              for (const flag of Array.isArray(review.unsafe) ? review.unsafe : []) {
+                if (typeof flag.id !== "string" || !chosenIds.has(flag.id)) continue;
+                pregnancyUnsafeIds.add(flag.id);
+                console.log(`[generate-plan] pregnancy review flagged ${flag.id}: ${String(flag.reason ?? "").slice(0, 160)}`);
+              }
+              pregnancySafetyChecked = true;
+            }
           }
-        } else if (pregnancySafetyChecked) {
-          if ((bestResult.violations ?? []).length === 0) break;
-          if (!hasTimeLeft()) {
-            correctionPassesSkippedForTime = true;
-            break;
-          }
-        } else {
-          if (!hasTimeLeft()) {
-            correctionPassesSkippedForTime = true;
-            break;
-          }
-          if ((bestResult.violations ?? []).length === 0) break;
+        } catch (reviewErr) {
+          // Unreviewed, the plan is marked "not pregnancy-safety checked"
+          console.error("[generate-plan] pregnancy review failed:", reviewErr);
         }
+      }
+
+      // Passes 3-5 — Verify and Correct, while violations remain
+      for (let pass = 3; pass <= 5; pass++) {
+        if (!hasTimeLeft()) {
+          correctionPassesSkippedForTime = true;
+          break;
+        }
+        if ((bestResult.violations ?? []).length === 0) break;
 
         passCount++;
         await adminClient.from("plan_generations").update({ pass_count: passCount }).eq("id", jobId);
@@ -1623,9 +1649,7 @@ serve(async (req) => {
                       priorityOrder: priorityOrder ?? [],
                       ...pregnancyConstraint,
                     },
-                    instruction: forcePregnancyCheck
-                      ? "Re-check every slot against constraints.pregnancySafety; fix any violation. Also fix any listed violations while preserving as many good assignments as possible."
-                      : "Fix these violations while preserving as many good assignments as possible.",
+                    instruction: "Fix these violations while preserving as many good assignments as possible.",
                   }),
                 },
               ],
@@ -1645,11 +1669,7 @@ serve(async (req) => {
             // Validate recipe IDs (T-22-04) — log drops to droppedAssignments
             const validIds = new Set(recipes.map((r) => r.id));
             const validVerifySlots: AssignedSlot[] = [];
-            const clearedByForcedPass: string[] = [];
             for (const s of (parsed.slots ?? [])) {
-              if (forcePregnancyCheck && !s.recipe_id && typeof s.slot_name === "string") {
-                clearedByForcedPass.push(`${s.day_index}|${capitalize(s.slot_name)}`);
-              }
               if (!s.recipe_id || !validIds.has(s.recipe_id)) {
                 droppedAssignments.push({
                   day_index: s.day_index,
@@ -1662,13 +1682,7 @@ serve(async (req) => {
               validVerifySlots.push(s);
             }
             parsed.slots = validVerifySlots;
-            // The safety re-check is mandatory and merged per slot, so accept it
-            // whenever it returned assignments — even if the model lists more
-            // (usually non-safety) violations than before. Requiring no increase
-            // rejected every re-check and left plans unchecked.
-            const acceptForcedCheck = forcePregnancyCheck &&
-              (parsed.slots.length > 0 || clearedByForcedPass.length > 0);
-            if (acceptForcedCheck || (parsed.violations ?? []).length < (bestResult.violations ?? []).length) {
+            if ((parsed.violations ?? []).length < (bestResult.violations ?? []).length) {
               // The verify prompt has no tier-rationale rules, so its slots come
               // back with empty rationale. Preserve the prior pass's rationale for
               // any slot whose recipe assignment did not change.
@@ -1680,28 +1694,8 @@ serve(async (req) => {
                   s.rationale = prevRationale.get(`${s.day_index}|${s.slot_name}|${s.recipe_id}`) ?? s.rationale;
                 }
               }
-              if (forcePregnancyCheck) {
-                // Merge per slot so a partial response cannot drop assignments
-                // the model did not return.
-                const slotKey = (s: AssignedSlot) => `${s.day_index}|${capitalize(s.slot_name)}`;
-                const mergedByKey = new Map(bestResult.slots.map((s) => [slotKey(s), s]));
-                for (const s of parsed.slots) mergedByKey.set(slotKey(s), s);
-                // A slot returned with no recipe is the model clearing a meal it
-                // judged unsafe but could not swap. Remove it (rather than keep
-                // the old recipe) so the slot fallback reuses or skips it.
-                for (const key of clearedByForcedPass) {
-                  if (mergedByKey.get(key)?.recipe_id) {
-                    mergedByKey.delete(key);
-                    pregnancyModelClearedKeys.add(key);
-                  }
-                }
-                bestResult = { ...parsed, slots: [...mergedByKey.values()] };
-                suggestedRecipes = parsed.suggestedRecipes ?? suggestedRecipes;
-                pregnancySafetyChecked = true;
-              } else {
-                bestResult = parsed;
-                suggestedRecipes = parsed.suggestedRecipes;
-              }
+              bestResult = parsed;
+              suggestedRecipes = parsed.suggestedRecipes;
             }
           } catch {
             // Keep existing bestResult
@@ -2632,8 +2626,6 @@ serve(async (req) => {
             (pregnancyClearedSlots.some((c) => c.day_index === s.day_index && capSlot(c.slot_name) === capSlot(s.slot_name)) &&
               !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
             (unsafeMealIds.has(s.meal_id) && !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
-            (pregnancyModelClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
-              !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
             (snackClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&
               !upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`)) ||
             (stockClearedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`) &&

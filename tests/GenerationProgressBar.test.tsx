@@ -45,14 +45,14 @@ describe('GenerationProgressBar timer', () => {
     expect(screen.getByText(/0:03/)).toBeTruthy()
   })
 
-  it('shows the pregnancy label from pass 3', () => {
-    render(<GenerationProgressBar passCount={3} isVisible pregnancyCheck startedAt="2026-11-15T12:00:00Z" typicalSeconds={40} />)
-    expect(screen.getByText('Extra safety check for pregnancy')).toBeTruthy()
+  it('says meals are checked for pregnancy while they are chosen', () => {
+    render(<GenerationProgressBar passCount={2} isVisible pregnancyCheck startedAt="2026-11-15T12:00:00Z" typicalSeconds={40} />)
+    expect(screen.getByText('Choosing meals and checking them for pregnancy...')).toBeTruthy()
   })
 
-  it('keeps the normal label before pass 3 when pregnancyCheck is set', () => {
-    render(<GenerationProgressBar passCount={2} isVisible pregnancyCheck typicalSeconds={40} />)
-    expect(screen.queryByText('Extra safety check for pregnancy')).toBeNull()
+  it('labels later passes as fixing violations, pregnant or not', () => {
+    render(<GenerationProgressBar passCount={3} isVisible pregnancyCheck typicalSeconds={40} />)
+    expect(screen.getByText(/Fixing rule violations/)).toBeTruthy()
   })
 
   it('hides the Usually-about subtitle on timeout', () => {

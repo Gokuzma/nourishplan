@@ -53,7 +53,8 @@ export function GenerationProgressBar({
 
   const fillPercent = isTimeout ? 100 : estimateFill(passCount, elapsedS, typicalSeconds)
   let currentLabel = labelForPass(passCount)
-  if (pregnancyCheck && passCount >= 3) currentLabel = 'Extra safety check for pregnancy'
+  // The pregnancy review runs straight after meals are chosen, in seconds
+  if (pregnancyCheck && passCount === 2) currentLabel = 'Choosing meals and checking them for pregnancy...'
   if (isTimeout) currentLabel = 'Best plan found (time limit reached)'
 
   return (
