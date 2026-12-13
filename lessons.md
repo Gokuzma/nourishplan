@@ -840,3 +840,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Ideas were only skipped when the name matched exactly, and the planner was never asked which meal an idea was for.
 **Rule:** Judge an idea against the cookbook the way the planner judges food: one name is the other's with words left out, and everything the idea names is in the recipe (name or ingredients), stand-ins counted (`_shared/ideaMatch.ts`, used by both the planner and the Recipes page). An idea that adds a food the recipe lacks is a new version and stays. Ideas carry `meal_type` (migration 140); the planner returns `mealType`.
 **Applies to:** `supabase/functions/_shared/ideaMatch.ts`, `generate-plan` (suggestedRecipes), `src/hooks/useRecipeIdeas.ts`, `src/components/recipe/MealIdeas.tsx`.
+
+### L-129: "What we have" built every recipe around the same few sauces and old pantry goods
+**Bug:** (2026-12-13.) Discover on "What we have" kept making Thousand Island, sauerkraut, Tahini Sauce with Herbs, bacon and multigrain-bread recipes, often named after the sauce.
+**Root cause:** Every parallel request got the whole stock in one list sorted by date. The top of that list was sauces and long-life goods years past a best-before date (gelatine 2018, malt vinegar 2019, hoisin), so every request anchored on the same first few items.
+**Rule:** Sort the stock before asking: sauces and seasonings only support a dish (and never name it); only fresh food due within the week counts as use-soon; each request features its own foods and is told what the others feature (`_shared/pantryPick.ts`). Never give parallel requests the same ordered list and expect variety.
+**Applies to:** `supabase/functions/recipe-supply` (and any prompt built from inventory sorted by `expires_at`).

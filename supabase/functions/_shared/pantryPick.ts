@@ -1,0 +1,93 @@
+// "What we have" recipes: which foods in the house each request is built
+// around. Given the whole stock sorted by date, every request leaned on the
+// same first few items, and those were sauces and long-life goods years past
+// their best-before date (gelatine, malt vinegar, Thousand Island dressing).
+// Now sauces and seasonings only support a dish, only fresh food due within
+// the week counts as "use soon", and each request features different foods.
+
+export interface PantryItem {
+  food_name: string
+  expires_at: string | null
+  storage_location: string | null
+}
+
+// Foods that flavour a dish rather than make one
+const FLAVOURING = /\b(sauce|dressing|vinegar|oil|seasoning|spices?|ketchup|mustard|mayo|mayonnaise|relish|syrup|molasses|gelatine|gelatin|extract|essence|powder|paste|bouillon|stock|broth|honey|jam|jelly|marmalade|salsa|pesto|chutney|sriracha|tabasco|worcestershire|miso|tahini|sprinkles|food colou?ring|baking soda|yeast|cornstarch|salt|black pepper|peppercorns?|cinnamon|cumin|paprika|oregano|thyme|rosemary|nutmeg|curry|chili flakes|sugar(?! snap)|sweetener|icing|vanilla|cocoa)\b/i
+
+// Fresh food (fridge, freezer, counter) whose date is this close counts as use-soon
+const USE_SOON_DAYS = 7
+// Long past its date, it is a best-before on a shelf item, or gone: never featured
+const STALE_AFTER_DAYS = 4
+
+// How a food is packed or sweetened, not what it is ("peaches in light syrup")
+const PACKING = /\b(in (light |heavy )?syrup|in (its own )?juice|in water|in oil|no (salt|sugar) added|reduced sodium|less salt|sugar[- ]free|unsalted|unsweetened)\b/gi
+// A flavour word on one of these is the flavour of a food ("apple cinnamon rice cakes")
+const FLAVOURED_FOOD = /\b(bars?|cakes?|cookies?|cereal|crackers?|chips|granola|yogh?o?urt|bread|cheese|ice cream|milk|tomatoes|peaches|cherries|fruit)\b/i
+const ALSO_FLAVOURING = /\b(dip|dill weed|sauerkraut)\b/i
+
+export function isFlavouring(name: string): boolean {
+  const plain = name.replace(PACKING, ' ')
+  if (/\bmilk powder\b/i.test(plain)) return true
+  if (FLAVOURED_FOOD.test(plain)) return false
+  return FLAVOURING.test(plain) || ALSO_FLAVOURING.test(plain)
+}
+
+function daysFrom(today: string, date: string): number {
+  return Math.round((Date.parse(date.slice(0, 10)) - Date.parse(today)) / 86_400_000)
+}
+
+export interface PantryGroups {
+  /** Fresh main foods due within the week, soonest first */
+  useSoon: string[]
+  /** The other main foods in the house */
+  mains: string[]
+  /** Sauces, seasonings and baking goods */
+  flavourings: string[]
+}
+
+export function groupPantry(items: PantryItem[], today: string): PantryGroups {
+  const seen = new Set<string>()
+  const useSoon: { name: string; days: number }[] = []
+  const mains: string[] = []
+  const flavourings: string[] = []
+  for (const item of items) {
+    const name = item.food_name.trim().slice(0, 60)
+    const key = name.toLowerCase()
+    if (!name || seen.has(key)) continue
+    seen.add(key)
+    if (isFlavouring(name)) {
+      flavourings.push(name)
+      continue
+    }
+    const days = item.expires_at ? daysFrom(today, item.expires_at) : null
+    const fresh = item.storage_location !== 'pantry'
+    if (fresh && days !== null && days >= -STALE_AFTER_DAYS && days <= USE_SOON_DAYS) useSoon.push({ name, days })
+    else mains.push(name)
+  }
+  useSoon.sort((a, b) => a.days - b.days)
+  return { useSoon: useSoon.map(entry => entry.name), mains, flavourings }
+}
+
+/** A copy in a random order, so requests and visits do not all start the same way. */
+export function shuffled<T>(list: T[], random: () => number = Math.random): T[] {
+  const copy = [...list]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+  }
+  return copy
+}
+
+/**
+ * The foods each request features: use-soon food first, dealt out in turn so
+ * no two requests share one, then the other main foods in a random order.
+ */
+export function featuresPerRequest(groups: PantryGroups, requests: number, perRequest: number, random: () => number = Math.random): string[][] {
+  const order = [...groups.useSoon, ...shuffled(groups.mains, random)]
+  const features: string[][] = Array.from({ length: requests }, () => [])
+  order.forEach((food, index) => {
+    const request = index % requests
+    if (features[request].length < perRequest) features[request].push(food)
+  })
+  return features
+}

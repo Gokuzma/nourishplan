@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA } from "../_shared/displayUnits.ts";
 import { parseJsonObjects } from "../_shared/jsonArray.ts";
 import { parseInventoryFocus } from "../_shared/planFocus.ts";
+import { featuresPerRequest, groupPantry, shuffled } from "../_shared/pantryPick.ts";
 import {
   clamp,
   sanitizeIngredient,
@@ -203,7 +204,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         inventoryFocus === 2
           ? adminClient.from("inventory_items")
-            .select("food_name, expires_at, is_leftover, is_ready_meal")
+            .select("food_name, expires_at, storage_location, is_leftover, is_ready_meal")
             .eq("household_id", householdId)
             .is("removed_at", null)
             .neq("storage_location", "household") // household supplies are not food
@@ -212,11 +213,30 @@ serve(async (req) => {
 
       const weeklyBudget = Number(householdRes.data?.weekly_budget) || 0;
       const people = (membersRes.count ?? 0) + (profilesRes.count ?? 0);
-      // Ingredients on hand (not cooked leftovers or ready meals), soonest to expire first.
-      const pantry = ((pantryRes.data ?? []) as { food_name: string; expires_at: string | null; is_leftover: boolean; is_ready_meal: boolean }[])
-        .filter((item) => !item.is_leftover && !item.is_ready_meal)
-        .sort((a, b) => (a.expires_at ?? "9999").localeCompare(b.expires_at ?? "9999"));
-      const pantryNames = [...new Set(pantry.map((item) => item.food_name.trim().slice(0, 60)))].slice(0, 60);
+      // Ingredients on hand (not cooked leftovers or ready meals): fresh food due
+      // this week, the other main foods, and the sauces and seasonings that only
+      // support a dish. Each request features its own foods (see pantryPick).
+      const pantry = ((pantryRes.data ?? []) as { food_name: string; expires_at: string | null; storage_location: string | null; is_leftover: boolean; is_ready_meal: boolean }[])
+        .filter((item) => !item.is_leftover && !item.is_ready_meal);
+      const pantryGroups = groupPantry(pantry, new Date().toISOString().slice(0, 10));
+      const pantryNames = [...pantryGroups.useSoon, ...pantryGroups.mains];
+      const requestCount = Math.ceil(count / RECIPES_PER_CALL);
+      const featured = featuresPerRequest(pantryGroups, requestCount, RECIPES_PER_CALL + 1);
+      const pantryLinesFor = (i: number): string[] => {
+        const mine = featured[i] ?? [];
+        const others = featured.filter((_, k) => k !== i).flat();
+        return [
+          `Food in their house: ${shuffled(pantryNames).slice(0, 70).join(", ")}.`,
+          pantryGroups.flavourings.length
+            ? `Sauces and seasonings in the cupboard, to use only where they suit the dish (never the star, never in the dish name): ${shuffled(pantryGroups.flavourings).slice(0, 30).join(", ")}.`
+            : "",
+          mine.length
+            ? `Build each recipe around one or two of these foods from the house that suit the meal (the first ones are due soonest): ${mine.join(", ")}. Fill out the dish from the rest of the house where you can, so little extra shopping is needed.`
+            : "Build each recipe mainly from the food in the house, so little extra shopping is needed.",
+          others.length ? `Other suggestions are already built around ${others.join(", ")}: do not make those the main part of yours.` : "",
+          "Name dishes the way a person would (\"Pork Tenderloin with Roasted Apples\"), not after a product or a sauce.",
+        ].filter(Boolean);
+      };
 
       const restrictions = [...new Set(
         (restrictionsRes.data ?? []).flatMap((r: { predefined: string[] | null; custom_entries: string[] | null }) =>
@@ -259,8 +279,9 @@ serve(async (req) => {
         inventoryFocus === 0 && !craving
           ? "Surprise them: suggest dishes, cuisines and techniques unlike what is already in their cookbook. Do not build around what might be in their pantry."
           : favourites.length ? `Recipes they rated highly (match this taste, don't repeat them): ${favourites.join(", ")}.` : "",
-        (inventoryFocus === 2 || (craving && inventoryFocus !== 0)) && pantryNames.length
-          ? `They already have these in the house, listed soonest-to-expire first. Build each recipe mainly from them so little extra shopping is needed: ${pantryNames.join(", ")}.`
+        // Asked for a dish, the house's food is a help, not the point
+        craving && inventoryFocus !== 0 && pantryNames.length
+          ? `They already have these in the house; use them where they suit the dish so little extra shopping is needed: ${pantryNames.slice(0, 60).join(", ")}.`
           : "",
         weeklyBudget > 0
           ? `Keep ingredients affordable: the household spends about $${Math.round(weeklyBudget)} a week on groceries${people > 0 ? ` for ${people} people` : ""}.`
@@ -273,6 +294,7 @@ serve(async (req) => {
         const slots = Array.from({ length: n }, (_, k) => spreadSlots[(i * RECIPES_PER_CALL + k) % spreadSlots.length]);
         return [
           ...contextLines,
+          ...(inventoryFocus === 2 && !craving && pantry.length ? pantryLinesFor(i) : []),
           `Generate ${n} ${targetSlot ?? ""} recipe suggestions.`,
           !targetSlot && !craving ? `Make them for: ${slots.join(" and ")}.` : "",
           // The first half of the requests bring the plain versions, the rest the creative ones;
