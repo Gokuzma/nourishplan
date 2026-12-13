@@ -113,7 +113,8 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
   const unweighed = new Set<string>();
   const names = new Map<string, string>();
   for (const item of items) {
-    const name = stockName(item.food_name);
+    // Brackets only describe the pack: Frozen Bananas (peeled) are bananas
+    const name = stockName(item.food_name.replace(/\(.*?\)/g, " "));
     if (name && !names.has(name) && Number(item.quantity_remaining) > 0) names.set(name, item.food_name.trim());
     const grams = gramsOf(Number(item.quantity_remaining), item.unit, item.unit_size ?? gramsEach.get(item.food_name.trim().toLowerCase().replace(/s$/, "")));
     if (grams === null) {

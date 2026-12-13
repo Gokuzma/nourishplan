@@ -178,3 +178,13 @@ describe('ruleFor', () => {
     }
   })
 })
+
+describe('buildStock bracketed pack words', () => {
+  it('counts Frozen Bananas (peeled) as bananas', () => {
+    const stock = buildStock([
+      { food_name: 'Banana', quantity_remaining: 4, unit: 'units', unit_size: 118, food_id: null },
+      { food_name: 'Frozen Bananas (peeled)', quantity_remaining: 10, unit: 'units', unit_size: 118, food_id: null },
+    ] as never)
+    expect(stock.byName.get('banana')).toBe(14 * 118)
+  })
+})
