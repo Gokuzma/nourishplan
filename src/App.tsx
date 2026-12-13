@@ -227,6 +227,10 @@ function App() {
         buster: PERSIST_BUSTER,
         dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery },
       }}
+      // The copy on the device shows at once, but it may be out of date (a change
+      // made on another device, or since the page was last open): read everything
+      // afresh behind it, so a reload always ends on what is saved
+      onSuccess={() => queryClient.invalidateQueries()}
     >
       <BrowserRouter>
         <AuthProvider>

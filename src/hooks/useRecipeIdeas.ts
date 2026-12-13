@@ -60,9 +60,11 @@ export function useAddRecipeIdea() {
 
   return useMutation({
     mutationFn: (idea: RecipeIdea) => addIdeaToRecipes(idea, householdId!),
-    // The ideas list is left as it is, so the added idea keeps its check while the page is open
+    // The ideas list keeps the added idea, with its check, while the page is
+    // open; it is marked out of date, so it is read afresh when next shown
     onSuccess: () => {
       queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'recipes' && query.queryKey[1] === householdId && query.queryKey[2] !== 'ideas' })
+      queryClient.invalidateQueries({ queryKey: queryKeys.recipes.ideas(householdId), refetchType: 'none' })
     },
   })
 }
