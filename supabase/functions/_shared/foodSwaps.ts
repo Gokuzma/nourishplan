@@ -36,6 +36,8 @@ const CLOSE_GROUPS: string[][] = [
   ['lemon juice', 'bottled lemon juice'],
   ['all purpose flour', 'flour', 'white flour', 'unbleached all purpose flour', 'unbleached flour'],
   ['zucchini', 'yellow squash'],
+  // Fresh or frozen, one berry does for another on pancakes, oats or in a smoothie
+  ['strawberries', 'blueberries', 'raspberries', 'blackberries', 'mixed berries', 'berry blend', 'wild blueberries'],
 ]
 
 // Each food in the first list may be swapped for one in the second (and back)
@@ -55,6 +57,7 @@ const SUGGESTED_PAIRS: [string[], string[]][] = [
   [['parsley'], ['cilantro']],
   [['heavy cream', 'whipping cream'], ['half and half', '10% cream']],
   [['bacon'], ['pancetta']],
+  [['strawberries', 'blueberries', 'raspberries', 'blackberries', 'mixed berries'], ['mango', 'mango chunks', 'pineapple', 'pineapple chunks', 'peaches', 'sliced peaches']],
 ]
 
 const closeByName = new Map<string, Set<string>>()

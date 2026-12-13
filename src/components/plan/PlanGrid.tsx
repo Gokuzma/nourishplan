@@ -497,8 +497,9 @@ export function PlanGrid({
 
   const stockNote = useMemo(() => {
     const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined
-    return onlyWhatWeHaveNote(snapshot?.onlyWhatWeHave, weekStart)
-  }, [latestGeneration, weekStart])
+    return onlyWhatWeHaveNote(snapshot?.onlyWhatWeHave, weekStart, (dayIndex, slotName) =>
+      slots.some(slot => slot.day_index === dayIndex && slot.slot_name.toLowerCase() === slotName.toLowerCase() && !!slot.meal_id))
+  }, [latestGeneration, weekStart, slots])
 
   // Suggestion data — fetched once for the whole grid
   const today = logDate ?? localToday()
