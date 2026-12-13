@@ -18,8 +18,9 @@ function displayName(foodName: string): string {
 export function LeftoverNudge() {
   const { data: items = [] } = useInventoryItems()
   const today = localToday()
+  // Ready to eat means in the fridge: frozen meals are stock, planned like other food
   const leftovers = items.filter(
-    i => i.is_leftover && (i.expires_at == null || i.expires_at >= today)
+    i => i.is_leftover && i.storage_location === 'fridge' && (i.expires_at == null || i.expires_at >= today)
   )
   // Multiple containers of the same dish collapse into one nudge (earliest expiry)
   const byName = new Map<string, { name: string; expires_at: string | null }>()

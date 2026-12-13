@@ -53,16 +53,21 @@ export function useUnratedCookedMeals(
 
       const recipeIds = [...new Set(due.map(cook => cook.recipe_id))]
 
+      // Not asked again: rated today, or rated 4 stars or more at any time (a recipe
+      // given 3 or less is asked about again, to see whether it got better)
       const { data: existingRatings, error: ratingsError } = await supabase
         .from('recipe_ratings')
-        .select('recipe_id')
+        .select('recipe_id, rating, rated_at')
         .eq('rated_by_user_id', userId!)
-        .eq('rated_at', today!)
         .in('recipe_id', recipeIds)
 
       if (ratingsError) throw ratingsError
 
-      const ratedIds = new Set((existingRatings ?? []).map(r => r.recipe_id as string))
+      const ratedIds = new Set(
+        ((existingRatings ?? []) as { recipe_id: string; rating: number; rated_at: string }[])
+          .filter(r => r.rated_at === today || Number(r.rating) >= 4)
+          .map(r => r.recipe_id),
+      )
       const unratedIds = recipeIds.filter(id => !ratedIds.has(id))
       if (unratedIds.length === 0) return []
 

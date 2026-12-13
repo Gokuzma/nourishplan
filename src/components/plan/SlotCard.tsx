@@ -44,6 +44,8 @@ interface SlotCardProps {
   onView?: () => void
   /** What was added to go with this meal (a side, a protein shake). */
   sides?: SlotSide[]
+  /** Starts moving this meal: the next meal or empty slot tapped is where it goes (phones cannot drag). */
+  onMove?: () => void
 }
 
 function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
@@ -62,7 +64,7 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
   return calcMealNutrition(items)
 }
 
-function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides }: SlotCardProps & { slot: SlotWithMeal }) {
+function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides, onMove }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [nutritionOpen, setNutritionOpen] = useState(false)
@@ -283,6 +285,11 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
                   <button role="menuitem" onClick={e => { e.stopPropagation(); setMenuOpen(false); onSwap() }}>
                     Change meal
                   </button>
+                  {onMove && (
+                    <button role="menuitem" onClick={e => { e.stopPropagation(); setMenuOpen(false); onMove() }}>
+                      Move or swap
+                    </button>
+                  )}
                   <button role="menuitem" className="danger" onClick={e => { e.stopPropagation(); setMenuOpen(false); onClear() }}>
                     Remove meal
                   </button>

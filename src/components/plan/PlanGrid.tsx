@@ -863,6 +863,20 @@ export function PlanGrid({
     setPendingDrop(null)
   }
 
+  // Moving a meal by tapping, for phones where dragging fights with scrolling:
+  // "Move or swap" on a meal, then a tap on where it goes (any day)
+  const [movingSlot, setMovingSlot] = useState<SlotWithMeal | null>(null)
+  function handleMoveHere(dayIndex: number, slotName: string, currentSlot: SlotWithMeal | null) {
+    const source = movingSlot
+    setMovingSlot(null)
+    if (!source || (source.day_index === dayIndex && source.slot_name === slotName)) return
+    if (!currentSlot?.meal_id) {
+      executeMoveToEmpty(source, dayIndex, slotName)
+      return
+    }
+    setPendingDrop({ sourceSlot: source, targetSlot: currentSlot, targetDayIndex: dayIndex, targetSlotName: slotName })
+  }
+
   function handleToggleLock(slotId: string, isLocked: boolean) {
     toggleLock.mutate({ slotId, isLocked, planId })
   }
@@ -965,6 +979,9 @@ export function PlanGrid({
         onDropSwap={executeSwap}
         onDropReplace={executeReplace}
         onDropCancel={handleDropCancel}
+        onMoveSlot={setMovingSlot}
+        movingSlotId={movingSlot?.id ?? null}
+        onMoveHere={handleMoveHere}
         slotViolations={slotViolationsByDay?.get(i)}
         slotSchedules={slotSchedulesByDay?.get(dayOfWeekFor(weekStart, i))}
         slotTooltips={slotTooltipsByDay?.get(dayOfWeekFor(weekStart, i))}
@@ -1176,7 +1193,17 @@ export function PlanGrid({
                 })}
               </div>
             ) : (
-              dayCards[currentDayIndex]
+              <>
+                {movingSlot && (
+                  <div className="card mb-2 flex items-center justify-between gap-2" data-testid="moving-banner" style={{ padding: '8px 12px' }}>
+                    <span className="text-sm">
+                      Moving <strong>{movingSlot.meals?.name ?? movingSlot.slot_name}</strong>: pick a day, then tap where it goes.
+                    </span>
+                    <button type="button" className="btn btn-sm" onClick={() => setMovingSlot(null)}>Cancel</button>
+                  </div>
+                )}
+                {dayCards[currentDayIndex]}
+              </>
             )}
           </div>
           </>

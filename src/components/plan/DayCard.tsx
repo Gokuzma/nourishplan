@@ -89,6 +89,25 @@ interface DayCardProps {
   footer?: React.ReactNode
   /** Shown on a meal the chosen person is not eating. */
   absentLabel?: string
+  /** Moving a meal by tapping (phones cannot drag): starts the move from this meal */
+  onMoveSlot?: (slot: SlotWithMeal) => void
+  /** The meal being moved, if any: every other slot offers to take it */
+  movingSlotId?: string | null
+  onMoveHere?: (dayIndex: number, slotName: string, currentSlot: SlotWithMeal | null) => void
+}
+
+/** Where a meal being moved can go: "Move here" on an empty slot, "Swap with this" on a meal. */
+function MoveHereButton({ occupied, onClick }: { occupied: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="btn btn-sm w-full mb-1"
+      data-testid="move-here"
+    >
+      {occupied ? 'Swap with this' : 'Move here'}
+    </button>
+  )
 }
 
 /**
@@ -123,6 +142,9 @@ export function DayCard({
   awayTotal,
   footer,
   absentLabel,
+  onMoveSlot,
+  movingSlotId,
+  onMoveHere,
 }: DayCardProps) {
   const weekStartDate = new Date(weekStart + 'T00:00:00Z')
   const dayDate = new Date(weekStartDate)
@@ -208,6 +230,9 @@ export function DayCard({
           const dropKey = `${dayIndex}:${slotName}`
           return (
             <DroppableSlot key={slotName} dayIndex={dayIndex} slotName={slotName} currentSlot={s}>
+              {movingSlotId && onMoveHere && s?.id !== movingSlotId && !s?.is_locked && (
+                <MoveHereButton occupied={!!s?.meal_id} onClick={() => onMoveHere(dayIndex, slotName, s)} />
+              )}
               <SlotCard
                 slotName={slotName}
                 slot={s}
@@ -236,6 +261,7 @@ export function DayCard({
                 isFreezerFriendly={slotFreezerFriendly?.get(slotName) ?? false}
                 onCook={s?.meal_id && onCookSlot ? () => onCookSlot(s!.id, s!.meal_id!) : undefined}
                 onView={slotRecipeId(s) && onViewRecipe ? () => onViewRecipe(slotRecipeId(s)!) : undefined}
+                onMove={s?.meal_id && !s.is_locked && onMoveSlot ? () => onMoveSlot(s) : undefined}
               />
               {pendingDropSlotKey === dropKey && onDropSwap && onDropReplace && onDropCancel && (
                 <DropActionMenu onSwap={onDropSwap} onReplace={onDropReplace} onCancel={onDropCancel} />
@@ -249,6 +275,9 @@ export function DayCard({
           const dropKey = `${dayIndex}:${s.slot_name}`
           return (
             <DroppableSlot key={s.id} dayIndex={dayIndex} slotName={s.slot_name} currentSlot={s}>
+              {movingSlotId && onMoveHere && s.id !== movingSlotId && !s.is_locked && (
+                <MoveHereButton occupied={!!s.meal_id} onClick={() => onMoveHere(dayIndex, s.slot_name, s)} />
+              )}
               <SlotCard
                 slotName={s.slot_name}
                 slot={s}
@@ -275,6 +304,7 @@ export function DayCard({
                 isFreezerFriendly={slotFreezerFriendly?.get(s.slot_name) ?? false}
                 onCook={s.meal_id && onCookSlot ? () => onCookSlot(s.id, s.meal_id!) : undefined}
                 onView={slotRecipeId(s) && onViewRecipe ? () => onViewRecipe(slotRecipeId(s)!) : undefined}
+                onMove={s?.meal_id && !s.is_locked && onMoveSlot ? () => onMoveSlot(s) : undefined}
               />
               {pendingDropSlotKey === dropKey && onDropSwap && onDropReplace && onDropCancel && (
                 <DropActionMenu onSwap={onDropSwap} onReplace={onDropReplace} onCancel={onDropCancel} />
