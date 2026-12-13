@@ -103,6 +103,11 @@ vi.mock('../src/lib/supabase', () => ({
   },
 }))
 
+vi.mock('../src/components/plan/SwapSuggestions', () => ({
+  SwapSuggestions: ({ mealId, slotId }: { mealId: string; slotId?: string }) =>
+    React.createElement('div', { 'data-testid': 'swap-suggestions' }, `${mealId}|${slotId}`),
+}))
+
 vi.mock('../src/components/plan/DayCarousel', () => ({
   DayCarousel: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
 }))
@@ -194,5 +199,22 @@ describe('PlanGrid meal picker: slots held by hand', () => {
 
     fireEvent.click(screen.getAllByLabelText('Clear Snacks')[0])
     expect(clearSlotMock).toHaveBeenCalledWith({ slotId: 'slot-snacks', planId: 'plan-1' })
+  })
+
+  it('suggests alternatives when changing a planned meal', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('More actions for Lunch')[0])
+    fireEvent.click(screen.getAllByRole('menuitem', { name: 'Change meal' })[0])
+    const suggest = screen.getByTestId('suggest-alternatives')
+    expect(suggest).toHaveTextContent('close to Chili')
+    expect(screen.queryByTestId('swap-suggestions')).toBeNull()
+    fireEvent.click(suggest)
+    expect(screen.getByTestId('swap-suggestions')).toHaveTextContent('meal-chili|slot-lunch')
+  })
+
+  it('offers no alternatives for an empty meal', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])
+    expect(screen.queryByTestId('suggest-alternatives')).toBeNull()
   })
 })

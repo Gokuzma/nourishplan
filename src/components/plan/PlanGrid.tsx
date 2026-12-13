@@ -1,4 +1,4 @@
-import { Fragment, useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import { Fragment, useState, useMemo, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   DndContext,
@@ -114,6 +114,8 @@ interface RecipePickerProps {
   /** Earlier meals whose leftovers this slot could eat, each with its label ("Mon dinner"). */
   leftoverOptions: (LeftoverSource & { label: string })[]
   onLeftover: (source: LeftoverSource) => void
+  /** When changing a planned meal: a few close recipes to pick from, shown on asking. */
+  alternatives?: { mealName: string; content: ReactNode }
   onClose: () => void
 }
 
@@ -141,9 +143,10 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, alternatives, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [showAlternatives, setShowAlternatives] = useState(false)
   const [showLeftovers, setShowLeftovers] = useState(false)
   const [creating, setCreating] = useState(false)
   const [createError, setCreateError] = useState<string | null>(null)
@@ -196,6 +199,23 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
         <div className="overflow-y-auto flex-1 p-3 space-y-1">
           {query.trim() === '' && (
             <div className="pb-2 mb-1 border-b border-accent/20 space-y-1" data-testid="slot-holds">
+              {alternatives && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowAlternatives(show => !show)}
+                    aria-expanded={showAlternatives}
+                    data-testid="suggest-alternatives"
+                    className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
+                  >
+                    <span className="block">Suggest alternatives</span>
+                    <span className="block text-xs text-text/50 mt-0.5">
+                      A few recipes close to {alternatives.mealName} in calories and protein, that everyone can eat.
+                    </span>
+                  </button>
+                  {showAlternatives && <div className="px-3 pb-2" data-testid="alternatives-list">{alternatives.content}</div>}
+                </>
+              )}
               <button
                 type="button"
                 onClick={onHoldOpen}
@@ -665,6 +685,11 @@ export function PlanGrid({
     [pendingSlots, slots, cookScaleBySlotId, targetsBySlotId, weekStart],
   )
   const openMealCount = slots.filter(slot => isOpenSlot(slot)).length
+
+  // Changing a planned (not leftover) meal: the picker can suggest close alternatives
+  const pickerAlternativeSlot = pickerState?.isSwap
+    ? slots.find(slot => slot.day_index === pickerState.dayIndex && slot.slot_name === pickerState.slotName && slot.meal_id && slot.leftover_of_day == null)
+    : undefined
 
   function openPicker(dayIndex: number, slotName: string, isSwap: boolean) {
     setPickerState({ dayIndex, slotName, isSwap })
@@ -1396,6 +1421,18 @@ export function PlanGrid({
             label: slotLabel(weekStart, source.dayIndex, source.slotName),
           }))}
           onLeftover={handleLeftover}
+          alternatives={pickerAlternativeSlot?.meal_id ? {
+            mealName: pickerAlternativeSlot.meals?.name ?? pickerState.slotName,
+            content: (
+              <SwapSuggestions
+                planId={planId}
+                weekStart={weekStart}
+                mealId={pickerAlternativeSlot.meal_id}
+                slotId={pickerAlternativeSlot.id}
+                onDone={() => setPickerState(null)}
+              />
+            ),
+          } : undefined}
           onClose={() => setPickerState(null)}
         />
       )}

@@ -217,7 +217,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Review the result: the Portions card under the grid gives each person\'s portion — a number of servings of every meal, sized to their calorie target — with protein, carbs and fat against their targets. It turns into a warning only when someone is short of calories or protein, with one-tap swap suggestions; the planner already swaps in higher-protein meals where it can.',
       'Pick a person under "Targets for" and every card shows that person\'s portion and what it gives them; the day total follows them too.',
       'The four small rings on a meal are that person\'s share of their day from that meal: E for energy (calories), P protein, C carbs, F fat.',
-      'Not keen on one meal? Open its menu and choose "Suggest alternative" for two or three replacements that fit the slot. Nothing changes until you pick one, and it does not use up a planner run.',
+      'Not keen on one meal? Open its menu and choose "Suggest alternative" (or "Change meal", then "Suggest alternatives") for two or three replacements that fit the slot. Nothing changes until you pick one, and it does not use up a planner run.',
       'Took something off the grocery list that a meal still needs? If it is not in your inventory, the Plan page warns you on that meal: say you have it (it goes into the inventory), put it back on the list, or dismiss the warning.',
       'A meal marked "Make ×2" needs the recipe made twice to feed the people eating it. The grocery list buys for it, and Cook Mode opened from the Plan or Today page deducts it.',
       'Rearrange freely — drag meals between slots (press and hold on mobile); dropping on an occupied slot offers Swap or Replace.',
