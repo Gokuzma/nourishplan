@@ -846,3 +846,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Every parallel request got the whole stock in one list sorted by date. The top of that list was sauces and long-life goods years past a best-before date (gelatine 2018, malt vinegar 2019, hoisin), so every request anchored on the same first few items.
 **Rule:** Sort the stock before asking: sauces and seasonings only support a dish (and never name it); only fresh food due within the week counts as use-soon; each request features its own foods and is told what the others feature (`_shared/pantryPick.ts`). Never give parallel requests the same ordered list and expect variety. Count a protein once however many kinds are stocked (three tins of tuna made three tuna-salad suggestions in one batch) and give each recipe its own. Cooked meat frozen in portions is stored as a leftover or ready meal but is an ingredient (`isCookedIngredient`): don't drop every leftover from an ingredient list.
 **Applies to:** `supabase/functions/recipe-supply` (and any prompt built from inventory sorted by `expires_at`).
+
+### L-130: Dog treats were filed as fridge food, so recipes thought there was lamb
+**Bug:** (2026-12-13.) "Why does it think we have lamb?" Costco's PET TREAT (Dog Delights Chewy Lamb Sticks) went from the grocery list into the fridge, and "What we have" suggested lamb meatballs.
+**Root cause:** The grocery categoriser only knew "pet food", "dog food", "cat food" and "cat litter" as household supplies; a treat named after a meat was filed by the meat.
+**Rule:** Pet treats and chews are household supplies (`Household` keywords), and the recipe builder drops pet items whatever their storage (`PET` in `_shared/pantryPick.ts`). Match pet words with what follows ("dog treats"), never bare "dog", or hot dogs become supplies.
+**Applies to:** `src/utils/groceryGeneration.ts` CATEGORY_KEYWORDS, `supabase/functions/_shared/pantryPick.ts`.

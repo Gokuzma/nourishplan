@@ -705,6 +705,8 @@ describe('estimateItemCost', () => {
 describe('household (non-food) items', () => {
   it('files pharmacy items under Pharmacy', () => {
     expect(categorizeFoodName('Toothpaste')).toBe('Pharmacy')
+    expect(categorizeFoodName('DOG DELIGHTS CHEWY LAMB STICKS')).toBe('Household')
+    expect(categorizeFoodName('Hot Dog Buns')).not.toBe('Household')
     expect(categorizeFoodName('Salicylic Acid Wart Remover Medicated Pads')).toBe('Pharmacy')
     expect(categorizeFoodName('Eggs')).not.toBe('Pharmacy')
   })

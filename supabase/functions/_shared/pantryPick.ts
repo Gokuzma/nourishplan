@@ -45,6 +45,9 @@ export interface PantryGroups {
   flavourings: string[]
 }
 
+// Pet food and treats are not the family's food ("Chewy Lamb Sticks" for the dog)
+const PET = /\b(pet|puppy|kitten|rawhide)\b|\bdog (treats?|chews?|delights|food|biscuits?|bones?)\b|\bcat (treats?|food|litter)\b|\bfor (dogs|cats)\b/i
+
 export function groupPantry(items: PantryItem[], today: string): PantryGroups {
   const seen = new Set<string>()
   const useSoon: { name: string; days: number }[] = []
@@ -53,7 +56,7 @@ export function groupPantry(items: PantryItem[], today: string): PantryGroups {
   for (const item of items) {
     const name = item.food_name.trim().slice(0, 60)
     const key = name.toLowerCase()
-    if (!name || seen.has(key)) continue
+    if (!name || seen.has(key) || PET.test(name)) continue
     seen.add(key)
     if (isFlavouring(name)) {
       flavourings.push(name)

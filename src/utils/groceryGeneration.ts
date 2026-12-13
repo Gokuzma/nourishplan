@@ -45,6 +45,7 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
     'garbage bag', 'trash bag', 'compost bag', 'ziploc', 'plastic wrap', 'foil', 'parchment', 'wax paper',
     'sponge', 'cleaner', 'bleach', 'disinfect', 'laundry', 'fabric softener', 'dryer sheet',
     'diaper', 'wipes', 'battery', 'batteries', 'light bulb', 'candle', 'cat litter', 'pet food', 'dog food', 'cat food',
+    'pet treat', 'dog treat', 'cat treat', 'dog chew', 'dog biscuit', 'dog bone', 'dog delights', 'rawhide', 'for dogs', 'for cats', 'puppy', 'kitten',
   ],
   'Produce': [
     'apple', 'banana', 'orange', 'tomato', 'lettuce', 'spinach', 'carrot', 'onion',

@@ -69,3 +69,14 @@ describe('isCookedIngredient', () => {
     }
   })
 })
+
+describe('pet food', () => {
+  it('is never the family\'s food, but a hot dog is', () => {
+    const groups = groupPantry([
+      { food_name: 'DOG DELIGHTS CHEWY LAMB STICKS', expires_at: null, storage_location: 'fridge' },
+      { food_name: 'Temptations Cat Treats', expires_at: null, storage_location: 'pantry' },
+      { food_name: 'Hot Dog Buns', expires_at: null, storage_location: 'pantry' },
+    ], '2026-12-13')
+    expect(groups.mains).toEqual(['Hot Dog Buns'])
+  })
+})
