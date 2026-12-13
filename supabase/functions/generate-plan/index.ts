@@ -9,7 +9,7 @@ import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_sh
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { basicsUsedBy, buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, swapsOf, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { ruleFor, type SwapRule } from "../_shared/foodSwaps.ts";
-import { usesStockItem } from "../_shared/foodNames.ts";
+import { stockName, usesStockItem } from "../_shared/foodNames.ts";
 import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
 import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
@@ -908,6 +908,18 @@ serve(async (req) => {
       // What is in the house, for costing what a meal still needs bought.
       // Cooked leftovers and ready meals are meals, not ingredients.
       const houseStock = buildStock(inventory.filter((i) => !i.is_leftover && !i.is_ready_meal && i.eat_as_is !== true), basics, gramsEachByName(foodPrices));
+      // "Only what we have" with the shopping list ticked: what is on the list
+      // is about to be bought, so it counts as there, in whatever amount a
+      // recipe needs (meat too: a pack is bought for the meal). Its cost is
+      // already in the budget as the household's own items.
+      if (onlyWhatWeHave && shoppingListNames.length > 0) {
+        for (const listed of shoppingListNames) {
+          const key = stockName(listed);
+          if (!key) continue;
+          houseStock.unweighed.add(key);
+          if (!houseStock.names.has(key)) houseStock.names.set(key, listed);
+        }
+      }
       const pricedIngredientsByRecipeId = new Map<string, PricedIngredient[]>();
       // Nothing is free: a food with no known price is costed at a typical
       // grocery price, the same one the grocery list uses.

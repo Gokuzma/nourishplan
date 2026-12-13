@@ -40,6 +40,8 @@ const FOCUS_HELP: Record<InventoryFocus, string> = {
 
 // Shopping-list food and cheaper swaps do not apply when nothing is to be bought
 const usesShopping = (focus: InventoryFocus) => focus !== 0 && focus !== 3
+// The shopping list also counts with "Only what we have": what is about to be bought is planned with
+const usesList = (focus: InventoryFocus) => focus !== 0
 
 function dayTitle(weekStart: string, dayIndex: number): string {
   const d = new Date(weekStart + 'T00:00:00Z')
@@ -125,8 +127,8 @@ export function ScheduleConfirmModal({
         <label className="flex items-start gap-2 mt-4 cursor-pointer">
           <input
             type="checkbox"
-            checked={includeShoppingList && usesShopping(inventoryFocus)}
-            disabled={!usesShopping(inventoryFocus)}
+            checked={includeShoppingList && usesList(inventoryFocus)}
+            disabled={!usesList(inventoryFocus)}
             onChange={e => setIncludeShoppingList(e.target.checked)}
             className="mt-0.5"
           />
@@ -135,7 +137,7 @@ export function ScheduleConfirmModal({
             <span className="block text-xs text-text/60">
               Things you added to the grocery list yourself and have not ticked off (eggs you are about to buy)
               are planned with as if they were in the pantry. They still count towards the budget.
-              {inventoryFocus === 0 ? ' Not used with "New recipes".' : inventoryFocus === 3 ? ' Not used with "Only what we have".' : ' Untick to plan only from what is in the house now.'}
+              {inventoryFocus === 0 ? ' Not used with "New recipes".' : inventoryFocus === 3 ? ' With "Only what we have", meals may use them as if they were in the house. Untick to plan only from what is in the house now.' : ' Untick to plan only from what is in the house now.'}
             </span>
           </span>
         </label>
@@ -209,7 +211,7 @@ export function ScheduleConfirmModal({
             Cancel
           </button>
           <button
-            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && usesShopping(inventoryFocus), cheaperSwaps: cheaperSwaps && usesShopping(inventoryFocus) })}
+            onClick={() => onGenerate({ inventoryFocus, weekIdeas: weekIdeas.trim(), weeklyBudget: changedBudget, includeShoppingList: includeShoppingList && usesList(inventoryFocus), cheaperSwaps: cheaperSwaps && usesShopping(inventoryFocus) })}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 transition-colors"
           >
             Looks right — generate plan
