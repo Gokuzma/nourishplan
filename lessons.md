@@ -815,3 +815,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** A matcher written and tested on single pairs was put inside an items × recipes × ingredients loop; tests passed because they never ran at household scale. It grew as more items were marked "use this up".
 **Rule:** Name clean-up helpers in `_shared/foodNames.ts` cache their results (`remembered`), and pair matchers bail out early on cheap checks (no word in common). Before putting a matcher in a loop over all recipes, time it on the real household's data (export it with run.mjs, time it in a throwaway vitest file) and keep it well under 100 ms.
 **Applies to:** `generate-plan` (use-up candidates), `plan-chat`, the Recipes page's stock matching, and any new loop over stock × recipes.
+
+### L-125: A stand-in list only works if brand products in the house match its names
+**Bug:** (2026-12-13.) "Only what we have" counted only 19 of 321 recipes as covered. Corn Starch in the house never matched "cornstarch" in recipes. ReaLemon Lemon Juice never stood in for lime juice, though lemon juice was in the same close-swap group.
+**Root cause:** `houseMatches` compared each close swap's stockName (sorted words, "juice lemon") with `isSameProduct`, which expects a food name as written. So only stock whose stockName was exactly the swap's ever matched; brand products never did. Spelling gaps ("corn starch") had no group at all.
+**Rule:** When matching a close swap against house products, use its name as written (`closeSwapLabel`). After changing stand-ins or name matching, run the coverage check: every OKC recipe against the real stock, tallying the top shortages. Single-pair tests miss names the house actually uses.
+**Applies to:** `_shared/foodSwaps.ts`, `_shared/planBudget.ts` (houseMatches), generate-plan and plan-chat.

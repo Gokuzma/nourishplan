@@ -1,5 +1,5 @@
 import { basicCovering, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
-import { closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
+import { closeSwapLabel, closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
 
 // What meals cost to buy: the price of the ingredients the household still
 // needs after what is already in the house. Follows the grocery list's rules
@@ -48,6 +48,11 @@ export function typicalCostPer100g(referenceCosts: number[]): number {
 // Water and ice come from the tap.
 export function isFreeIngredient(name: string | null | undefined): boolean {
   return /^((cold|warm|hot|boiling|lukewarm|ice|iced|filtered|tap)\s+)?water$|^ice( cubes)?$/.test((name ?? "").trim().toLowerCase());
+}
+
+// Ingredients a meal can go without (green onions on top), never short
+export function isOptionalIngredient(name: string | null | undefined): boolean {
+  return /^(chopped |sliced |thinly sliced |fresh )?(green onions?|scallions?|spring onions?)( \(scallions\))?(,.*)?$/.test((name ?? "").trim().toLowerCase());
 }
 
 // The price to use when none is known.
@@ -173,7 +178,7 @@ function houseMatches(stock: Stock, label: string): { key: string; swap: boolean
   }
   for (const close of closeSwapsFor(label)) {
     for (const [key, product] of stock.names) {
-      if (!seen.has(key) && (key === close || isSameProduct(close, product))) {
+      if (!seen.has(key) && (key === close || isSameProduct(closeSwapLabel(close), product))) {
         // Any kind of the food a recipe names is not a swap: Baby Carrots for carrots, a yellow onion for onion
         found.push({ key, swap: !isListedProductOf(label, product) });
         seen.add(key);
@@ -235,7 +240,7 @@ function claimStock(meals: CostedMeal[], stock: Stock): Claim {
     for (const ing of meal.ingredients) {
       const label = (ing.ingredient_name ?? "").trim();
       // Water and the basics always in the house are never short
-      if (isFreeIngredient(label) || basicCovering(stock.basics, label)) continue;
+      if (isFreeIngredient(label) || isOptionalIngredient(label) || basicCovering(stock.basics, label)) continue;
       const name = stockName(label);
       const key = name || ing.ingredient_id || "";
       if (!key) continue;

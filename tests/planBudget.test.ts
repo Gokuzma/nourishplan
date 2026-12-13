@@ -130,10 +130,10 @@ describe('house swaps', () => {
     expect(swapsOf(meals, stock).swaps).toEqual([])
   })
 
-  it('does not take Ground Ginger for fresh ginger or Gram Flour for flour', () => {
+  it('takes Ground Ginger for fresh ginger (the household\'s stand-in) but not Gram Flour for flour', () => {
     const stock = buildStock([stockItem('Ground Ginger', 50), stockItem('Gram Flour', 900)])
     const meals = [{ ingredients: [ing('fresh ginger', 10, 1), ing('all purpose flour', 200, 0.3)], scale: 1 }]
-    expect(shortOf(meals, stock).map(s => s.name)).toEqual(['fresh ginger', 'all purpose flour'])
+    expect(shortOf(meals, stock).map(s => s.name)).toEqual(['all purpose flour'])
   })
 
   it('uses black beans for kidney beans and records the swap on the recipe', () => {
@@ -196,5 +196,26 @@ describe('buildStock bouillon', () => {
     ] as never)
     const meal = { scale: 1, ingredients: [{ ingredient_id: null, ingredient_name: 'vegetable broth', quantity_grams: 500, cost_per_100g: 0.5 }] }
     expect(shortOf([meal], stock)).toEqual([])
+  })
+})
+
+describe('house stand-ins', () => {
+  const need = (name: string, grams = 10) => ({ scale: 1, ingredients: [{ ingredient_id: null, ingredient_name: name, quantity_grams: grams, cost_per_100g: 1 }] })
+  it('uses garlic powder for fresh garlic, Corn Starch for cornstarch, onion powder for red onion, ground ginger for fresh, lemon juice for lime', () => {
+    const stock = buildStock([
+      { food_name: 'Garlic Powder', quantity_remaining: 1, unit: 'units', unit_size: null, food_id: null },
+      { food_name: 'Corn Starch', quantity_remaining: 0.8, unit: 'units', unit_size: 1000, food_id: null },
+      { food_name: 'Onion Powder', quantity_remaining: 1, unit: 'units', unit_size: null, food_id: null },
+      { food_name: 'Ground Ginger', quantity_remaining: 1, unit: 'units', unit_size: null, food_id: null },
+      { food_name: 'ReaLemon Lemon Juice', quantity_remaining: 1, unit: 'units', unit_size: 945, food_id: null },
+    ] as never)
+    for (const name of ['garlic cloves', 'cornstarch', 'red onion', 'fresh ginger', 'lime juice']) {
+      expect(shortOf([need(name)], stock)).toEqual([])
+    }
+  })
+  it('never counts green onions as short', () => {
+    const stock = buildStock([] as never)
+    expect(shortOf([need('green onions'), need('Scallions, sliced')], stock)).toEqual([])
+    expect(shortOf([need('onion')], stock)).not.toEqual([])
   })
 })

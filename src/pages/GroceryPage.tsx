@@ -13,7 +13,7 @@ import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } f
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useSwapGroceryItem } from '../hooks/useSwapGroceryItem'
-import { useMoveToNextWeek } from '../hooks/useMoveToNextWeek'
+import { useMoveToNextWeek, useMoveToThisWeek } from '../hooks/useMoveToNextWeek'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
 import { useWeeklySpend } from '../hooks/useWeeklySpend'
@@ -132,7 +132,9 @@ export function GroceryPage() {
   // Next week's list can be looked at, added to and built ahead of time. It is
   // the week of the next plan when there is one, or seven days on, which is
   // where "Next week" on an item puts it.
-  const [viewNext, setViewNext] = useState(false)
+  // From the last day of this week, shopping is for next week: its list opens first
+  const [viewChoice, setViewChoice] = useState<boolean | null>(null)
+  const viewNext = viewChoice ?? localToday() >= daysAfter(thisWeekStart, 6)
   const sevenDaysOn = daysAfter(thisWeekStart, 7)
   const { data: nextPlanStart } = useQuery({
     queryKey: ['meal-plan', householdId, 'after', thisWeekStart],
@@ -178,6 +180,7 @@ export function GroceryPage() {
   const [swapText, setSwapText] = useState('')
   const swapItem = useSwapGroceryItem()
   const moveToNextWeek = useMoveToNextWeek()
+  const moveToThisWeek = useMoveToThisWeek()
   // A list item just marked as in the house: offered for the stock too, and the one being added
   const [haveOffer, setHaveOffer] = useState<string | null>(null)
   const [stockingName, setStockingName] = useState<string | null>(null)
@@ -658,7 +661,7 @@ export function GroceryPage() {
           <button
             key={next ? 'next' : 'this'}
             type="button"
-            onClick={() => setViewNext(next)}
+            onClick={() => setViewChoice(next)}
             aria-pressed={viewNext === next}
             className={`btn btn-sm ${viewNext === next ? 'btn-primary' : ''}`}
           >
@@ -1064,6 +1067,18 @@ export function GroceryPage() {
                                     style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
                                   >
                                     Next week
+                                  </button>
+                                )}
+                                {!isDone && viewNext && (
+                                  <button
+                                    type="button"
+                                    onClick={() => moveToThisWeek.mutate({ item, toWeekStart: thisWeekStart })}
+                                    disabled={moveToThisWeek.isPending}
+                                    data-testid="this-week"
+                                    className="mono"
+                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
+                                  >
+                                    This week
                                   </button>
                                 )}
                                 {!isDone && !item.is_manual && (

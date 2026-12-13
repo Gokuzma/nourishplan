@@ -64,3 +64,75 @@ export function useMoveToNextWeek() {
     },
   })
 }
+
+/**
+ * Brings an item on next week's list back to this week's, to buy now: the
+ * note left when it was moved becomes the item again (or it goes on as one of
+ * the house's own items), and it comes off next week's list.
+ */
+export function useMoveToThisWeek() {
+  const { session } = useAuth()
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    // toWeekStart: the week the Grocery page shows as this week
+    mutationFn: async ({ item, toWeekStart }: { item: GroceryItem; toWeekStart: string }) => {
+      const { data: thisList, error: listError } = await supabase
+        .from('grocery_lists')
+        .upsert({ household_id: householdId!, week_start: toWeekStart, generated_by: session!.user.id }, { onConflict: 'household_id,week_start', ignoreDuplicates: false })
+        .select('id')
+        .single()
+      if (listError) throw listError
+
+      const { data: movedRows, error: movedError } = await supabase
+        .from('grocery_items')
+        .select('id')
+        .eq('list_id', thisList.id)
+        .eq('notes', MOVED_NOTE)
+        .ilike('food_name', item.food_name)
+        .limit(1)
+      if (movedError) throw movedError
+
+      const backNote = 'Added by you · moved back from next week'
+      if (movedRows && movedRows.length > 0) {
+        const { error } = await supabase
+          .from('grocery_items')
+          .update({ notes: backNote, is_checked: false, quantity: item.quantity, unit: item.unit, estimated_cost: item.estimated_cost })
+          .eq('id', movedRows[0].id)
+        if (error) throw error
+      } else {
+        const label = Object.fromEntries(LABEL_COLUMNS.map(column => [column, (item as unknown as Record<string, unknown>)[column] ?? null]))
+        const { error } = await supabase.from('grocery_items').insert({
+          ...label,
+          serving_micronutrients: item.serving_micronutrients ?? {},
+          list_id: thisList.id,
+          household_id: householdId!,
+          food_name: item.food_name,
+          food_id: item.food_id,
+          quantity: item.quantity,
+          unit: item.unit,
+          category: item.category,
+          category_source: item.category_source,
+          is_checked: false,
+          checked_by: null,
+          checked_at: null,
+          is_manual: true,
+          is_staple_restock: false,
+          estimated_cost: item.estimated_cost,
+          notes: item.is_manual && item.notes?.startsWith('Added by you') && !item.notes.includes('moved from last week') ? item.notes : backNote,
+          for_recipes: null,
+        } as never)
+        if (error) throw error
+      }
+
+      const { error: deleteError } = await supabase.from('grocery_items').delete().eq('id', item.id)
+      if (deleteError) throw deleteError
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
+      queryClient.invalidateQueries({ queryKey: ['grocery-items'] })
+    },
+  })
+}

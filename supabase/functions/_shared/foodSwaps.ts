@@ -20,7 +20,8 @@ const CLOSE_GROUPS: string[][] = [
   ['brown sugar', 'light brown sugar', 'dark brown sugar', 'golden brown sugar'],
   ['green onion', 'scallion', 'spring onion'],
   ['cilantro', 'fresh coriander', 'coriander leaves'],
-  ['garlic', 'garlic clove', 'garlic cloves'],
+  // Garlic powder does when there is no fresh garlic (and fresh for powder)
+  ['garlic', 'garlic clove', 'garlic cloves', 'fresh garlic', 'minced garlic', 'garlic powder', 'granulated garlic'],
   ['heavy cream', 'whipping cream', 'heavy whipping cream', '35% cream'],
   ['soy sauce', 'tamari', 'low sodium soy sauce', 'light soy sauce'],
   ['white rice', 'long grain rice', 'long grain white rice', 'basmati rice', 'jasmine rice', 'rice'],
@@ -36,6 +37,11 @@ const CLOSE_GROUPS: string[][] = [
   ['lemon juice', 'bottled lemon juice'],
   ['all purpose flour', 'flour', 'white flour', 'unbleached all purpose flour', 'unbleached flour'],
   ['zucchini', 'yellow squash'],
+  ['cornstarch', 'corn starch', 'cornflour', 'corn flour starch'],
+  // The household's own stand-ins: any onion or onion powder, ginger powder for fresh, lemon juice or vinegar for lime
+  ['red onion', 'onion', 'yellow onion', 'white onion', 'sweet onion', 'onion powder'],
+  ['ginger', 'fresh ginger', 'ginger root', 'ginger, raw', 'ground ginger', 'ginger powder'],
+  ['lime juice', 'fresh lime juice', 'lime', 'limes', 'lime wedges', 'lemon juice', 'bottled lemon juice', 'lemon', 'rice vinegar', 'white vinegar', 'apple cider vinegar'],
   // Fresh or frozen, one berry does for another on pancakes, oats or in a smoothie
   ['strawberries', 'blueberries', 'raspberries', 'blackberries', 'mixed berries', 'berry blend', 'wild blueberries'],
 ]
@@ -61,7 +67,10 @@ const SUGGESTED_PAIRS: [string[], string[]][] = [
 ]
 
 const closeByName = new Map<string, Set<string>>()
+// Each close food's name as written, so a brand product (ReaLemon Lemon Juice) matches it
+const closeLabels = new Map<string, string>()
 for (const group of CLOSE_GROUPS) {
+  for (const label of group) if (!closeLabels.has(stockName(label))) closeLabels.set(stockName(label), label)
   const names = group.map(stockName)
   for (const name of names) {
     const others = closeByName.get(name) ?? new Set<string>()
@@ -86,6 +95,11 @@ for (const [left, right] of SUGGESTED_PAIRS) {
 /** The foods (as stockNames) that can stand in for this one without asking. */
 export function closeSwapsFor(name: string): string[] {
   return [...(closeByName.get(stockName(name)) ?? [])]
+}
+
+/** A close food's name as written in the swap list, from its stockName. */
+export function closeSwapLabel(key: string): string {
+  return closeLabels.get(key) ?? key
 }
 
 /** The foods (as stockNames) that could stand in for this one if the household agrees. */
