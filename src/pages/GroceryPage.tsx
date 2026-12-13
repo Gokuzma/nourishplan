@@ -365,6 +365,8 @@ export function GroceryPage() {
   const [boughtStore, setBoughtStore] = useState('')
   // A receipt read, each line with the list item it is taken for (or added, or left out)
   const [receiptRead, setReceiptRead] = useState<{ lines: ReceiptLine[]; choices: string[]; total: number | null } | null>(null)
+  // A receipt's tax, from its printed total less its lines: spent with the trip
+  const [receiptTax, setReceiptTax] = useState(0)
   const [applyingReceipt, setApplyingReceipt] = useState(false)
   const [receiptFailed, setReceiptFailed] = useState(false)
   const editOf = (item: GroceryItem, edits: Record<string, BoughtEdit> = boughtEdits): BoughtEdit => edits[item.id] ?? {
@@ -443,6 +445,13 @@ export function GroceryPage() {
       if (toTick.length > 0) {
         const { error } = await supabase.from('grocery_items').update({ is_checked: true }).in('id', toTick)
         if (error) throw error
+      }
+      if (receiptRead.total != null) {
+        const linesPaid = receiptRead.lines.reduce((sum, line, index) => sum + (receiptRead.choices[index] === RECEIPT_SKIP ? 0 : line.price ?? 0), 0)
+        const allLines = receiptRead.lines.reduce((sum, line) => sum + (line.price ?? 0), 0)
+        // Only when every line is taken: a skipped line's tax is not this trip's
+        const tax = Math.round((receiptRead.total - allLines) * 100) / 100
+        if (linesPaid === allLines && tax > 0) setReceiptTax(tax)
       }
       setBoughtEdits(edits)
       setReceiptRead(null)
@@ -566,7 +575,8 @@ export function GroceryPage() {
     const firstTrip = !!list && !list.fees_logged_at && (listFees > 0 || listDiscount > 0 || listTax > 0)
     // ...and so is a discount, taken off once
     const feesToLog = firstTrip ? listFees + listTax - listDiscount : 0
-    const tripTotal = Math.max(0, purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + feesToLog)
+    const tripTotal = Math.max(0, purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + feesToLog + receiptTax)
+    setReceiptTax(0)
     if (tripTotal > 0) {
       await createSpendLog.mutateAsync({ amount: tripTotal, is_partial: false, source: 'grocery' })
     }

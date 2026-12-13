@@ -20,6 +20,17 @@ describe('matchReceipt', () => {
     expect(matchReceipt(lines, items)).toEqual(['milk', null, null])
   })
 
+  it('pairs a short receipt name with the long product title on the list', () => {
+    const list = [
+      { id: 'salsa', food_name: 'Tostitos Medium Salsa' },
+      { id: 'tissues', food_name: 'Kirkland Signature Ultra Soft Facial Tissues' },
+      { id: 'eggs', food_name: 'Eggs' },
+      { id: 'noodles', food_name: 'Egg Noodles' },
+    ]
+    const lines = [line('SALSA', 'salsa'), line('**KS FACIAL*', 'facial tissues'), line('GRAY 5DZN', 'eggs')]
+    expect(matchReceipt(lines, list)).toEqual(['salsa', 'tissues', 'eggs'])
+  })
+
   it('does not take a weak match', () => {
     expect(matchScore(line('CHERRY TOMATO', 'cherry tomatoes'), "Farmer's Market Grape Tomatoes")).toBeLessThan(0.5)
   })

@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { SMALL_MODEL, modelParams, replyText } from "../_shared/claudeModels.ts";
+import { LARGE_MODEL, SMALL_MODEL, modelParams, replyText } from "../_shared/claudeModels.ts";
 
 // Reads screenshots of a store's cart or product pages (Instacart, a store's
 // site) into items for the grocery list. Nothing is written here: the app
@@ -37,10 +37,10 @@ Rules:
 - Use null for anything you cannot read. Do not invent items.`;
 
 // A store receipt, photographed or pasted as text, read line by line to check off the list
-const RECEIPT_RULES = `This is a store RECEIPT (photos of one receipt may overlap: never list a line twice; pasted receipt text is the same). Also return "receipt_total": the final amount paid including tax (number, or null when not shown).
+const RECEIPT_RULES = `This is a store RECEIPT (photos of one receipt may overlap: never list a line twice; pasted receipt text is the same). Also return "receipt_total": copy the amount printed on the receipt's TOTAL line, the final amount paid after savings and including tax. Never add the lines up yourself; null when no TOTAL line is shown.
 - One item per product line, food or not. Skip subtotal, total, tax, payment, change, points, savings summaries, bottle deposits, eco fees and bags.
 - name: the line as printed, abbreviations and all ("PC GRP TOMATO 283G"). plain_name: what it is in plain words, abbreviations expanded ("grape tomatoes"). brand: only when clearly printed ("PC" is "President's Choice", "NN" is "No Name", "KS" is "Kirkland Signature").
-- price: the line's total after any discount printed directly under it. "2 @ 4.99" with 9.98 gives quantity 2, unit "units", price 9.98; such a multi-buy line may print just above or below its item.
+- price: the line's total after any discount printed directly under it. A savings line that names an item number belongs to the item with that number wherever it prints (Costco: "0000401429 / 1781166 4.00-" takes 4.00 off item 1781166): subtract it from that item's price, and never list it as a line of its own. "2 @ 4.99" with 9.98 gives quantity 2, unit "units", price 9.98; such a multi-buy line may print just above or below its item.
 - Weighed produce "0.85 kg @ $4.39/kg" gives quantity 0.85, unit "kg". A size in the line (2L, 500G, 12PK) is the amount, as above.
 - store: the store's name from the top of the receipt.`;
 
@@ -159,8 +159,10 @@ serve(async (req) => {
           "content-type": "application/json",
         },
         body: JSON.stringify({
-          model: SMALL_MODEL,
-          ...modelParams(SMALL_MODEL),
+          // Receipts need the stronger reader: the small one added the lines
+          // up for the total and missed savings printed away from their item
+          model: isReceipt ? LARGE_MODEL : SMALL_MODEL,
+          ...modelParams(isReceipt ? LARGE_MODEL : SMALL_MODEL),
           max_tokens: 4000,
           system: isReceipt ? `${SYSTEM_PROMPT}\n\n${RECEIPT_RULES}` : SYSTEM_PROMPT,
           messages: [{

@@ -186,7 +186,7 @@ export function ScheduleConfirmModal({
             type="number"
             inputMode="decimal"
             min={0}
-            step={5}
+            step="0.01"
             value={budgetText}
             onChange={e => setBudgetText(e.target.value)}
             placeholder="No budget set"

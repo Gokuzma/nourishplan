@@ -22,14 +22,19 @@ function sameWord(a: string, b: string): boolean {
 
 /**
  * How well a receipt line stands for a list item: the share of the item's
- * words found in the line (its printed name and its plain name). 0 for none.
+ * words found in the line (its printed name and its plain name). A receipt
+ * prints short names ("SALSA", "KS FACIAL") for long product titles
+ * ("Tostitos Medium Salsa"), so a line whose plain name is wholly inside the
+ * item's name is a strong match too, a little below a full one. 0 for none.
  */
 export function matchScore(line: ReceiptLine, itemName: string): number {
   const itemWords = wordsOf(itemName)
   if (itemWords.length === 0) return 0
   const lineWords = wordsOf(`${line.name} ${line.plainName}`)
   const found = itemWords.filter(word => lineWords.some(lineWord => sameWord(word, lineWord))).length
-  return found / itemWords.length
+  const plainWords = wordsOf(line.plainName)
+  const plainInside = plainWords.length > 0 && plainWords.every(word => itemWords.some(itemWord => sameWord(word, itemWord)))
+  return Math.max(found / itemWords.length, plainInside ? 0.9 : 0)
 }
 
 /** Below this share of a list item's words found, a line is not taken for it. */
