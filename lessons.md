@@ -887,3 +887,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The limit counted every plan_generations row: 6 recipe-step jobs (kind 'steps') and 2 failed runs used up the 10. The page then showed a generic "Plan generation failed" because PlanGrid's catch treated the refusal like a gateway 502.
 **Rule:** The plan limit counts kind 'plan' rows that did not end in error or timeout. A refusal from the function (`success: false`) is thrown as `GenerationRefused`, and its message is shown as is.
 **Applies to:** `supabase/functions/generate-plan` (rate limit), `src/hooks/usePlanGeneration.ts`, `src/components/plan/PlanGrid.tsx`.
+
+### L-137: Pressing Generate again started a second plan over the first
+**Bug:** (2026-12-13.) "It stopped and then when I started again it was partially done … it wasn't showing the first plan anymore." Two runs went at once, and both were cut off.
+**Root cause:** PlanGrid followed a run only while its own request was open. After a reload, or the phone putting the app away, the page showed the Generate button again, and the server happily started a second run.
+**Rule:** The page picks up a `running` job under 160 s old (each job once), and generate-plan returns a running job for the same plan instead of starting another. Each run writes `_stages` (seconds at each stage) to its job row as it goes, so a run the platform kills still shows where it was: read it before guessing where the time went.
+**Applies to:** `src/components/plan/PlanGrid.tsx`, `supabase/functions/generate-plan/index.ts`.
