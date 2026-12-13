@@ -9,6 +9,7 @@ import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_sh
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
 import { basicsUsedBy, buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, swapsOf, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { ruleFor, type SwapRule } from "../_shared/foodSwaps.ts";
+import { usesStockItem } from "../_shared/foodNames.ts";
 import { fitToBudget, keepingRecipes } from "../_shared/budgetFit.ts";
 import { inStoreFirst } from "../_shared/pricePreference.ts";
 import { LARGE_MODEL, modelParams, replyText, SMALL_MODEL } from "../_shared/claudeModels.ts";
@@ -1394,7 +1395,12 @@ serve(async (req) => {
           )
           .sort((a, b) => (tierRank[a.tier_hint] ?? 3) - (tierRank[b.tier_hint] ?? 3));
         const before = toppedUpIds.size;
-        for (const id of recipesUsingListed(useUpNames, usable)) toppedUpIds.add(id);
+        // By the whole name, or as the food a recipe names under its brand or
+        // pack wording ("spinach" is Farmer's Market Spinach)
+        const usesUpItem = (recipe: { ingredient_names: string[] }, item: string) =>
+          containsBannedIngredient(recipe.ingredient_names, [item]) ||
+          recipe.ingredient_names.some((name) => usesStockItem(name, item));
+        for (const id of recipesUsingListed(useUpNames, usable, 8, 3, usesUpItem)) toppedUpIds.add(id);
         constraintSnapshotSummary = { ...constraintSnapshotSummary, useUpMarked: useUpNames, useUpCandidatesAdded: toppedUpIds.size - before };
       }
       shortlistedIds = [...toppedUpIds];

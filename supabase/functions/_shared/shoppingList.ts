@@ -37,8 +37,14 @@ function usesItem(recipe: ListRecipe, item: string): boolean {
 // list cannot flood the planner's candidates. Items take turns (one recipe
 // each, then a second each, up to `perItem`), and each takes recipes in the
 // order given (pass them best first).
-export function recipesUsingListed(listed: string[], recipes: ListRecipe[], limit = 8, perItem = 3): string[] {
-  const matches = listed.map((item) => recipes.filter((recipe) => usesItem(recipe, item)));
+export function recipesUsingListed(
+  listed: string[],
+  recipes: ListRecipe[],
+  limit = 8,
+  perItem = 3,
+  uses: (recipe: ListRecipe, item: string) => boolean = usesItem,
+): string[] {
+  const matches = listed.map((item) => recipes.filter((recipe) => uses(recipe, item)));
   const ids = new Set<string>();
   for (let turn = 0; turn < perItem; turn++) {
     for (const forItem of matches) {

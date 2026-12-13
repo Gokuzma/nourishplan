@@ -13,6 +13,10 @@ import type { InventoryFocus } from '../../../supabase/functions/_shared/planFoc
 
 interface DiscoverRecipesModalProps {
   onClose: () => void
+  /** Starts the search with this text, e.g. the foods to use up. */
+  initialCraving?: string
+  /** Starts the slider here; "What we have" when finding recipes for food in the house. */
+  initialFocus?: Exclude<InventoryFocus, 3>
 }
 
 const BATCH_SIZE = 6
@@ -84,13 +88,13 @@ function SuggestionCard({
   )
 }
 
-export function DiscoverRecipesModal({ onClose }: DiscoverRecipesModalProps) {
+export function DiscoverRecipesModal({ onClose, initialCraving = '', initialFocus = 1 }: DiscoverRecipesModalProps) {
   const discover = useDiscoverRecipes()
   const commit = useCommitGapRecipes()
 
-  const [craving, setCraving] = useState('')
+  const [craving, setCraving] = useState(initialCraving)
   const [slot, setSlot] = useState<RecipeType | undefined>(undefined)
-  const [inventoryFocus, setInventoryFocus] = useState<Exclude<InventoryFocus, 3>>(1)
+  const [inventoryFocus, setInventoryFocus] = useState<Exclude<InventoryFocus, 3>>(initialFocus)
   const [proposals, setProposals] = useState<ProposedRecipe[]>([])
   const [addedNames, setAddedNames] = useState<Set<string>>(new Set())
   const [savingName, setSavingName] = useState<string | null>(null)

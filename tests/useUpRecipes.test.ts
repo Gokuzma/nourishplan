@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { searchName, withoutRecipe } from '../src/utils/useUpRecipes'
+import { usesStockItem } from '../supabase/functions/_shared/foodNames'
+import { recipesUsingListed } from '../supabase/functions/_shared/shoppingList'
+
+describe('usesStockItem', () => {
+  it('matches the food under its brand or pack wording', () => {
+    expect(usesStockItem('spinach', "Farmer's Market Spinach")).toBe(true)
+    expect(usesStockItem('soy sauce', 'Soy Sauce')).toBe(true)
+    expect(usesStockItem('sour cherries', 'Pitted Sour Cherries in Light Syrup')).toBe(true)
+    expect(usesStockItem('cherries', 'Frozen Pitted Cherries')).toBe(true)
+    expect(usesStockItem('tomato paste', 'Tomato Paste, No Salt Added')).toBe(true)
+  })
+
+  it('does not match another food', () => {
+    expect(usesStockItem('butter', 'Natural Creamy Peanut Butter')).toBe(false)
+    expect(usesStockItem('chicken', 'Chicken Broth')).toBe(false)
+    expect(usesStockItem('ginger', 'Ground Ginger')).toBe(false)
+    expect(usesStockItem(null, 'Spinach')).toBe(false)
+  })
+})
+
+describe('withoutRecipe', () => {
+  const item = (id: string, food_name: string, extra: Record<string, unknown> = {}) => ({ id, food_name, use_up: true, ...extra })
+  const recipes = new Map([
+    ['r1', ['fresh spinach', 'eggs']],
+    ['r2', ['sour cherries', 'flour']],
+  ])
+
+  it('lists use-up items that no recipe calls for', () => {
+    const items = [item('a', "Farmer's Market Spinach"), item('b', 'Sauerkraut'), item('c', 'Pitted Sour Cherries in Light Syrup')]
+    expect(withoutRecipe(items, recipes).map(i => i.id)).toEqual(['b'])
+  })
+
+  it('leaves out items not marked, leftovers and snacks, and lists a food once', () => {
+    const items = [
+      item('a', 'Sauerkraut', { use_up: false }),
+      item('b', 'Haggis', { is_leftover: true }),
+      item('c', 'Fruit Pops', { eat_as_is: true }),
+      item('d', 'Harissa'),
+      item('e', 'harissa'),
+    ]
+    expect(withoutRecipe(items, recipes).map(i => i.id)).toEqual(['d'])
+  })
+})
+
+describe('searchName', () => {
+  it('keeps the plain food', () => {
+    expect(searchName('Pitted Sour Cherries in Light Syrup')).toBe('Pitted Sour Cherries')
+    expect(searchName('Tomato Paste, No Salt Added')).toBe('Tomato Paste')
+    expect(searchName('Haggis (homemade)')).toBe('Haggis')
+  })
+})
+
+describe('recipesUsingListed with a matcher', () => {
+  it('uses the matcher it is given', () => {
+    const recipes = [{ id: 'r1', ingredient_names: ['spinach'] }]
+    expect(recipesUsingListed(["farmer's market spinach"], recipes)).toEqual([])
+    expect(recipesUsingListed(["farmer's market spinach"], recipes, 8, 3, (recipe, food) => recipe.ingredient_names.some(name => usesStockItem(name, food)))).toEqual(['r1'])
+  })
+})
+
+describe('usesStockItem, looser wording', () => {
+  it('matches what the cookbook calls these foods', () => {
+    expect(usesStockItem('almond milk, unsweetened', 'Unsweetened Original Almond Milk')).toBe(true)
+    expect(usesStockItem('sliced deli ham', 'Sliced Ham')).toBe(true)
+    expect(usesStockItem('haggis', 'Haggis (homemade)')).toBe(true)
+    expect(usesStockItem('pizza sauce', 'Pizza Sauce, Traditional (Pizza Squeeze)')).toBe(true)
+  })
+
+  it('still keeps different foods apart', () => {
+    expect(usesStockItem('peanut butter', 'Butter')).toBe(false)
+    expect(usesStockItem('sour cream', 'Whipping Cream')).toBe(false)
+    expect(usesStockItem('cherry tomatoes', 'Frozen Pitted Cherries')).toBe(false)
+    expect(usesStockItem('rice vinegar', 'Fish & Chip Malt Vinegar')).toBe(false)
+    expect(usesStockItem('almond milk', 'Almonds')).toBe(false)
+  })
+})
+
+describe('usesStockItem, a bare word', () => {
+  it('does not take a generic one-word ingredient as a specific product', () => {
+    expect(usesStockItem('Sauce, pasta, spaghetti or marinara, ready-to-serve', 'Worcestershire Sauce')).toBe(false)
+    expect(usesStockItem('worcestershire sauce', 'Worcestershire Sauce')).toBe(true)
+  })
+})

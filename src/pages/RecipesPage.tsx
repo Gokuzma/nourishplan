@@ -10,6 +10,7 @@ import { ImportRecipeModal }from '../components/recipe/ImportRecipeModal'
 import { FillGapsModal } from '../components/recipe/FillGapsModal'
 import { DiscoverRecipesModal } from '../components/recipe/DiscoverRecipesModal'
 import { RecipeHelperPanel } from '../components/recipe/RecipeHelperPanel'
+import { UseUpNoRecipe } from '../components/recipe/UseUpNoRecipe'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
 import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
@@ -87,6 +88,8 @@ export function RecipesPage() {
   const [importModalOpen, setImportModalOpen] = useState(false)
   const [fillGapsOpen, setFillGapsOpen] = useState(false)
   const [discoverOpen, setDiscoverOpen] = useState(false)
+  // Foods to use up that Discover was opened for, to start its search with them
+  const [discoverFor, setDiscoverFor] = useState<string[]>([])
   const [helperOpen, setHelperOpen] = useState(false)
 
   const isAdmin = membership?.role === 'admin'
@@ -197,7 +200,7 @@ export function RecipesPage() {
           Recipe helper
         </button>
         <button
-          onClick={() => setDiscoverOpen(true)}
+          onClick={() => { setDiscoverFor([]); setDiscoverOpen(true) }}
           className="btn btn-sm"
         >
           Discover
@@ -224,6 +227,14 @@ export function RecipesPage() {
       </div>
 
       <Rule />
+
+      {/* Food to use up that no recipe calls for: the planner cannot place it */}
+      {recipeCount > 0 && (
+        <UseUpNoRecipe
+          ingredientsByRecipe={facts.ingredients}
+          onFind={names => { setDiscoverFor(names); setDiscoverOpen(true) }}
+        />
+      )}
 
       {/* Recipe list */}
       {isPending ? (
@@ -339,7 +350,11 @@ export function RecipesPage() {
       )}
 
       {discoverOpen && (
-        <DiscoverRecipesModal onClose={() => setDiscoverOpen(false)} />
+        <DiscoverRecipesModal
+          onClose={() => setDiscoverOpen(false)}
+          initialCraving={discoverFor.length > 0 ? `Uses up ${discoverFor.join(', ')}` : ''}
+          initialFocus={discoverFor.length > 0 ? 2 : 1}
+        />
       )}
 
       {helperOpen && (

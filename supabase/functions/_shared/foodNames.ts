@@ -126,3 +126,46 @@ export function isSameProduct(ingredientName: string, productName: string): bool
     return !extra.some(word => KIND_WORDS.has(word) || (ingredient.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
   })
 }
+
+// Words that only say how a food is cut or packed: a recipe's "sliced deli ham"
+// is the house's Sliced Ham
+const CUT_WORDS = new Set(['deli', 'sliced', 'chopped', 'diced'])
+
+/**
+ * Whether a recipe's ingredient can be made with a product in the house, for
+ * matching "use this up" items to recipes. Brackets in either name are left
+ * out ("Haggis (homemade)" is haggis). True when:
+ * - it is the same food by name, or the product under its brand or pack
+ *   wording (isSameProduct); the name before "in" counts too, so "sour
+ *   cherries" is Pitted Sour Cherries in Light Syrup;
+ * - the ingredient's two or more words before a comma are all in the product, both end on
+ *   the same food, and the product adds no word that makes it another food
+ *   unless the ingredient says it ("almond milk, unsweetened" is Unsweetened
+ *   Original Almond Milk);
+ * - the product's words are all in the ingredient, which adds only words for
+ *   how it is cut ("sliced deli ham" is Sliced Ham; "peanut butter" is not
+ *   Butter).
+ */
+export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
+  if (!ingredientName) return false
+  const ingredientFull = ingredientName.replace(/\(.*?\)/g, ' ')
+  if (!stockName(ingredientFull)) return false
+  const product = productName.replace(/\(.*?\)/g, ' ')
+  const productNames = [product, product.split(/\s+in\s+/i)[0]]
+  const ingredient = stockName(ingredientFull)
+  if (productNames.some(name => stockName(name) === ingredient || stockName(name.split(',')[0]) === ingredient || isSameProduct(ingredientFull, name))) return true
+
+  const allIngredientWords = nameWords(ingredientFull)
+  const ingredientWords = nameWords(ingredientFull.split(',')[0])
+  return productNames.some(name => {
+    const productWords = nameWords(name.split(',')[0])
+    if (ingredientWords.length === 0 || productWords.length === 0) return false
+    if (ingredientWords[ingredientWords.length - 1] !== productWords[productWords.length - 1]) return false
+    const productExtra = productWords.filter(word => !ingredientWords.includes(word))
+    const productAddsNoKind = productExtra.every(word => allIngredientWords.includes(word) || !(KIND_WORDS.has(word) || (ingredientWords.length === 1 && ONE_WORD_KIND_WORDS.has(word))))
+    // Two words at least: a bare "sauce" is not Worcestershire Sauce
+    if (ingredientWords.length >= 2 && ingredientWords.every(word => productWords.includes(word)) && productAddsNoKind) return true
+    const ingredientExtra = ingredientWords.filter(word => !productWords.includes(word))
+    return productWords.every(word => ingredientWords.includes(word)) && ingredientExtra.every(word => CUT_WORDS.has(word))
+  })
+}
