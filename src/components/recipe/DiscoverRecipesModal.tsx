@@ -178,7 +178,8 @@ export function DiscoverRecipesModal({ onClose, initialCraving = '', initialFocu
             {FOCUS_HELP[inventoryFocus]} Budget is always kept in mind.
           </p>
           {inventoryFocus === 2 && (
-            <label className="flex items-center gap-2 text-sm mt-2" style={{ color: 'var(--ink)' }}>
+            <div className="mt-2">
+            <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--ink)' }}>
               <input
                 type="checkbox"
                 checked={useSoonFirst}
@@ -189,11 +190,14 @@ export function DiscoverRecipesModal({ onClose, initialCraving = '', initialFocu
                 }}
                 data-testid="discover-use-soon"
               />
-              Use soon first
-              <span className="text-xs" style={{ color: 'var(--ink-dim)' }}>
-                {useSoonFirst ? 'fresh food due this week leads' : 'any food in the house, mixed up'}
-              </span>
+              Use up what’s going off first
             </label>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--ink-dim)', paddingLeft: 22 }} data-testid="discover-use-soon-help">
+              {useSoonFirst
+                ? 'On: recipes start from fresh food that needs eating this week.'
+                : 'Off: nothing is put first; recipes draw on anything in the house.'}
+            </p>
+            </div>
           )}
         </div>
 

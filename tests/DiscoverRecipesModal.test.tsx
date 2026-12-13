@@ -30,7 +30,9 @@ describe('DiscoverRecipesModal: use soon first', () => {
     open(2)
     const box = screen.getByTestId('discover-use-soon') as HTMLInputElement
     expect(box.checked).toBe(true)
+    expect(screen.getByTestId('discover-use-soon-help').textContent).toMatch(/^On:/)
     fireEvent.click(box)
+    expect(screen.getByTestId('discover-use-soon-help').textContent).toMatch(/^Off:/)
     await act(async () => { fireEvent.click(screen.getByText('Suggest recipes')) })
     expect(discoverMutate).toHaveBeenLastCalledWith(expect.objectContaining({ inventoryFocus: 2, useSoonFirst: false }))
     expect(localStorage.getItem('discover-use-soon-first')).toBe('off')
