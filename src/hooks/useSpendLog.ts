@@ -6,6 +6,12 @@ import { queryKeys } from '../lib/queryKeys'
 import { getWeekStart } from '../utils/mealPlan'
 import { localToday } from '../utils/localDate'
 
+function addDays(date: string, days: number): string {
+  const d = new Date(date + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() + days)
+  return d.toISOString().slice(0, 10)
+}
+
 export function useCreateSpendLog() {
   const queryClient = useQueryClient()
   const { session } = useAuth()
@@ -24,10 +30,15 @@ export function useCreateSpendLog() {
       const householdId = membership?.household_id
       if (!householdId) throw new Error('No household found')
       const logDate = params.log_date ?? localToday()
-      const weekStart = getWeekStart(
+      const dayWeekStart = getWeekStart(
         new Date(logDate + 'T00:00:00Z'),
         membership?.households?.week_start_day ?? 0
       )
+      // A shop on a week's last day is for the week ahead, as the Grocery
+      // page's list is then: its spend counts against next week's budget
+      const weekStart = params.source === 'grocery' && logDate >= addDays(dayWeekStart, 6)
+        ? addDays(dayWeekStart, 7)
+        : dayWeekStart
       const { data, error } = await supabase
         .from('spend_logs')
         .insert({
