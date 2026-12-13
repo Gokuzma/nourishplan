@@ -15,12 +15,12 @@ const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64_CHARS = 5_000_000; // ~3.7 MB decoded; client sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const RECEIPT_RULES = `These photos are a grocery receipt (several photos are parts of the SAME receipt and may overlap — never count an overlapping line twice). Also return "receipt_total": copy the amount printed on the receipt's TOTAL line — the final amount paid, after savings and including tax. Never add the lines up yourself; if no TOTAL line shows in the photos, return null.
+const RECEIPT_RULES = `These photos are a grocery receipt (several photos are parts of the SAME receipt and may overlap — never count an overlapping line twice). Also return "receipt_total": copy the amount printed on the receipt's TOTAL line — the final amount paid, after savings and including tax. Never add the lines up yourself; if no TOTAL line shows in the photos, return null. Also return "store": the store chain printed at the top, as people say it ("Costco", "Real Canadian Superstore", "No Frills"), or null if not visible.
 - One item per purchased food line. Expand receipt abbreviations into the real food ("GV WHL MLK 2L" → food_name "Whole Milk", 2 L; "BNLS SKNLS CHKN BRST" → "Chicken Breast").
 - Skip tax, subtotal, total, payment, change, savings/discount lines, bottle deposits, eco fees and bags.
 - Leave out EVERY line that is not food or drink — laundry and dish soap (Tide, Cascade), cleaning products, toiletries, paper towels, toilet paper, batteries, pet supplies. This inventory is food only.
 - Quantity: "2 @ 1.99" → 2 units; a multi-buy line like that may print just above or below its item — match it to the item whose price equals count × unit price; weighed produce "0.85 kg @ $4.39/kg" → 0.85 kg; a size in the name (2L, 500G, 12PK) → that size (12PK of something countable → 12 units). Otherwise 1 units.
-- purchase_price: the line's total price for that quantity, after any discount printed directly under it. A savings line that names an item number belongs to the item with that number wherever it prints (Costco: "0000401429 / 1781166 4.00-" takes 4.00 off item 1781166) — subtract it from that item's purchase_price.
+- purchase_price: the line's total price for that quantity, after any discount printed directly under it. A savings line that names an item number belongs to the item with that number wherever it prints (Costco: "0000401429 / 1781166 4.00-" takes 4.00 off item 1781166) — subtract it from that item's purchase_price, and give the price before savings as that item's "regular_price" (regular_price is null for items with no savings).
 - brand: only when clearly printed. expires_at: null.`;
 
 const VALID_UNITS = ["g", "kg", "ml", "L", "units"] as const;
@@ -33,6 +33,7 @@ interface ParsedItem extends ReadyMealFields {
   storage_location: (typeof VALID_LOCATIONS)[number];
   expires_at: string | null;
   purchase_price: number | null;
+  regular_price: number | null;
   brand: string | null;
   unit_grams: number | null;
 }
@@ -96,6 +97,9 @@ function sanitizeItems(raw: unknown): ParsedItem[] {
     const price = typeof o.purchase_price === "number" && isFinite(o.purchase_price) && o.purchase_price >= 0
       ? Math.round(o.purchase_price * 100) / 100
       : null;
+    const regular = typeof o.regular_price === "number" && isFinite(o.regular_price) && price != null && o.regular_price > price
+      ? Math.round(o.regular_price * 100) / 100
+      : null;
     const brand = typeof o.brand === "string" && o.brand.trim() ? o.brand.trim().slice(0, 80) : null;
     const unitGrams = unit === "units" && typeof o.unit_grams === "number" && isFinite(o.unit_grams) &&
         o.unit_grams > 0 && o.unit_grams <= 20000
@@ -109,6 +113,7 @@ function sanitizeItems(raw: unknown): ParsedItem[] {
       storage_location: location,
       expires_at: expires,
       purchase_price: price,
+      regular_price: regular,
       brand,
       ...sanitizeReadyMealFields(o),
     });
@@ -238,7 +243,10 @@ serve(async (req) => {
       ? Math.round(rawTotal * 100) / 100
       : null;
 
-    return jsonResponse({ success: true, items, truncated: rawItemCount(parsed) > MAX_ITEMS, maxItems: MAX_ITEMS, receiptTotal });
+    const rawStore = (parsed as { store?: unknown }).store;
+    const store = isReceipt && typeof rawStore === "string" && rawStore.trim() ? rawStore.trim().slice(0, 60) : null;
+
+    return jsonResponse({ success: true, items, truncated: rawItemCount(parsed) > MAX_ITEMS, maxItems: MAX_ITEMS, receiptTotal, store });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") {
       return jsonResponse({ success: false, error: "That took too long to sort out. Try a shorter batch, like one shelf at a time." });

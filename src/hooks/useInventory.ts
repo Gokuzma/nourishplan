@@ -8,6 +8,7 @@ import { normaliseToCostPer100g, purchasePriceEntry } from '../utils/cost'
 import type { ConsolidationPlan } from '../utils/inventory'
 import { useSaveFoodPrice } from './useFoodPrices'
 import { localToday } from '../utils/localDate'
+import type { Database } from '../types/database.gen'
 
 export function useInventoryItems(location?: StorageLocation) {
   const { data: membership } = useHousehold()
@@ -77,6 +78,8 @@ interface AddInventoryItemParams {
   unit_size_unit?: 'g' | 'ml' | null
   /** Where it was bought: saved with the price. */
   store?: string
+  /** The shelf price before receipt savings: the saved price uses it, so a sale doesn't become the usual price. */
+  regular_price?: number | null
 }
 
 function readyMealColumns(params: AddInventoryItemParams) {
@@ -211,18 +214,36 @@ export function useBulkAddInventoryItems() {
       // D-04 price integration, bulk form: every priced item becomes a Food
       // Prices entry (per 100 g, or each for counted food), keyed by food id or
       // by name. Deduped — upsert can't touch the same row twice.
-      const priceRows = new Map<string, NonNullable<ReturnType<typeof purchasePriceEntry>> & { household_id: string; store: string; created_by: string }>()
+      // A receipt names its store: its prices are saved for that store (Costco,
+      // never Costco Instacart), at the shelf price, with the pack it came in.
+      const priceRows = new Map<string, Database['public']['Tables']['food_prices']['Insert'] & { store: string }>()
       for (const params of items) {
+        const store = params.store?.trim() ?? ''
+        const shelfPrice = params.regular_price ?? params.purchase_price
         const entry = purchasePriceEntry({
           food_id: params.food_id,
           food_name: params.food_name,
-          purchase_price: params.purchase_price,
+          purchase_price: shelfPrice,
           quantity: params.quantity_remaining,
           unit: params.unit,
           unit_grams: params.unit_grams,
         })
-        if (!entry || priceRows.has(entry.food_id)) continue
-        priceRows.set(entry.food_id, { ...entry, household_id: householdId, store: '', created_by: userId })
+        if (!entry) continue
+        const key = entry.food_id + '|' + store
+        if (priceRows.has(key)) continue
+        const savingsNote = params.regular_price != null && params.purchase_price != null
+          ? '; $' + params.purchase_price.toFixed(2) + ' with savings that day'
+          : ''
+        const pack = store && shelfPrice != null
+          ? {
+              pack_size: params.unit === 'units' ? params.quantity_remaining + ' ct' : params.quantity_remaining + ' ' + params.unit,
+              pack_price: shelfPrice,
+              pack_count: params.unit === 'units' ? params.quantity_remaining : null,
+              source_note: params.food_name + ' (receipt ' + today + savingsNote + ')',
+              source_date: today,
+            }
+          : {}
+        priceRows.set(key, { ...entry, ...pack, household_id: householdId, store, created_by: userId })
       }
       if (priceRows.size > 0) {
         // The newest price wins: drop older entries for the same food name
@@ -233,7 +254,7 @@ export function useBulkAddInventoryItems() {
           .select('id, food_id, food_name')
           .eq('household_id', householdId)
           .eq('store', '')
-        const newByName = new Map([...priceRows.values()].map(r => [r.food_name.toLowerCase(), r.food_id]))
+        const newByName = new Map([...priceRows.values()].filter(r => r.store === '').map(r => [r.food_name.toLowerCase(), r.food_id]))
         const staleIds = (existing ?? [])
           .filter(p => {
             const newKey = newByName.get(p.food_name.toLowerCase())

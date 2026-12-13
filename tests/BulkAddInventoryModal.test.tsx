@@ -1,13 +1,17 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { BulkAddInventoryModal } from '../src/components/inventory/BulkAddInventoryModal'
+import { matchSavedStore } from '../src/utils/cost'
 
 const invoke = vi.fn()
 // Grocery shops already logged today, as the spend_logs lookup returns them
 let loggedToday: { id: string }[] = []
 const spendQuery = { select: () => spendQuery, eq: () => spendQuery, limit: async () => ({ data: loggedToday, error: null }) }
+// Stores the household already has prices for
+let savedStores: { store: string }[] = []
+const storeQuery = { select: () => storeQuery, eq: () => storeQuery, limit: async () => ({ data: savedStores, error: null }) }
 vi.mock('../src/lib/supabase', () => ({
-  supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) }, from: () => spendQuery },
+  supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) }, from: (table: string) => (table === 'food_prices' ? storeQuery : spendQuery) },
 }))
 vi.mock('../src/hooks/useHousehold', () => ({ useHousehold: () => ({ data: { household_id: 'h1' } }) }))
 const bulkAddMutate = vi.fn()
@@ -142,9 +146,36 @@ describe('BulkAddInventoryModal receipt scan', () => {
     loggedToday = []
   })
 
+  it('saves the prices for the store on the receipt, at the shelf price', async () => {
+    savedStores = [{ store: 'Costco Instacart' }, { store: 'Costco' }, { store: 'Real Canadian Superstore' }]
+    invoke.mockResolvedValueOnce({
+      data: {
+        success: true, receiptTotal: 8.49, store: 'Costco',
+        items: [{ food_name: 'Mayonnaise', quantity: 1, unit: 'units', unit_grams: 1650, storage_location: 'pantry', expires_at: null, purchase_price: 8.49, regular_price: 10.99, brand: null }],
+      },
+      error: null,
+    })
+    bulkAddMutate.mockClear()
+    render(<BulkAddInventoryModal isOpen onClose={() => {}} initialReceiptFiles={[photo()]} />)
+    expect(await screen.findByLabelText('Store')).toHaveValue('Costco')
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }))
+    await act(async () => { await Promise.resolve() })
+    expect(bulkAddMutate.mock.calls[0][0][0]).toMatchObject({ purchase_price: 8.49, regular_price: 10.99, store: 'Costco' })
+    savedStores = []
+  })
+
   it('refuses more than 3 photos', async () => {
     render(<BulkAddInventoryModal isOpen onClose={() => {}} />)
     fireEvent.change(screen.getByLabelText('Scan a receipt'), { target: { files: [photo(), photo(), photo(), photo()] } })
     expect(await screen.findByText('Pick up to 3 photos of one receipt.')).toBeInTheDocument()
+  })
+})
+
+describe('matchSavedStore', () => {
+  it('keeps the warehouse and delivery prices apart', () => {
+    expect(matchSavedStore('Costco', ['Costco Instacart', 'Costco'])).toBe('Costco')
+    expect(matchSavedStore('COSTCO', ['Costco Instacart'])).toBe('COSTCO')
+    expect(matchSavedStore('Real Canadian', ['Real Canadian Superstore'])).toBe('Real Canadian Superstore')
+    expect(matchSavedStore('No Frills', [])).toBe('No Frills')
   })
 })

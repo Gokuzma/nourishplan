@@ -4,6 +4,7 @@ import { useBulkAddInventoryItems } from '../../hooks/useInventory'
 import { useCreateSpendLog } from '../../hooks/useSpendLog'
 import { useHousehold } from '../../hooks/useHousehold'
 import { localToday } from '../../utils/localDate'
+import { matchSavedStore } from '../../utils/cost'
 import { readTurning, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { supabase } from '../../lib/supabase'
 import { Icon } from '../Icon'
@@ -33,7 +34,10 @@ export interface ParsedInventoryItem {
   serving_protein_g?: number | null
   serving_carbs_g?: number | null
   serving_fat_g?: number | null
+  /** Receipt only: the shelf price before savings, when savings applied. */
+  regular_price?: number | null
 }
+
 
 // Must match MAX_INPUT_CHARS / MAX_ITEMS in supabase/functions/parse-inventory
 const MAX_INPUT_CHARS = 8000
@@ -93,6 +97,9 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
   // The total as typed: the reader can misread it, so it can be corrected before it is logged
   const [totalText, setTotalText] = useState('')
   const [alreadyLogged, setAlreadyLogged] = useState(false)
+  // Receipt scans save their prices for this store
+  const [fromReceipt, setFromReceipt] = useState(false)
+  const [store, setStore] = useState('')
   const { data: membership } = useHousehold()
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const voiceSupported = getSpeechRecognition() !== null
@@ -110,6 +117,8 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       setReceiptTotal(null)
       setTotalText('')
       setAlreadyLogged(false)
+      setFromReceipt(false)
+      setStore('')
       setLogSpend(true)
       if (initialReceiptFiles && initialReceiptFiles.length > 0) handleScanReceipt(initialReceiptFiles)
     }
@@ -234,6 +243,18 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       }
       setAlreadyLogged(loggedToday)
       setLogSpend(!loggedToday)
+      let storeName = typeof data.store === 'string' ? data.store : ''
+      if (storeName && householdId) {
+        const { data: saved } = await supabase
+          .from('food_prices')
+          .select('store')
+          .eq('household_id', householdId)
+          .limit(5000)
+        const names = [...new Set((saved ?? []).map((row: { store?: string }) => row.store ?? '').filter(Boolean))]
+        storeName = matchSavedStore(storeName, names)
+      }
+      setStore(storeName)
+      setFromReceipt(true)
       setStep('review')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read that receipt. Try again.')
@@ -244,7 +265,9 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
   }
 
   function updateItem(index: number, updates: Partial<ParsedInventoryItem>) {
-    setItems(prev => prev.map((it, i) => (i === index ? { ...it, ...updates } : it)))
+    // A price changed by hand replaces the receipt's: the shelf price no longer applies
+    const cleared = 'purchase_price' in updates ? { regular_price: null } : {}
+    setItems(prev => prev.map((it, i) => (i === index ? { ...it, ...cleared, ...updates } : it)))
   }
 
   function removeItem(index: number) {
@@ -268,6 +291,8 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
           storage_location: it.storage_location,
           expires_at: it.expires_at,
           purchase_price: it.purchase_price,
+          regular_price: fromReceipt ? it.regular_price ?? null : null,
+          store: fromReceipt ? store.trim() : undefined,
           unit_grams: it.unit === 'units' ? it.unit_grams ?? null : null,
           is_ready_meal: it.is_ready_meal ?? false,
           ready_meal_slots: it.is_ready_meal ? it.ready_meal_slots ?? null : null,
@@ -480,6 +505,20 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
                   </div>
                 ))}
               </div>
+              {fromReceipt && (
+                <label className="flex items-center gap-2 text-sm text-text">
+                  Prices saved for
+                  <input
+                    type="text"
+                    value={store}
+                    onChange={e => setStore(e.target.value)}
+                    placeholder="Store"
+                    aria-label="Store"
+                    data-testid="receipt-store"
+                    className="flex-1 rounded border border-secondary bg-background px-2 py-0.5 text-sm text-text"
+                  />
+                </label>
+              )}
               {receiptTotal != null && (
                 <label className="flex items-start gap-2 text-sm text-text">
                   <input

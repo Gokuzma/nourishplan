@@ -151,6 +151,18 @@ export function purchasePriceEntry(purchase: {
   }
 }
 
+
+// The household's own name for the store printed on a receipt: "Costco" stays
+// "Costco" (the warehouse), never "Costco Instacart", which is the delivery price.
+export function matchSavedStore(printed: string, saved: string[]): string {
+  const name = printed.trim()
+  const lower = name.toLowerCase()
+  const exact = saved.find(s => s.toLowerCase() === lower)
+  if (exact) return exact
+  const close = saved.find(s => s.toLowerCase().startsWith(lower) && !s.toLowerCase().includes('instacart'))
+  return close ?? name
+}
+
 /** "$0.42 each" for counted foods, "$1.12/100g" otherwise. */
 /**
  * A saved price in full: the pack it came from, the price of one item for
