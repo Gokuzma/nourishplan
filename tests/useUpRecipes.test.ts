@@ -27,16 +27,17 @@ describe('withoutRecipe', () => {
     ['r2', ['sour cherries', 'flour']],
   ])
 
-  it('lists use-up items that no recipe calls for', () => {
+  it('lists stock that no recipe calls for', () => {
     const items = [item('a', "Farmer's Market Spinach"), item('b', 'Sauerkraut'), item('c', 'Pitted Sour Cherries in Light Syrup')]
     expect(withoutRecipe(items, recipes).map(i => i.id)).toEqual(['b'])
   })
 
-  it('leaves out items not marked, leftovers and snacks, and lists a food once', () => {
+  it('leaves out leftovers, snacks, ready meals and what has run out, and lists a food once', () => {
     const items = [
-      item('a', 'Sauerkraut', { use_up: false }),
+      item('a', 'Sauerkraut', { quantity_remaining: 0 }),
       item('b', 'Haggis', { is_leftover: true }),
       item('c', 'Fruit Pops', { eat_as_is: true }),
+      item('f', 'Kraft Dinner', { is_ready_meal: true }),
       item('d', 'Harissa'),
       item('e', 'harissa'),
     ]
@@ -81,5 +82,25 @@ describe('usesStockItem, a bare word', () => {
   it('does not take a generic one-word ingredient as a specific product', () => {
     expect(usesStockItem('Sauce, pasta, spaghetti or marinara, ready-to-serve', 'Worcestershire Sauce')).toBe(false)
     expect(usesStockItem('worcestershire sauce', 'Worcestershire Sauce')).toBe(true)
+  })
+})
+
+describe('usesStockItem, pack wording', () => {
+  it('leaves out how the food is sold or cut', () => {
+    expect(usesStockItem('Greek yogurt', "President's Choice Plain Greek Yogurt 2% M.F")).toBe(true)
+    expect(usesStockItem('3.25% Homogenized Milk', 'Lactose Free 2% Milk')).toBe(true)
+    expect(usesStockItem('penne', 'Penne Rigate')).toBe(true)
+    expect(usesStockItem('oregano', 'Oregano Rubbed')).toBe(true)
+    expect(usesStockItem('Dill', 'Dill Weed')).toBe(true)
+    expect(usesStockItem('olives', 'Sliced Ripe Olives')).toBe(true)
+    expect(usesStockItem('fresh squeezed orange juice', 'Orange Juice, No Pulp')).toBe(true)
+    expect(usesStockItem('peaches', 'Sliced Peaches in Light Syrup')).toBe(true)
+  })
+
+  it('still keeps different foods apart', () => {
+    expect(usesStockItem('almond milk, unsweetened', 'Lactose Free 2% Milk')).toBe(false)
+    expect(usesStockItem('mustard', 'Ground Mustard')).toBe(false)
+    expect(usesStockItem('pecans', 'Maple Pecans (homemade)')).toBe(false)
+    expect(usesStockItem('tahini', 'Tahini Sauce with Herbs')).toBe(false)
   })
 })

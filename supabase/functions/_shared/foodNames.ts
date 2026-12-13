@@ -131,10 +131,35 @@ export function isSameProduct(ingredientName: string, productName: string): bool
 // is the house's Sliced Ham
 const CUT_WORDS = new Set(['deli', 'sliced', 'chopped', 'diced'])
 
+// Words on a pack or in a recipe that say how the food is sold or cut, not
+// which food it is: Penne Rigate is penne, Oregano Rubbed and Dill Weed are
+// oregano and dill, Sliced Ripe Olives are olives
+const PACK_WORDS = new Set(['sliced', 'diced', 'pitted', 'ripe', 'rubbed', 'weed', 'rigate', 'squeezed', 'freshly', 'solid', 'shelled'])
+
+/**
+ * A name without what only describes the pack: brackets, fat percentages
+ * ("2% M.F"), "lactose free", "no pulp" and PACK_WORDS. The name as it was if
+ * nothing would be left.
+ */
+function packPlain(name: string): string {
+  const plain = name
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/\b\d+(?:\.\d+)?\s*%(?:\s*m\.?\s*f\.?)?/gi, ' ')
+    .replace(/\b(?:lactose[- ]free|no pulp)\b/gi, ' ')
+    .split(/(\s+|,)/)
+    .filter(part => !PACK_WORDS.has(part.toLowerCase()))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return stockName(plain) ? plain : name.replace(/\(.*?\)/g, ' ')
+}
+
 /**
  * Whether a recipe's ingredient can be made with a product in the house, for
- * matching "use this up" items to recipes. Brackets in either name are left
- * out ("Haggis (homemade)" is haggis). True when:
+ * matching stock to recipes on the Recipes page and the planner's "use this
+ * up" items. Pack wording in either name is left out first (packPlain:
+ * "Haggis (homemade)" is haggis, "Plain Greek Yogurt 2% M.F" is Greek
+ * yogurt). True when:
  * - it is the same food by name, or the product under its brand or pack
  *   wording (isSameProduct); the name before "in" counts too, so "sour
  *   cherries" is Pitted Sour Cherries in Light Syrup;
@@ -148,9 +173,9 @@ const CUT_WORDS = new Set(['deli', 'sliced', 'chopped', 'diced'])
  */
 export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
   if (!ingredientName) return false
-  const ingredientFull = ingredientName.replace(/\(.*?\)/g, ' ')
+  const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false
-  const product = productName.replace(/\(.*?\)/g, ' ')
+  const product = packPlain(productName)
   const productNames = [product, product.split(/\s+in\s+/i)[0]]
   const ingredient = stockName(ingredientFull)
   if (productNames.some(name => stockName(name) === ingredient || stockName(name.split(',')[0]) === ingredient || isSameProduct(ingredientFull, name))) return true
