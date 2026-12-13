@@ -709,6 +709,10 @@ export interface InventoryItem {
   serving_sodium_mg?: number | null
   serving_micronutrients?: Record<string, number> | null
   nutrition_source: string | null
+  /** Label lookup for food added without one (migration 137): pending, working, done or none */
+  label_lookup?: 'pending' | 'working' | 'done' | 'none' | null
+  /** Where a looked-up label came from: a web page, "earlier purchase" or "household" */
+  label_source?: string | null
   created_at: string
   updated_at: string
 }

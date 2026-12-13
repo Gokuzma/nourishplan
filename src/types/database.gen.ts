@@ -1142,6 +1142,9 @@ export type Database = {
           is_opened: boolean
           is_ready_meal: boolean
           is_staple: boolean
+          label_lookup: string | null
+          label_lookup_at: string | null
+          label_source: string | null
           leftover_from_recipe_id: string | null
           nutrition_source: string | null
           piece_grams: number | null
@@ -1185,6 +1188,9 @@ export type Database = {
           is_opened?: boolean
           is_ready_meal?: boolean
           is_staple?: boolean
+          label_lookup?: string | null
+          label_lookup_at?: string | null
+          label_source?: string | null
           leftover_from_recipe_id?: string | null
           nutrition_source?: string | null
           piece_grams?: number | null
@@ -1227,6 +1233,9 @@ export type Database = {
           is_opened?: boolean
           is_ready_meal?: boolean
           is_staple?: boolean
+          label_lookup?: string | null
+          label_lookup_at?: string | null
+          label_source?: string | null
           leftover_from_recipe_id?: string | null
           nutrition_source?: string | null
           piece_grams?: number | null

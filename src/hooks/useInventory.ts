@@ -30,6 +30,10 @@ export function useInventoryItems(location?: StorageLocation) {
       return (data ?? []) as unknown as InventoryItem[]
     },
     enabled: !!householdId,
+    // A food added without its label is looked up on the server within a
+    // minute or so (migration 137): check back until it is filled in
+    refetchInterval: query =>
+      query.state.data?.some(i => i.label_lookup === 'pending' || i.label_lookup === 'working') ? 20_000 : false,
   })
 }
 

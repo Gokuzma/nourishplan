@@ -8,6 +8,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { sendPush, type PushSubscriptionRow } from "../_shared/push.ts";
+import { isSameFood, labelColumns, lookUpLabel, type LabelItem } from "../_shared/labelLookup.ts";
 import { addDays, eveningText, morningText, weekStartOf, type DigestIngredient, type DigestSlot, type DigestStock } from "../_shared/dailyDigest.ts";
 
 interface ForceOptions {
@@ -36,6 +37,83 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
+
+  // Labels for food added without one (migration 137). Run every minute by
+  // pg_cron while anything is pending: a few items a run, oldest first. An item
+  // left 'working' by a run that died is tried again after ten minutes.
+  if ((body as { task?: string }).task === "labels") {
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data: queued } = await adminClient
+      .from("inventory_items")
+      .select("id, household_id, food_name, brand, quantity_remaining, unit, unit_size, unit_size_unit, serving_grams, serving_unit, serving_description, serving_calories, nutrition_source, serving_micronutrients, label_lookup")
+      .or(`label_lookup.eq.pending,and(label_lookup.eq.working,label_lookup_at.lt.${stale})`)
+      .order("label_lookup_at", { ascending: true })
+      .limit(3);
+    const items = (queued ?? []) as (LabelItem & { serving_micronutrients: Record<string, number> | null })[];
+    if (items.length > 0) {
+      await adminClient.from("inventory_items")
+        .update({ label_lookup: "working", label_lookup_at: new Date().toISOString() })
+        .in("id", items.map((i) => i.id));
+    }
+    const results = await Promise.all(items.map(async (item) => {
+      // The same food bought before, with a label the household saved
+      const { data: earlier } = await adminClient
+        .from("inventory_items")
+        .select("food_name, brand, serving_grams, serving_unit, serving_description, serving_calories, serving_fat_g, serving_carbs_g, serving_fiber_g, serving_sugar_g, serving_protein_g, serving_sodium_mg, serving_micronutrients")
+        .eq("household_id", item.household_id)
+        .neq("id", item.id)
+        .ilike("food_name", item.food_name)
+        .not("serving_calories", "is", null)
+        .not("serving_grams", "is", null)
+        .is("nutrition_source", null)
+        .order("updated_at", { ascending: false })
+        .limit(10);
+      const past = (earlier ?? []).find((row) => isSameFood(row as LabelItem, item));
+      let update: Record<string, unknown> | null = null;
+      if (past) {
+        update = {
+          serving_grams: past.serving_grams,
+          serving_unit: past.serving_unit,
+          serving_description: past.serving_description,
+          serving_calories: past.serving_calories,
+          serving_fat_g: past.serving_fat_g,
+          serving_carbs_g: past.serving_carbs_g,
+          serving_fiber_g: past.serving_fiber_g,
+          serving_sugar_g: past.serving_sugar_g,
+          serving_protein_g: past.serving_protein_g,
+          serving_sodium_mg: past.serving_sodium_mg,
+          serving_micronutrients: past.serving_micronutrients ?? {},
+          nutrition_source: null,
+          label_source: "earlier purchase",
+          label_lookup: "done",
+        };
+      } else if (apiKey) {
+        const found = await lookUpLabel(item, apiKey);
+        // An estimate never replaces numbers the item already has
+        if (found && (found.kind === "label" || item.serving_calories == null)) {
+          const { micros, ...columns } = labelColumns(item, found.label);
+          update = {
+            ...columns,
+            serving_micronutrients: { ...(item.serving_micronutrients ?? {}), ...micros },
+            nutrition_source: found.kind === "label" ? null : "estimate",
+            label_source: found.source,
+            label_lookup: found.kind === "label" ? "done" : "none",
+          };
+        }
+      }
+      // Only while still waiting: a label the household typed meanwhile wins
+      const { error } = await adminClient.from("inventory_items")
+        .update({ ...(update ?? { label_lookup: "none" }), label_lookup_at: new Date().toISOString() })
+        .eq("id", item.id)
+        .eq("label_lookup", "working");
+      if (error) console.error("[scheduled-tasks] label update failed:", item.id, error.message);
+      return update ? (update.label_lookup as string) : "none";
+    }));
+    return new Response(JSON.stringify({ success: true, labels: results }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
 
   // ---- Hourly: the reminders each person chose an hour for ----
   // The day's plan in the morning, what to prep and thaw in the evening, and
