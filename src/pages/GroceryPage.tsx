@@ -136,6 +136,10 @@ export function GroceryPage() {
   const [viewChoice, setViewChoice] = useState<boolean | null>(null)
   const viewNext = viewChoice ?? localToday() >= daysAfter(thisWeekStart, 6)
   const sevenDaysOn = daysAfter(thisWeekStart, 7)
+  // Which week's budget the shop counts towards: next week's on its last day or
+  // when shopping from next week's list, unless chosen (a Saturday shop for next week)
+  const [shopForNextChoice, setShopForNextChoice] = useState<boolean | null>(null)
+  const shopForNext = shopForNextChoice ?? (viewNext || localToday() >= daysAfter(thisWeekStart, 6))
   const { data: nextPlanStart } = useQuery({
     queryKey: ['meal-plan', householdId, 'after', thisWeekStart],
     queryFn: async (): Promise<string | null> => {
@@ -578,7 +582,8 @@ export function GroceryPage() {
     const tripTotal = Math.max(0, purchased.reduce((s, i) => s + (i.estimated_cost ?? 0), 0) + feesToLog + receiptTax)
     setReceiptTax(0)
     if (tripTotal > 0) {
-      await createSpendLog.mutateAsync({ amount: tripTotal, is_partial: false, source: 'grocery' })
+      await createSpendLog.mutateAsync({ amount: tripTotal, is_partial: false, source: 'grocery', for_week: shopForNext ? 'next' : 'this' })
+      setShopForNextChoice(null)
     }
     if (list && firstTrip) {
       await supabase.from('grocery_lists').update({ fees_logged_at: new Date().toISOString() }).eq('id', list.id)
@@ -858,9 +863,14 @@ export function GroceryPage() {
                     <span style={{ whiteSpace: 'nowrap' }}>Bought at</span>
                     <SuggestInput value={boughtStore} onValueChange={setBoughtStore} options={knownStores} maxLength={60} placeholder="the store, for saving prices" aria-label="Store bought at" className="flex-1 min-w-0" style={{ background: 'transparent', border: '1px solid var(--rule-c)', padding: '4px 6px', fontSize: 13, color: 'var(--ink)' }} />
                   </label>
+                  <div className="flex items-center gap-2 mt-2" style={{ fontSize: 13 }} role="group" aria-label="Which week this shop is for">
+                    <span style={{ whiteSpace: 'nowrap' }}>This shop is for</span>
+                    <button type="button" className={`btn btn-sm${shopForNext ? '' : ' btn-primary'}`} aria-pressed={!shopForNext} onClick={() => setShopForNextChoice(false)} data-testid="shop-this-week">This week</button>
+                    <button type="button" className={`btn btn-sm${shopForNext ? ' btn-primary' : ''}`} aria-pressed={shopForNext} onClick={() => setShopForNextChoice(true)} data-testid="shop-next-week">Next week</button>
+                  </div>
                   {boughtNow.length > 0 && (
                   <p style={{ fontSize: 13, marginTop: 6 }}>
-                    <strong>{formatCost(boughtTotal)}</strong> comes off the week's budget for all of them. Correct how much and the price paid if they differ. Untick anything that should not go into the inventory.
+                    <strong>{formatCost(boughtTotal)}</strong> comes off {shopForNext ? 'next' : 'this'} week's budget for all of them. Correct how much and the price paid if they differ. Untick anything that should not go into the inventory.
                   </p>
                   )}
                   <ul style={{ marginTop: 6, maxHeight: 360, overflowY: 'auto' }}>

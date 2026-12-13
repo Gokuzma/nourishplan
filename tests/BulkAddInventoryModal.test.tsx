@@ -110,7 +110,7 @@ describe('BulkAddInventoryModal receipt scan', () => {
     const { unmount } = render(<BulkAddInventoryModal isOpen onClose={() => {}} initialReceiptFiles={[photo()]} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Add 1 item' }))
     await act(async () => { await Promise.resolve() })
-    expect(spendMutate).toHaveBeenCalledWith({ amount: 42.5, is_partial: false, source: 'grocery' })
+    expect(spendMutate).toHaveBeenCalledWith(expect.objectContaining({ amount: 42.5, is_partial: false, source: 'grocery' }))
     unmount()
 
     invoke.mockResolvedValueOnce(receiptReply)
@@ -128,9 +128,10 @@ describe('BulkAddInventoryModal receipt scan', () => {
     spendMutate.mockClear()
     render(<BulkAddInventoryModal isOpen onClose={() => {}} initialReceiptFiles={[photo()]} />)
     fireEvent.change(await screen.findByLabelText('Receipt total'), { target: { value: '169.52' } })
+    fireEvent.change(screen.getByLabelText('Which week this shop is for'), { target: { value: 'next' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }))
     await act(async () => { await Promise.resolve() })
-    expect(spendMutate).toHaveBeenCalledWith({ amount: 169.52, is_partial: false, source: 'grocery' })
+    expect(spendMutate).toHaveBeenCalledWith({ amount: 169.52, is_partial: false, source: 'grocery', for_week: 'next' })
   })
 
   it('leaves the total unticked when a shop is already logged today', async () => {

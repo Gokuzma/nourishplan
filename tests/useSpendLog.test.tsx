@@ -32,6 +32,13 @@ describe('useCreateSpendLog', () => {
     expect(inserted[0]).toMatchObject({ log_date: '2026-12-13', week_start: '2026-12-14' })
   })
 
+  it('counts a shop for the week chosen, whatever the day', async () => {
+    const { result } = renderHook(() => useCreateSpendLog(), { wrapper })
+    await act(async () => { await result.current.mutateAsync({ amount: 80, is_partial: false, source: 'grocery', log_date: '2026-12-12', for_week: 'next' }) })
+    await act(async () => { await result.current.mutateAsync({ amount: 20, is_partial: false, source: 'grocery', log_date: '2026-12-13', for_week: 'this' }) })
+    expect(inserted.map(row => row.week_start)).toEqual(['2026-12-14', '2026-12-07'])
+  })
+
   it('keeps a shop earlier in the week, and cooking on the last day, in that week', async () => {
     const { result } = renderHook(() => useCreateSpendLog(), { wrapper })
     await act(async () => { await result.current.mutateAsync({ amount: 99.93, is_partial: false, source: 'grocery', log_date: '2026-12-08' }) })

@@ -24,6 +24,8 @@ export function useCreateSpendLog() {
       is_partial: boolean
       log_date?: string
       source?: 'cook' | 'grocery'
+      /** Which week a shop counts towards, when chosen; otherwise the last-day rule decides */
+      for_week?: 'this' | 'next'
     }) => {
       const userId = session?.user.id
       if (!userId) throw new Error('Not authenticated')
@@ -36,9 +38,10 @@ export function useCreateSpendLog() {
       )
       // A shop on a week's last day is for the week ahead, as the Grocery
       // page's list is then: its spend counts against next week's budget
-      const weekStart = params.source === 'grocery' && logDate >= addDays(dayWeekStart, 6)
-        ? addDays(dayWeekStart, 7)
-        : dayWeekStart
+      const forNext = params.for_week
+        ? params.for_week === 'next'
+        : params.source === 'grocery' && logDate >= addDays(dayWeekStart, 6)
+      const weekStart = forNext ? addDays(dayWeekStart, 7) : dayWeekStart
       const { data, error } = await supabase
         .from('spend_logs')
         .insert({

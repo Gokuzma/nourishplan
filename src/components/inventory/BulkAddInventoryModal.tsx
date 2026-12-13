@@ -4,6 +4,7 @@ import { useBulkAddInventoryItems } from '../../hooks/useInventory'
 import { useCreateSpendLog } from '../../hooks/useSpendLog'
 import { useHousehold } from '../../hooks/useHousehold'
 import { localToday } from '../../utils/localDate'
+import { getWeekStart } from '../../utils/mealPlan'
 import { matchSavedStore } from '../../utils/cost'
 import { readTurning, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { supabase } from '../../lib/supabase'
@@ -97,6 +98,8 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
   // The total as typed: the reader can misread it, so it can be corrected before it is logged
   const [totalText, setTotalText] = useState('')
   const [alreadyLogged, setAlreadyLogged] = useState(false)
+  // Which week's budget the shop counts towards: next week's on a week's last day, unless chosen
+  const [forWeek, setForWeek] = useState<'this' | 'next'>('this')
   // Receipt scans save their prices for this store
   const [fromReceipt, setFromReceipt] = useState(false)
   const [store, setStore] = useState('')
@@ -243,6 +246,11 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       }
       setAlreadyLogged(loggedToday)
       setLogSpend(!loggedToday)
+      const today = localToday()
+      const weekStart = getWeekStart(new Date(today + 'T00:00:00Z'), membership?.households?.week_start_day ?? 0)
+      const lastDay = new Date(weekStart + 'T00:00:00Z')
+      lastDay.setUTCDate(lastDay.getUTCDate() + 6)
+      setForWeek(today >= lastDay.toISOString().slice(0, 10) ? 'next' : 'this')
       let storeName = typeof data.store === 'string' ? data.store : ''
       if (storeName && householdId) {
         const { data: saved } = await supabase
@@ -307,7 +315,7 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       )
       const spent = Math.round(Number(totalText) * 100) / 100
       if (receiptTotal != null && logSpend && spent > 0) {
-        await createSpendLog.mutateAsync({ amount: spent, is_partial: false, source: 'grocery' })
+        await createSpendLog.mutateAsync({ amount: spent, is_partial: false, source: 'grocery', for_week: forWeek })
       }
       onClose()
     } catch {
@@ -540,7 +548,18 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
                       data-testid="receipt-total"
                       className="w-20 rounded border border-secondary bg-background px-1 py-0.5 text-sm text-text"
                     />
-                    , to this week's grocery spend
+                    , to{' '}
+                    <select
+                      value={forWeek}
+                      onChange={e => setForWeek(e.target.value === 'next' ? 'next' : 'this')}
+                      aria-label="Which week this shop is for"
+                      data-testid="receipt-week"
+                      className="rounded border border-secondary bg-background px-1 py-0.5 text-sm text-text"
+                    >
+                      <option value="this">this week's</option>
+                      <option value="next">next week's</option>
+                    </select>
+                    {' '}grocery spend
                     <span className="block text-xs text-text/50">
                       {alreadyLogged
                         ? 'A shop is already logged for today, so this is unticked. Tick it only if this is a different shop.'
