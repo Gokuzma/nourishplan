@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
+import { recipeForIdea } from '../utils/ideaMatch'
 
 /** A recipe a plan run suggested for a meal the cookbook could not fill. */
 export interface RecipeIdea {
@@ -9,11 +10,17 @@ export interface RecipeIdea {
   name: string
   description: string | null
   prep_minutes: number | null
+  /** Breakfast, Lunch, Dinner or Snacks: the meal the planner suggested it for */
+  meal_type: string | null
   week_start: string | null
   created_at: string
 }
 
-/** The household's meal ideas not yet added to the cookbook or dismissed, newest first. */
+/**
+ * The household's meal ideas not yet added to the cookbook or dismissed,
+ * newest first. An idea the cookbook already has (the planner would make it
+ * from a recipe there, stand-ins allowed) is left out.
+ */
 export function useRecipeIdeas() {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -21,15 +28,29 @@ export function useRecipeIdeas() {
   return useQuery({
     queryKey: queryKeys.recipes.ideas(householdId),
     queryFn: async (): Promise<RecipeIdea[]> => {
-      const { data, error } = await supabase
-        .from('recipe_ideas')
-        .select('id, name, description, prep_minutes, week_start, created_at')
-        .eq('household_id', householdId!)
-        .is('recipe_id', null)
-        .is('dismissed_at', null)
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return (data ?? []) as RecipeIdea[]
+      const [ideasResult, recipesResult] = await Promise.all([
+        supabase
+          .from('recipe_ideas')
+          .select('id, name, description, prep_minutes, meal_type, week_start, created_at')
+          .eq('household_id', householdId!)
+          .is('recipe_id', null)
+          .is('dismissed_at', null)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('recipes')
+          .select('name, recipe_ingredients(ingredient_name)')
+          .eq('household_id', householdId!)
+          .is('deleted_at', null),
+      ])
+      if (ideasResult.error) throw ideasResult.error
+      if (recipesResult.error) throw recipesResult.error
+      const cookbook = (recipesResult.data ?? []).map(recipe => ({
+        name: recipe.name,
+        ingredients: ((recipe.recipe_ingredients ?? []) as { ingredient_name: string | null }[])
+          .map(ingredient => ingredient.ingredient_name ?? '')
+          .filter(Boolean),
+      }))
+      return ((ideasResult.data ?? []) as RecipeIdea[]).filter(idea => !recipeForIdea(idea.name, cookbook))
     },
     enabled: !!householdId,
   })
@@ -39,9 +60,10 @@ export function useRecipeIdeas() {
  * Writes a full recipe for an idea and adds it to the cookbook, then marks the
  * idea as added. Resolves to the new recipe's id.
  */
-export async function addIdeaToRecipes(idea: { name: string; description: string | null }, householdId: string): Promise<string> {
+export async function addIdeaToRecipes(idea: { name: string; description: string | null; meal_type?: string | null }, householdId: string): Promise<string> {
   const { data, error } = await supabase.functions.invoke('create-recipe-from-suggestion', {
-    body: { name: idea.name, description: idea.description ?? '' },
+    // The meal it was suggested for, so the planner places the new recipe there
+    body: { name: idea.name, description: idea.description ?? '', mealTypes: idea.meal_type ? [idea.meal_type] : [] },
   })
   if (error || !data?.success) throw error ?? new Error(data?.error ?? 'Could not add the recipe')
   await supabase

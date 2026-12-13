@@ -2296,6 +2296,7 @@ export type Database = {
           dismissed_at: string | null
           household_id: string
           id: string
+          meal_type: string | null
           name: string
           prep_minutes: number | null
           recipe_id: string | null
@@ -2308,6 +2309,7 @@ export type Database = {
           dismissed_at?: string | null
           household_id: string
           id?: string
+          meal_type?: string | null
           name: string
           prep_minutes?: number | null
           recipe_id?: string | null
@@ -2319,6 +2321,7 @@ export type Database = {
           dismissed_at?: string | null
           household_id?: string
           id?: string
+          meal_type?: string | null
           name?: string
           prep_minutes?: number | null
           recipe_id?: string | null

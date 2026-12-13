@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useRecipeIdeas, useAddRecipeIdea, useDismissRecipeIdea, type RecipeIdea } from '../../hooks/useRecipeIdeas'
+import { guessIdeaMeal, IDEA_MEALS } from '../../utils/ideaMatch'
 
-const SHOWN_AT_FIRST = 5
+// Ideas shown under each meal until "Show all"
+const SHOWN_AT_FIRST = 3
 
 interface MealIdeasProps {
   /** Opens Discover on "What we have", for recipes made from the food in the house. */
@@ -40,7 +42,13 @@ export function MealIdeas({ onFromWhatWeHave }: MealIdeasProps) {
     }
   }
 
-  const visible = showAll ? shown : shown.slice(0, SHOWN_AT_FIRST)
+  // Sorted into the meals they are for (from the name when the planner gave none)
+  const mealOf = (idea: RecipeIdea) => (IDEA_MEALS.includes(idea.meal_type ?? '') ? idea.meal_type! : guessIdeaMeal(idea.name))
+  const groups = IDEA_MEALS.map(meal => ({
+    meal,
+    ideas: shown.filter(idea => mealOf(idea) === meal),
+  })).filter(group => group.ideas.length > 0)
+  const hiddenCount = groups.reduce((sum, group) => sum + Math.max(0, group.ideas.length - SHOWN_AT_FIRST), 0)
   return (
     <section className="py-3" data-testid="meal-ideas">
       <div className="flex items-center justify-between gap-3 mb-1">
@@ -50,8 +58,11 @@ export function MealIdeas({ onFromWhatWeHave }: MealIdeasProps) {
       <p className="text-xs mb-2" style={{ color: 'var(--ink-soft)' }}>
         Suggested by your plans when the cookbook had no good fit. Add one and the planner can use it.
       </p>
+      {groups.map(group => (
+      <div key={group.meal} className="mt-2" data-testid={`ideas-${group.meal.toLowerCase()}`}>
+      <p className="mono" style={{ fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>{group.meal} · {group.ideas.length}</p>
       <div className="flex flex-col">
-        {visible.map(idea => (
+        {(showAll ? group.ideas : group.ideas.slice(0, SHOWN_AT_FIRST)).map(idea => (
           <div key={idea.id} className="flex items-start justify-between gap-3 py-2" style={{ borderTop: '1px solid var(--rule-softer)' }}>
             <div className="flex-1 min-w-0">
               <p className="text-sm" style={{ color: 'var(--ink)' }}>{idea.name}</p>
@@ -88,7 +99,9 @@ export function MealIdeas({ onFromWhatWeHave }: MealIdeasProps) {
           </div>
         ))}
       </div>
-      {shown.length > SHOWN_AT_FIRST && (
+      </div>
+      ))}
+      {hiddenCount > 0 && (
         <button type="button" className="mono mt-1" onClick={() => setShowAll(all => !all)} style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, color: 'var(--ink-soft)', textDecoration: 'underline' }}>
           {showAll ? 'Show fewer' : `Show all ${shown.length}`}
         </button>

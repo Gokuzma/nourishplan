@@ -483,7 +483,7 @@ export function PlanGrid({
 
   const suggestedRecipes = useMemo(() => {
     const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | undefined
-    return (snapshot?.suggestedRecipes as { name: string; prepMinutes: number; description: string }[] | undefined) ?? []
+    return (snapshot?.suggestedRecipes as { name: string; prepMinutes: number; description: string; mealType?: string }[] | undefined) ?? []
   }, [latestGeneration])
 
   const budgetNote = useMemo(() => {
@@ -1349,7 +1349,7 @@ export function PlanGrid({
             suggestions={suggestedRecipes}
             onAdd={async (suggestion) => {
               try {
-                await addIdeaToRecipes(suggestion, householdId!)
+                await addIdeaToRecipes({ ...suggestion, meal_type: (suggestion as { mealType?: string }).mealType ?? null }, householdId!)
               } catch {
                 return false
               }
