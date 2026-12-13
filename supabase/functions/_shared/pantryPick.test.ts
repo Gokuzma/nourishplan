@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { featuresPerRequest, groupPantry, houseProteins, isFlavouring, proteinsPerRequest } from './pantryPick'
+import { featuresPerRequest, groupPantry, houseProteins, isCookedIngredient, isFlavouring, proteinsPerRequest } from './pantryPick'
 
 describe('isFlavouring', () => {
   it('knows sauces, seasonings and baking goods', () => {
@@ -54,5 +54,18 @@ describe('proteins', () => {
     const lists = proteinsPerRequest(['chicken', 'tuna', 'pork', 'eggs', 'beef', 'lentils'], 3, 2)
     expect(lists).toEqual([['chicken', 'tuna'], ['pork', 'eggs'], ['beef', 'lentils']])
     expect(proteinsPerRequest([], 2, 2)).toEqual([[], []])
+  })
+})
+
+describe('isCookedIngredient', () => {
+  it('takes cooked meat put by in portions', () => {
+    for (const name of ['Mexican Chicken, cooked shredded (frozen 1 cup, Fall 2025)', 'Pulled Pork, cooked (frozen 1/4 cup packs)', 'Salsa Verde Chicken, frozen pack', 'BBQ Chicken Drumsticks (cooked), frozen pack']) {
+      expect(isCookedIngredient(name), name).toBe(true)
+    }
+  })
+  it('leaves finished dishes out', () => {
+    for (const name of ['Butter Chicken (no rice), frozen block', 'Chicken Noodle Soup, frozen jar', 'Mexican Beef Rice', 'Chicken Parmesan', 'Chicken Strips', 'Chicken Nuggets Cutlettes', 'Cheese Pizza', 'Egg, Sausage & Cheese Breakfast Burritos']) {
+      expect(isCookedIngredient(name), name).toBe(false)
+    }
   })
 })

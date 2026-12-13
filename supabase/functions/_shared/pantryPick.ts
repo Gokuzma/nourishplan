@@ -115,3 +115,13 @@ export function proteinsPerRequest(proteins: string[], requests: number, perRequ
     Array.from({ length: perRequest }, (_, k) => proteins[(request * perRequest + k) % Math.max(1, proteins.length)]).filter(Boolean))
     .map(list => [...new Set(list)])
 }
+
+// Cooked meat put by in portions (shredded chicken, pulled pork packs) is an
+// ingredient to build on, though it is kept as a leftover or a ready meal; a
+// finished dish (butter chicken, soup, pizza) is not
+const COOKED = /\b(cooked|shredded|pulled|drumsticks?|roast(ed)?|grilled|frozen pack|portions?|packs?|cubed|diced)\b/i
+const DISH = /\b(soup|rice|pizza|burritos?|parm(esan|igiana)?|nuggets?|strips|cutlettes|pie|lasagn[ae]|casserole|curry|butter chicken|stew|pasta|noodles?|sandwich|wraps?|tacos?|chili|bowl|block|jar|meal)\b/i
+
+export function isCookedIngredient(name: string): boolean {
+  return PROTEINS.some(([, pattern]) => pattern.test(name)) && COOKED.test(name) && !DISH.test(name)
+}

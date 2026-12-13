@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA } from "../_shared/displayUnits.ts";
 import { parseJsonObjects } from "../_shared/jsonArray.ts";
 import { parseInventoryFocus } from "../_shared/planFocus.ts";
-import { featuresPerRequest, groupPantry, houseProteins, proteinsPerRequest, shuffled } from "../_shared/pantryPick.ts";
+import { featuresPerRequest, groupPantry, houseProteins, isCookedIngredient, proteinsPerRequest, shuffled } from "../_shared/pantryPick.ts";
 import {
   clamp,
   sanitizeIngredient,
@@ -213,11 +213,13 @@ serve(async (req) => {
 
       const weeklyBudget = Number(householdRes.data?.weekly_budget) || 0;
       const people = (membersRes.count ?? 0) + (profilesRes.count ?? 0);
-      // Ingredients on hand (not cooked leftovers or ready meals): fresh food due
+      // Ingredients on hand (not cooked dishes or ready meals, but cooked meat put
+      // by in portions is an ingredient, see isCookedIngredient): fresh food due
       // this week, the other main foods, and the sauces and seasonings that only
       // support a dish. Each request features its own foods (see pantryPick).
       const pantry = ((pantryRes.data ?? []) as { food_name: string; expires_at: string | null; storage_location: string | null; is_leftover: boolean; is_ready_meal: boolean }[])
-        .filter((item) => !item.is_leftover && !item.is_ready_meal);
+        .filter((item) => (!item.is_leftover && !item.is_ready_meal) || isCookedIngredient(item.food_name));
+      const cookedMeat = [...new Set(pantry.filter((item) => item.is_leftover || item.is_ready_meal).map((item) => item.food_name.trim().slice(0, 60)))];
       // Off: no food leads for being due soon; the whole house is drawn on evenly
       const useSoonFirst = payload.useSoonFirst !== false;
       const sortedPantry = groupPantry(pantry, new Date().toISOString().slice(0, 10));
@@ -234,6 +236,9 @@ serve(async (req) => {
         const others = featured.filter((_, k) => k !== i).flat();
         return [
           `Food in their house: ${shuffled(pantryNames).slice(0, 70).join(", ")}.`,
+          cookedMeat.length
+            ? `Already cooked and frozen, ready to add to a dish as its protein (tacos, wraps, bowls, pasta, soups): ${cookedMeat.join(", ")}.`
+            : "",
           pantryGroups.flavourings.length
             ? `Sauces and seasonings in the cupboard, to use only where they suit the dish (never the star, never in the dish name): ${shuffled(pantryGroups.flavourings).slice(0, 30).join(", ")}.`
             : "",
