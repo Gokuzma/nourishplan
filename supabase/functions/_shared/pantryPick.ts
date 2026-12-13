@@ -91,3 +91,27 @@ export function featuresPerRequest(groups: PantryGroups, requests: number, perRe
   })
   return features
 }
+
+// Main proteins, each counted once however many kinds are in the house
+// (three tins of tuna are one protein, not three foods)
+const PROTEINS: [string, RegExp][] = [
+  ['chicken', /\bchicken\b/i], ['beef', /\bbeef\b|\bsteak\b/i], ['pork', /\bpork\b/i], ['turkey', /\bturkey\b/i],
+  ['ham', /\bham\b/i], ['bacon', /\bbacon\b/i], ['sausage', /\bsausages?\b/i], ['lamb', /\blamb\b/i],
+  ['tuna', /\btuna\b/i], ['salmon', /\bsalmon\b/i], ['shrimp', /\bshrimp|prawns?\b/i], ['white fish', /\b(cod|haddock|tilapia|pollock|basa|sole)\b/i],
+  ['eggs', /\beggs?\b/i], ['tofu', /\btofu\b/i], ['lentils', /\blentils?\b/i], ['chickpeas', /\bchickpeas?\b/i],
+  ['beans', /\b(black|kidney|pinto|white|navy|cannellini|baked) beans?\b/i], ['Greek yogurt', /\bgreek yog/i], ['cottage cheese', /\bcottage cheese\b/i],
+]
+
+/** The proteins in the house, one each, use-soon ones first and the rest mixed up. */
+export function houseProteins(groups: PantryGroups, random: () => number = Math.random): string[] {
+  const found = (names: string[]) => PROTEINS.filter(([, pattern]) => names.some(name => pattern.test(name))).map(([label]) => label)
+  const soon = found(groups.useSoon)
+  return [...soon, ...shuffled(found(groups.mains).filter(label => !soon.includes(label)), random)]
+}
+
+/** Each request's proteins, one per recipe, no two requests sharing one while there are enough. */
+export function proteinsPerRequest(proteins: string[], requests: number, perRequest: number): string[][] {
+  return Array.from({ length: requests }, (_, request) =>
+    Array.from({ length: perRequest }, (_, k) => proteins[(request * perRequest + k) % Math.max(1, proteins.length)]).filter(Boolean))
+    .map(list => [...new Set(list)])
+}

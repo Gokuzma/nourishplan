@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { featuresPerRequest, groupPantry, isFlavouring } from './pantryPick'
+import { featuresPerRequest, groupPantry, houseProteins, isFlavouring, proteinsPerRequest } from './pantryPick'
 
 describe('isFlavouring', () => {
   it('knows sauces, seasonings and baking goods', () => {
@@ -39,5 +39,20 @@ describe('featuresPerRequest', () => {
     expect(features[1][0]).toBe('Eggs')
     expect(features.flat()).toHaveLength(6)
     expect(new Set(features.flat()).size).toBe(6)
+  })
+})
+
+describe('proteins', () => {
+  it('counts three kinds of tuna as one protein, use-soon ones first', () => {
+    const groups = { useSoon: ['Eggs, Medium', 'Pork Tenderloin'], mains: ['Flaked Light Tuna, Lemon & Pepper', 'Flaked Light Tuna, Thai Chili', 'Tuna, Solid Light in Water', 'Chicken Breast', 'Rice'], flavourings: [] }
+    const proteins = houseProteins(groups, () => 0)
+    expect(proteins.slice(0, 2)).toEqual(['pork', 'eggs'])
+    expect(proteins.filter(p => p === 'tuna')).toHaveLength(1)
+    expect(proteins).toHaveLength(4)
+  })
+  it('gives each request its own proteins while there are enough', () => {
+    const lists = proteinsPerRequest(['chicken', 'tuna', 'pork', 'eggs', 'beef', 'lentils'], 3, 2)
+    expect(lists).toEqual([['chicken', 'tuna'], ['pork', 'eggs'], ['beef', 'lentils']])
+    expect(proteinsPerRequest([], 2, 2)).toEqual([[], []])
   })
 })

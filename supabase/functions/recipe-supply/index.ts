@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA } from "../_shared/displayUnits.ts";
 import { parseJsonObjects } from "../_shared/jsonArray.ts";
 import { parseInventoryFocus } from "../_shared/planFocus.ts";
-import { featuresPerRequest, groupPantry, shuffled } from "../_shared/pantryPick.ts";
+import { featuresPerRequest, groupPantry, houseProteins, proteinsPerRequest, shuffled } from "../_shared/pantryPick.ts";
 import {
   clamp,
   sanitizeIngredient,
@@ -227,6 +227,8 @@ serve(async (req) => {
       const pantryNames = [...pantryGroups.useSoon, ...pantryGroups.mains];
       const requestCount = Math.ceil(count / RECIPES_PER_CALL);
       const featured = featuresPerRequest(pantryGroups, requestCount, RECIPES_PER_CALL + 1);
+      // A different main protein for each recipe, so a batch is not three tuna salads
+      const proteins = proteinsPerRequest(houseProteins(pantryGroups), requestCount, RECIPES_PER_CALL);
       const pantryLinesFor = (i: number): string[] => {
         const mine = featured[i] ?? [];
         const others = featured.filter((_, k) => k !== i).flat();
@@ -239,6 +241,9 @@ serve(async (req) => {
             ? `Build each recipe around one or two of these foods from the house that suit the meal${useSoonFirst && pantryGroups.useSoon.some((food) => mine.includes(food)) ? " (the first ones are due soonest, so use them)" : ""}: ${mine.join(", ")}. Fill out the dish from the rest of the house where you can, so little extra shopping is needed.`
             : "Build each recipe mainly from the food in the house, so little extra shopping is needed.",
           others.length ? `Other suggestions are already built around ${others.join(", ")}: do not make those the main part of yours.` : "",
+          (proteins[i] ?? []).length
+            ? `For protein, give each recipe a different one of these from the house, where it suits the meal: ${proteins[i].join(", ")}. Other suggestions are using ${[...new Set(proteins.filter((_, k) => k !== i).flat())].filter((p) => !proteins[i].includes(p)).join(", ") || "other proteins"} as their protein, so avoid making those the main protein of yours.`
+            : "",
           "Name dishes the way a person would (\"Pork Tenderloin with Roasted Apples\"), not after a product or a sauce.",
         ].filter(Boolean);
       };
