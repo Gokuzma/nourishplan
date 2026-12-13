@@ -103,6 +103,7 @@ interface InventoryItemRow {
   unit_size?: number | null;
   storage_location: string;
   is_leftover: boolean;
+  leftover_from_recipe_id?: string | null;
   expires_at: string | null;
   use_up?: boolean | null;
   eat_as_is?: boolean | null;
@@ -455,7 +456,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("inventory_items")
-          .select("id, food_name, food_id, quantity_remaining, unit, unit_size, storage_location, is_leftover, expires_at, use_up, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
+          .select("id, food_name, food_id, quantity_remaining, unit, unit_size, storage_location, is_leftover, leftover_from_recipe_id, expires_at, use_up, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g")
           .eq("household_id", householdId)
           .is("removed_at", null)
           .neq("storage_location", "household"), // household supplies are not food
@@ -825,11 +826,16 @@ serve(async (req) => {
           const status = resolved?.status ?? "prep";
           // A meal someone linked leftovers to is cooked, whatever the schedule says.
           const feedsLinked = linkedBySourceKey.has(fillSlotKey(s.day_index, s.slot_name));
+          const recipeId = recipeIdFor(fillSlotKey(s.day_index, s.slot_name));
           return {
             day_index: s.day_index,
             slot_name: s.slot_name,
-            status: feedsLinked && (status === "consume" || status === "packed" || status === "quick") ? "batch" : status,
-            recipe_id: recipeIdFor(fillSlotKey(s.day_index, s.slot_name)),
+            status: feedsLinked && (status === "consume" || status === "packed" || status === "quick")
+              ? "batch"
+              // "Only what we have": a meal nothing in the cookbook could fill takes
+              // a ready meal or a frozen leftover, as a quick meal does
+              : onlyWhatWeHave && !recipeId && (status === "prep" || status === "batch") ? "quick" : status,
+            recipe_id: recipeId,
             eaters: resolved?.homeEaters ?? memberCount,
             packed: resolved?.packedIds.length ?? 0,
           };
@@ -2086,12 +2092,22 @@ serve(async (req) => {
       // Snacks in the house that are eaten as they are (granola bars, cheese
       // strings) are offered to the Snacks slot the way ready meals are offered
       // to lunch and dinner.
-      const readyMealRows = inventory.filter((i) => (i.is_ready_meal || isSnackItem(i)) && stillUsable(i, todayStr));
+      // With "Only what we have", leftovers in the house (a frozen block of
+      // butter chicken) are meals too, for the meals their recipe was for
+      // (lunch and dinner when it says nothing or names a main meal).
+      const leftoverSlots = (i: InventoryItemRow): string[] => {
+        const types = recipes.find((r) => r.id === i.leftover_from_recipe_id)?.meal_types ?? [];
+        const own = types.map(capSlot).filter((t) => ["Breakfast", "Lunch", "Dinner", "Snacks"].includes(t));
+        return own.length === 0 || own.includes("Lunch") || own.includes("Dinner") ? ["Lunch", "Dinner"] : own;
+      };
+      const readyMealRows = inventory.filter((i) =>
+        (i.is_ready_meal || isSnackItem(i) || (onlyWhatWeHave && i.is_leftover)) && stillUsable(i, todayStr)
+      );
       const readyMealInputs = readyMealRows.map((i) => ({
         id: i.id,
         name: i.food_name,
         storage_location: i.storage_location,
-        slots: readyMealSlotsFor(i),
+        slots: i.is_leftover && !i.is_ready_meal ? leftoverSlots(i) : readyMealSlotsFor(i),
         servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit, i.unit_size ?? null),
         expires_at: i.expires_at,
         use_up: i.use_up,

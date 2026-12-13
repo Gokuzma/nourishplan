@@ -107,6 +107,14 @@ export function gramsEachByName(prices: { food_name: string; grams_per_unit?: nu
 
 // Grams of each food in the house, by food id and by name, with the jars that
 // cannot be weighed and the basics the household always has.
+// The broth a bouillon makes ("Vegetable Bouillon (cubes)" makes vegetable broth), as a stockName
+function brothFrom(foodName: string): string | null {
+  const name = foodName.toLowerCase();
+  if (!/\bbouillon\b|\boxo\b/.test(name)) return null;
+  const kind = /vegetable|veggie/.test(name) ? "vegetable" : /beef/.test(name) ? "beef" : /chicken/.test(name) ? "chicken" : null;
+  return kind ? stockName(`${kind} broth`) : null;
+}
+
 export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: Map<string, number> = new Map()): Stock {
   const byId = new Map<string, number>();
   const byName = new Map<string, number>();
@@ -124,6 +132,12 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
     if (!(grams > 0)) continue;
     if (item.food_id) byId.set(item.food_id, (byId.get(item.food_id) ?? 0) + grams);
     if (name) byName.set(name, (byName.get(name) ?? 0) + grams);
+    // Bouillon makes broth: a cube or sachet makes about 45 times its weight
+    const broth = brothFrom(item.food_name);
+    if (broth) {
+      byName.set(broth, (byName.get(broth) ?? 0) + grams * 45);
+      if (!names.has(broth)) names.set(broth, item.food_name.trim());
+    }
   }
   return { byId, byName, unweighed, basics: basics.filter((basic) => basic.on_hand), names };
 }

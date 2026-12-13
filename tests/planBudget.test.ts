@@ -188,3 +188,13 @@ describe('buildStock bracketed pack words', () => {
     expect(stock.byName.get('banana')).toBe(14 * 118)
   })
 })
+
+describe('buildStock bouillon', () => {
+  it('counts bouillon cubes as the broth they make', () => {
+    const stock = buildStock([
+      { food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 4, unit: 'units', unit_size: 11, food_id: null },
+    ] as never)
+    const meal = { scale: 1, ingredients: [{ ingredient_id: null, ingredient_name: 'vegetable broth', quantity_grams: 500, cost_per_100g: 0.5 }] }
+    expect(shortOf([meal], stock)).toEqual([])
+  })
+})
