@@ -39,6 +39,7 @@ import { ManualAddItemInput } from '../components/grocery/ManualAddItemInput'
 import type { SavedPack } from '../utils/savedFoods'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule, Chip } from '../components/editorial'
 import { Icon } from '../components/Icon'
+import { ShoppingMode } from '../components/grocery/ShoppingMode'
 import type { GroceryItem, InventoryItem, InventoryUnit } from '../types/database'
 import { localToday } from '../utils/localDate'
 import { SuggestInput } from '../components/SuggestInput'
@@ -257,6 +258,8 @@ export function GroceryPage() {
   const [undoToast, setUndoToast] = useState<UndoToast | null>(null)
   const [undoTimerId, setUndoTimerId] = useState<ReturnType<typeof setTimeout> | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // In the store: the compact list, nothing else
+  const [shopping, setShopping] = useState(false)
   // The list item whose nutrition is open, and the labels foods had in stock before
   const [labelItemId, setLabelItemId] = useState<string | null>(null)
   // The placeholder being swapped for a saved product
@@ -653,6 +656,10 @@ export function GroceryPage() {
     )
   }
 
+  if (shopping && needToBuy.length > 0) {
+    return <ShoppingMode sections={categories} onToggle={handleToggle} onDone={() => { setShopping(false); window.scrollTo(0, 0) }} />
+  }
+
   return (
     <div className="paper px-4 md:px-8 pt-4 md:pt-6 pb-24 md:pb-8 font-sans">
       {/* Nameplate */}
@@ -683,6 +690,11 @@ export function GroceryPage() {
             {next ? 'Next week' : 'This week'} · {shortDate(next ? nextWeekStart : thisWeekStart)}
           </button>
         ))}
+        {needToBuy.length > 0 && (
+          <button type="button" onClick={() => { setShopping(true); window.scrollTo(0, 0) }} className="btn btn-sm ml-auto" data-testid="start-shopping">
+            Shopping mode
+          </button>
+        )}
       </div>
 
       {/* Regenerate confirmation banner */}

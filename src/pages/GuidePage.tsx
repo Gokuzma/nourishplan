@@ -29,7 +29,7 @@ const WEEKLY_LOOP = [
   },
   {
     step: 'Shop',
-    detail: 'One grocery list, built from the plan, minus what\'s already in the pantry, sorted by aisle, synced live across the household.',
+    detail: 'One grocery list, built from the plan, minus what\'s already in the pantry, sorted by aisle, synced live across the household. In the store, tap Shopping mode for a compact list: ticked things drop into the cart, the cart total stays at the top, and the screen stays on.',
   },
   {
     step: 'Cook',

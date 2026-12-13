@@ -870,3 +870,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** iOS Safari zooms the page when an input, select or textarea under 16px gets focus, and most boxes use `text-sm` (14px) or smaller.
 **Rule:** On touch screens (`pointer: coarse`) form controls are at least 16px (global.css). Never fix this with `maximum-scale=1` or `user-scalable=no` in the viewport tag: that takes pinch-zoom away.
 **Applies to:** `src/styles/global.css`, any new form control.
+
+### L-134: Shopping mode reuses the page's grouping and toggle
+**Idea:** (2026-12-13.) "Shopping mode with a much more compact list."
+**Rule:** `ShoppingMode` takes the Grocery page's `categories` and `handleToggle` rather than grouping or ticking on its own, so the aisle/store/recipe choice and the undo/pantry logic stay one code path. With grouping by recipe an item shows under two sections: count it once for totals (by id).
+**Applies to:** `src/components/grocery/ShoppingMode.tsx`, `src/pages/GroceryPage.tsx`.
