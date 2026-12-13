@@ -241,8 +241,15 @@ export function readyMealServings(
   unit: string,
   servingGrams: number | null,
   servingsPerUnit: number | null = null,
+  unitSize: number | null = null,
 ): number {
-  if (unit === "units") return Math.floor(quantity * (servingsPerUnit && servingsPerUnit > 0 ? servingsPerUnit : 1) + 1e-9);
+  if (unit === "units") {
+    if (servingsPerUnit && servingsPerUnit > 0) return Math.floor(quantity * servingsPerUnit + 1e-9);
+    // A part-used container (a quarter of a 570 g box of cereal) counts its
+    // servings by weight; without a size, each unit is one serving
+    if (unitSize && unitSize > 0 && servingGrams && servingGrams > 0) return Math.floor((quantity * unitSize) / servingGrams + 1e-9);
+    return Math.floor(quantity + 1e-9);
+  }
   const grams = unit === "kg" ? quantity * 1000 : unit === "g" ? quantity : unit === "L" ? quantity * 1000 : quantity;
   return Math.floor(grams / (servingGrams && servingGrams > 0 ? servingGrams : DEFAULT_SERVING_GRAMS));
 }

@@ -177,6 +177,9 @@ describe('readyMealServings per unit', () => {
     expect(readyMealServings(2, 'units', null, 3)).toBe(6)
     expect(readyMealServings(10, 'units', null, 0.2)).toBe(2)
     expect(readyMealServings(6, 'units', null, null)).toBe(6)
+    // A quarter of a 570 g cereal box at 24 g a bowl
+    expect(readyMealServings(0.25, 'units', 24, null, 570)).toBe(5)
+    expect(readyMealServings(0.25, 'units', null, null, 570)).toBe(0)
   })
 })
 

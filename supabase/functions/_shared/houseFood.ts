@@ -10,6 +10,7 @@ export interface HouseFoodRow {
   food_name: string;
   quantity_remaining: number;
   unit: string;
+  unit_size?: number | null;
   storage_location: string;
   is_leftover?: boolean | null;
   expires_at: string | null;
@@ -100,7 +101,7 @@ export function houseFoods(rows: HouseFoodRow[], today: string): HouseFood[] {
         name: readyMealName(i.food_name),
         kind: isSnackItem(i) ? "snack" as const : "ready meal" as const,
         slots: readyMealSlotsFor(i),
-        servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
+        servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit, i.unit_size ?? null),
         left: i.unit === "units" ? `${quantity} left` : `${quantity} ${i.unit} left`,
         storage_location: i.storage_location,
         calories: i.serving_calories,

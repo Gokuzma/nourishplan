@@ -10,7 +10,7 @@ import { readyMealNote, readyMealServings } from '../../supabase/functions/_shar
 import { readyMealItemKey, readyMealItemRow, readyMealName, type HouseFoodRow } from '../../supabase/functions/_shared/houseFood'
 import { mealEaters, resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 
-const HOUSE_FOOD_COLUMNS = 'id, food_name, quantity_remaining, unit, storage_location, is_leftover, expires_at, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g'
+const HOUSE_FOOD_COLUMNS = 'id, food_name, quantity_remaining, unit, unit_size, storage_location, is_leftover, expires_at, removed_at, eat_as_is, is_ready_meal, ready_meal_slots, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g'
 
 /**
  * The meal that stands for an inventory item on the plan, made the way the
@@ -113,7 +113,7 @@ export function useAssignInventoryItem(weekStart: string) {
       const resolved = resolveWeek(applyExceptions(slotRows, exceptionRows), roster)
         .get(`${dayOfWeekFor(weekStart, dayIndex)}:${slotName === 'Snacks' ? 'Snack' : slotName}`)
       const people = Math.max(1, resolved ? mealEaters(resolved) : roster.length)
-      const servings = readyMealServings(Number(item.quantity_remaining), item.unit, item.serving_grams, item.servings_per_unit)
+      const servings = readyMealServings(Number(item.quantity_remaining), item.unit, item.serving_grams, item.servings_per_unit, item.unit_size ?? null)
 
       const mealId = await mealForInventoryItem(item, householdId, userId)
 

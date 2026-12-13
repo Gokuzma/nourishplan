@@ -2080,7 +2080,7 @@ serve(async (req) => {
         name: i.food_name,
         storage_location: i.storage_location,
         slots: readyMealSlotsFor(i),
-        servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit),
+        servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit, i.unit_size ?? null),
         expires_at: i.expires_at,
         use_up: i.use_up,
       }));
