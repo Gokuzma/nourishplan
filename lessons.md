@@ -881,3 +881,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The shortlist and assign calls in generate-plan had no time limit. When the large model was slow, the platform killed the function at 150 s before it could write a status, so the job stayed "running" and the page kept waiting.
 **Rule:** Every model call in an edge function has an `AbortSignal.timeout` that ends before the platform limit with room for the DB writes. In generate-plan the assign call stops at 70 s into the run and retries on the small model until 105 s; the shortlist stops at 25 s; reviews end by `VERIFY_ABORT_AT_MS`.
 **Applies to:** `supabase/functions/generate-plan/index.ts`, any new model call in an edge function.
+
+### L-136: "Plan generation failed" was the daily limit, counting the wrong jobs
+**Bug:** (2026-12-13.) "I'm getting plan generation failed." The planner refused with "Maximum 10 generations per 24 hours" after only 2 plans had finished.
+**Root cause:** The limit counted every plan_generations row: 6 recipe-step jobs (kind 'steps') and 2 failed runs used up the 10. The page then showed a generic "Plan generation failed" because PlanGrid's catch treated the refusal like a gateway 502.
+**Rule:** The plan limit counts kind 'plan' rows that did not end in error or timeout. A refusal from the function (`success: false`) is thrown as `GenerationRefused`, and its message is shown as is.
+**Applies to:** `supabase/functions/generate-plan` (rate limit), `src/hooks/usePlanGeneration.ts`, `src/components/plan/PlanGrid.tsx`.

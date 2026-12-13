@@ -28,3 +28,11 @@ describe('generate-plan model time limits', () => {
     expect(source).toMatch(/shortlistResponse = await fetch\([^)]*\{\s*signal: AbortSignal\.timeout\(25000\)/)
   })
 })
+
+describe('generate-plan daily limit', () => {
+  it('counts only plans that did not fail', () => {
+    const block = source.slice(source.indexOf('// Rate limiting'), source.indexOf('if ((recentJobCount ?? 0) >= 10)'))
+    expect(block).toContain('.eq("kind", "plan")')
+    expect(block).toContain('.not("status", "in", "(error,timeout)")')
+  })
+})

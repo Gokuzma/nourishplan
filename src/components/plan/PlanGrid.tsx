@@ -18,7 +18,7 @@ import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { useHouseholdMembers, useMemberProfiles } from '../../hooks/useHousehold'
-import { useGeneratePlan, useGenerationJob, useLatestGeneration, useTypicalGenerationSeconds } from '../../hooks/usePlanGeneration'
+import { GenerationRefused, useGeneratePlan, useGenerationJob, useLatestGeneration, useTypicalGenerationSeconds } from '../../hooks/usePlanGeneration'
 import { useNutritionGaps } from '../../hooks/useNutritionGaps'
 import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSchedule'
 import { applyExceptions, buildHouseholdGrid, buildHouseholdTooltips } from '../../utils/schedule'
@@ -461,7 +461,11 @@ export function PlanGrid({
         cheaperSwaps: options?.cheaperSwaps,
       })
       setActiveJobId(result.jobId)
-    } catch {
+    } catch (err) {
+      if (err instanceof GenerationRefused) {
+        setGenerationError(err.message)
+        return
+      }
       // The gateway often returns 502 while the job keeps running — or even
       // finishes — in the background. Adopt the latest job whether it's still
       // running OR already succeeded; only show an error if it truly failed or

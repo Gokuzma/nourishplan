@@ -10,6 +10,9 @@ import type { RecipeMix } from '../utils/planSettings'
 // live site keeps its own planner. See docs/preview.md.
 const PLAN_FN: string = import.meta.env.VITE_PLAN_FN || 'generate-plan'
 
+/** The planner answered and said no (a limit reached, not a member): its reason is shown as it is. */
+export class GenerationRefused extends Error {}
+
 export function useGeneratePlan() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
@@ -51,7 +54,7 @@ export function useGeneratePlan() {
         },
       })
       if (error) throw error
-      if (!data?.success) throw new Error(data?.error || 'Generation failed')
+      if (!data?.success) throw new GenerationRefused(data?.error || 'Generation failed')
       return data as { success: true; jobId: string }
     },
     onSuccess: () => {

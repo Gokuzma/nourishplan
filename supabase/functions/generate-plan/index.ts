@@ -339,17 +339,21 @@ serve(async (req) => {
       );
     }
 
-    // Rate limiting — max 10 generations per household per 24 hours
+    // Rate limiting — max 10 plans per household per 24 hours. Only plans
+    // count: recipe-step jobs share the table (kind 'steps'), and a run that
+    // failed or timed out gave the household nothing, so it does not use a try.
     const twentyFourHoursAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const { count: recentJobCount } = await adminClient
       .from("plan_generations")
       .select("id", { count: "exact", head: true })
       .eq("household_id", householdId)
+      .eq("kind", "plan")
+      .not("status", "in", "(error,timeout)")
       .gt("created_at", twentyFourHoursAgo);
 
     if ((recentJobCount ?? 0) >= 10) {
       return new Response(
-        JSON.stringify({ success: false, error: "Rate limit exceeded. Maximum 10 generations per 24 hours." }),
+        JSON.stringify({ success: false, error: "That is 10 plans in the last 24 hours, the most allowed. Please try again later." }),
         { status: 200, headers: { ...CORS_HEADERS, "Content-Type": "application/json" } },
       );
     }
