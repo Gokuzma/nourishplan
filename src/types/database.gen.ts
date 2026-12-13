@@ -2289,6 +2289,58 @@ export type Database = {
           },
         ]
       }
+      recipe_ideas: {
+        Row: {
+          created_at: string
+          description: string | null
+          dismissed_at: string | null
+          household_id: string
+          id: string
+          name: string
+          prep_minutes: number | null
+          recipe_id: string | null
+          week_start: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string | null
+          dismissed_at?: string | null
+          household_id: string
+          id?: string
+          name: string
+          prep_minutes?: number | null
+          recipe_id?: string | null
+          week_start?: string | null
+        }
+        Update: {
+          created_at?: string
+          description?: string | null
+          dismissed_at?: string | null
+          household_id?: string
+          id?: string
+          name?: string
+          prep_minutes?: number | null
+          recipe_id?: string | null
+          week_start?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recipe_ideas_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recipe_ideas_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       recipe_ingredients: {
         Row: {
           calories_per_100g: number | null

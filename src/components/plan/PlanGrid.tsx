@@ -57,6 +57,7 @@ import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
 import { PlanChatPanel } from './PlanChatPanel'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
+import { addIdeaToRecipes } from '../../hooks/useRecipeIdeas'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { isCookedSlot, isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, slotRecipeId, type LeftoverSource } from '../../utils/slotStates'
@@ -1347,10 +1348,11 @@ export function PlanGrid({
           <RecipeSuggestionCard
             suggestions={suggestedRecipes}
             onAdd={async (suggestion) => {
-              const { data, error } = await supabase.functions.invoke('create-recipe-from-suggestion', {
-                body: { name: suggestion.name, description: suggestion.description },
-              })
-              if (error || !data?.success) return false
+              try {
+                await addIdeaToRecipes(suggestion, householdId!)
+              } catch {
+                return false
+              }
               queryClient.invalidateQueries({ queryKey: ['recipes'] })
               return true
             }}

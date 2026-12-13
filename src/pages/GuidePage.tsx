@@ -129,6 +129,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Each card shows why the family will love it, per-serving calories and macros, and an expandable ingredient list.',
       'Tap "+ Add to book" on anything that sparks something — it lands in your cookbook tagged with the right meal slot, ready to plan.',
       'Not feeling the batch? "Suggest more" or change the craving and go again.',
+      'Meal ideas: when a plan finds no good recipe for a meal it suggests one. Those ideas are kept under "Meal ideas" on the Recipes page, even if you start the week over: "Add to my recipes" adds one (a check shows when it is in), ✕ dismisses it, and "From what we have" opens Discover set to build from your inventory.',
       'For coverage rather than inspiration, use "Fill recipe gaps" instead — it finds under-stocked meal slots and generates enough slot-appropriate recipes to fill a week.',
     ],
     tips: [

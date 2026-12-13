@@ -2839,6 +2839,33 @@ serve(async (req) => {
           ...(suggestedRecipes ? { suggestedRecipes } : {}),
         },
       }).eq("id", jobId);
+
+      // Kept on the Recipes page, so starting over or generating again does not lose them
+      if (suggestedRecipes && suggestedRecipes.length > 0) {
+        try {
+          const { data: knownIdeas } = await adminClient.from("recipe_ideas").select("name").eq("household_id", householdId);
+          const known = new Set([
+            ...(knownIdeas ?? []).map((idea: { name: string }) => idea.name.trim().toLowerCase()),
+            ...((recipesResult.data ?? []) as RecipeRow[]).map((r) => r.name.trim().toLowerCase()),
+          ]);
+          const fresh = suggestedRecipes
+            .filter((idea) => typeof idea.name === "string" && idea.name.trim().length > 0 && !known.has(idea.name.trim().toLowerCase()))
+            .filter((idea, index, all) => all.findIndex((other) => other.name.trim().toLowerCase() === idea.name.trim().toLowerCase()) === index)
+            .map((idea) => ({
+              household_id: householdId,
+              name: idea.name.trim().slice(0, 120),
+              description: typeof idea.description === "string" ? idea.description.slice(0, 500) : null,
+              prep_minutes: Number.isFinite(Number(idea.prepMinutes)) ? Math.min(1440, Math.max(0, Math.round(Number(idea.prepMinutes)))) : null,
+              week_start: weekStart,
+            }));
+          if (fresh.length > 0) {
+            const { error: ideasError } = await adminClient.from("recipe_ideas").insert(fresh);
+            if (ideasError) console.error("[generate-plan] saving meal ideas failed:", ideasError);
+          }
+        } catch (ideasErr) {
+          console.error("[generate-plan] saving meal ideas failed:", ideasErr);
+        }
+      }
     } catch (err) {
       errorMessage = err instanceof Error ? err.message : String(err);
       await adminClient.from("plan_generations").update({

@@ -16,6 +16,8 @@ export const queryKeys = {
     macros: (householdId: string | undefined) => ['recipes', householdId, 'macros'] as const,
     /** Each recipe's ingredient names and weights, for suggesting which meals need a side */
     ingredientLists: (householdId: string | undefined) => ['recipes', householdId, 'ingredient-lists'] as const,
+    /** Meal ideas from plan runs not yet added or dismissed */
+    ideas: (householdId: string | undefined) => ['recipes', householdId, 'ideas'] as const,
   },
   meals: {
     list: (householdId: string | undefined) => ['meals', householdId] as const,

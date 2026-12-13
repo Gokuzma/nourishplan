@@ -11,6 +11,7 @@ import { FillGapsModal } from '../components/recipe/FillGapsModal'
 import { DiscoverRecipesModal } from '../components/recipe/DiscoverRecipesModal'
 import { RecipeHelperPanel } from '../components/recipe/RecipeHelperPanel'
 import { UseUpNoRecipe } from '../components/recipe/UseUpNoRecipe'
+import { MealIdeas } from '../components/recipe/MealIdeas'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
 import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
@@ -90,6 +91,8 @@ export function RecipesPage() {
   const [discoverOpen, setDiscoverOpen] = useState(false)
   // Foods to use up that Discover was opened for, to start its search with them
   const [discoverFor, setDiscoverFor] = useState<string[]>([])
+  // Discover opened for recipes from what is in the house
+  const [discoverHouse, setDiscoverHouse] = useState(false)
   const [helperOpen, setHelperOpen] = useState(false)
 
   const isAdmin = membership?.role === 'admin'
@@ -228,6 +231,11 @@ export function RecipesPage() {
 
       <Rule />
 
+      {/* Recipes the planner suggested, kept until added or dismissed */}
+      {recipeCount > 0 && (
+        <MealIdeas onFromWhatWeHave={() => { setDiscoverFor([]); setDiscoverHouse(true); setDiscoverOpen(true) }} />
+      )}
+
       {/* Food to use up that no recipe calls for: the planner cannot place it */}
       {recipeCount > 0 && (
         <UseUpNoRecipe
@@ -351,9 +359,9 @@ export function RecipesPage() {
 
       {discoverOpen && (
         <DiscoverRecipesModal
-          onClose={() => setDiscoverOpen(false)}
+          onClose={() => { setDiscoverOpen(false); setDiscoverHouse(false) }}
           initialCraving={discoverFor.length > 0 ? `Uses up ${discoverFor.join(', ')}` : ''}
-          initialFocus={discoverFor.length > 0 ? 2 : 1}
+          initialFocus={discoverFor.length > 0 || discoverHouse ? 2 : 1}
         />
       )}
 
