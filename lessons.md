@@ -821,3 +821,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** `houseMatches` compared each close swap's stockName (sorted words, "juice lemon") with `isSameProduct`, which expects a food name as written. So only stock whose stockName was exactly the swap's ever matched; brand products never did. Spelling gaps ("corn starch") had no group at all.
 **Rule:** When matching a close swap against house products, use its name as written (`closeSwapLabel`). After changing stand-ins or name matching, run the coverage check: every OKC recipe against the real stock, tallying the top shortages. Single-pair tests miss names the house actually uses.
 **Applies to:** `_shared/foodSwaps.ts`, `_shared/planBudget.ts` (houseMatches), generate-plan and plan-chat.
+
+### L-126: A receipt's total must be copied from its TOTAL line, never added up
+**Bug:** (2026-12-13.) A $169.52 Costco trip showed as $199.68 of grocery spend. The scan logged $167.20: each item's shelf price added up, without the three instant savings or the tax. A second scan two minutes later, of the tissues and salsa, logged another $32.48.
+**Root cause:** The small model read the receipt. It summed the lines it saw instead of copying the printed total, and the prompt never explained Costco's savings lines ("0000401429 / 1781166 4.00-"), which name the item number they apply to. The modal logged whatever total came back, with no way to correct it, and did not notice the shop was already logged that day.
+**Rule:** Receipt photos go to LARGE_MODEL. The prompt says to copy the TOTAL line (null if it isn't in the photo), and that a savings line naming an item number belongs to that item. The total is editable before it's logged, and it starts unticked when a grocery spend is already logged for today.
+**Applies to:** `parse-inventory`, `BulkAddInventoryModal`, and any other screen that records spend from a photo.

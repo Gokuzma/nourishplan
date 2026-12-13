@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { StorageLocation, InventoryUnit } from '../../types/database'
 import { useBulkAddInventoryItems } from '../../hooks/useInventory'
 import { useCreateSpendLog } from '../../hooks/useSpendLog'
+import { useHousehold } from '../../hooks/useHousehold'
+import { localToday } from '../../utils/localDate'
 import { readTurning, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { supabase } from '../../lib/supabase'
 import { Icon } from '../Icon'
@@ -88,6 +90,10 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
   const [readingReceipt, setReadingReceipt] = useState(false)
   const [receiptTotal, setReceiptTotal] = useState<number | null>(null)
   const [logSpend, setLogSpend] = useState(true)
+  // The total as typed: the reader can misread it, so it can be corrected before it is logged
+  const [totalText, setTotalText] = useState('')
+  const [alreadyLogged, setAlreadyLogged] = useState(false)
+  const { data: membership } = useHousehold()
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null)
   const voiceSupported = getSpeechRecognition() !== null
 
@@ -102,6 +108,8 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       setTruncated(false)
       setAutoStopped(false)
       setReceiptTotal(null)
+      setTotalText('')
+      setAlreadyLogged(false)
       setLogSpend(true)
       if (initialReceiptFiles && initialReceiptFiles.length > 0) handleScanReceipt(initialReceiptFiles)
     }
@@ -208,8 +216,24 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
       if (!data) throw new Error(failure)
       setItems(data.items as ParsedInventoryItem[])
       setTruncated(data.truncated === true)
-      setReceiptTotal(typeof data.receiptTotal === 'number' ? data.receiptTotal : null)
-      setLogSpend(true)
+      const total = typeof data.receiptTotal === 'number' ? data.receiptTotal : null
+      setReceiptTotal(total)
+      setTotalText(total != null ? total.toFixed(2) : '')
+      // A shop already logged today is usually this one read again: don't count it twice by default
+      const householdId = membership?.household_id
+      let loggedToday = false
+      if (total != null && householdId) {
+        const { data: earlier } = await supabase
+          .from('spend_logs')
+          .select('id')
+          .eq('household_id', householdId)
+          .eq('source', 'grocery')
+          .eq('log_date', localToday())
+          .limit(1)
+        loggedToday = (earlier ?? []).length > 0
+      }
+      setAlreadyLogged(loggedToday)
+      setLogSpend(!loggedToday)
       setStep('review')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not read that receipt. Try again.')
@@ -256,8 +280,9 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
           nutrition_source: it.is_ready_meal && it.serving_calories != null ? 'estimate' as const : null,
         }))
       )
-      if (receiptTotal != null && logSpend) {
-        await createSpendLog.mutateAsync({ amount: receiptTotal, is_partial: false, source: 'grocery' })
+      const spent = Math.round(Number(totalText) * 100) / 100
+      if (receiptTotal != null && logSpend && spent > 0) {
+        await createSpendLog.mutateAsync({ amount: spent, is_partial: false, source: 'grocery' })
       }
       onClose()
     } catch {
@@ -464,8 +489,24 @@ export function BulkAddInventoryModal({ isOpen, onClose, initialReceiptFiles }: 
                     className="mt-1"
                   />
                   <span>
-                    Add the receipt total, ${receiptTotal.toFixed(2)}, to this week's grocery spend
-                    <span className="block text-xs text-text/50">Untick if you already logged this shop from the grocery list.</span>
+                    Add the receipt total, $
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      min="0"
+                      value={totalText}
+                      onChange={e => setTotalText(e.target.value)}
+                      aria-label="Receipt total"
+                      data-testid="receipt-total"
+                      className="w-20 rounded border border-secondary bg-background px-1 py-0.5 text-sm text-text"
+                    />
+                    , to this week's grocery spend
+                    <span className="block text-xs text-text/50">
+                      {alreadyLogged
+                        ? 'A shop is already logged for today, so this is unticked. Tick it only if this is a different shop.'
+                        : 'Check it against the TOTAL line. Untick if you already logged this shop from the grocery list.'}
+                    </span>
                   </span>
                 </label>
               )}

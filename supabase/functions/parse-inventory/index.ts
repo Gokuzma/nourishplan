@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { LARGE_MODEL, SMALL_MODEL, modelParams, replyText } from "../_shared/claudeModels.ts";
 import { READY_MEAL_PROMPT_RULES, sanitizeReadyMealFields, type ReadyMealFields } from "../_shared/readyMeal.ts";
 
 const CORS_HEADERS = {
@@ -14,12 +15,12 @@ const MAX_IMAGES = 3;
 const MAX_IMAGE_BASE64_CHARS = 5_000_000; // ~3.7 MB decoded; client sends ~0.5 MB
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const RECEIPT_RULES = `These photos are a grocery receipt (several photos are parts of the SAME receipt and may overlap — never count an overlapping line twice). Also return "receipt_total": the final amount paid including tax (number, or null if not visible).
+const RECEIPT_RULES = `These photos are a grocery receipt (several photos are parts of the SAME receipt and may overlap — never count an overlapping line twice). Also return "receipt_total": copy the amount printed on the receipt's TOTAL line — the final amount paid, after savings and including tax. Never add the lines up yourself; if no TOTAL line shows in the photos, return null.
 - One item per purchased food line. Expand receipt abbreviations into the real food ("GV WHL MLK 2L" → food_name "Whole Milk", 2 L; "BNLS SKNLS CHKN BRST" → "Chicken Breast").
 - Skip tax, subtotal, total, payment, change, savings/discount lines, bottle deposits, eco fees and bags.
 - Leave out EVERY line that is not food or drink — laundry and dish soap (Tide, Cascade), cleaning products, toiletries, paper towels, toilet paper, batteries, pet supplies. This inventory is food only.
 - Quantity: "2 @ 1.99" → 2 units; a multi-buy line like that may print just above or below its item — match it to the item whose price equals count × unit price; weighed produce "0.85 kg @ $4.39/kg" → 0.85 kg; a size in the name (2L, 500G, 12PK) → that size (12PK of something countable → 12 units). Otherwise 1 units.
-- purchase_price: the line's total price for that quantity, after any discount printed directly under it.
+- purchase_price: the line's total price for that quantity, after any discount printed directly under it. A savings line that names an item number belongs to the item with that number wherever it prints (Costco: "0000401429 / 1781166 4.00-" takes 4.00 off item 1781166) — subtract it from that item's purchase_price.
 - brand: only when clearly printed. expires_at: null.`;
 
 const VALID_UNITS = ["g", "kg", "ml", "L", "units"] as const;
@@ -192,7 +193,10 @@ serve(async (req) => {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        model: "claude-haiku-4-5",
+        // Receipts need the stronger reader: the small model added the shelf
+        // prices up instead of copying the printed total, and missed savings.
+        model: isReceipt ? LARGE_MODEL : SMALL_MODEL,
+        ...modelParams(isReceipt ? LARGE_MODEL : SMALL_MODEL),
         max_tokens: 16000,
         system: SYSTEM_PROMPT,
         messages: [
@@ -206,7 +210,7 @@ serve(async (req) => {
     }
 
     const aiData = await aiResponse.json();
-    const aiText = aiData.content?.[0]?.text ?? "";
+    const aiText = replyText(aiData);
     const jsonMatch = aiText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return jsonResponse({ success: false, error: "Could not understand that list. Try rephrasing or adding one item per line." });

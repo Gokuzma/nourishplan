@@ -3,7 +3,13 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { BulkAddInventoryModal } from '../src/components/inventory/BulkAddInventoryModal'
 
 const invoke = vi.fn()
-vi.mock('../src/lib/supabase', () => ({ supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) } } }))
+// Grocery shops already logged today, as the spend_logs lookup returns them
+let loggedToday: { id: string }[] = []
+const spendQuery = { select: () => spendQuery, eq: () => spendQuery, limit: async () => ({ data: loggedToday, error: null }) }
+vi.mock('../src/lib/supabase', () => ({
+  supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) }, from: () => spendQuery },
+}))
+vi.mock('../src/hooks/useHousehold', () => ({ useHousehold: () => ({ data: { household_id: 'h1' } }) }))
 const bulkAddMutate = vi.fn()
 const spendMutate = vi.fn()
 vi.mock('../src/hooks/useInventory', () => ({ useBulkAddInventoryItems: () => ({ mutateAsync: bulkAddMutate }) }))
@@ -89,7 +95,7 @@ describe('BulkAddInventoryModal receipt scan', () => {
     invoke.mockResolvedValueOnce(receiptReply)
     render(<BulkAddInventoryModal isOpen onClose={() => {}} />)
     fireEvent.change(screen.getByLabelText('Scan a receipt'), { target: { files: [photo()] } })
-    expect(await screen.findByText(/Add the receipt total, \$42.50/)).toBeInTheDocument()
+    expect(await screen.findByLabelText('Receipt total')).toHaveValue(42.5)
     expect(invoke).toHaveBeenLastCalledWith('parse-inventory', { body: { images: [{ data: 'abc', media_type: 'image/jpeg' }] } })
     expect(screen.getByDisplayValue('Whole Milk')).toBeInTheDocument()
   })
@@ -111,6 +117,29 @@ describe('BulkAddInventoryModal receipt scan', () => {
     await act(async () => { await Promise.resolve() })
     expect(bulkAddMutate).toHaveBeenCalled()
     expect(spendMutate).not.toHaveBeenCalled()
+  })
+
+  it('logs the total as corrected by hand', async () => {
+    invoke.mockResolvedValueOnce(receiptReply)
+    spendMutate.mockClear()
+    render(<BulkAddInventoryModal isOpen onClose={() => {}} initialReceiptFiles={[photo()]} />)
+    fireEvent.change(await screen.findByLabelText('Receipt total'), { target: { value: '169.52' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }))
+    await act(async () => { await Promise.resolve() })
+    expect(spendMutate).toHaveBeenCalledWith({ amount: 169.52, is_partial: false, source: 'grocery' })
+  })
+
+  it('leaves the total unticked when a shop is already logged today', async () => {
+    loggedToday = [{ id: 's1' }]
+    invoke.mockResolvedValueOnce(receiptReply)
+    spendMutate.mockClear()
+    render(<BulkAddInventoryModal isOpen onClose={() => {}} initialReceiptFiles={[photo()]} />)
+    expect(await screen.findByText(/A shop is already logged for today/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /Add the receipt total/ })).not.toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }))
+    await act(async () => { await Promise.resolve() })
+    expect(spendMutate).not.toHaveBeenCalled()
+    loggedToday = []
   })
 
   it('refuses more than 3 photos', async () => {
