@@ -809,3 +809,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** Showing `with_amount × scale` ignored `at_scale`, so a 2% drift in a derived number changed a number the person typed; counted units were also shown to a tenth ("4.9" slices).
 **Rule:** Show a typed swap amount as `with_amount × at_scale` while the cook scale is within 5% of `at_scale` (`cookAmount` in `RecipePeek`); only beyond that does it follow the cook. Show counted units ('each') to the nearest half, never tenths.
 **Applies to:** `RecipePeek` (`cookAmount`, `wholeCook`, the edit box's starting value); any new place that shows a swap's amount for a cook.
+
+### L-124: Matching every stock item against every ingredient must stay cheap: edge functions have a CPU limit
+**Bug:** (2026-12-13.) Generating a plan failed ("Edge Function returned a non-2xx status code"; runs stuck at "running"; logs: "Thread killed by timeout manager"). The planner matched 29 "use this up" items against 3,066 recipe ingredients with `usesStockItem`, which re-ran the regex name clean-up (`packPlain`, `stockName`, `nameWords`) on both names for every one of ~100,000 pairs: 0.6 s on a fast Mac, past the CPU limit on Supabase.
+**Root cause:** A matcher written and tested on single pairs was put inside an items × recipes × ingredients loop; tests passed because they never ran at household scale. It grew as more items were marked "use this up".
+**Rule:** Name clean-up helpers in `_shared/foodNames.ts` cache their results (`remembered`), and pair matchers bail out early on cheap checks (no word in common). Before putting a matcher in a loop over all recipes, time it on the real household's data (export it with run.mjs, time it in a throwaway vitest file) and keep it well under 100 ms.
+**Applies to:** `generate-plan` (use-up candidates), `plan-chat`, the Recipes page's stock matching, and any new loop over stock × recipes.
