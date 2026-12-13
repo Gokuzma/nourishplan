@@ -858,3 +858,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** The mandatory check was a full correction pass: the model re-assigned all 28 slots (about 4,000 tokens out) just to re-check safety, though unsafe recipes were already kept out of the candidates and a rule filter repaired any that slipped through. It could start as late as 100 s in, so correction passes after it ran past the limit.
 **Rule:** A safety review sends only what was chosen and asks only for what is wrong (ids back, `max_tokens` 1024), then lets the deterministic repair act on the answer (`pregnancyUnsafeIds.add`). Never re-generate a whole result to verify one property of it.
 **Applies to:** `supabase/functions/generate-plan` (pregnancy review before passes 3–5), `GenerationProgressBar`.
+
+### L-132: The same recipe was lunch and dinner on one day, then the next day's lunch
+**Bug:** (2026-12-13.) "It gave me the same thing lunch dinner and the next lunch": Ramen Noodle Bowl on Wednesday lunch and dinner, then Thursday lunch as leftovers (six times in the week).
+**Root cause:** On "Only what we have" only 9 of 293 recipes were covered by the house, so the twice-a-week cap found nothing to swap in, and no rule said one day's meals must differ. Later swaps (pregnancy filter, budget, stock) never looked at the day either.
+**Rule:** After every other swap and before the eat-slot fill, a recipe appears once per day (dinner keeps it); with "Only what we have" a replacement must leave the house no shorter. Note `smallCatalog` counts the whole cookbook, not the recipes the house covers, so the repeat cap assumes a choice the pool may not have.
+**Applies to:** `supabase/functions/generate-plan` (same-day guardrail).

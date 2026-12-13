@@ -2414,6 +2414,55 @@ serve(async (req) => {
         console.log(`[generate-plan] only what we have: ${stockSwapCount} swap(s), ${stockEmptied.length} slot(s) left empty`);
       }
 
+      // ── Same-day guardrail (deterministic) ──────────────────────────────────
+      // A recipe is not two meals of one day ("the same thing lunch, dinner and
+      // the next lunch"). Dinner keeps it; the other meal gets the least-used
+      // recipe of its slot not already on that day. With "Only what we have" a
+      // swap must leave the house no shorter; with no swap the meal stays.
+      // Runs after every other swap, so none of them can bring it back.
+      let sameDayRepairs = 0;
+      if (pass2Completed) {
+        const keepOrder = ["Dinner", "Lunch", "Breakfast", "Snacks"];
+        const usage: Record<string, number> = {};
+        for (const s of bestResult.slots) if (s.recipe_id) usage[s.recipe_id] = (usage[s.recipe_id] ?? 0) + 1;
+        const weekNow = () => new Map(fitSlotsNow().map((slot) => [slot.key, slot.recipe_id]));
+        const shortCount = (recipeIdByKey: Map<string, string | null>) => shortOf(weekMealsFor(recipeIdByKey), stock).length;
+        for (let day = 0; day < 7; day++) {
+          const daySlots = bestResult.slots
+            .filter((s) => s.day_index === day && s.recipe_id)
+            .sort((a, b) => keepOrder.indexOf(capSlot(a.slot_name)) - keepOrder.indexOf(capSlot(b.slot_name)));
+          const kept = new Set<string>();
+          for (const slot of daySlots) {
+            if (!kept.has(slot.recipe_id)) {
+              kept.add(slot.recipe_id);
+              continue;
+            }
+            if (isLeftoverPlacement(slot.recipe_id, slot.slot_name)) continue;
+            const key = fillSlotKey(slot.day_index, capSlot(slot.slot_name));
+            const onDay = new Set(daySlots.map((s) => s.recipe_id));
+            const shortBefore = onlyWhatWeHave ? shortCount(weekNow()) : 0;
+            const replacement = swapPoolFor(slot.slot_name)
+              .filter((id) => !onDay.has(id))
+              .sort((a, b) => (usage[a] ?? 0) - (usage[b] ?? 0))
+              .find((id) => {
+                if (!onlyWhatWeHave) return true;
+                const trial = weekNow();
+                trial.set(key, id);
+                return shortCount(trial) <= shortBefore;
+              });
+            if (!replacement) continue;
+            const from = slot.recipe_id;
+            usage[from] = (usage[from] ?? 1) - 1;
+            usage[replacement] = (usage[replacement] ?? 0) + 1;
+            slot.recipe_id = replacement;
+            slot.rationale = `Swapped so ${recipeNameById.get(from) ?? "one dish"} is not two meals the same day`;
+            kept.add(replacement);
+            sameDayRepairs++;
+          }
+        }
+        if (sameDayRepairs > 0) console.log(`[generate-plan] same-day guardrail swapped ${sameDayRepairs} meal(s)`);
+      }
+
       // The week as it stands before the fill rewrites any slots; the snapshot's
       // figures are computed from this, with the same function the fit used.
       const finalRecipeIdByKey = new Map<string, string | null>(
