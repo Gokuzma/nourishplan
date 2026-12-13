@@ -19,3 +19,12 @@ describe('generate-plan same-day guardrail', () => {
     expect(block).toContain('is not two meals the same day')
   })
 })
+
+describe('generate-plan model time limits', () => {
+  it('cuts off a slow assign answer and asks the small model before the platform limit', () => {
+    expect(source).toContain('const ASSIGN_ABORT_AT_MS = 70000')
+    expect(source).toContain('const ASSIGN_RETRY_ABORT_AT_MS = 105000')
+    expect(source).toContain('assignResponse = await askAssign(SMALL_MODEL, msUntil(ASSIGN_RETRY_ABORT_AT_MS))')
+    expect(source).toMatch(/shortlistResponse = await fetch\([^)]*\{\s*signal: AbortSignal\.timeout\(25000\)/)
+  })
+})

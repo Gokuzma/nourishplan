@@ -875,3 +875,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Idea:** (2026-12-13.) "Shopping mode with a much more compact list."
 **Rule:** `ShoppingMode` takes the Grocery page's `categories` and `handleToggle` rather than grouping or ticking on its own, so the aisle/store/recipe choice and the undo/pantry logic stay one code path. With grouping by recipe an item shows under two sections: count it once for totals (by id).
 **Applies to:** `src/components/grocery/ShoppingMode.tsx`, `src/pages/GroceryPage.tsx`.
+
+### L-135: A slow model answer left the plan spinning for ever
+**Bug:** (2026-12-13.) "New plan is taking a long time again." The job sat at pass 2 for over 5 minutes, status "running", nothing saved.
+**Root cause:** The shortlist and assign calls in generate-plan had no time limit. When the large model was slow, the platform killed the function at 150 s before it could write a status, so the job stayed "running" and the page kept waiting.
+**Rule:** Every model call in an edge function has an `AbortSignal.timeout` that ends before the platform limit with room for the DB writes. In generate-plan the assign call stops at 70 s into the run and retries on the small model until 105 s; the shortlist stops at 25 s; reviews end by `VERIFY_ABORT_AT_MS`.
+**Applies to:** `supabase/functions/generate-plan/index.ts`, any new model call in an edge function.
