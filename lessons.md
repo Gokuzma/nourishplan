@@ -864,3 +864,9 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** On "Only what we have" only 9 of 293 recipes were covered by the house, so the twice-a-week cap found nothing to swap in, and no rule said one day's meals must differ. Later swaps (pregnancy filter, budget, stock) never looked at the day either.
 **Rule:** After every other swap and before the eat-slot fill, a recipe appears once per day (dinner keeps it); with "Only what we have" a replacement must leave the house no shorter. Note `smallCatalog` counts the whole cookbook, not the recipes the house covers, so the repeat cap assumes a choice the pool may not have.
 **Applies to:** `supabase/functions/generate-plan` (same-day guardrail).
+
+### L-133: iPhone zoomed in whenever a box was tapped
+**Bug:** (2026-12-13.) "Can we have it so it stops zooming in on the iPhone?"
+**Root cause:** iOS Safari zooms the page when an input, select or textarea under 16px gets focus, and most boxes use `text-sm` (14px) or smaller.
+**Rule:** On touch screens (`pointer: coarse`) form controls are at least 16px (global.css). Never fix this with `maximum-scale=1` or `user-scalable=no` in the viewport tag: that takes pinch-zoom away.
+**Applies to:** `src/styles/global.css`, any new form control.

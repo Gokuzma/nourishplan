@@ -1001,3 +1001,15 @@ input[type='number'][step='0.01'] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
+/* iPhone Safari zooms the page in when a box with text under 16px is tapped,
+   and stays zoomed. On touch screens, text in boxes is at least 16px, so tapping
+   one never zooms; pinch-zoom still works. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea,
+  [contenteditable='true'] {
+    font-size: max(16px, 1em) !important;
+  }
+}
