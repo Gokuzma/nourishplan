@@ -1,4 +1,5 @@
 import type { Recipe } from '../types/database'
+import { matchesSearch } from './search'
 
 export type PickerRecipe = Pick<Recipe, 'id' | 'name' | 'servings' | 'meal_types'>
 
@@ -25,7 +26,7 @@ export function groupRecipesForSlot<T extends PickerRecipe>(
   const groups: PickerGroups<T> = { slotMatch: [], untagged: [], rest: [] }
 
   for (const recipe of recipes) {
-    if (q && !recipe.name.toLowerCase().includes(q)) continue
+    if (q && !matchesSearch(recipe.name, q)) continue
     const mealTypes = recipe.meal_types ?? []
     if (mealTypes.includes(slot)) groups.slotMatch.push(recipe)
     else if (mealTypes.length === 0) groups.untagged.push(recipe)
@@ -65,7 +66,7 @@ export function orderHouseFoodsForSlot<T extends PickerHouseFood>(
 ): T[] {
   const slot = slotName === 'Snack' ? 'Snacks' : slotName
   const q = query.trim().toLowerCase()
-  const matching = foods.filter(food => !q || food.name.toLowerCase().includes(q))
+  const matching = foods.filter(food => !q || matchesSearch(food.name, q))
   const rank = (food: T) => !food.slots.includes(slot) ? 2 : slot === 'Snacks' && food.kind !== 'snack' ? 1 : 0
   return [0, 1, 2].flatMap(tier => matching.filter(food => rank(food) === tier))
 }

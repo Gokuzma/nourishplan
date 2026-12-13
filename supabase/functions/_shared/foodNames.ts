@@ -2,6 +2,11 @@
 // food. The grocery list (src/utils/groceryGeneration.ts) and the planner both
 // use these, so they agree on what is in the house.
 
+import { sameFoodWord } from './fuzzy.ts'
+
+// Accents dropped, so Jalapeño is jalapeno
+const plainLetters = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
 // Words that do not change which food a name means: "large egg" and "Eggs,
 // Medium" are eggs, "unsalted butter" and "Salted Butter" are butter.
 const NAME_NOISE = new Set([
@@ -48,7 +53,7 @@ function remembered<T>(cache: Map<string, T>, name: string, work: (name: string)
 }
 
 function stockNameOf(name: string): string {
-  const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  const words = plainLetters(name).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
   return words
     .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
     .map(singular)
@@ -62,7 +67,7 @@ function nameWords(name: string): string[] {
 }
 
 function nameWordsOf(name: string): string[] {
-  return name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  return plainLetters(name).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
     .filter(word => !NAME_NOISE.has(word))
     .map(singular)
 }
@@ -77,8 +82,31 @@ export function isListedProductOf(ingredientName: string, productName: string): 
   const ingredient = nameWords(ingredientName)
   const product = nameWords(productName)
   if (ingredient.length === 0 || product.length === 0) return false
-  if (ingredient[ingredient.length - 1] !== product[product.length - 1]) return false
-  return ingredient.every(word => product.includes(word))
+  if (sameAsWritten(ingredient, product)) return true
+  if (!sameFoodWord(ingredient[ingredient.length - 1], product[product.length - 1])) return false
+  return ingredient.every(word => hasFoodWord(product, word))
+}
+
+// A word in the list, allowing a slip in a long word ("mozzarela")
+function hasFoodWord(words: string[], word: string): boolean {
+  return words.includes(word) || words.some(other => sameFoodWord(other, word))
+}
+
+/**
+ * Whether the ingredient is the product's name, or how it ends, with the
+ * spaces taken out: "cornstarch" is Corn Starch and "corn starch" is
+ * Cornstarch. Only at a word's start: "corn" is not Popcorn.
+ */
+function sameAsWritten(ingredient: string[], product: string[]): boolean {
+  const joined = ingredient.join('')
+  const productJoined = product.join('')
+  if (!productJoined.endsWith(joined)) return false
+  let start = 0
+  for (const word of product) {
+    if (start === productJoined.length - joined.length) return true
+    start += word.length
+  }
+  return false
 }
 
 // A recipe's plain "pepper" is black pepper
@@ -143,7 +171,8 @@ export function isSameProduct(ingredientName: string, productName: string): bool
   if (ingredient.length === 0) return false
   return [productName, productName.split(',')[0]].some(name => {
     if (!isListedProductOf(ingredientName, name)) return false
-    const extra = nameWords(name).filter(word => !ingredient.includes(word))
+    if (nameWords(name).join('') === ingredient.join('')) return true
+    const extra = nameWords(name).filter(word => !hasFoodWord(ingredient, word))
     return !extra.some(word => KIND_WORDS.has(word) || (ingredient.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
   })
 }
@@ -204,7 +233,7 @@ export function usesStockItem(ingredientName: string | null | undefined, product
   const product = packPlain(productName)
   // Every way below needs a word in common: most pairs stop here
   const productWordList = nameWords(product)
-  if (!nameWords(ingredientFull).some(word => productWordList.includes(word))) return false
+  if (!nameWords(ingredientFull).some(word => hasFoodWord(productWordList, word)) && nameWords(ingredientFull).join('') !== productWordList.join('')) return false
   const productNames = [product, product.split(/\s+in\s+/i)[0]]
   const ingredient = stockName(ingredientFull)
   if (productNames.some(name => stockName(name) === ingredient || stockName(name.split(',')[0]) === ingredient || isSameProduct(ingredientFull, name))) return true

@@ -4,6 +4,7 @@ import { useActiveCookSessions } from '../hooks/useCookSession'
 import { useRecipes } from '../hooks/useRecipes'
 import { FreezerBadge } from '../components/plan/FreezerBadge'
 import type { CookSession } from '../types/database'
+import { matchesSearch } from '../utils/search'
 
 function formatRelative(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime()
@@ -46,9 +47,7 @@ export function StandaloneCookPickerPage() {
   const { data: cookSessions = [] } = useActiveCookSessions()
   const { data: recipes = [], isPending: recipesLoading } = useRecipes()
 
-  const filtered = recipes.filter(r =>
-    r.name.toLowerCase().includes(search.toLowerCase()),
-  )
+  const filtered = recipes.filter(r => matchesSearch(r.name, search))
 
   return (
     <div className="min-h-screen bg-background font-sans">

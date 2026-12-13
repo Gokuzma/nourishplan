@@ -12,6 +12,7 @@ import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
 import { SuggestInput } from '../SuggestInput'
+import { matchesSearch } from '../../utils/search'
 
 interface CloseDayProps {
   /** The day shown on the page (YYYY-MM-DD) and its meals. */
@@ -170,7 +171,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   )
   function addAlsoUsed() {
     const typed = alsoUsedText.trim().toLowerCase()
-    const item = stock.find(candidate => candidate.food_name.toLowerCase() === typed) ?? stock.find(candidate => candidate.food_name.toLowerCase().includes(typed))
+    const item = stock.find(candidate => candidate.food_name.toLowerCase() === typed) ?? stock.find(candidate => candidate.food_name.toLowerCase().includes(typed)) ?? stock.find(candidate => matchesSearch(candidate.food_name, typed))
     if (!typed || !item) return
     setAlsoUsedIds(current => (current.includes(item.id) ? current : [...current, item.id]))
     setAlsoUsedText('')

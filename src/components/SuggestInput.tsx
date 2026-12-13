@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type InputHTMLAttributes } from 'react'
+import { searchRank } from '../utils/search'
 
 interface SuggestInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'list' | 'type'> {
   value: string
@@ -22,10 +23,12 @@ export function SuggestInput({ value, onValueChange, options, wrapperClassName, 
   const [open, setOpen] = useState(false)
   const typed = value.trim().toLowerCase()
   const unique = [...new Set(options.filter(Boolean))]
+  // Those that start with what was typed come first, then those holding it, then near misses
   const matches = unique
-    .filter(option => option.toLowerCase().includes(typed) && option.toLowerCase() !== typed)
-    // Those that start with what was typed come first
-    .sort((a, b) => Number(b.toLowerCase().startsWith(typed)) - Number(a.toLowerCase().startsWith(typed)))
+    .map(option => ({ option, rank: searchRank(option, typed) }))
+    .filter((entry): entry is { option: string; rank: number } => entry.rank !== null && entry.option.toLowerCase() !== typed)
+    .sort((a, b) => a.rank - b.rank)
+    .map(entry => entry.option)
     .slice(0, MAX_SHOWN)
 
   return (

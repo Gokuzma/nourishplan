@@ -1,3 +1,5 @@
+import { searchRank } from './search'
+
 export interface SavedFood {
   name: string
   /** What tells this entry apart: the store, product and price, or how much is in the house. */
@@ -42,7 +44,9 @@ export function matchSuggestions(typed: string, suggestions: SavedFood[], limit 
   const byName = (a: SavedFood, b: SavedFood) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.detail ?? '').localeCompare(b.detail ?? '')
   const ordered = [
     ...unique.filter(startsWith).sort(byName),
-    ...unique.filter(food => !startsWith(food) && food.name.toLowerCase().includes(query)).sort(byName),
+    ...unique.filter(food => !startsWith(food) && searchRank(food.name, query) === 1).sort(byName),
+    // Then near misses: "brocoli", "corn starch"
+    ...unique.filter(food => !startsWith(food) && searchRank(food.name, query) === 2).sort(byName),
   ]
   // One product saved under several names ("egg", "eggs", "large eggs") is offered once
   const groups = new Set<string>()

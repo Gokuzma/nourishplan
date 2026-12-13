@@ -3,6 +3,7 @@
 
 import { slotRecipeId } from './slotStates'
 import type { MacroSummary } from '../types/database'
+import { matchesSearch } from './search'
 
 export interface SwapSlot {
   id: string
@@ -67,7 +68,7 @@ export function swapCandidates(
     .filter(recipe =>
       !planned.has(recipe.id) &&
       (recipe.meal_types.length === 0 || recipe.meal_types.includes(target.slot_name)) &&
-      words.every(word => recipe.name.toLowerCase().includes(word)),
+      (words.length === 0 || matchesSearch(recipe.name, query)),
     )
     .map(recipe => ({ recipe, d: distance(recipe) }))
     .sort((a, b) => (a.d - b.d) || a.recipe.name.localeCompare(b.recipe.name))

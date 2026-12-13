@@ -7,6 +7,7 @@ import {
   useUpdatePlanExtra,
   type PlanExtraWithRecipe,
 } from '../../hooks/usePlanExtras'
+import { matchesSearch } from '../../utils/search'
 
 interface AlsoMakingProps {
   planId: string
@@ -143,7 +144,7 @@ function AddForm({ planId, dayIndex, onDone }: AddFormProps) {
   }
 
   const term = search.trim().toLowerCase()
-  const matches = (recipes ?? []).filter(recipe => recipe.name.toLowerCase().includes(term))
+  const matches = (recipes ?? []).filter(recipe => matchesSearch(recipe.name, term))
   return (
     <div className="mt-1 flex flex-col gap-2 rounded-lg border border-accent/30 p-2">
       <input

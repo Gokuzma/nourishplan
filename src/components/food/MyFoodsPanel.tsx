@@ -6,6 +6,7 @@ import { useCustomFoods, useDeleteCustomFood } from '../../hooks/useCustomFoods'
 import { CustomFoodForm } from './CustomFoodForm'
 import { ModalCloseButton } from '../ModalCloseButton'
 import type { CustomFood } from '../../types/database'
+import { anyMatchesSearch } from '../../utils/search'
 
 const round = (value: number) => Math.round(value * 10) / 10
 
@@ -28,7 +29,7 @@ export function MyFoodsPanel() {
   const canChange = (food: CustomFood) => isAdmin || food.created_by === session?.user.id
   const term = search.trim().toLowerCase()
   const shown = foods
-    .filter(food => !term || food.name.toLowerCase().includes(term) || (food.brand ?? '').toLowerCase().includes(term))
+    .filter(food => !term || anyMatchesSearch([food.name, food.brand], term))
     .sort((a, b) => a.name.localeCompare(b.name))
 
   const modal = (title: string, onClose: () => void, food?: CustomFood) => createPortal(

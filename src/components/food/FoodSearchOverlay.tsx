@@ -12,6 +12,7 @@ import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
 import type { NormalizedFoodResult, CustomFood, InventoryItem } from '../../types/database'
 import { ModalCloseButton } from '../ModalCloseButton'
+import { anyMatchesSearch } from '../../utils/search'
 
 interface FoodSearchOverlayProps {
   mode: 'log' | 'select'
@@ -526,13 +527,13 @@ export function FoodSearchOverlay({
   }
 
   const filteredCustomFoods = (customFoods ?? []).filter(f =>
-    !query || f.name.toLowerCase().includes(query.toLowerCase()) || (f.brand ?? '').toLowerCase().includes(query.toLowerCase())
+    !query || anyMatchesSearch([f.name, f.brand], query)
   )
   // Foods in the house that have a serving's nutrition saved, one of each name
   const inventoryFoods = (inventoryItems ?? [])
     .filter(item => !item.is_leftover && item.serving_calories != null)
     .filter((item, index, all) => all.findIndex(other => other.food_name.toLowerCase() === item.food_name.toLowerCase()) === index)
-    .filter(item => !query || item.food_name.toLowerCase().includes(query.toLowerCase()) || (item.brand ?? '').toLowerCase().includes(query.toLowerCase()))
+    .filter(item => !query || anyMatchesSearch([item.food_name, item.brand], query))
     .sort((first, second) => first.food_name.localeCompare(second.food_name))
     .map(inventoryItemToNormalized)
 

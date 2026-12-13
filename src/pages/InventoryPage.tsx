@@ -19,6 +19,7 @@ import { useCustomFoods } from '../hooks/useCustomFoods'
 import { AlwaysOnHandPanel } from '../components/inventory/AlwaysOnHandPanel'
 import { useAlwaysOnHand, useAddAlwaysOnHand, useSetOnHand } from '../hooks/useAlwaysOnHand'
 import { basicCovering, isBasicFor } from '../../supabase/functions/_shared/foodNames'
+import { anyMatchesSearch } from '../utils/search'
 
 // The marks an item carries, then kinds of food worked out from its name the
 // way the grocery list files it
@@ -88,7 +89,7 @@ export function InventoryPage() {
   const foundItems = query || activeFilter
     // The filters are kinds of food: household supplies are found by name, or as just added
     ? [...pantryItems, ...fridgeItems, ...freezerItems, ...(activeFilter && activeFilter.label !== 'Just added' ? [] : householdItems)]
-        .filter(item => !query || item.food_name.toLowerCase().includes(query) || (item.brand ?? '').toLowerCase().includes(query))
+        .filter(item => !query || anyMatchesSearch([item.food_name, item.brand], query))
         .filter(item => !activeFilter || activeFilter.matches(item))
     : items
   const shownItems = foundItems && [...foundItems].sort((a, b) => {

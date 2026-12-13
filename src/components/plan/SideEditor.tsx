@@ -9,6 +9,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
 import type { Recipe } from '../../types/database'
 import { SideWho } from './SideWho'
+import { matchesSearch } from '../../utils/search'
 
 interface SideEditorProps {
   planId: string
@@ -150,7 +151,7 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
   const [error, setError] = useState<string | null>(null)
 
   const term = search.trim().toLowerCase()
-  const named = (recipes ?? []).filter(recipe => recipe.name.toLowerCase().includes(term))
+  const named = (recipes ?? []).filter(recipe => matchesSearch(recipe.name, term))
   const goesWithAMeal = (recipe: Recipe) => (recipe.meal_types ?? []).some(type => WITH_A_MEAL_TYPES.includes(type))
   const matches = [...named.filter(goesWithAMeal), ...named.filter(recipe => !goesWithAMeal(recipe))]
 
@@ -272,10 +273,8 @@ function FoodFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         fat: per(food.fat_per_100g),
       }
     })
-  // Each typed word is found in the name, spaces and dashes aside
-  const bare = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
-  const words = search.trim().split(/\s+/).map(bare).filter(Boolean)
-  const matches = words.length === 0 ? inStock : [...inStock, ...ownFoods].filter(food => words.every(word => bare(food.name).includes(word)))
+  // Each typed word is found in the name, spaces, dashes and a slipped letter aside
+  const matches = search.trim() === '' ? inStock : [...inStock, ...ownFoods].filter(food => matchesSearch(food.name, search))
 
   async function save() {
     const count = Number(servings)

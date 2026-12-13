@@ -4,6 +4,7 @@ import { useRecipes } from '../../hooks/useRecipes'
 import { useGetOrCreateMealForRecipe, useMeal } from '../../hooks/useMeals'
 import { DEFAULT_SLOTS } from '../../utils/mealPlan'
 import { LogMealModal } from './LogMealModal'
+import { matchesSearch } from '../../utils/search'
 
 interface LogRecipePickerProps {
   logDate: string
@@ -53,7 +54,7 @@ export function LogRecipePicker({ logDate, memberId, memberType, planId, slotNam
     )
   }
 
-  const shown = recipes.filter(recipe => recipe.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const shown = recipes.filter(recipe => matchesSearch(recipe.name, search))
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">

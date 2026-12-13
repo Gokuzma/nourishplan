@@ -2,6 +2,7 @@
 
 import type { Diet } from '../types/database'
 import { recipeDiet } from './recipeDiet'
+import { matchesSearch } from './search'
 
 export interface FilterableRecipe {
   id: string
@@ -72,7 +73,7 @@ export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters:
   const matches = recipes.filter(recipe => {
     if (words.length > 0) {
       const text = [recipe.name, recipe.notes ?? '', ...(recipe.tags ?? []), ...(facts.ingredients?.get(recipe.id) ?? [])].join(' ').toLowerCase()
-      if (!words.every(word => text.includes(word))) return false
+      if (!matchesSearch(text, filters.search)) return false
     }
     if (filters.mealType) {
       const types = recipe.meal_types ?? []
@@ -110,8 +111,7 @@ export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters:
       // in the name, then the rest; by name within each
       if (words.length === 0) return matches.sort(byName)
       const rank = (recipe: T) => {
-        const name = recipe.name.toLowerCase()
-        const inName = words.filter(word => name.includes(word)).length
+        const inName = words.filter(word => matchesSearch(recipe.name, word)).length
         return inName === words.length ? 0 : inName > 0 ? 1 : 2
       }
       return matches.sort((a, b) => rank(a) - rank(b) || byName(a, b))
