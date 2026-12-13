@@ -31,6 +31,23 @@ const GROUND_SPICES = new Set(['black', 'white', 'pepper', 'cumin', 'cinnamon', 
  * "Ground" goes only from the spices sold no other way (GROUND_SPICES).
  */
 export function stockName(name: string): string {
+  return remembered(stockNames, name, stockNameOf)
+}
+
+// The planner matches every "use this up" item against every ingredient of
+// every recipe (about 100,000 pairs), so names are worked out once each
+const stockNames = new Map<string, string>()
+const nameWordLists = new Map<string, string[]>()
+function remembered<T>(cache: Map<string, T>, name: string, work: (name: string) => T): T {
+  const known = cache.get(name)
+  if (known !== undefined) return known
+  if (cache.size > 20_000) cache.clear()
+  const value = work(name)
+  cache.set(name, value)
+  return value
+}
+
+function stockNameOf(name: string): string {
   const words = name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
   return words
     .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
@@ -41,6 +58,10 @@ export function stockName(name: string): string {
 
 /** A name's words in order, lower case, plurals and describing words dropped. */
 function nameWords(name: string): string[] {
+  return remembered(nameWordLists, name, nameWordsOf)
+}
+
+function nameWordsOf(name: string): string[] {
   return name.toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
     .filter(word => !NAME_NOISE.has(word))
     .map(singular)
@@ -142,6 +163,11 @@ const PACK_WORDS = new Set(['sliced', 'diced', 'pitted', 'ripe', 'rubbed', 'weed
  * nothing would be left.
  */
 function packPlain(name: string): string {
+  return remembered(packPlainNames, name, packPlainOf)
+}
+const packPlainNames = new Map<string, string>()
+
+function packPlainOf(name: string): string {
   const plain = name
     .replace(/\(.*?\)/g, ' ')
     .replace(/\b\d+(?:\.\d+)?\s*%(?:\s*m\.?\s*f\.?)?/gi, ' ')
@@ -176,6 +202,9 @@ export function usesStockItem(ingredientName: string | null | undefined, product
   const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false
   const product = packPlain(productName)
+  // Every way below needs a word in common: most pairs stop here
+  const productWordList = nameWords(product)
+  if (!nameWords(ingredientFull).some(word => productWordList.includes(word))) return false
   const productNames = [product, product.split(/\s+in\s+/i)[0]]
   const ingredient = stockName(ingredientFull)
   if (productNames.some(name => stockName(name) === ingredient || stockName(name.split(',')[0]) === ingredient || isSameProduct(ingredientFull, name))) return true
