@@ -3,7 +3,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import React from 'react'
 
 const insert = vi.fn(async () => ({}))
-vi.mock('../src/hooks/useFoodLogs', () => ({ useInsertFoodLog: () => ({ mutateAsync: insert, isPending: false, isError: false }) }))
+let dayLogs: Record<string, unknown>[] = []
+vi.mock('../src/hooks/useFoodLogs', () => ({
+  useInsertFoodLog: () => ({ mutateAsync: insert, isPending: false, isError: false }),
+  useFoodLogs: () => ({ data: dayLogs }),
+}))
+vi.mock('../src/hooks/useHousehold', () => ({ useHousehold: () => ({ data: { household_id: 'h1' } }) }))
 vi.mock('../src/hooks/useLoggedRecipe', () => ({ useLoggedRecipe: () => undefined, changedTotals: () => null }))
 
 const meal = {
@@ -18,7 +23,15 @@ async function renderModal() {
 }
 
 describe('logging a meal with the sides added to it', () => {
-  beforeEach(() => insert.mockClear())
+  beforeEach(() => { insert.mockClear(); dayLogs = [] })
+
+  it('leaves out a side already logged today with its own +', async () => {
+    dayLogs = [{ item_type: 'side', slot_name: 'Dinner', item_name: 'Straight Cut Fries' }]
+    await renderModal()
+    expect(screen.queryByTestId('log-meal-sides')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Log Meal' }))
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(1))
+  })
 
   it('lists the sides this person has, ticked, and counts them in the totals', async () => {
     await renderModal()

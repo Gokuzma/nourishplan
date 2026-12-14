@@ -5,7 +5,8 @@ import { LoggedRecipeAmounts } from './LoggedRecipeAmounts'
 import { changedTotals, useLoggedRecipe } from '../../hooks/useLoggedRecipe'
 import type { IngredientGrams } from '../../utils/loggedRecipe'
 import { MealAmountStepper } from './MealAmountStepper'
-import { useInsertFoodLog } from '../../hooks/useFoodLogs'
+import { useFoodLogs, useInsertFoodLog } from '../../hooks/useFoodLogs'
+import { useHousehold } from '../../hooks/useHousehold'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
 import type { Meal, MealItem } from '../../types/database'
 import type { SlotSide } from '../../hooks/useSlotSides'
@@ -95,7 +96,11 @@ export function LogMealModal({
   const logged = useLoggedRecipe(recipeId, planId, cookScale)
   const eaten = changedTotals(logged, servings, changed)
   // The sides this person has, each ticked and at the planned amount (1 = what the plan gives them)
+  // Not one already logged for this person today (with its own + in the log): it would go in twice
+  const { data: membership } = useHousehold()
+  const { data: dayLogs = [] } = useFoodLogs(membership?.household_id, logDate, memberId, memberType)
   const mySides = sides.filter(side => !(side.not_for ?? []).includes(memberId))
+    .filter(side => !dayLogs.some(log => log.item_type === 'side' && log.slot_name === side.slot_name && log.item_name === side.description))
   const [sideOff, setSideOff] = useState<Record<string, boolean>>({})
   const [sidePortions, setSidePortions] = useState<Record<string, number>>({})
   const portionsOf = (side: SlotSide) => sidePortions[side.id] ?? 1
