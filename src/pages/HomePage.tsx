@@ -41,6 +41,7 @@ import { convertQuantity, unitsForLog } from '../utils/portionUnits'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { HouseFoodNutritionCard } from '../components/plan/HouseFoodNutrition'
+import { SideName } from '../components/plan/SideAmount'
 import { useSlotSkips, useSkipSlot, useRestoreSlot } from '../hooks/useSlotSkips'
 import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
@@ -544,7 +545,7 @@ export function HomePage() {
     const eaters = eatersBySlotId.get(slot.id) ?? []
     return sides.map(side => (
       <div key={side.id} className="flex items-center gap-2 flex-wrap" data-testid="today-side" style={{ marginTop: 6, fontSize: 13 }}>
-        <span>+ {side.description}</span>
+        <span>+ <SideName side={side} people={eaters.filter(eater => !(side.not_for ?? []).includes(eater.memberId)).length} /></span>
         <EaterDots eaters={eaters.filter(eater => !(side.not_for ?? []).includes(eater.memberId)).map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
       </div>
     ))

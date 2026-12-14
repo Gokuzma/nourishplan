@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useInventoryItems } from '../../hooks/useInventory'
 import type { MealItem } from '../../types/database'
+import { linkStyle, servingsInHouse } from '../../utils/houseFood'
 
 interface HouseFoodNutritionProps {
   /** The meal's one item: a food from the house, its values per serving. */
@@ -13,7 +14,6 @@ interface HouseFoodNutritionProps {
   plannedServings?: number
 }
 
-const linkStyle = { background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', textDecoration: 'underline' } as const
 
 const amount = (value: number) => `${Math.round(value * 10) / 10} g`
 
@@ -34,15 +34,7 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings }: Ho
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
-  // Everything in the house of it, in servings
-  const remaining = Number(source?.quantity_remaining ?? 0)
-  const allServings = !source || !(remaining > 0) ? null
-    : source.unit === 'units'
-      ? remaining * (Number(source.servings_per_unit) > 0 ? Number(source.servings_per_unit) : 1)
-      : Number(source.serving_grams) > 0
-        ? remaining * (source.unit === 'kg' || source.unit === 'L' ? 1000 : source.unit === 'g' || source.unit === 'ml' ? 1 : 0) / Number(source.serving_grams)
-        : null
-  const allOfIt = allServings != null && allServings > 0 ? Math.round(allServings * 100) / 100 : null
+  const allOfIt = servingsInHouse(source)
   async function save(next: number | null) {
     if (!slot) return
     setSaving(true)

@@ -913,3 +913,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "I want to be able to set the amount we use before we close the day like how we change on a recipe."
 **Rule:** The house-food card ("view nutrition", `HouseFoodNutritionCard`) has "change amount" and "all of it", saved to the slot's `cook_servings` / `cook_servings_meal_id`, the recipe card's own columns. `closeDayLines` takes a set amount first, ticked, over logged or planned servings.
 **Applies to:** `src/components/plan/HouseFoodNutrition.tsx`, `src/utils/closeDay.ts`.
+
+### L-142: A side from the house has its own amount, set on its name
+**Ask:** (2026-12-13.) "it should be on today page too, linked on the name" and "I have to be able to do it on the added stuff too".
+**Rule:** On Today, a ready meal's name opens `HouseFoodNutritionCard` in a dialog. A side with `inventory_item_id` renders through `SideName` (Today, PlanCell, SlotCard); "change amount" takes servings for the whole meal and saves `servings_each` = total / people having it, with its macros scaled to match. The dialog stops click, pointer and double-click events, because portals bubble React events up to the plan card.
+**Applies to:** `src/components/plan/SideAmount.tsx`, `src/pages/HomePage.tsx`, `src/utils/houseFood.ts`.
