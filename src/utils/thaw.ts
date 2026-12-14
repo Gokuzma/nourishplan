@@ -2,6 +2,7 @@
 // planned recipe needs that the house holds only frozen. Shown on the Today
 // page from two days before the meal, so there is time to thaw it.
 
+import { makeDayOf } from './prepAhead'
 import { categorizeFoodName, stockName } from './groceryGeneration'
 import { isCookedSlot, slotLabel, slotRecipeId } from './slotStates'
 
@@ -14,6 +15,8 @@ export interface ThawSlot {
   leftover_of_day: number | null
   /** Made the day before it is eaten: its meat is needed a day sooner. */
   make_day_before?: boolean
+  /** The plan's day it is made on, when one was chosen. */
+  make_on_day?: number | null
   meals: { name: string; meal_items: { item_type: string; item_id: string }[] } | null
 }
 
@@ -102,8 +105,8 @@ export function thawNotices(
   scaleBySlotId?: Map<string, number>,
 ): ThawNotice[] {
   const inStock = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
-  // The day a meal is cooked: its own, or the one before when the plan says so
-  const cookDay = (slot: ThawSlot) => slot.day_index - (slot.make_day_before ? 1 : 0)
+  // The day a meal is cooked: its own, the one before, or a day chosen for it
+  const cookDay = (slot: ThawSlot) => makeDayOf(slot)
   const upcoming = slots
     .filter(slot => cookDay(slot) >= fromDayIndex && cookDay(slot) <= fromDayIndex + THAW_DAYS_AHEAD && isCookedSlot(slot) && !!slotRecipeId(slot))
     .sort((a, b) => cookDay(a) - cookDay(b))

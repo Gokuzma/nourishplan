@@ -221,6 +221,8 @@ export interface MealPlanSlot {
   is_placeholder: boolean
   /** Made the day before it is eaten: the evening before offers to make it, and that is its cook. */
   make_day_before?: boolean
+  /** The plan's day it is made on, chosen earlier in the week (Monday for Wednesday's); null: make_day_before says. */
+  make_on_day?: number | null
   /** Set when this slot eats the leftovers of another slot of the same plan. */
   leftover_of_day: number | null
   leftover_of_slot: string | null

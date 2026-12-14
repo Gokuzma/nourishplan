@@ -276,6 +276,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'The generator plans each meal per person: whoever is home and can cook decides the meal, someone who is Packed gets a portion of an earlier cooked meal to take along (that meal shows "+1 portion"), and nothing is planned for someone who\'s Away.',
       'Clicking Generate first shows the week\'s schedule, so you can change a day that is different this week (going out for dinner, say) without touching the usual schedule.',
       'Schedule badges label the grid: "Eat" on no-cook meals (filled with "Leftovers", "From freezer" or "Make ahead"), "<20 min" on quick nights, "Away" when a member is out — so the shape of the week is readable at a glance.',
+      'To make a meal ahead, open its recipe card from the plan and pick "Make it": on the day, the day before, or any earlier day of the week (the oat claws on Monday for Wednesday to Friday). On that day the Today page lists it under Prep with Make it and Mark as cooked; until it is made it stays there, and what it needs from the freezer is asked for in time.',
       'Tap "Batch prep" to see which of the week\'s recipes share ingredients or steps — cook once, eat twice.',
       'Cooking multiple recipes in one session? Cook Mode generates a combined, interleaved prep sequence; reheat slots get a simple reheat sequence.',
     ],

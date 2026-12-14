@@ -1487,6 +1487,7 @@ export function PlanGrid({
           plannedCookScale={peekSlot ? plannedCookScaleBySlotId?.get(peekSlot.id) : undefined}
           portionGroups={peekPortions}
           slot={peekSlot ? slots.find(slot => slot.id === peekSlot.id) ?? peekSlot : null}
+          weekStart={weekStart}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />

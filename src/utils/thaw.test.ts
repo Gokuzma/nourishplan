@@ -29,6 +29,12 @@ describe('thawNotices', () => {
     ])
   })
 
+  it('asks for the meat by the day a meal is made on, when one was chosen', () => {
+    // Salmon on Saturday made on Tuesday: asked for from Monday, two days before Saturday's would be Thursday
+    const early = [slot(5, 'r3', 'Salmon Bowls', { make_day_before: true, make_on_day: 1 })]
+    expect(thawNotices(early, ingredients, freezer, 0, '2026-11-30').map(notice => notice.item.id)).toEqual(['salmon'])
+  })
+
   it('says nothing when some of it is already in the fridge, or none is left', () => {
     const thawed = [...freezer, stock('beef2', 'Ground Beef', 'fridge')]
     expect(thawNotices(slots, ingredients, thawed, 1, '2026-11-30').map(notice => notice.item.id)).toEqual(['drum'])

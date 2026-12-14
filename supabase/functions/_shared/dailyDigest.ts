@@ -14,6 +14,8 @@ export interface DigestSlot {
   recipe_id: string | null;
   // The plan marks this meal as made the day before it is eaten.
   make_day_before?: boolean;
+  // A day chosen earlier in the week to make it (not the evening before): no reminder tonight.
+  make_on_day?: number | null;
   // Which planned meal it is, and where in its week: to tell whether it was made or thawed for already
   id?: string;
   day_index?: number;
@@ -103,7 +105,7 @@ export function eveningText(input: {
     !!item.id && !!slot.week_start && slot.day_index != null && !!input.doneKeys?.has(`thaw:${slot.week_start}:${item.id}:${slot.day_index}`)
   const cooked = (slot: DigestSlot) => !!slot.recipe_id && !!slot.meal_name && !isLeftovers(slot) && slot.fill_source !== "ready_meal";
   const prep = input.tomorrow
-    .filter((slot) => cooked(slot) && !made(slot) && !prepDone(slot) && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead" || !!slot.make_day_before))
+    .filter((slot) => cooked(slot) && !made(slot) && !prepDone(slot) && slot.make_on_day == null && (input.prepAheadRecipeIds.has(slot.recipe_id!) || slot.fill_source === "make_ahead" || !!slot.make_day_before))
     .map((slot) => slot.meal_name!);
   const thaw: string[] = [];
   for (const slot of [...input.tomorrow, ...input.dayAfter].filter((slot) => cooked(slot) && !made(slot))) {

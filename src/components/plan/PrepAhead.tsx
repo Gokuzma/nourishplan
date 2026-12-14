@@ -104,7 +104,9 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
         {slot ? renderMeal(slot) : notice.meal}
         <span style={{ color: 'var(--ink-dim)' }}>{timesText(notice.scale)}</span>
         <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
-          {notice.kind === 'make' ? `made tonight, for ${notice.when}` : `start it tonight (marinate, soak); it is cooked for ${notice.when}`}
+          {notice.chosenDay === 'today' ? `made today, for ${notice.when}`
+            : notice.chosenDay === 'late' ? `planned for ${notice.makeOn} and not made yet, for ${notice.when}`
+            : notice.kind === 'make' ? `made tonight, for ${notice.when}` : `start it tonight (marinate, soak); it is cooked for ${notice.when}`}
         </span>
         {notice.kind === 'start' && (
           <button type="button" className="btn btn-sm mt-1" onClick={() => markDone(notice.slotId, notice.meal, notice.when)} aria-label={`${notice.meal} is started`}>Done</button>

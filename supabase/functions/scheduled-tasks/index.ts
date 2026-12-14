@@ -228,7 +228,7 @@ serve(async (req) => {
       const dayIndex = Math.round((new Date(date + "T00:00:00Z").getTime() - new Date(weekStart + "T00:00:00Z").getTime()) / 86400000);
       const { data: slots } = await adminClient
         .from("meal_plan_slots")
-        .select("id, slot_name, slot_order, fill_source, leftover_of_day, is_placeholder, make_day_before, meals(name, meal_items(item_type, item_id))")
+        .select("id, slot_name, slot_order, fill_source, leftover_of_day, is_placeholder, make_day_before, make_on_day, meals(name, meal_items(item_type, item_id))")
         .eq("plan_id", plan.id)
         .eq("day_index", dayIndex);
       // deno-lint-ignore no-explicit-any
@@ -242,6 +242,7 @@ serve(async (req) => {
         leftover_of_day: slot.leftover_of_day,
         is_placeholder: !!slot.is_placeholder,
         make_day_before: !!slot.make_day_before,
+        make_on_day: slot.make_on_day ?? null,
         meal_name: slot.meals?.name ?? null,
         // deno-lint-ignore no-explicit-any
         recipe_id: (slot.meals?.meal_items ?? []).find((item: any) => item.item_type === "recipe")?.item_id ?? null,

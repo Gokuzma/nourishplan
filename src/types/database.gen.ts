@@ -1346,6 +1346,7 @@ export type Database = {
           leftover_of_day: number | null
           leftover_of_slot: string | null
           make_day_before: boolean
+          make_on_day: number | null
           meal_id: string | null
           member_servings: Json | null
           member_servings_meal_id: string | null
@@ -1374,6 +1375,7 @@ export type Database = {
           leftover_of_day?: number | null
           leftover_of_slot?: string | null
           make_day_before?: boolean
+          make_on_day?: number | null
           meal_id?: string | null
           member_servings?: Json | null
           member_servings_meal_id?: string | null
@@ -1401,6 +1403,7 @@ export type Database = {
           leftover_of_day?: number | null
           leftover_of_slot?: string | null
           make_day_before?: boolean
+          make_on_day?: number | null
           meal_id?: string | null
           member_servings?: Json | null
           member_servings_meal_id?: string | null

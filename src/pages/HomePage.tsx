@@ -1558,6 +1558,7 @@ export function HomePage() {
           plannedCookScale={peekPlannedScale}
           portionGroups={peekPortions}
           slot={peekSlot}
+          weekStart={weekStart}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />
