@@ -68,5 +68,11 @@ describe('prepNotices', () => {
     // Before the chosen day: nothing yet
     expect(prepNotices([slot(4, 'Snacks', 'claws', 'Banana Oat Claws', { make_day_before: true, make_on_day: 2 })], new Set(), 1, '2026-11-30')).toEqual([])
   })
+
+  it('does not ask on Sunday for a meal chosen for next Monday, when next week follows this one (days 7 on)', () => {
+    const nextWeek = [slot(9, 'Snacks', 'claws', 'Banana Oat Claws', { make_day_before: true, make_on_day: 7 })]
+    expect(prepNotices(nextWeek, new Set(), 6, '2026-11-30')).toEqual([])
+    expect(prepNotices(nextWeek, new Set(), 7, '2026-11-30').map(notice => notice.chosenDay)).toEqual(['today'])
+  })
 })
 

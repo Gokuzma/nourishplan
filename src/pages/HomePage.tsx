@@ -348,7 +348,8 @@ export function HomePage() {
   const { data: nextPlan } = useMealPlan(nextWeekStart)
   const { data: nextWeekSlots = [] } = useMealPlanSlots(nextPlan?.id)
   const aheadSlots = useMemo(
-    () => [...allSlots, ...nextWeekSlots.map(slot => ({ ...slot, day_index: slot.day_index + 7 }))],
+    // Next week's days follow this week's; a day chosen to make a meal on moves with them (L-154)
+    () => [...allSlots, ...nextWeekSlots.map(slot => ({ ...slot, day_index: slot.day_index + 7, make_on_day: slot.make_on_day != null ? slot.make_on_day + 7 : slot.make_on_day }))],
     [allSlots, nextWeekSlots],
   )
 

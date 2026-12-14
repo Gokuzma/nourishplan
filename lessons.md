@@ -975,3 +975,6 @@ Then ("Yes, add it"): migration 145 adds `plan_ingredient_swaps.with_item_id` (o
 
 ## L-153 A meal made on a day chosen earlier in the week (2026-12-13)
 Asked: "I want to make the oat claws on monday". Migration 146 adds `meal_plan_slots.make_on_day` (plan day index); a chosen day also sets `make_day_before = true`, so every "made ahead?" check (cookedOn, startLine, CloseDay's earlier cook rows) holds without change. Only code that needs the *day* reads it: `makeDayOf` in prepAhead.ts (thaw's cook day), `prepNotices` (shows from the chosen day until it is eaten, "made today" / "planned for Monday and not made yet"), and the evening digest (no "prep tonight" for a slot with a chosen day). "The day before" is still stored as make_on_day null + make_day_before true. RecipePeek's checkbox became a "Make it" select; it needs `weekStart` to name days.
+
+## L-154 Next week's slots shifted by 7 must shift make_on_day too (2026-12-13)
+Asked: "why is it saying prep is needed for banana oat claws today?" (Sunday). HomePage's `aheadSlots` adds next week's slots with `day_index + 7` so Prep and Thaw can look across the week's end, but left `make_on_day` at 0, so Monday's oat claws read as this week's Monday, past and "not made yet". Any field that is a plan day index must move with `day_index` when weeks are joined.
