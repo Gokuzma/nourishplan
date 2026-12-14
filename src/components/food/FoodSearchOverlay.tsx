@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useFoodSearch } from '../../hooks/useFoodSearch'
 import { useCustomFoods, useDeleteCustomFood } from '../../hooks/useCustomFoods'
 import { useInventoryItems } from '../../hooks/useInventory'
-import { useInsertFoodLog } from '../../hooks/useFoodLogs'
+import { useInsertFoodLog, useRecentFoods } from '../../hooks/useFoodLogs'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -10,7 +10,7 @@ import { PortionStepper } from '../log/PortionStepper'
 import { convertQuantity, unitsForFood, type PortionUnit } from '../../utils/portionUnits'
 import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
-import type { NormalizedFoodResult, CustomFood, InventoryItem } from '../../types/database'
+import type { NormalizedFoodResult, CustomFood, InventoryItem, FoodLog } from '../../types/database'
 import { ModalCloseButton } from '../ModalCloseButton'
 import { anyMatchesSearch } from '../../utils/search'
 
@@ -376,7 +376,7 @@ function SearchTab({
   }, [data])
 
   if (query.length < 2) {
-    return <p className="text-sm text-text/50 text-center py-6">Type at least 2 characters to search.</p>
+    return <p className="text-sm text-text/50 text-center py-6">Type at least 2 characters to search all foods.</p>
   }
   if (isLoading) return <LoadingSkeleton />
   if (error) return <p className="text-sm text-red-500 text-center py-4">Search unavailable. Check your connection and try again.</p>
@@ -439,6 +439,8 @@ export function FoodSearchOverlay({
   const { data: inventoryItems } = useInventoryItems()
   const deleteFood = useDeleteCustomFood()
   const insertLog = useInsertFoodLog()
+  // What this member logged lately, to log the same again in one tap
+  const { data: recentFoods = [] } = useRecentFoods(mode === 'log' ? membership?.household_id : undefined, memberId, memberType)
 
   const isAdmin = membership?.role === 'admin'
 
@@ -518,6 +520,43 @@ export function FoodSearchOverlay({
     }
   }
 
+  // A recent food logged again: the same amount and nutrition as last time, on the day shown
+  async function logAgain(row: FoodLog) {
+    if (!logDate || !memberId || !memberType) return
+    setLoggingId(row.id)
+    setLogErrorId(null)
+    try {
+      await insertLog.mutateAsync({
+        ...(memberType === 'user' ? { member_user_id: memberId } : { member_profile_id: memberId }),
+        log_date: logDate,
+        slot_name: null,
+        meal_id: null,
+        // A side came with a planned meal; on its own it is a food, taken from the house when the day is closed
+        item_type: row.item_type === 'side' ? 'food' : row.item_type,
+        item_id: row.item_id,
+        item_name: row.item_name,
+        item_brand: row.item_brand ?? null,
+        servings_logged: row.servings_logged,
+        calories_per_serving: row.calories_per_serving,
+        protein_per_serving: row.protein_per_serving,
+        fat_per_serving: row.fat_per_serving,
+        carbs_per_serving: row.carbs_per_serving,
+        micronutrients: row.micronutrients ?? {},
+        serving_unit: row.serving_unit,
+        serving_grams: row.serving_grams ?? null,
+        serving_is_liquid: row.serving_is_liquid ?? null,
+        is_private: false,
+      })
+      setLoggedName(row.item_name)
+      if (loggedTimerRef.current) clearTimeout(loggedTimerRef.current)
+      loggedTimerRef.current = setTimeout(() => setLoggedName(null), 2500)
+    } catch {
+      setLogErrorId(row.id)
+    } finally {
+      setLoggingId(null)
+    }
+  }
+
   async function handleDeleteCustomFood(id: string) {
     try {
       await deleteFood.mutateAsync(id)
@@ -560,6 +599,38 @@ export function FoodSearchOverlay({
           isLogging={loggingId === food.id}
           logError={logErrorId === food.id}
         />
+      ))}
+    </div>
+  )
+
+  // "1.5 servings (45 g) · 180 kcal": the amount logged last time
+  const recentAmount = (row: FoodLog) => {
+    const count = Math.round(row.servings_logged * 100) / 100
+    const unit = row.serving_unit?.trim() || (count === 1 ? 'serving' : 'servings')
+    const grams = row.serving_grams ? ` (${Math.round(row.serving_grams * row.servings_logged)} g)` : ''
+    return `${count} × ${unit}${grams} · ${Math.round(row.calories_per_serving * row.servings_logged)} kcal`
+  }
+  const recentMatches = recentFoods.filter(row => !query || anyMatchesSearch([row.item_name, row.item_brand ?? null], query))
+  const recentSection = mode === 'log' && recentMatches.length > 0 && (
+    <div className="flex flex-col gap-2" data-testid="recent-foods">
+      <p className="text-xs text-text/50 font-sans pt-2">Recent</p>
+      {recentMatches.map(row => (
+        <div key={row.id} className="bg-surface rounded-[--radius-card] px-3 py-2.5 border border-secondary flex items-center gap-2">
+          <span className="text-sm text-text flex-1 min-w-0">
+            {row.item_name}{row.item_brand ? <span className="text-text/50"> · {row.item_brand}</span> : null}
+            <span className="block text-xs text-text/50">{recentAmount(row)}</span>
+            {logErrorId === row.id && <span className="block text-xs text-red-500">Could not log it. Try again.</span>}
+          </span>
+          <button
+            type="button"
+            onClick={() => logAgain(row)}
+            disabled={loggingId === row.id}
+            aria-label={`Log ${row.item_name} again`}
+            className="shrink-0 w-9 h-9 rounded-full bg-primary/10 text-primary text-lg font-medium hover:bg-primary/20 disabled:opacity-50"
+          >
+            +
+          </button>
+        </div>
       ))}
     </div>
   )
@@ -640,6 +711,7 @@ export function FoodSearchOverlay({
 
       {/* Scrollable results */}
       <div className="flex-1 overflow-y-auto px-4 py-2 flex flex-col gap-2">
+        {activeTab === 'search' && recentSection}
         {activeTab === 'search' && query.length >= 2 && inventorySection}
         {activeTab === 'search' && (
           <SearchTab

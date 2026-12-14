@@ -180,6 +180,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Open food search from the Today page search bar, or from any ingredient picker.',
       'Type a name to search the USDA and CNF (Canadian Nutrient File) databases at once.',
       'Tap a result to see nutrition details and add it.',
+      'Before you type, the search shows Recent: the foods you logged lately, each with the amount you had last time. Tap + to log the same again; typing narrows the list. To log a different amount, edit the entry in the log afterwards.',
       'For branded or homemade items, switch to "My Foods" and tap "Add Custom Food" — name, serving size, and macros.',
     ],
     tips: [

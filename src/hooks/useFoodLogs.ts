@@ -283,3 +283,46 @@ export function useBulkInsertFoodLogs() {
     },
   })
 }
+
+/** The kinds of log a food searched for or picked from the house makes; meals, water and recipes are logged elsewhere. */
+const RECENT_FOOD_TYPES = ['food', 'usda', 'cnf', 'off', 'inventory', 'side']
+
+/**
+ * The foods a member logged lately, newest first, one per food: what the
+ * logging search shows before anything is typed, to log the same again.
+ */
+export function useRecentFoods(
+  householdId: string | undefined,
+  memberId: string | undefined,
+  memberType: 'user' | 'profile' | undefined,
+  limit = 15,
+) {
+  return useQuery({
+    queryKey: ['food-logs', householdId, 'recent', memberId] as const,
+    queryFn: async (): Promise<FoodLog[]> => {
+      const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10)
+      let query = supabase
+        .from('food_logs')
+        .select('*')
+        .eq('household_id', householdId!)
+        .in('item_type', RECENT_FOOD_TYPES)
+        .gte('log_date', since)
+        .order('created_at', { ascending: false })
+        .limit(400)
+      query = memberType === 'profile' ? query.eq('member_profile_id', memberId!) : query.eq('member_user_id', memberId!)
+      const { data, error } = await query
+      if (error) throw error
+      const seen = new Set<string>()
+      const recent: FoodLog[] = []
+      for (const row of (data ?? []) as unknown as FoodLog[]) {
+        const key = `${row.item_name.trim().toLowerCase()}|${(row.item_brand ?? '').trim().toLowerCase()}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        recent.push(row)
+        if (recent.length >= limit) break
+      }
+      return recent
+    },
+    enabled: !!householdId && !!memberId && !!memberType,
+  })
+}
