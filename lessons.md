@@ -893,3 +893,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Root cause:** PlanGrid followed a run only while its own request was open. After a reload, or the phone putting the app away, the page showed the Generate button again, and the server happily started a second run.
 **Rule:** The page picks up a `running` job under 160 s old (each job once), and generate-plan returns a running job for the same plan instead of starting another. Each run writes `_stages` (seconds at each stage) to its job row as it goes, so a run the platform kills still shows where it was: read it before guessing where the time went.
 **Applies to:** `src/components/plan/PlanGrid.tsx`, `supabase/functions/generate-plan/index.ts`.
+
+### L-138: "Only what we have" on Suggest alternatives is judged live, on any week
+**Ask:** (2026-12-13.) Suggest alternatives must not offer recipes needing shopping after an Only-what-we-have plan, "a toggle", and "available even if you don't have the use only what we have".
+**Rule:** The switch is always shown. It checks the recipes of the slot against the inventory now, with the planner's own `buildStock` / `shortOf` (each recipe alone, scale 1, leftovers and ready meals excluded) and the always-on-hand basics. It starts ticked only when the week's latest run had `onlyWhatWeHave`. recipe_ingredients is read with `.range` pages because a read stops at 1000 rows.
+**Applies to:** `src/components/plan/SwapSuggestions.tsx`.

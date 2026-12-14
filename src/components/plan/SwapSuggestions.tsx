@@ -12,7 +12,9 @@ import { DEFAULT_SLOTS } from '../../utils/mealPlan'
 import { slotLabel, slotRecipeId } from '../../utils/slotStates'
 import { useFoodPrices, useReferencePrices, getPriceForIngredient } from '../../hooks/useFoodPrices'
 import { computeRecipeCostWithEstimates, formatCost } from '../../utils/cost'
-import { typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
+import { buildStock, gramsEachByName, shortOf, typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
+import { useInventoryItems } from '../../hooks/useInventory'
+import { useAlwaysOnHand } from '../../hooks/useAlwaysOnHand'
 import { swapCandidates, swapTargetFor } from '../../utils/swapCandidates'
 import { useLatestGeneration } from '../../hooks/usePlanGeneration'
 
@@ -46,19 +48,6 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
   const mealForRecipe = useGetOrCreateMealForRecipe()
   const [query, setQuery] = useState('')
   const [cheaperOnly, setCheaperOnly] = useState(false)
-  // "Only what we have": keep to the recipes the house covered when the week
-  // was planned (the planner records them). Ticked to start with on a week
-  // planned with that setting.
-  const { data: latestGeneration } = useLatestGeneration(planId)
-  const snapshot = latestGeneration?.constraint_snapshot as { houseCoveredIds?: string[]; onlyWhatWeHave?: unknown } | null | undefined
-  const houseCoveredIds = useMemo(
-    () => (Array.isArray(snapshot?.houseCoveredIds) ? new Set(snapshot.houseCoveredIds) : null),
-    [snapshot],
-  )
-  const plannedOnlyWhatWeHave = !!snapshot?.onlyWhatWeHave
-  const [onlyWhatWeHaveChoice, setOnlyWhatWeHave] = useState<boolean | null>(null)
-  const onlyWhatWeHave = onlyWhatWeHaveChoice ?? plannedOnlyWhatWeHave
-  const keepToHouse = !!houseCoveredIds && onlyWhatWeHave
   const { data: foodPrices } = useFoodPrices()
   const { data: referencePrices } = useReferencePrices()
   const [failed, setFailed] = useState(false)
@@ -80,12 +69,60 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
     () => (slotId ? slots.find(slot => slot.id === slotId) ?? null : swapTargetFor(slots, mealId)),
     [slots, mealId, slotId],
   )
+  // "Only what we have": keep to recipes the house covers now, each judged on
+  // its own against the inventory and the always-on-hand basics, as the
+  // planner judges them. Ticked to start with on a week planned that way.
+  const { data: latestGeneration } = useLatestGeneration(planId)
+  const plannedOnlyWhatWeHave = !!(latestGeneration?.constraint_snapshot as { onlyWhatWeHave?: unknown } | null | undefined)?.onlyWhatWeHave
+  const [onlyWhatWeHaveChoice, setOnlyWhatWeHave] = useState<boolean | null>(null)
+  const keepToHouse = onlyWhatWeHaveChoice ?? plannedOnlyWhatWeHave
+  const { data: inventory } = useInventoryItems()
+  const { data: basics } = useAlwaysOnHand()
+  const slotRecipeIds = useMemo(() => {
+    if (!keepToHouse || !target) return []
+    return recipes.filter(recipe => (recipe.meal_types ?? []).includes(target.slot_name)).map(recipe => recipe.id).sort()
+  }, [keepToHouse, target, recipes])
+  // Every recipe of the slot's ingredients, read in pages (a read returns at most 1000 rows)
+  const { data: slotIngredients } = useQuery({
+    queryKey: ['house-cover-ingredients', slotRecipeIds.join(',')],
+    queryFn: async () => {
+      const rows: { recipe_id: string; ingredient_id: string | null; ingredient_name: string | null; quantity_grams: number }[] = []
+      for (let start = 0; ; start += 1000) {
+        const { data, error } = await supabase
+          .from('recipe_ingredients')
+          .select('recipe_id, ingredient_id, ingredient_name, quantity_grams')
+          .in('recipe_id', slotRecipeIds)
+          .range(start, start + 999)
+        if (error) throw error
+        rows.push(...(data ?? []))
+        if (!data || data.length < 1000) break
+      }
+      return rows
+    },
+    enabled: keepToHouse && slotRecipeIds.length > 0,
+  })
+  const houseCoveredIds = useMemo(() => {
+    if (!keepToHouse || !slotIngredients || !inventory || !basics) return null
+    const stock = buildStock(
+      inventory.filter(item => !item.removed_at && !item.is_leftover && !item.is_ready_meal && item.eat_as_is !== true),
+      basics,
+      gramsEachByName(foodPrices ?? []),
+    )
+    const byRecipe = new Map<string, typeof slotIngredients>()
+    for (const row of slotIngredients) byRecipe.set(row.recipe_id, [...(byRecipe.get(row.recipe_id) ?? []), row])
+    const covered = new Set<string>()
+    for (const [recipeId, rows] of byRecipe) {
+      const meal = { ingredients: rows.map(row => ({ ...row, quantity_grams: Number(row.quantity_grams), cost_per_100g: null })), scale: 1 }
+      if (shortOf([meal], stock).length === 0) covered.add(recipeId)
+    }
+    return covered
+  }, [keepToHouse, slotIngredients, inventory, basics, foodPrices])
   // A wider pool than is shown, so screening can drop some and still leave three
   const pool = useMemo(
     // "Cheaper only" looks through every recipe that fits, not just the closest in nutrition
     () => {
       if (!target) return []
-      const from = keepToHouse ? recipes.filter(recipe => houseCoveredIds!.has(recipe.id)) : recipes
+      const from = keepToHouse ? recipes.filter(recipe => houseCoveredIds?.has(recipe.id)) : recipes
       return swapCandidates(from, macrosById, slots, target, query, cheaperOnly ? from.length : 15)
     },
     [recipes, macrosById, slots, target, query, cheaperOnly, keepToHouse, houseCoveredIds],
@@ -128,7 +165,7 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
   }, [ingredientsByRecipe, foodPrices, referencePrices, recipes])
   const currentCost = currentRecipeId ? costPerServing.get(currentRecipeId) : undefined
 
-  const screening = !!target && pool.length > 0 && (!ingredientsByRecipe || !wontEat || !targets)
+  const screening = (keepToHouse && !houseCoveredIds) || (!!target && pool.length > 0 && (!ingredientsByRecipe || !wontEat || !targets))
   const candidates = useMemo(() => {
     if (!ingredientsByRecipe || !wontEat || !targets) return []
     const banned = wontEat.map(entry => entry.food_name)
@@ -185,18 +222,10 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
         Cheaper only
         {currentCost != null && currentCost > 0 && <span className="text-text/50">(this meal: about {formatCost(currentCost)} a serving)</span>}
       </label>
-      <label className={`flex items-center gap-2 text-xs font-sans ${houseCoveredIds ? 'text-text/70 cursor-pointer' : 'text-text/40'}`}>
-        <input
-          type="checkbox"
-          checked={keepToHouse}
-          disabled={!houseCoveredIds}
-          onChange={e => setOnlyWhatWeHave(e.target.checked)}
-          data-testid="swap-only-what-we-have"
-        />
+      <label className="flex items-center gap-2 text-xs text-text/70 font-sans cursor-pointer">
+        <input type="checkbox" checked={keepToHouse} onChange={e => setOnlyWhatWeHave(e.target.checked)} data-testid="swap-only-what-we-have" />
         Only what we have
-        <span className="text-text/50">
-          {houseCoveredIds ? '(nothing to buy)' : '(generate this week again to use this)'}
-        </span>
+        <span className="text-text/50">(nothing to buy)</span>
       </label>
       {screening ? (
         <p className="text-xs text-text/60 font-sans">Checking recipes against your household's restrictions…</p>

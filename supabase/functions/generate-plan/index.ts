@@ -1274,8 +1274,6 @@ serve(async (req) => {
           ingredients: pricedIngredientsByRecipeId.get(r.id) ?? [],
           scale: recipeScale(r.id, servingsToCook(rosterIds, 0, provisionalWeek)),
         }], stockForCandidates).length === 0;
-      // Kept for every plan: "Suggest alternatives" can then keep to what the
-      // house covers on any week, not only one planned with this setting.
       const houseCoveredIds = new Set(allRecipesEnriched.filter(coveredByHouse).map((r) => r.id));
       const recipeEnriched: EnrichedRecipe[] = onlyWhatWeHave
         ? allRecipesEnriched.filter((r) =>
@@ -2922,7 +2920,6 @@ serve(async (req) => {
         _debug_upsertError: upsertError,
         _debug_bestSlots: bestResult.slots.length,
         _debug_mealIds: Object.keys(mealIdByRecipeId).length,
-        houseCoveredIds: [...houseCoveredIds],
         droppedAssignments,
         skippedSlots,
         reusedFills,

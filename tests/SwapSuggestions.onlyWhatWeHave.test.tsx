@@ -31,11 +31,25 @@ vi.mock('../src/hooks/useFoodPrices', () => ({
 vi.mock('../src/hooks/usePlanGeneration', () => ({
   useLatestGeneration: () => ({ data: snapshot ? { constraint_snapshot: snapshot } : null }),
 }))
+const INGREDIENTS = [
+  { recipe_id: 'r-ham', ingredient_id: null, ingredient_name: 'Ham', quantity_grams: 100 },
+  { recipe_id: 'r-soup', ingredient_id: null, ingredient_name: 'Chicken', quantity_grams: 200 },
+  { recipe_id: 'r-wrap', ingredient_id: null, ingredient_name: 'Turkey', quantity_grams: 100 },
+]
+vi.mock('../src/hooks/useInventory', () => ({
+  useInventoryItems: () => ({
+    data: [
+      { id: 'i1', food_id: null, food_name: 'Ham', quantity_remaining: 1, unit: 'kg', removed_at: null, is_leftover: false, is_ready_meal: false },
+      { id: 'i2', food_id: null, food_name: 'Chicken', quantity_remaining: 1, unit: 'kg', removed_at: null, is_leftover: false, is_ready_meal: false },
+    ],
+  }),
+}))
+vi.mock('../src/hooks/useAlwaysOnHand', () => ({ useAlwaysOnHand: () => ({ data: [] }) }))
 vi.mock('../src/lib/supabase', () => {
-  const rows = (table: string) => (table === 'recipe_ingredients' ? [] : [])
+  const rows = (table: string) => (table === 'recipe_ingredients' ? INGREDIENTS : [])
   const query = (table: string) => {
     const q: Record<string, unknown> = {}
-    for (const m of ['select', 'eq', 'in']) q[m] = () => q
+    for (const m of ['select', 'eq', 'in', 'range']) q[m] = () => q
     q.then = (resolve: (v: unknown) => void) => resolve({ data: rows(table), error: null })
     return q
   }
@@ -51,7 +65,7 @@ async function renderIt() {
 
 describe('Suggest alternatives: Only what we have', () => {
   it('starts ticked on a week planned with Only what we have, and can be unticked', async () => {
-    snapshot = { onlyWhatWeHave: { covered: 2 }, houseCoveredIds: ['r-ham', 'r-soup'] }
+    snapshot = { onlyWhatWeHave: { covered: 2 } }
     await renderIt()
     expect(await screen.findByText('Chicken Soup')).toBeInTheDocument()
     expect(screen.queryByText('Turkey Wrap')).toBeNull()
@@ -59,8 +73,8 @@ describe('Suggest alternatives: Only what we have', () => {
     expect(await screen.findByText('Turkey Wrap')).toBeInTheDocument()
   })
 
-  it('is there, unticked, on a week planned another way', async () => {
-    snapshot = { inventoryFocus: 1, houseCoveredIds: ['r-ham', 'r-soup'] }
+  it('works on a week planned any other way, checking the stock now', async () => {
+    snapshot = { inventoryFocus: 1 }
     await renderIt()
     expect(await screen.findByText('Turkey Wrap')).toBeInTheDocument()
     const toggle = screen.getByTestId('swap-only-what-we-have') as HTMLInputElement
@@ -68,12 +82,5 @@ describe('Suggest alternatives: Only what we have', () => {
     fireEvent.click(toggle)
     expect(await screen.findByText('Chicken Soup')).toBeInTheDocument()
     expect(screen.queryByText('Turkey Wrap')).toBeNull()
-  })
-
-  it('is shown but cannot be used on a week planned before coverage was recorded', async () => {
-    snapshot = { inventoryFocus: 2 }
-    await renderIt()
-    expect(await screen.findByText('Turkey Wrap')).toBeInTheDocument()
-    expect((screen.getByTestId('swap-only-what-we-have') as HTMLInputElement).disabled).toBe(true)
   })
 })
