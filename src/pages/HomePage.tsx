@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../hooks/useHousehold'
 import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog } from '../hooks/useFoodLogs'
+import type { InsertFoodLogParams } from '../hooks/useFoodLogs'
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
@@ -969,7 +970,7 @@ export function HomePage() {
   async function handleLogAll() {
     if (!isOnline || unloggedSlots.length === 0) return
 
-    const rows = unloggedSlots
+    const rows: InsertFoodLogParams[] = unloggedSlots
       .filter(slot => slot.meals != null)
       .map(slot => {
         const meal = slot.meals!
@@ -998,6 +999,31 @@ export function HomePage() {
           is_private: false,
         }
       })
+    // The sides added to those meals that this person has, at the planned amount (as in LogMealModal)
+    const member = selectedMemberType === 'user' ? { member_user_id: selectedMemberId } : { member_profile_id: selectedMemberId }
+    for (const slot of unloggedSlots) {
+      if (!slot.meals) continue
+      const sides = mealSides.filter(side => side.plan_id === slot.plan_id && side.day_index === slot.day_index && side.slot_name === slot.slot_name && !(side.not_for ?? []).includes(selectedMemberId))
+      for (const side of sides) {
+        rows.push({
+          ...member,
+          log_date: selectedDate,
+          slot_name: slot.slot_name,
+          meal_id: null,
+          item_type: 'side',
+          item_id: side.inventory_item_id ?? side.recipe_id ?? side.id,
+          item_name: side.description,
+          servings_logged: 1,
+          calories_per_serving: Number(side.calories) || 0,
+          protein_per_serving: Number(side.protein_g) || 0,
+          fat_per_serving: Number(side.fat_g) || 0,
+          carbs_per_serving: Number(side.carbs_g) || 0,
+          micronutrients: {},
+          serving_unit: 'serving',
+          is_private: false,
+        })
+      }
+    }
 
     if (rows.length > 0) {
       await bulkInsert.mutateAsync(rows)
