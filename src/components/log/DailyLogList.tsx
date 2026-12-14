@@ -60,7 +60,9 @@ export function DailyLogList({
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
   )
 
-  const sidesShown = onLogSide ? unloggedSides : []
+  // A side tapped goes at once, so a second tap before the log reloads does not log it twice
+  const [tappedSides, setTappedSides] = useState<string[]>([])
+  const sidesShown = onLogSide ? unloggedSides.filter(side => !tappedSides.includes(side.id)) : []
   const hasContent = sortedLogs.length > 0 || unloggedSlots.length > 0 || skippedSlots.length > 0 || sidesShown.length > 0
 
   if (!hasContent) {
@@ -138,7 +140,7 @@ export function DailyLogList({
             <button
               key={side.id}
               type="button"
-              onClick={() => onLogSide?.(side)}
+              onClick={() => { setTappedSides(current => [...current, side.id]); onLogSide?.(side) }}
               className="bg-surface rounded-[--radius-card] border border-dashed border-secondary/60 hover:border-primary/50 transition-colors text-left p-3 flex items-center justify-between"
               aria-label={`Log side: ${side.description} for ${side.slot_name}`}
               data-testid="planned-side"

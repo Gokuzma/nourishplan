@@ -15,5 +15,6 @@ describe('the log: a side added to a meal has its own +', () => {
     expect(row).toHaveTextContent('1 serving · 140 kcal')
     fireEvent.click(screen.getByRole('button', { name: 'Log side: Straight Cut Fries for Dinner' }))
     expect(onLogSide).toHaveBeenCalledWith(fries)
+    expect(screen.queryByTestId('planned-side')).toBeNull()
   })
 })
