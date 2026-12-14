@@ -9,8 +9,8 @@ const MARK_ASPECT = 260 / 240
 const MARK_HEIGHT_EM = 0.84
 
 /**
- * The app's name: "Nourish·plan" in the italic serif, its N the logo's N with the leaf.
- * The name is the dark sage (the light sage in dark mode) and the dot the sage accent.
+ * The app's name: "Nourishplan" in the italic serif, its N the logo's N with the leaf.
+ * The name is the dark sage (the light sage in dark mode).
  * The N's picture is only a shape: it is painted in the same colour as the letters,
  * so it follows the theme. Screen readers and tests get "NourishPlan" as one word.
  */
@@ -38,7 +38,7 @@ export function Wordmark({ size }: WordmarkProps) {
             marginRight: '-0.3em',
           }}
         />
-        ourish<span className="not-italic text-[var(--tomato)]">·</span>plan
+        ourishplan
       </span>
     </>
   )
