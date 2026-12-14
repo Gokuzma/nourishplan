@@ -88,4 +88,25 @@ describe('recipe card: change only how much of an ingredient', () => {
     expect(packages).toHaveTextContent('No Name: 1.5 kg left · 310 kcal · P 10 g per 85 g')
     expect(packages).toHaveTextContent('Antonio Amato: 1 kg left · 290 kcal · P 10 g per 85 g')
   })
+
+  it('saves the package picked when the house has two by the name, and shows its brand', async () => {
+    inventory = [
+      { id: 'nn', food_name: 'Spaghetti', brand: 'No Name', quantity_remaining: 0.75, unit: 'units', unit_size: 2000, removed_at: null, is_leftover: false },
+      { id: 'aa', food_name: 'Spaghetti', brand: 'Antonio Amato', quantity_remaining: 1000, unit: 'g', removed_at: null, is_leftover: false },
+    ]
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Change Shredded Cheese for this week' }))
+    fireEvent.change(screen.getByLabelText('Use instead of Shredded Cheese'), { target: { value: 'Spaghetti' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Use the Antonio Amato Spaghetti' }))
+    expect(screen.getByRole('button', { name: 'Use the Antonio Amato Spaghetti' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Use this' }))
+    expect(setSwap).toHaveBeenCalledWith(expect.objectContaining({ withName: 'Spaghetti', itemId: 'aa' }), expect.anything())
+  })
+
+  it('shows the brand of the package a swap uses', async () => {
+    inventory = [{ id: 'aa', food_name: 'Spaghetti', brand: 'Antonio Amato', quantity_remaining: 1000, unit: 'g', removed_at: null, is_leftover: false }]
+    swaps = [{ id: 's1', plan_id: 'plan-1', recipe_id: 'r1', ingredient_name: 'Shredded Cheese', action: 'swap', with_name: 'Spaghetti', with_item_id: 'aa', with_amount: null, with_unit: null, with_grams: null, at_scale: 1, with_recipe_id: null, auto: false, rule_id: null }]
+    await renderPeek()
+    expect(screen.getByTestId('ingredient-swap')).toHaveTextContent('using Spaghetti (Antonio Amato)')
+  })
 })

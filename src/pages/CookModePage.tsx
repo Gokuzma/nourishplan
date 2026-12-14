@@ -862,7 +862,7 @@ export function CookModePage() {
               </p>
               {!isCompleted && stepChanges.map(swap => (
                 <p key={swap.id} className="text-xs text-primary font-sans mt-1" data-testid="cook-step-change">
-                  This week: {swap.action === 'omit' ? `${swap.ingredient_name} is left out` : `${swap.with_name} instead of ${swap.ingredient_name}`}
+                  This week: {swap.action === 'omit' ? `${swap.ingredient_name} is left out` : `${swap.with_name}${swap.with_item_id && stock.find(item => item.id === swap.with_item_id)?.brand ? ` (${stock.find(item => item.id === swap.with_item_id)?.brand})` : ''} instead of ${swap.ingredient_name}`}
                 </p>
               ))}
               {step.duration_minutes > 0 && !isCompleted && (

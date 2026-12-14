@@ -129,6 +129,15 @@ describe('computeFifoDeductions', () => {
     expect(deductions[0].deductAmount).toBe(300)
   })
 
+  it('takes from the package a swap chose before the oldest by the name', () => {
+    const noName = makeItem({ id: 'nn', food_id: null, food_name: 'Spaghetti', purchased_at: '2026-03-10', quantity_remaining: 1500 })
+    const amato = makeItem({ id: 'aa', food_id: null, food_name: 'Spaghetti', purchased_at: '2026-03-15', quantity_remaining: 1000 })
+    const { deductions } = computeFifoDeductions([noName, amato], [
+      { food_id: null, food_name: 'Spaghetti', quantity_grams: 300, item_id: 'aa' },
+    ])
+    expect(deductions.map(deduction => deduction.item.id)).toEqual(['aa'])
+  })
+
   it('spreads across multiple items when first item is insufficient', () => {
     const item1 = makeItem({ id: 'a', food_id: 'chicken-1', purchased_at: '2026-03-10', quantity_remaining: 200 })
     const item2 = makeItem({ id: 'b', food_id: 'chicken-1', purchased_at: '2026-03-15', quantity_remaining: 500 })

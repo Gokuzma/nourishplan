@@ -2050,6 +2050,7 @@ export type Database = {
           scratch_lines: Json | null
           with_amount: number | null
           with_grams: number | null
+          with_item_id: string | null
           with_name: string | null
           with_recipe_id: string | null
           with_unit: string | null
@@ -2071,6 +2072,7 @@ export type Database = {
           scratch_lines?: Json | null
           with_amount?: number | null
           with_grams?: number | null
+          with_item_id?: string | null
           with_name?: string | null
           with_recipe_id?: string | null
           with_unit?: string | null
@@ -2091,6 +2093,7 @@ export type Database = {
           scratch_lines?: Json | null
           with_amount?: number | null
           with_grams?: number | null
+          with_item_id?: string | null
           with_name?: string | null
           with_recipe_id?: string | null
           with_unit?: string | null

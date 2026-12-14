@@ -107,6 +107,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const [changingId, setChangingId] = useState<string | null>(null)
   // Changing only how much of the same ingredient, not what it is
   const [amountOnly, setAmountOnly] = useState(false)
+  // The very package to use, when the house has more than one by the name (two spaghettis)
+  const [pickedItemId, setPickedItemId] = useState<string | null>(null)
   const [withText, setWithText] = useState('')
   // How much of it; blank keeps the recipe's weight
   const [amountText, setAmountText] = useState('')
@@ -162,9 +164,11 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     .filter(ingredient => swapFor(recipeSwaps, recipeId, ingredient.ingredient_name)?.action !== 'omit')
     .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale != null && cookScale > 0 ? cookScale : 1).display_amount ?? 0 }))
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan
-  const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, foodName => {
+  const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, (foodName, itemId) => {
     const name = foodName.trim().toLowerCase()
-    const item = inventory.find(candidate => candidate.removed_at === null && candidate.food_name.trim().toLowerCase() === name && candidate.serving_calories != null && (candidate.serving_grams ?? 0) > 0)
+    const labelled = (candidate: (typeof inventory)[number]) => candidate.serving_calories != null && (candidate.serving_grams ?? 0) > 0
+    const item = (itemId ? inventory.find(candidate => candidate.id === itemId && labelled(candidate)) : undefined)
+      ?? inventory.find(candidate => candidate.removed_at === null && candidate.food_name.trim().toLowerCase() === name && labelled(candidate))
     if (!item) {
       // One of the house's own foods, by its label
       const food = customFoods.find(candidate => candidate.name.trim().toLowerCase() === name)
@@ -236,6 +240,12 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const typeWith = (text: string) => {
     setWithText(text)
     setAmountUnit('each')
+    setPickedItemId(null)
+  }
+  // "Spaghetti (Antonio Amato)": a swap's food with the package it names
+  const withBrand = (name: string, itemId?: string | null) => {
+    const brand = itemId ? inventory.find(item => item.id === itemId)?.brand : null
+    return brand ? `${name} (${brand})` : name
   }
   // The same food, under the recipe's name or the inventory's
   const sameFood = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || (!!stockName(a) && stockName(a) === stockName(b))
@@ -248,6 +258,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     setAdding(false)
     typeWith(held?.food_name ?? ingredientName)
     setAmountText('')
+    // An amount changed before keeps the package it named
+    const earlier = swapFor(recipeSwaps, recipeId, ingredientName)
+    if (earlier?.with_item_id) setPickedItemId(earlier.with_item_id)
   }
 
   // The meal made the day before it is eaten: kept on its place in the plan
@@ -423,13 +436,32 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
       </p>
       {chosen && showPackages && (
         <ul className="mt-1 text-xs font-sans text-text/70" data-testid="peek-stock-packages">
-          {packages.map(item => (
-            <li key={item.id}>
-              <span className="font-medium text-text/80">{item.brand ?? 'No brand'}</span>
-              {`: ${leftText(item)}`}
-              {labelText(item) && <span className="text-text/50">{` · ${labelText(item)}`}</span>}
-            </li>
-          ))}
+          {packages.length > 1 && <li className="text-text/50">Tap the one to use:</li>}
+          {packages.map(item => {
+            const text = (
+              <>
+                <span className="font-medium text-text/80">{item.brand ?? 'No brand'}</span>
+                {`: ${leftText(item)}`}
+                {labelText(item) && <span className="text-text/50">{` · ${labelText(item)}`}</span>}
+              </>
+            )
+            return (
+              <li key={item.id}>
+                {packages.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setPickedItemId(pickedItemId === item.id ? null : item.id)}
+                    aria-pressed={pickedItemId === item.id}
+                    aria-label={`Use the ${item.brand ?? 'unbranded'} ${item.food_name}`}
+                    className="text-left"
+                    style={{ background: 'none', border: 0, padding: '2px 0', font: 'inherit', cursor: 'pointer', color: 'inherit' }}
+                  >
+                    {pickedItemId === item.id ? '● ' : '○ '}{text}
+                  </button>
+                ) : text}
+              </li>
+            )
+          })}
         </ul>
       )}
       {matches.length > 0 && (
@@ -518,7 +550,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   function save(ingredientName: string, withName: string | null) {
     if (!planId) return
     const amount = withName ? typedAmount(withName) : undefined
-    setSwap.mutate({ planId, recipeId, ingredientName, withName, amount }, { onSuccess: () => { setChangingId(null); setWithText(''); setAmountText('') } })
+    // The package picked, when it is one of those by this name
+    const itemId = withName && pickedItemId && inventory.some(item => item.id === pickedItemId && item.food_name.trim().toLowerCase() === withName.trim().toLowerCase()) ? pickedItemId : null
+    setSwap.mutate({ planId, recipeId, ingredientName, withName, amount, itemId }, { onSuccess: () => { setChangingId(null); setWithText(''); setAmountText('') } })
   }
 
   return createPortal(
@@ -779,7 +813,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                         <span style={swap && !amountChanged ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
                         {amountChanged ? (
                           <span className="ml-2" data-testid="ingredient-amount-changed">
-                            now {wholeCook(swap) || 'as written'} this week
+                            now {wholeCook(swap) || 'as written'}{swap?.with_item_id && inventory.find(item => item.id === swap.with_item_id)?.brand ? ` of the ${inventory.find(item => item.id === swap.with_item_id)?.brand}` : ''} this week
                           </span>
                         ) : swap && (
                           <span className="ml-2" data-testid="ingredient-swap">
@@ -787,7 +821,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                               ? 'left out'
                               : swap.with_recipe_id
                                 ? `made from scratch: ${swap.with_name} (${batchText((swap.scratch_batches ?? 1) * scale)})`
-                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${swap.with_name}${swap.rule_id ? ' (always)' : swap.auto ? ' (from the house)' : ''}`}
+                                : `using ${wholeCook(swap) ? `${wholeCook(swap)} ` : ''}${withBrand(swap.with_name ?? '', swap.with_item_id)}${swap.rule_id ? ' (always)' : swap.auto ? ' (from the house)' : ''}`}
                           </span>
                         )}
                       </span>

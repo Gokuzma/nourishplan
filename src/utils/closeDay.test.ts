@@ -144,6 +144,12 @@ describe('closeDayLines', () => {
     ])
   })
 
+  it('takes a swapped food out of the package the swap chose', () => {
+    const inventory = [item('nn', 'Spaghetti', 1500, 'g'), item('aa', 'Spaghetti', 1000, 'g')]
+    const lines = closeDayLines({ ...base, slots: [recipeSlot('s1', 'Pasta', 'r1')], ingredients: [{ ...ingredient('r1', 'Spaghetti', 300), inventory_item_id: 'aa' }], inventory })
+    expect(lines.map(line => line.itemId)).toEqual(['aa'])
+  })
+
   it('does not take a side logged with its meal a second time', () => {
     const inventory = [item('plum', 'Apriplum', 8, 'units')]
     const lines = closeDayLines({ ...base, slots: [], inventory, logs: [{ meal_id: null, item_type: 'side', item_name: 'Apriplum', servings_logged: 1 }] })

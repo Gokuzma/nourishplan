@@ -88,6 +88,8 @@ export interface FifoNeed {
   food_id: string | null
   food_name: string
   quantity_grams: number
+  /** The package a swap chose (the Antonio Amato spaghetti): taken from first, before the oldest by the name. */
+  item_id?: string | null
 }
 
 export interface FifoDeduction {
@@ -136,12 +138,13 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[],
       continue
     }
 
-    // Sort FIFO: oldest purchased_at first
-    const sorted = [...matches].sort((a, b) => {
+    // Sort FIFO: oldest purchased_at first; the package a swap chose before all of them
+    const picked = need.item_id ? activeItems.find(item => item.id === need.item_id) : undefined
+    const sorted = [...(picked ? [picked] : []), ...[...matches].filter(item => item.id !== picked?.id).sort((a, b) => {
       if (a.purchased_at < b.purchased_at) return -1
       if (a.purchased_at > b.purchased_at) return 1
       return 0
-    })
+    })]
 
     let remaining = need.quantity_grams
 

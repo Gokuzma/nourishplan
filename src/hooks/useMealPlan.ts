@@ -125,7 +125,7 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
   try {
     const { data: swaps, error } = await supabase
       .from('plan_ingredient_swaps')
-      .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, with_recipe_id, scratch_batches, scratch_lines')
+      .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, with_item_id, with_recipe_id, scratch_batches, scratch_lines')
       .eq('plan_id', planId)
     if (error || !swaps || swaps.length === 0) return slots
     const recipeIds = [...new Set(swaps.map(swap => swap.recipe_id))]
@@ -137,7 +137,7 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
       supabase.from('recipes').select('id, servings').in('id', recipeIds),
       supabase
         .from('inventory_items')
-        .select('food_name, serving_grams, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g')
+        .select('id, food_name, serving_grams, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g')
         .is('removed_at', null)
         .not('serving_calories', 'is', null)
         .gt('serving_grams', 0),
@@ -146,9 +146,11 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
     ])
     if (ingredientsRes.error || recipesRes.error || inventoryRes.error) return slots
     // What the house knows of a food, per 100 g, from the serving saved on it
-    const nutritionOf = (foodName: string): Per100 | null => {
+    const nutritionOf = (foodName: string, itemId?: string | null): Per100 | null => {
       const name = foodName.trim().toLowerCase()
-      const item = (inventoryRes.data ?? []).find(candidate => candidate.food_name.trim().toLowerCase() === name)
+      // The package the swap chose first, by its label; else the first by the name
+      const item = (itemId ? (inventoryRes.data ?? []).find(candidate => candidate.id === itemId && candidate.serving_grams) : undefined)
+        ?? (inventoryRes.data ?? []).find(candidate => candidate.food_name.trim().toLowerCase() === name)
       if (!item || !item.serving_grams) {
         const food = (customFoodsRes.data ?? []).find(candidate => candidate.name.trim().toLowerCase() === name)
         return food ? { calories: Number(food.calories_per_100g ?? 0), protein: Number(food.protein_per_100g ?? 0), fat: Number(food.fat_per_100g ?? 0), carbs: Number(food.carbs_per_100g ?? 0) } : null

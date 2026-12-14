@@ -42,6 +42,8 @@ export interface CloseDayIngredient {
   recipe_id: string
   ingredient_type: string
   ingredient_id: string | null
+  /** The package a swap chose (the Antonio Amato spaghetti): taken out before any other by the name. */
+  inventory_item_id?: string | null
   ingredient_name: string | null
   quantity_grams: number
   display_amount?: number | null
@@ -93,8 +95,10 @@ function heldItem(item: CloseDayItem): boolean {
 }
 
 /** The inventory item a food is taken from: by id, by name, then by the same food under another wording; the oldest first. */
-function itemFor(food: { id: string | null; name: string }, inventory: CloseDayItem[]): CloseDayItem | null {
+function itemFor(food: { id: string | null; name: string; itemId?: string | null }, inventory: CloseDayItem[]): CloseDayItem | null {
   const held = inventory.filter(inStock)
+  const picked = food.itemId ? held.find(item => item.id === food.itemId) : undefined
+  if (picked) return picked
   const name = food.name.trim().toLowerCase()
   const plain = stockName(food.name)
   const matches =
@@ -231,7 +235,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     const alreadyOut = cookedRecipeIds.has(recipeId)
     for (const ingredient of ingredients) {
       if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food' || !ingredient.ingredient_name) continue
-      const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name }, inventory)
+      const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name, itemId: ingredient.inventory_item_id }, inventory)
       if (!item) continue
       // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
       const cooked = scaledIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id))

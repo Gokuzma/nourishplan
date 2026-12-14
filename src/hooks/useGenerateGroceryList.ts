@@ -120,7 +120,7 @@ export function useGenerateGroceryList() {
         // item is for and the stock check all see the same ingredients
         const { data: swapRows, error: swapError } = await supabase
           .from('plan_ingredient_swaps')
-          .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, with_recipe_id, scratch_batches, scratch_lines')
+          .select('recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, with_item_id, with_recipe_id, scratch_batches, scratch_lines')
           .eq('plan_id', mealPlan.id)
         if (swapError) throw swapError
         for (const [recipeId, recipeIngredients] of recipeIngredientsMap) {

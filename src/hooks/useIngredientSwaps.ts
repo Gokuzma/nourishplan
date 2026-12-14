@@ -20,7 +20,7 @@ export function useIngredientSwaps(planId: string | undefined) {
     queryFn: async (): Promise<IngredientSwap[]> => {
       const { data, error } = await supabase
         .from('plan_ingredient_swaps')
-        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, at_scale, with_recipe_id, scratch_batches, scratch_lines, auto, rule_id')
+        .select('id, plan_id, recipe_id, ingredient_name, action, with_name, with_amount, with_unit, with_grams, with_item_id, at_scale, with_recipe_id, scratch_batches, scratch_lines, auto, rule_id')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
@@ -47,6 +47,8 @@ export function useSetIngredientSwap() {
       amount?: { value: number; unit: SwapUnit; grams: number | null; atScale?: number }
       /** Made from scratch: the house's recipe for it, how many batches for one making, and its lines for those batches. */
       scratch?: { recipeId: string; batches: number; lines: ScratchLine[]; atScale?: number }
+      /** The very package in the house to use, when there is more than one by the name. */
+      itemId?: string | null
     }) => {
       const withName = params.withName?.trim() || null
       // One change per ingredient: the earlier one goes first
@@ -67,6 +69,7 @@ export function useSetIngredientSwap() {
         with_amount: withName && params.amount ? params.amount.value : null,
         with_unit: withName && params.amount ? params.amount.unit : null,
         with_grams: withName && params.amount ? params.amount.grams : null,
+        with_item_id: withName ? params.itemId ?? null : null,
         at_scale: withName && params.amount ? params.amount.atScale ?? null : withName && params.scratch ? params.scratch.atScale ?? null : null,
         with_recipe_id: withName && params.scratch ? params.scratch.recipeId : null,
         scratch_batches: withName && params.scratch ? params.scratch.batches : null,

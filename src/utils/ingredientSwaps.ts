@@ -22,6 +22,8 @@ export interface IngredientSwap {
   with_unit?: SwapUnit | null
   /** That amount in grams, when known (a count needs the weight of one). */
   with_grams?: number | null
+  /** The very package in the house it is (the Antonio Amato spaghetti, not the No Name); null matches by name. */
+  with_item_id?: string | null
   /** How many times the recipe was being made when the amount was typed (it was typed for that whole cook). */
   at_scale?: number | null
   /** Made from scratch: the house's own recipe for the ingredient, used in its place. */
@@ -75,7 +77,7 @@ function displayUnitOf(unit: SwapUnit | null | undefined): string {
 
 export function applyIngredientSwaps<T extends SwappableIngredient>(
   ingredients: T[],
-  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams' | 'scratch_lines'>[],
+  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams' | 'scratch_lines' | 'with_item_id'>[],
 ): T[] {
   if (swaps.length === 0) return ingredients
   const added = swaps
@@ -119,6 +121,8 @@ export function applyIngredientSwaps<T extends SwappableIngredient>(
       ...ingredient,
       ingredient_id: null as unknown as string,
       ingredient_name: swap.with_name,
+      // The package chosen, for Close the day to take out
+      inventory_item_id: swap.with_item_id ?? null,
       ...(swap.with_grams != null && swap.with_grams > 0 ? { quantity_grams: swap.with_grams } : {}),
       display_amount: byCount ? swap.with_amount! : null,
       display_unit: byCount ? displayUnitOf(swap.with_unit) : null,
@@ -172,9 +176,9 @@ interface NutritionIngredient extends SwappableIngredient {
  */
 export function swappedServing(
   ingredients: NutritionIngredient[],
-  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams' | 'scratch_lines'>[],
+  swaps: Pick<IngredientSwap, 'ingredient_name' | 'action' | 'with_name' | 'with_amount' | 'with_unit' | 'with_grams' | 'scratch_lines' | 'with_item_id'>[],
   servings: number,
-  nutritionOf: (foodName: string) => Per100 | null,
+  nutritionOf: (foodName: string, itemId?: string | null) => Per100 | null,
 ): Per100 | null {
   if (swaps.length === 0) return null
   const total: Per100 = { calories: 0, protein: 0, fat: 0, carbs: 0 }
@@ -206,7 +210,7 @@ export function swappedServing(
       continue
     }
     const grams = swap.with_grams != null && swap.with_grams > 0 ? swap.with_grams : ingredient.quantity_grams
-    add(grams, nutritionOf(swap.with_name) ?? own(ingredient))
+    add(grams, nutritionOf(swap.with_name, swap.with_item_id) ?? own(ingredient))
   }
   for (const swap of swaps) {
     if (swap.action !== 'add' || !swap.with_grams) continue

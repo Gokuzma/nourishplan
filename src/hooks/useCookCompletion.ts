@@ -70,6 +70,8 @@ export function useCookCompletion() {
       food_id: ing.ingredient_id,
       food_name: ing.ingredient_name ?? '',
       quantity_grams: ing.quantity_grams * scale,
+      // The package a swap chose, carried on the line by applyIngredientSwaps
+      item_id: (ing as { inventory_item_id?: string | null }).inventory_item_id ?? null,
     }))
     try {
       const deductionResult = await inventoryDeduct.mutateAsync(needs)
