@@ -298,9 +298,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     showSaved(slot.id, updates)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
   }
-  // The days earlier in the week it can be made on, before the day before
+  // The days earlier in the week it can be made on, before the day before: nearest first (Wednesday, Tuesday, Monday for Friday's)
   const earlierDays = slot?.day_index != null && weekStart
-    ? Array.from({ length: Math.max(0, slot.day_index - 1) }, (_, day) => ({ day, name: planWeekday(weekStart, day) }))
+    ? Array.from({ length: Math.max(0, slot.day_index - 1) }, (_, back) => slot.day_index! - 2 - back).map(day => ({ day, name: planWeekday(weekStart, day) }))
     : []
 
   // A saved change shows at once: the plan's copy of the slot is updated before it is read again
