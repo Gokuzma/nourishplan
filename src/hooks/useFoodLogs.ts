@@ -293,8 +293,9 @@ export function useBulkInsertFoodLogs() {
 const RECENT_FOOD_TYPES = ['food', 'usda', 'cnf', 'off', 'inventory', 'side']
 
 /**
- * The foods a member logged lately, newest first, one per food: what the
- * logging search shows before anything is typed, to log the same again.
+ * The foods a member logged lately, newest first, one per food, then those the
+ * rest of the household logged: what the logging search shows before anything
+ * is typed, to log the same again.
  */
 export function useRecentFoods(
   householdId: string | undefined,
@@ -306,20 +307,22 @@ export function useRecentFoods(
     queryKey: ['food-logs', householdId, 'recent', memberId] as const,
     queryFn: async (): Promise<FoodLog[]> => {
       const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10)
-      let query = supabase
+      const query = supabase
         .from('food_logs')
         .select('*')
         .eq('household_id', householdId!)
         .in('item_type', RECENT_FOOD_TYPES)
         .gte('log_date', since)
         .order('created_at', { ascending: false })
-        .limit(400)
-      query = memberType === 'profile' ? query.eq('member_profile_id', memberId!) : query.eq('member_user_id', memberId!)
+        .limit(600)
       const { data, error } = await query
       if (error) throw error
+      // The member's own first, then what the rest of the household logged lately (a child with few logs of their own)
+      const rows = (data ?? []) as unknown as FoodLog[]
+      const own = (row: FoodLog) => (memberType === 'profile' ? row.member_profile_id : row.member_user_id) === memberId
       const seen = new Set<string>()
       const recent: FoodLog[] = []
-      for (const row of (data ?? []) as unknown as FoodLog[]) {
+      for (const row of [...rows.filter(own), ...rows.filter(row => !own(row))]) {
         const key = `${row.item_name.trim().toLowerCase()}|${(row.item_brand ?? '').trim().toLowerCase()}`
         if (seen.has(key)) continue
         seen.add(key)

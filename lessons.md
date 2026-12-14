@@ -985,3 +985,4 @@ Asked: "can we see a recents in the search for logging?". `useRecentFoods` (useF
 
 ## L-156 Ate out (2026-12-13)
 Asked: "for something I ate away from the house, should I make sure to use a generic food so it doesn't come out of the inventory?" Generic names don't help: closeDayLines matches hand logs by name, then by stockName. Migration 147 adds `food_logs.ate_out`; closeDayLines skips those hand logs. Set from a switch at the top of FoodSearchOverlay (applies to everything logged from it, recents too) and on the entry's edit window (not for planned meals or sides); the entry shows "ate out".
+Then ("why don't i have the recents when I look to log for others in the family?"): the others had 2 to 6 food logs in 90 days, so their Recent list was all but empty. `useRecentFoods` now reads the household's recent food logs and lists the member's own first, then the rest of the family's, one per food.
