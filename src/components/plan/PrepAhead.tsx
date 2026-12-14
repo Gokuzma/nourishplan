@@ -6,7 +6,7 @@ import { postSystemNote } from '../../utils/systemNote'
 import { useDoneMarks } from '../../hooks/useDoneMarks'
 import { Link } from 'react-router-dom'
 import { useRecipes } from '../../hooks/useRecipes'
-import { prepNotices } from '../../utils/prepAhead'
+import { planWeekday, prepNotices } from '../../utils/prepAhead'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 
@@ -106,7 +106,11 @@ export function PrepAhead({ slots, weekStart, dayIndex, isToday, scaleBySlotId, 
         <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
           {notice.chosenDay === 'today' ? `made today, for ${notice.when}`
             : notice.chosenDay === 'late' ? `planned for ${notice.makeOn} and not made yet, for ${notice.when}`
-            : notice.kind === 'make' ? `made tonight, for ${notice.when}` : `start it tonight (marinate, soak); it is cooked for ${notice.when}`}
+            : notice.tonight
+              ? (notice.kind === 'make' ? `made tonight, for ${notice.when}` : `start it tonight (marinate, soak); it is cooked for ${notice.when}`)
+              // Two days out: its night is tomorrow's; tonight is only if it suits
+              : notice.kind === 'make' ? `made ${planWeekday(weekStart, notice.dayIndex - 1)} night (or tonight, if easier), for ${notice.when}`
+              : `start it ${planWeekday(weekStart, notice.dayIndex - 1)} night (marinate, soak); it is cooked for ${notice.when}`}
         </span>
         {notice.kind === 'start' && (
           <button type="button" className="btn btn-sm mt-1" onClick={() => markDone(notice.slotId, notice.meal, notice.when)} aria-label={`${notice.meal} is started`}>Done</button>

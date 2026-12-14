@@ -978,3 +978,4 @@ Asked: "I want to make the oat claws on monday". Migration 146 adds `meal_plan_s
 
 ## L-154 Next week's slots shifted by 7 must shift make_on_day too (2026-12-13)
 Asked: "why is it saying prep is needed for banana oat claws today?" (Sunday). HomePage's `aheadSlots` adds next week's slots with `day_index + 7` so Prep and Thaw can look across the week's end, but left `make_on_day` at 0, so Monday's oat claws read as this week's Monday, past and "not made yet". Any field that is a plan day index must move with `day_index` when weeks are joined.
+Then ("Keep, fix wording"): a prep notice two days out (`tonight: false`) said "made tonight, for Tue breakfast" under "Can be prepped ahead now". It now names its own night: "made Monday night (or tonight, if easier), for Tue breakfast"; a started one says "start it Monday night".
