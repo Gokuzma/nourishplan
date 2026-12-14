@@ -921,6 +921,15 @@ export function HomePage() {
     const eater = eaters.find(member => member.memberId === selectedMemberId)
     return eater ? { name: eater.memberName, servings: Math.round(eater.servings * 10) / 10 } : null
   }
+  // A side's line, worded as its meal's: whose portion, how many servings, the calories
+  const sidePortionText = (side: (typeof mealSides)[number]) => {
+    const slot = daySlots.find(candidate => candidate.plan_id === side.plan_id && candidate.slot_name === side.slot_name)
+    const name = slot ? plannedPortionOf(slot)?.name : undefined
+    const each = Number(side.servings_each)
+    const servings = side.inventory_item_id && each > 0 ? Math.round(each * 100) / 100 : 1
+    const amount = `${servings} serving${servings === 1 ? '' : 's'} · ${Math.round(Number(side.calories) || 0)} kcal`
+    return name ? `${name}'s portion: ${amount}` : amount
+  }
   const plannedPortionText = (slot: SlotWithMeal) => {
     const portion = plannedPortionOf(slot)
     // The calories of that portion, from the meal as planned: what logging it as shown would count
@@ -1239,6 +1248,7 @@ export function HomePage() {
                 plannedPortion={plannedPortionText}
                 onHadSomethingElse={handleHadSomethingElse}
                 unloggedSides={unloggedSides}
+                sidePortion={sidePortionText}
                 onLogSide={side => { if (isOnline) bulkInsert.mutate([sideLogRow(side)]) }}
               />)}
             </div>
@@ -1355,6 +1365,7 @@ export function HomePage() {
               plannedPortion={plannedPortionText}
               onHadSomethingElse={handleHadSomethingElse}
               unloggedSides={unloggedSides}
+              sidePortion={sidePortionText}
               onLogSide={side => { if (isOnline) bulkInsert.mutate([sideLogRow(side)]) }}
             />)}
           </div>
