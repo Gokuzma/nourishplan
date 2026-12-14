@@ -966,3 +966,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 Also (same day, "I want to see it in the place where I can just press the plus one in the log"): `DailyLogList` lists each side not logged yet under "Planned (not logged)" with its own + (`unloggedSides` / `onLogSide`, built in HomePage from the day's unskipped slots, `not_for`, and the side logs by slot and name), logged straight away at 1 portion through `sideLogRow`. "Log all planned" logs the same list.
 And: `LogMealModal` leaves out a side this person already logged today (an `item_type 'side'` log with the slot and name), read through `useFoodLogs`; a side logged by its + and then the meal through the window had gone in twice.
 And ("I can't remove ingredients from the recipes now"): splitting "change" hid "Leave out" inside "use something else". Each ingredient's links are now "change amount · use something else · leave out"; a way to do something must not move behind another tap without saying so.
+
+### L-152: Foods the house has under one name are shown package by package, with the brand
+**Ask:** (2026-12-13.) "can we see brands on the stuff we have in the inventory when we're using something else? I want to see the difference between our spaghettis"
+**Rule:** In RecipePeek's house matches, a chip shows the brands under that name ("Spaghetti · No Name / Antonio Amato"), and once a food is chosen each package is listed (`peek-stock-packages`): brand, what is left, and its label per serving when saved. A swap still stores only the name (`with_name`), so which package gets used is not recorded.
+**Applies to:** `src/components/plan/RecipePeek.tsx`.

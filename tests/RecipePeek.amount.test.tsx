@@ -15,8 +15,10 @@ vi.mock('../src/hooks/useRecipes', () => ({
   }),
   useRecipes: () => ({ data: [] }),
 }))
+const cheese = { id: 'cheese', food_name: 'Shredded Cheese', quantity_remaining: 0.5, unit: 'kg', removed_at: null, is_leftover: false }
+let inventory: Record<string, unknown>[] = [cheese]
 vi.mock('../src/hooks/useInventory', () => ({
-  useInventoryItems: () => ({ data: [{ id: 'cheese', food_name: 'Shredded Cheese', quantity_remaining: 0.5, unit: 'kg', removed_at: null, is_leftover: false }] }),
+  useInventoryItems: () => ({ data: inventory }),
 }))
 vi.mock('../src/hooks/useCustomFoods', () => ({ useCustomFoods: () => ({ data: [] }) }))
 vi.mock('../src/hooks/useIngredientSwaps', () => ({
@@ -42,7 +44,7 @@ async function renderPeek() {
 }
 
 describe('recipe card: change only how much of an ingredient', () => {
-  beforeEach(() => { setSwap.mockClear(); swaps = [] })
+  beforeEach(() => { setSwap.mockClear(); swaps = []; inventory = [cheese] })
 
   it('saves a new amount for the same ingredient, with what the house has', async () => {
     await renderPeek()
@@ -70,5 +72,20 @@ describe('recipe card: change only how much of an ingredient', () => {
     await renderPeek()
     fireEvent.click(screen.getByRole('button', { name: 'Leave Shredded Cheese out this week' }))
     expect(setSwap).toHaveBeenCalledWith(expect.objectContaining({ ingredientName: 'Shredded Cheese', withName: null }), expect.anything())
+  })
+
+  it('shows each package of a food in the house with its brand, what is left and its label', async () => {
+    inventory = [
+      { id: 'nn', food_name: 'Spaghetti', brand: 'No Name', quantity_remaining: 0.75, unit: 'units', unit_size: 2000, removed_at: null, is_leftover: false, serving_grams: 85, serving_calories: 310, serving_protein_g: 10 },
+      { id: 'aa', food_name: 'Spaghetti', brand: 'Antonio Amato', quantity_remaining: 1000, unit: 'g', removed_at: null, is_leftover: false, serving_grams: 85, serving_calories: 290, serving_protein_g: 10 },
+    ]
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Change Shredded Cheese for this week' }))
+    fireEvent.change(screen.getByLabelText('Use instead of Shredded Cheese'), { target: { value: 'spagh' } })
+    expect(screen.getByRole('button', { name: /Spaghetti ?· No Name \/ Antonio Amato/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Spaghetti ?· No Name \/ Antonio Amato/ }))
+    const packages = screen.getByTestId('peek-stock-packages')
+    expect(packages).toHaveTextContent('No Name: 1.5 kg left · 310 kcal · P 10 g per 85 g')
+    expect(packages).toHaveTextContent('Antonio Amato: 1 kg left · 290 kcal · P 10 g per 85 g')
   })
 })

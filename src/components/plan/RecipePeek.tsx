@@ -376,6 +376,29 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const inHouseText = inHouse.length === 0 ? '' : inHouse.every(item => item.unit === inHouse[0].unit)
     ? `${Math.round(inHouse.reduce((sum, item) => sum + Number(item.quantity_remaining), 0) * 100) / 100} ${inHouse[0].unit}`
     : inHouseGrams != null ? sizeText(inHouseGrams) : ''
+  // Each package of the chosen food on its own, with its brand: two spaghettis by name are two foods to the cook
+  const gramsLeftOf = (item: (typeof inventory)[number]): number | null => {
+    const left = Number(item.quantity_remaining)
+    return item.unit === 'kg' || item.unit === 'L' ? left * 1000
+      : item.unit === 'g' || item.unit === 'ml' ? left
+        : item.unit_size != null && Number(item.unit_size) > 0 ? left * Number(item.unit_size) : null
+  }
+  const leftText = (item: (typeof inventory)[number]) => {
+    const grams = gramsLeftOf(item)
+    const liquid = item.unit === 'ml' || item.unit === 'L' || item.unit_size_unit === 'ml'
+    if (grams == null) return `${Math.round(Number(item.quantity_remaining) * 100) / 100} ${item.unit} left`
+    return grams >= 1000 ? `${Math.round(grams / 100) / 10} ${liquid ? 'L' : 'kg'} left` : `${Math.round(grams)} ${liquid ? 'ml' : 'g'} left`
+  }
+  const labelText = (item: (typeof inventory)[number]) =>
+    item.serving_calories != null && item.serving_grams != null && Number(item.serving_grams) > 0
+      ? `${Math.round(Number(item.serving_calories))} kcal · P ${Math.round(Number(item.serving_protein_g ?? 0) * 10) / 10} g per ${Math.round(Number(item.serving_grams))} g`
+      : null
+  const packages = inHouse.filter(item => Number(item.quantity_remaining) > 0)
+  const showPackages = packages.length > 1 || packages.some(item => item.brand)
+  // The brands the house has under a name, for the chips to tell them apart
+  const brandsOf = (name: string) => [...new Set(inventory
+    .filter(item => item.removed_at === null && !item.is_leftover && Number(item.quantity_remaining) > 0 && item.food_name === name && item.brand)
+    .map(item => item.brand as string))]
   function useItAll() {
     if (inHouseGrams == null) return
     setAmountUnit(measure.value)
@@ -398,11 +421,23 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
           </>
         )}
       </p>
+      {chosen && showPackages && (
+        <ul className="mt-1 text-xs font-sans text-text/70" data-testid="peek-stock-packages">
+          {packages.map(item => (
+            <li key={item.id}>
+              <span className="font-medium text-text/80">{item.brand ?? 'No brand'}</span>
+              {`: ${leftText(item)}`}
+              {labelText(item) && <span className="text-text/50">{` · ${labelText(item)}`}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {matches.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-1">
           {matches.map(stockName => (
             <button key={stockName} type="button" onClick={() => typeWith(stockName)} className="text-xs border border-accent/40 rounded-full px-2 py-1 text-text/80 hover:border-primary">
               {stockName}
+              {brandsOf(stockName).length > 0 && <span className="text-text/50">{` · ${brandsOf(stockName).join(' / ')}`}</span>}
             </button>
           ))}
         </div>
