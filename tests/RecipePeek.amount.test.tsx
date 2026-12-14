@@ -65,4 +65,10 @@ describe('recipe card: change only how much of an ingredient', () => {
     expect(screen.queryByTestId('ingredient-swap')).toBeNull()
     expect(screen.getByRole('button', { name: 'Change how much Shredded Cheese this week' })).toBeInTheDocument()
   })
+
+  it('leaves an ingredient out with one tap', async () => {
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Leave Shredded Cheese out this week' }))
+    expect(setSwap).toHaveBeenCalledWith(expect.objectContaining({ ingredientName: 'Shredded Cheese', withName: null }), expect.anything())
+  })
 })

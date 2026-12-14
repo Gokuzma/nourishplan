@@ -812,6 +812,10 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                             <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setAmountOnly(false); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
                               use something else
                             </button>
+                            {' · '}
+                            <button type="button" style={linkStyle} disabled={busy} onClick={() => save(ing.ingredient_name!, null)} aria-label={`Leave ${name} out this week`}>
+                              leave out
+                            </button>
                             {scratchRecipeFor(name, homemadeRecipes) && (
                               <>
                                 {' · '}
