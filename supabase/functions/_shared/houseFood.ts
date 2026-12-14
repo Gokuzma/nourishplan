@@ -30,7 +30,7 @@ export interface HouseFoodRow {
 export interface HouseFood {
   id: string;
   name: string;
-  kind: "snack" | "ready meal";
+  kind: "snack" | "ready meal" | "leftover";
   // The meals it suits.
   slots: string[];
   // Servings in the house.
@@ -90,8 +90,8 @@ export function houseFoods(rows: HouseFoodRow[], today: string): HouseFood[] {
     .filter((i) =>
       !i.removed_at &&
       Number(i.quantity_remaining) > 0 &&
-      !i.is_leftover &&
-      (i.is_ready_meal === true || isSnackItem(i)) &&
+      // A leftover kept in the inventory (a frozen pack of a cooked meal) is planned as a ready meal is
+      (i.is_ready_meal === true || isSnackItem(i) || i.is_leftover === true) &&
       stillUsable(i, today)
     )
     .map((i) => {
@@ -99,7 +99,7 @@ export function houseFoods(rows: HouseFoodRow[], today: string): HouseFood[] {
       return {
         id: i.id,
         name: readyMealName(i.food_name),
-        kind: isSnackItem(i) ? "snack" as const : "ready meal" as const,
+        kind: isSnackItem(i) ? "snack" as const : i.is_leftover && !i.is_ready_meal ? "leftover" as const : "ready meal" as const,
         slots: readyMealSlotsFor(i),
         servings: readyMealServings(Number(i.quantity_remaining), i.unit, i.serving_grams, i.servings_per_unit, i.unit_size ?? null),
         left: i.unit === "units" ? `${quantity} left` : `${quantity} ${i.unit} left`,

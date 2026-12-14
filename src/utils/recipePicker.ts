@@ -47,7 +47,7 @@ export function typedMealName(text: string): string {
 export interface PickerHouseFood {
   id: string
   name: string
-  kind: 'snack' | 'ready meal'
+  kind: 'snack' | 'ready meal' | 'leftover'
   /** The meals it suits: Snacks for a snack, a ready meal's own list. */
   slots: string[]
 }

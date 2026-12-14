@@ -101,11 +101,15 @@ describe('houseFoods', () => {
       row({ id: 'plain', food_name: 'Flour' }),
       row({ id: 'removed', eat_as_is: true, removed_at: '2026-11-30T10:00:00Z' }),
       row({ id: 'gone', eat_as_is: true, quantity_remaining: 0 }),
-      row({ id: 'leftover', is_ready_meal: true, is_leftover: true }),
       row({ id: 'expired', eat_as_is: true, expires_at: '2026-11-30' }),
       row({ id: 'today', eat_as_is: true, expires_at: '2026-12-01' }),
     ]
     expect(houseFoods(rows, TODAY).map(food => food.id)).toEqual(['today'])
+  })
+
+  it('offers a leftover kept in the inventory, such as a frozen pack, as a leftover for lunch or dinner', () => {
+    const pack = row({ id: 'pack', food_name: 'Salsa Verde Chicken, frozen pack', is_leftover: true, quantity_remaining: 2, unit: 'units', unit_size: 250, serving_grams: 250 })
+    expect(houseFoods([pack], TODAY)[0]).toMatchObject({ id: 'pack', kind: 'leftover', slots: ['Lunch', 'Dinner'], left: '2 left' })
   })
 
   it('keeps an item past its date when it is marked "use this up"', () => {

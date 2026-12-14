@@ -50,6 +50,17 @@ describe('closeDayLines', () => {
     expect(lines[0]).toMatchObject({ itemId: 'nuggets', amount: 0.32, ticked: true, why: ['Dinner: 6 servings, set on the meal'] })
   })
 
+  it('takes out a leftover pack planned as a meal', () => {
+    const slot = { ...readySlot('s1', 'Dinner', 'Salsa Verde Chicken', 'pack'), cook_servings: 2, cook_servings_meal_id: 'meal-s1' }
+    const lines = closeDayLines({
+      ...base,
+      slots: [slot],
+      eatersBySlotId: new Map([['s1', 3]]),
+      inventory: [item('pack', 'Salsa Verde Chicken, frozen pack', 2, 'units', { is_leftover: true })],
+    })
+    expect(lines[0]).toMatchObject({ itemId: 'pack', amount: 2, ticked: true })
+  })
+
   it('takes all of it when less than a serving would be left', () => {
     const lines = closeDayLines({
       ...base,

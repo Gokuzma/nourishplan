@@ -283,7 +283,7 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
                   className="w-full text-left px-3 py-2.5 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
                 >
                   <span className="block">{food.name}</span>
-                  <span className="block text-xs text-text/50 mt-0.5">{food.left}</span>
+                  <span className="block text-xs text-text/50 mt-0.5">{food.kind === 'leftover' ? `leftover · ${food.left}` : food.left}</span>
                 </button>
               ))}
             </div>

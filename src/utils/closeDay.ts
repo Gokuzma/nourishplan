@@ -85,6 +85,11 @@ function inStock(item: CloseDayItem): boolean {
   return item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover
 }
 
+/** Still in the house, a leftover pack included: for a food planned or added by its own item. */
+function heldItem(item: CloseDayItem): boolean {
+  return item.removed_at === null && item.quantity_remaining > 0
+}
+
 /** The inventory item a food is taken from: by id, by name, then by the same food under another wording; the oldest first. */
 function itemFor(food: { id: string | null; name: string }, inventory: CloseDayItem[]): CloseDayItem | null {
   const held = inventory.filter(inStock)
@@ -174,7 +179,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
   // since it was chosen for that meal by hand
   for (const side of sides) {
     const slot = slots.find(candidate => candidate.id === side.slotId)
-    const item = inventory.find(candidate => candidate.id === side.inventoryItemId && inStock(candidate))
+    const item = inventory.find(candidate => candidate.id === side.inventoryItemId && heldItem(candidate))
     if (!slot || !item || !(side.servingsEach > 0)) continue
     const people = Math.max(1, (eatersBySlotId.get(slot.id) ?? 1) - side.notForCount)
     const servings = side.servingsEach * people
@@ -193,7 +198,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     // A ready meal or snack from the house: a serving for each person eating
     const ready = slot.meals.meal_items.find(item => item.item_id?.startsWith('ready:'))
     if (ready) {
-      const item = inventory.find(candidate => candidate.id === ready.item_id.replace('ready:', '') && inStock(candidate))
+      const item = inventory.find(candidate => candidate.id === ready.item_id.replace('ready:', '') && heldItem(candidate))
       if (item) {
         // What was logged for it is what comes out. Planned but logged by nobody, it is
         // listed for the people planned to eat it, unticked: eaten and missed, it can still be ticked

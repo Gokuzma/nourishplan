@@ -928,3 +928,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "if you change a meal to something that doesn't need a carb and/or veg that should not stay on the calendar."
 **Rule:** Trigger `drop_unneeded_planner_sides` (migration 142) runs after an update of `meal_plan_slots.meal_id`. It deletes the slot's `picked_by_planner` sides whose `side_kind` the new main's `needs_side` does not cover ('both' keeps both, null counts as 'none'). Sides added by hand stay. Every meal-changing mutation must also invalidate `['slot-sides']`.
 **Applies to:** `supabase/migrations/142_drop_unneeded_planner_sides.sql`, `src/hooks/useMealPlanTemplates.ts`.
+
+### L-145: Leftovers kept in the inventory can be planned by hand
+**Ask:** (2026-12-13.) "why can't i add the salsa verde ready meals?" It was a frozen pack saved with `is_leftover` true, and `houseFoods` left out every leftover.
+**Rule:** `houseFoods` (picker and plan chat) includes inventory leftovers as kind 'leftover', for Lunch and Dinner unless `ready_meal_slots` says otherwise. Close the day finds a planned or added item by its own id with `heldItem`, which keeps leftovers in; matching recipe ingredients by name (`itemFor` / `inStock`) still leaves leftovers out.
+**Applies to:** `supabase/functions/_shared/houseFood.ts`, `src/utils/closeDay.ts`, `src/components/plan/PlanGrid.tsx`.
