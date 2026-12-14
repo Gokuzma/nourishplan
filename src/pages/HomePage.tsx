@@ -450,6 +450,12 @@ export function HomePage() {
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { cookScaleBySlotId, plannedCookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
   const { data: mealSides = [] } = useSlotSides(mealPlan?.id)
+  // The day's sides this journal has and has not logged yet (fries with the nuggets), each with its own + in the log
+  const unloggedSides = daySlots
+    .filter(slot => skipsOf(slot.id).length === 0)
+    .flatMap(slot => mealSides
+      .filter(side => side.plan_id === slot.plan_id && side.day_index === slot.day_index && side.slot_name === slot.slot_name && !(side.not_for ?? []).includes(selectedMemberId))
+      .filter(side => !logs.some(log => log.item_type === 'side' && log.slot_name === side.slot_name && log.item_name === side.description)))
   const { cookScaleBySlotId: nextWeekScales, plannedCookScaleBySlotId: nextWeekPlannedScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
   // How much of each recipe is cooked, for this week's meals and next week's
   const aheadScales = useMemo(() => new Map([...cookScaleBySlotId, ...nextWeekScales]), [cookScaleBySlotId, nextWeekScales])
@@ -967,6 +973,27 @@ export function HomePage() {
       .map(slot => ({ mealId: slot.meal_id!, name: slot.meals!.name, servings: plannedPortionOf(slot)?.servings }))
   })()
 
+  /** A side logged on its own line, at the planned amount: Close the day does not take it out again. */
+  function sideLogRow(side: (typeof mealSides)[number]): InsertFoodLogParams {
+    return {
+      ...(selectedMemberType === 'user' ? { member_user_id: selectedMemberId } : { member_profile_id: selectedMemberId }),
+      log_date: selectedDate,
+      slot_name: side.slot_name,
+      meal_id: null,
+      item_type: 'side',
+      item_id: side.inventory_item_id ?? side.recipe_id ?? side.id,
+      item_name: side.description,
+      servings_logged: 1,
+      calories_per_serving: Number(side.calories) || 0,
+      protein_per_serving: Number(side.protein_g) || 0,
+      fat_per_serving: Number(side.fat_g) || 0,
+      carbs_per_serving: Number(side.carbs_g) || 0,
+      micronutrients: {},
+      serving_unit: 'serving',
+      is_private: false,
+    }
+  }
+
   async function handleLogAll() {
     if (!isOnline || unloggedSlots.length === 0) return
 
@@ -999,31 +1026,8 @@ export function HomePage() {
           is_private: false,
         }
       })
-    // The sides added to those meals that this person has, at the planned amount (as in LogMealModal)
-    const member = selectedMemberType === 'user' ? { member_user_id: selectedMemberId } : { member_profile_id: selectedMemberId }
-    for (const slot of unloggedSlots) {
-      if (!slot.meals) continue
-      const sides = mealSides.filter(side => side.plan_id === slot.plan_id && side.day_index === slot.day_index && side.slot_name === slot.slot_name && !(side.not_for ?? []).includes(selectedMemberId))
-      for (const side of sides) {
-        rows.push({
-          ...member,
-          log_date: selectedDate,
-          slot_name: slot.slot_name,
-          meal_id: null,
-          item_type: 'side',
-          item_id: side.inventory_item_id ?? side.recipe_id ?? side.id,
-          item_name: side.description,
-          servings_logged: 1,
-          calories_per_serving: Number(side.calories) || 0,
-          protein_per_serving: Number(side.protein_g) || 0,
-          fat_per_serving: Number(side.fat_g) || 0,
-          carbs_per_serving: Number(side.carbs_g) || 0,
-          micronutrients: {},
-          serving_unit: 'serving',
-          is_private: false,
-        })
-      }
-    }
+    // The sides with the day's meals not logged yet, at the planned amount (as in LogMealModal)
+    rows.push(...unloggedSides.map(sideLogRow))
 
     if (rows.length > 0) {
       await bulkInsert.mutateAsync(rows)
@@ -1234,6 +1238,8 @@ export function HomePage() {
                 onDeleteLog={handleDeleteLog}
                 plannedPortion={plannedPortionText}
                 onHadSomethingElse={handleHadSomethingElse}
+                unloggedSides={unloggedSides}
+                onLogSide={side => { if (isOnline) bulkInsert.mutate([sideLogRow(side)]) }}
               />)}
             </div>
             {!logIsLoading && logs.length === 0 && unloggedSlots.length === 0 && (
@@ -1348,6 +1354,8 @@ export function HomePage() {
               onDeleteLog={handleDeleteLog}
               plannedPortion={plannedPortionText}
               onHadSomethingElse={handleHadSomethingElse}
+              unloggedSides={unloggedSides}
+              onLogSide={side => { if (isOnline) bulkInsert.mutate([sideLogRow(side)]) }}
             />)}
           </div>
 

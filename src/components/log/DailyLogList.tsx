@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LogEntryItem } from './LogEntryItem'
 import type { FoodLog } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import type { SlotSide } from '../../hooks/useSlotSides'
 
 interface DailyLogListProps {
   logs: FoodLog[]
@@ -22,6 +23,17 @@ interface DailyLogListProps {
   onRestore?: (slot: SlotWithMeal) => void
   /** Puts a planned meal away for this journal and logs something else in its place (leftovers from earlier in the week). */
   onHadSomethingElse?: (slot: SlotWithMeal) => void
+  /** What was added to the day's meals (fries) and not logged yet: each logged with one tap, at the planned amount. */
+  unloggedSides?: SlotSide[]
+  onLogSide?: (side: SlotSide) => void
+}
+
+/** "2 servings" of a side from the house, else nothing */
+function sideServings(side: SlotSide): string | null {
+  const each = Number(side.servings_each)
+  if (!side.inventory_item_id || !(each > 0)) return null
+  const rounded = Math.round(each * 100) / 100
+  return `${rounded} serving${rounded === 1 ? '' : 's'}`
 }
 
 /**
@@ -39,6 +51,8 @@ export function DailyLogList({
   skippedSlots = [],
   onRestore,
   onHadSomethingElse,
+  unloggedSides = [],
+  onLogSide,
 }: DailyLogListProps) {
   // The planned meal being put away: asked whether it is for this journal or for everyone
   const [skipping, setSkipping] = useState<string | null>(null)
@@ -46,7 +60,8 @@ export function DailyLogList({
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
   )
 
-  const hasContent = sortedLogs.length > 0 || unloggedSlots.length > 0 || skippedSlots.length > 0
+  const sidesShown = onLogSide ? unloggedSides : []
+  const hasContent = sortedLogs.length > 0 || unloggedSlots.length > 0 || skippedSlots.length > 0 || sidesShown.length > 0
 
   if (!hasContent) {
     return (
@@ -69,7 +84,7 @@ export function DailyLogList({
       ))}
 
       {/* Unlogged plan slots */}
-      {unloggedSlots.length > 0 && (
+      {(unloggedSlots.length > 0 || sidesShown.length > 0) && (
         <>
           {sortedLogs.length > 0 && (
             <p className="text-xs text-text/40 font-medium uppercase tracking-wide mt-2 mb-1">Planned (not logged)</p>
@@ -118,6 +133,23 @@ export function DailyLogList({
                 </div>
               )}
             </div>
+          ))}
+          {sidesShown.map(side => (
+            <button
+              key={side.id}
+              type="button"
+              onClick={() => onLogSide?.(side)}
+              className="bg-surface rounded-[--radius-card] border border-dashed border-secondary/60 hover:border-primary/50 transition-colors text-left p-3 flex items-center justify-between"
+              aria-label={`Log side: ${side.description} for ${side.slot_name}`}
+              data-testid="planned-side"
+            >
+              <div className="min-w-0">
+                <span className="text-xs text-text/50">{side.slot_name} · with the meal</span>
+                <p className="text-sm text-text/70 font-medium mt-0.5">+ {side.description}</p>
+                <p className="text-xs text-text/50 mt-0.5">{[sideServings(side), `${Math.round(Number(side.calories) || 0)} kcal`].filter(Boolean).join(' · ')}</p>
+              </div>
+              <span className="shrink-0 ml-3 w-5 h-5 border border-primary/40 text-primary flex items-center justify-center" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M7 1.5v11M1.5 7h11" /></svg></span>
+            </button>
           ))}
         </>
       )}

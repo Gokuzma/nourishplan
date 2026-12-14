@@ -57,7 +57,7 @@ const OUTCOME_PLAYS: OutcomePlay[] = [
       'After generating, open the Portions card — it gives each person\'s portion, and names anyone short of calories or protein with one-tap swaps.',
       'Keep breakfast and snack supply stocked (Discover or Fill gaps). Thin slots are how weeks drift into heavy, repetitive dinners.',
       'Log real portions on Today and glance at the micronutrient breakdown a couple of times a week — patterns show up fast.',
-      'Logging a meal also logs what was added to it on the plan (fries, a salad): each side is ticked with its own − and + for how much you had, and goes in the log as its own line.',
+      'Logging a meal also logs what was added to it on the plan (fries, a salad): each side is ticked with its own − and + for how much you had, and goes in the log as its own line. Each side also has its own + under "Planned (not logged)" for logging it on its own.',
     ],
   },
   {
