@@ -50,6 +50,8 @@ export interface CloseDayIngredient {
 
 export interface CloseDayLog {
   meal_id: string | null
+  /** 'side' for a side logged with its meal: the planned side already comes out, so it is not taken again. */
+  item_type?: string | null
   item_name: string
   servings_logged: number
   /** The unit it was logged in ("tbsp", "g", "serving") and what one of it weighs, when known. */
@@ -278,6 +280,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
   // Food logged by hand, outside the planned meals
   for (const log of logs) {
     if (log.meal_id && plannedMealIds.has(log.meal_id)) continue
+    if (log.item_type === 'side') continue
     const item = itemFor({ id: null, name: log.item_name }, inventory)
     if (!item) continue
     const servings = log.servings_logged > 0 ? log.servings_logged : 1

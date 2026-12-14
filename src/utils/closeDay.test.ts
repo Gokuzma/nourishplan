@@ -144,6 +144,12 @@ describe('closeDayLines', () => {
     ])
   })
 
+  it('does not take a side logged with its meal a second time', () => {
+    const inventory = [item('plum', 'Apriplum', 8, 'units')]
+    const lines = closeDayLines({ ...base, slots: [], inventory, logs: [{ meal_id: null, item_type: 'side', item_name: 'Apriplum', servings_logged: 1 }] })
+    expect(lines).toEqual([])
+  })
+
   it('takes out the amount of a food logged by the spoon or the gram, not that many servings', () => {
     const inventory = [item('milk', 'Milk', 2, 'L', { serving_grams: 250 }), item('oats', 'Rolled Oats', 900, 'g', { serving_grams: 40 })]
     const lines = closeDayLines({

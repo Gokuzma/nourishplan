@@ -1505,6 +1505,7 @@ export function PlanGrid({
           suggestedServings={logModalState.suggestedServings}
           planId={planId}
           cookScale={eatersBySlotId ? cookScaleBySlotId?.get(cookBreakdown(logModalState.slot, slots, eatersBySlotId, weekStart).cooked.id) : undefined}
+          sides={(slotSides ?? []).filter(side => side.day_index === logModalState.slot.day_index && side.slot_name === logModalState.slot.slot_name)}
         />
       )}
 

@@ -1452,6 +1452,7 @@ export function HomePage() {
           suggestedServings={plannedPortionOf(logMealSlot)?.servings}
           planId={mealPlan?.id}
           cookScale={cookScaleOf(allSlots.find(slot => slot.id === logMealSlot.id))}
+          sides={mealSides.filter(side => side.plan_id === logMealSlot.plan_id && side.day_index === logMealSlot.day_index && side.slot_name === logMealSlot.slot_name)}
         />
       )}
 
