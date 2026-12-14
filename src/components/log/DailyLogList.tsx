@@ -139,11 +139,11 @@ export function DailyLogList({
             </div>
           ))}
           {sidesShown.map(side => (
-            <div key={side.id} className="bg-surface rounded-[--radius-card] border border-dashed border-secondary/60 hover:border-primary/50 transition-colors" data-testid="planned-side">
+            <div key={side.id} className="bg-surface rounded-[--radius-card] border border-dashed border-secondary/60 hover:border-primary/50 transition-colors flex items-stretch" data-testid="planned-side">
               <button
                 type="button"
                 onClick={() => { setTappedSides(current => [...current, side.id]); onLogSide?.(side) }}
-                className="w-full text-left p-3"
+                className="flex-1 min-w-0 text-left p-3"
                 aria-label={`Log side: ${side.description} for ${side.slot_name}`}
               >
                 <div className="flex items-center justify-between">
@@ -155,6 +155,8 @@ export function DailyLogList({
                   <span className="shrink-0 ml-3 w-5 h-5 border border-primary/40 text-primary flex items-center justify-center" aria-hidden="true"><svg width="9" height="9" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M7 1.5v11M1.5 7h11" /></svg></span>
                 </div>
               </button>
+              {/* The width of a planned meal's ✕, so the + lines up with theirs */}
+              {onSkip && <span className="shrink-0 px-3 flex items-center invisible" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 14 14" /></span>}
             </div>
           ))}
         </>
