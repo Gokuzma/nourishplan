@@ -611,7 +611,9 @@ export function FoodSearchOverlay({
     const byWeight = /^(g|ml)$/i.test(unit)
     const named = unit === 'serving' && count !== 1 ? 'servings' : unit
     const grams = !byWeight && row.serving_grams ? ` (${Math.round(row.serving_grams * row.servings_logged)} g)` : ''
-    return `${count} ${named}${grams} · ${Math.round(row.calories_per_serving * row.servings_logged)} kcal`
+    // A unit with its own number ("1 cup"): once it is that, else "2 × 1 cup"
+    const amount = /^\d/.test(named) ? (count === 1 ? named : `${count} × ${named}`) : `${count} ${named}`
+    return `${amount}${grams} · ${Math.round(row.calories_per_serving * row.servings_logged)} kcal`
   }
   const recentMatches = recentFoods.filter(row => !query || anyMatchesSearch([row.item_name, row.item_brand ?? null], query))
   const recentSection = mode === 'log' && recentMatches.length > 0 && (
