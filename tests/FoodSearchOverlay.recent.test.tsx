@@ -44,4 +44,13 @@ describe('FoodSearchOverlay recents', () => {
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ log_date: '2026-12-14', item_type: 'food', item_name: 'Fries', servings_logged: 1, calories_per_serving: 140, slot_name: null, member_user_id: 'u' }))
   })
+
+  it('marks what is logged as eaten out when Ate out is ticked', async () => {
+    render(<FoodSearchOverlay mode="log" logDate="2026-12-14" memberId="u" memberType="user" onClose={() => {}} />)
+    fireEvent.click(screen.getByLabelText(/Ate out/))
+    fireEvent.click(screen.getByRole('button', { name: 'Log Banana again' }))
+    await waitFor(() => expect(insert).toHaveBeenCalled())
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Banana', ate_out: true }))
+  })
 })
+

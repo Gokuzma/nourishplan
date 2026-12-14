@@ -534,6 +534,7 @@ export type Database = {
           household_id: string
           id: string
           ingredient_grams: Json | null
+          ate_out: boolean
           is_private: boolean
           item_brand: string | null
           item_id: string | null
@@ -563,6 +564,7 @@ export type Database = {
           household_id: string
           id?: string
           ingredient_grams?: Json | null
+          ate_out?: boolean
           is_private?: boolean
           item_brand?: string | null
           item_id?: string | null
@@ -591,6 +593,7 @@ export type Database = {
           household_id?: string
           id?: string
           ingredient_grams?: Json | null
+          ate_out?: boolean
           is_private?: boolean
           item_brand?: string | null
           item_id?: string | null

@@ -61,6 +61,8 @@ export interface CloseDayLog {
   serving_grams?: number | null
   /** Grams eaten of a recipe meal's ingredients typed over by hand, by ingredient name. */
   ingredient_grams?: Record<string, number> | null
+  /** Eaten away from the house: nothing is taken out for it. */
+  ate_out?: boolean | null
 }
 
 export interface CloseDayLine {
@@ -285,6 +287,8 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
   for (const log of logs) {
     if (log.meal_id && plannedMealIds.has(log.meal_id)) continue
     if (log.item_type === 'side') continue
+    // Eaten away from the house: none of it came from here
+    if (log.ate_out) continue
     const item = itemFor({ id: null, name: log.item_name }, inventory)
     if (!item) continue
     const servings = log.servings_logged > 0 ? log.servings_logged : 1

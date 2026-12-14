@@ -335,6 +335,8 @@ export interface FoodLog {
   /** Grams eaten of the recipe ingredients changed by hand, by ingredient name. */
   ingredient_grams?: Record<string, number> | null
   is_private: boolean
+  /** Eaten away from the house: Close the day takes nothing out of the inventory for it. */
+  ate_out?: boolean
   cost: number | null
   created_at: string
   updated_at: string

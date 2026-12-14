@@ -982,3 +982,6 @@ Then ("Keep, fix wording"): a prep notice two days out (`tonight: false`) said "
 
 ## L-155 Recents in the logging search (2026-12-13)
 Asked: "can we see a recents in the search for logging?". `useRecentFoods` (useFoodLogs.ts) reads the member's last 90 days of food logs (food, usda, cnf, off, inventory, side; not meals, water or recipes), newest first, one per name and brand, 15 at most. Its key `['food-logs', household, 'recent', member]` sits under the food-logs prefix, so a new log refreshes it. FoodSearchOverlay shows them as "Recent" on the Search tab (log mode only), filtered by what is typed; + logs a copy on the day shown with slot null, and a side comes back as item_type 'food' so Close the day takes it from the house. Test mocks of useFoodSearch must return a stable object, or SearchTab's "new results" check loops.
+
+## L-156 Ate out (2026-12-13)
+Asked: "for something I ate away from the house, should I make sure to use a generic food so it doesn't come out of the inventory?" Generic names don't help: closeDayLines matches hand logs by name, then by stockName. Migration 147 adds `food_logs.ate_out`; closeDayLines skips those hand logs. Set from a switch at the top of FoodSearchOverlay (applies to everything logged from it, recents too) and on the entry's edit window (not for planned meals or sides); the entry shows "ate out".

@@ -130,6 +130,12 @@ describe('closeDayLines', () => {
     expect(leftovers).toEqual([])
   })
 
+  it('takes nothing out for food marked as eaten away from the house', () => {
+    const inventory = [item('plum', 'Apriplum', 8, 'units')]
+    const lines = closeDayLines({ ...base, slots: [], inventory, logs: [{ meal_id: null, item_name: 'Apriplum', servings_logged: 2, ate_out: true }] })
+    expect(lines).toEqual([])
+  })
+
   it('adds food logged by hand that is in the house, but not the log of a planned meal', () => {
     const inventory = [item('plum', 'Apriplum', 8, 'units'), item('kd', 'Kraft Dinner', 1400, 'g', { serving_grams: 85 })]
     const lines = closeDayLines({

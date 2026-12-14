@@ -430,6 +430,8 @@ export function FoodSearchOverlay({
   const [showAddForm, setShowAddForm] = useState(false)
   const [editingFood, setEditingFood] = useState<CustomFood | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  // Eaten away from the house: what is logged from here takes nothing from the inventory
+  const [ateOut, setAteOut] = useState(false)
 
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -506,6 +508,7 @@ export function FoodSearchOverlay({
         serving_grams: food.servingOnly ? null : unit.grams,
         serving_is_liquid: !!food.liquid,
         is_private: false,
+        ate_out: ateOut,
       })
       setExpandedId(null)
       // Visible confirmation — without it users can't tell the log saved and
@@ -546,6 +549,7 @@ export function FoodSearchOverlay({
         serving_grams: row.serving_grams ?? null,
         serving_is_liquid: row.serving_is_liquid ?? null,
         is_private: false,
+        ate_out: ateOut,
       })
       setLoggedName(row.item_name)
       if (loggedTimerRef.current) clearTimeout(loggedTimerRef.current)
@@ -688,6 +692,12 @@ export function FoodSearchOverlay({
           className="w-full bg-transparent text-sm text-text placeholder:text-text/40 focus:outline-none"
           autoFocus
         />
+        {mode === 'log' && (
+          <label className="flex items-center gap-2 mt-3 cursor-pointer text-sm text-text/70" data-testid="ate-out-toggle">
+            <input type="checkbox" checked={ateOut} onChange={event => setAteOut(event.target.checked)} className="accent-primary" />
+            Ate out: nothing comes out of the inventory
+          </label>
+        )}
       </div>
 
       {/* Tab bar */}

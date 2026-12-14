@@ -95,7 +95,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
     queryFn: async (): Promise<CloseDayLog[]> => {
       const { data, error } = await supabase
         .from('food_logs')
-        .select('meal_id, item_type, item_name, servings_logged, serving_unit, serving_grams, ingredient_grams')
+        .select('meal_id, item_type, item_name, servings_logged, serving_unit, serving_grams, ingredient_grams, ate_out')
         .eq('household_id', householdId!)
         .eq('log_date', date)
       if (error) throw error

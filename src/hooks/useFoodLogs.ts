@@ -26,6 +26,8 @@ export interface InsertFoodLogParams {
   serving_is_liquid?: boolean | null
   ingredient_grams?: Record<string, number> | null
   is_private?: boolean
+  /** Eaten away from the house: nothing comes out of the inventory for it. */
+  ate_out?: boolean
 }
 
 /**
@@ -139,6 +141,7 @@ export function useUpdateFoodLog() {
       serving_grams,
       serving_is_liquid,
       ingredient_grams,
+      ate_out,
     }: {
       id: string
       servings_logged: number
@@ -152,6 +155,7 @@ export function useUpdateFoodLog() {
       serving_grams?: number
       serving_is_liquid?: boolean
       ingredient_grams?: Record<string, number> | null
+      ate_out?: boolean
     }): Promise<FoodLog> => {
       const updates: Record<string, unknown> = { servings_logged }
       if (calories_per_serving !== undefined) updates.calories_per_serving = calories_per_serving
@@ -164,6 +168,7 @@ export function useUpdateFoodLog() {
       if (serving_grams !== undefined) updates.serving_grams = serving_grams
       if (serving_is_liquid !== undefined) updates.serving_is_liquid = serving_is_liquid
       if (ingredient_grams !== undefined) updates.ingredient_grams = ingredient_grams
+      if (ate_out !== undefined) updates.ate_out = ate_out
 
       const { data, error } = await supabase
         .from('food_logs')

@@ -46,6 +46,9 @@ export function LogEntryItem({ log, onEdit, onDelete }: LogEntryItemProps) {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-sm font-medium text-text" style={{ overflowWrap: 'break-word' }}>{log.item_name}{log.item_brand ? <span className="font-normal text-text/50"> · {log.item_brand}</span> : null}</span>
+            {log.ate_out && (
+              <span className="text-text/40 text-xs" data-testid="ate-out-tag">ate out</span>
+            )}
             {log.is_private && (
               <span className="text-text/40 text-xs" aria-label="Private entry">
                 &#128274;

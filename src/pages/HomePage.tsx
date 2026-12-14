@@ -131,6 +131,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
   // One of the chosen unit against one of the unit it was logged in
   const ratio = unit && loggedUnit ? unit.grams / loggedUnit.grams : 1
   const [isPrivate, setIsPrivate] = useState(log.is_private)
+  const [ateOut, setAteOut] = useState(!!log.ate_out)
 
   // One ingredient of a recipe meal eaten in another amount than the servings give
   const [changed, setChanged] = useState<IngredientGrams>(log.ingredient_grams ?? {})
@@ -148,6 +149,7 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
         id: log.id,
         servings_logged: servings,
         is_private: isPrivate,
+        ...(ateOut !== !!log.ate_out ? { ate_out: ateOut } : {}),
         ...(mealTotals && servings > 0
           ? {
               calories_per_serving: mealTotals.calories / servings,
@@ -244,6 +246,19 @@ function EditLogModal({ log, recipeId, planId, cookScale, onClose }: EditLogModa
           />
           <span className="text-sm text-text/70">Mark as private</span>
         </label>
+
+        {/* A planned meal is the plan's to take out; anything else can be marked eaten away from the house */}
+        {log.item_type !== 'meal' && log.item_type !== 'side' && (
+          <label className="flex items-center gap-2 -mt-3 mb-5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={ateOut}
+              onChange={e => setAteOut(e.target.checked)}
+              className="accent-primary"
+            />
+            <span className="text-sm text-text/70">Ate out: nothing comes out of the inventory</span>
+          </label>
+        )}
 
         {(updateLog.isError || deleteLog.isError) && (
           <p className="text-sm text-red-500 mb-3">Operation failed. Please try again.</p>
