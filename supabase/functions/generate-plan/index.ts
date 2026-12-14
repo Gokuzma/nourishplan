@@ -2927,7 +2927,7 @@ serve(async (req) => {
         suggestedSwaps: houseSwaps.suggested.slice(0, 30).map((swap) => ({ from: swap.from, to: swap.to.slice(0, 3), recipeIds: swap.recipeIds, recipes: recipeNames(swap.recipeIds) })),
         basicsUsed: basicsUsed.map((basic) => ({ name: basic.name, recipes: recipeNames(basic.recipeIds) })),
         ...(onlyWhatWeHave
-          ? { onlyWhatWeHave: { covered: recipeEnriched.length, of: allRecipesEnriched.length, swaps: stockSwapCount, emptied: stockEmptied } }
+          ? { onlyWhatWeHave: { covered: recipeEnriched.length, coveredIds: recipeEnriched.map((r) => r.id), of: allRecipesEnriched.length, swaps: stockSwapCount, emptied: stockEmptied } }
           : {}),
         ...(pregnancyActive
           ? {
