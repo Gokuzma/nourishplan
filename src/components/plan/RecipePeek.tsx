@@ -347,14 +347,41 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const chosenOwn = chosen ? undefined : customFoods.find(food => food.name.trim().toLowerCase() === typedName)
   const found = (names: string[]) => names.filter(name => name.toLowerCase() !== typedName && typedWords.every(word => bare(name).includes(word)))
   const matches = typedName === '' || chosen || chosenOwn ? [] : [...found(stockNames), ...found(ownFoodNames)].slice(0, 8)
+  // How much of the chosen food the house has, all its packages together, to see or to use up
+  const inHouse = chosen
+    ? inventory.filter(item => item.removed_at === null && !item.is_leftover && item.food_name.trim().toLowerCase() === typedName)
+    : []
+  const inHouseGrams = inHouse.length === 0 ? null : inHouse.reduce<number | null>((sum, item) => {
+    const left = Number(item.quantity_remaining)
+    const grams = item.unit === 'kg' || item.unit === 'L' ? left * 1000
+      : item.unit === 'g' || item.unit === 'ml' ? left
+        : item.unit_size != null && Number(item.unit_size) > 0 ? left * Number(item.unit_size) : null
+    return sum == null || grams == null ? null : sum + grams
+  }, 0)
+  const inHouseText = inHouse.length === 0 ? '' : inHouse.every(item => item.unit === inHouse[0].unit)
+    ? `${Math.round(inHouse.reduce((sum, item) => sum + Number(item.quantity_remaining), 0) * 100) / 100} ${inHouse[0].unit}`
+    : inHouseGrams != null ? sizeText(inHouseGrams) : ''
+  function useItAll() {
+    if (inHouseGrams == null) return
+    setAmountUnit(measure.value)
+    setAmountText(String(Math.round(inHouseGrams)))
+  }
   const stockMatches = typedName === '' ? null : (
     <div className="basis-full" data-testid="peek-stock-matches">
       <p className="text-xs font-sans" style={{ color: chosen ? 'var(--color-primary)' : 'var(--ink-soft)' }}>
         {chosen
-          ? `✓ ${chosen.food_name} is in your inventory`
+          ? `✓ ${chosen.food_name} is in your inventory${inHouseText ? `: you have ${inHouseText}${inHouseGrams != null && !/^[\d.]+ (g|ml)$/.test(inHouseText) ? ` (${sizeText(inHouseGrams)})` : ''}` : ''}`
           : chosenOwn
             ? `✓ ${chosenOwn.name} is one of your foods`
             : matches.length > 0 ? 'Not in your inventory or your foods as typed. Tap the one you mean:' : 'Not in your inventory or your foods: it is kept as typed, with the nutrition of the ingredient it replaces.'}
+        {chosen && inHouseGrams != null && inHouseGrams > 0 && (
+          <>
+            {' '}
+            <button type="button" onClick={useItAll} className="underline" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }} data-testid="peek-use-it-all">
+              use it all
+            </button>
+          </>
+        )}
       </p>
       {matches.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-1">

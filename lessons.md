@@ -918,3 +918,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "it should be on today page too, linked on the name" and "I have to be able to do it on the added stuff too".
 **Rule:** On Today, a ready meal's name opens `HouseFoodNutritionCard` in a dialog. A side with `inventory_item_id` renders through `SideName` (Today, PlanCell, SlotCard); "change amount" takes servings for the whole meal and saves `servings_each` = total / people having it, with its macros scaled to match. The dialog stops click, pointer and double-click events, because portals bubble React events up to the plan card.
 **Applies to:** `src/components/plan/SideAmount.tsx`, `src/pages/HomePage.tsx`, `src/utils/houseFood.ts`.
+
+### L-143: Changing or adding an ingredient shows what the house has, with "use it all"
+**Ask:** (2026-12-13.) "we need the use this up when we're changing and adding ingredients, or at least to see how much is in the inventory."
+**Rule:** In RecipePeek, once the typed food is in the inventory, the note gives every package of it together ("you have 4.25 kg (4250 g)"), and "use it all" sets the amount to all of it in g or ml for the whole cook (typedAmount divides by the cook's scale).
+**Applies to:** `src/components/plan/RecipePeek.tsx`.
