@@ -741,9 +741,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   aria-label="Day to make it"
                   className="rounded border border-text/20 bg-surface px-2 py-1 text-sm"
                 >
-                  <option value="same">on the day it is eaten</option>
-                  <option value="before">the day before</option>
-                  {earlierDays.map(({ day, name }) => <option key={day} value={String(day)}>on {name}</option>)}
+                  <option value="same">{`the day it's eaten${slot.day_index != null && weekStart ? ` (${planWeekday(weekStart, slot.day_index)})` : ''}`}</option>
+                  <option value="before">{`the day before${slot.day_index != null && slot.day_index > 0 && weekStart ? ` (${planWeekday(weekStart, slot.day_index - 1)})` : ''}`}</option>
+                  {earlierDays.map(({ day, name }) => <option key={day} value={String(day)}>{name}</option>)}
                 </select>
               </label>
               <span className="block text-xs text-text/50 mt-1">
