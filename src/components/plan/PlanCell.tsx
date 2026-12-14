@@ -248,7 +248,7 @@ export function PlanCell({
                 view recipe
               </button>
             )}
-            {!onView && houseFoodItem && <HouseFoodNutrition item={houseFoodItem} name={slot.meals!.name} />}
+            {!onView && houseFoodItem && <HouseFoodNutrition item={houseFoodItem} name={slot.meals!.name} slot={slot} plannedServings={eaters?.length} />}
           </div>
           {eaters && eaters.length > 0 && (
             <div style={{ marginTop: 3 }}><EaterDots eaters={eaters} /></div>

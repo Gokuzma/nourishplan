@@ -39,6 +39,17 @@ describe('closeDayLines', () => {
     expect(fries).toMatchObject({ amount: 0.17, ticked: true, why: ['Dinner, with Chicken Nuggets: 2 servings'] })
   })
 
+  it('takes out the amount set on a ready meal, ticked, logged or not', () => {
+    const slot = { ...readySlot('s1', 'Dinner', 'Chicken Nuggets', 'nuggets'), cook_servings: 6, cook_servings_meal_id: 'meal-s1' }
+    const lines = closeDayLines({
+      ...base,
+      slots: [slot],
+      eatersBySlotId: new Map([['s1', 3]]),
+      inventory: [item('nuggets', 'Chicken Nuggets', 1, 'kg', { serving_grams: 54 })],
+    })
+    expect(lines[0]).toMatchObject({ itemId: 'nuggets', amount: 0.32, ticked: true, why: ['Dinner: 6 servings, set on the meal'] })
+  })
+
   it('takes all of it when less than a serving would be left', () => {
     const lines = closeDayLines({
       ...base,

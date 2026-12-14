@@ -908,3 +908,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "things don't look good."
 **Rule:** When every query times out, check `GET /v1/projects/{ref}/health?services=db&services=rest&services=auth` before chasing app bugs. Status page fine + db unhealthy = our instance. A restart (`POST /v1/projects/{ref}/restart`, with the user's OK) took about 5 minutes to bring db, rest and auth back.
 **Applies to:** operations.
+
+### L-141: A ready meal's amount is set on its card, like a recipe's servings
+**Ask:** (2026-12-13.) "I want to be able to set the amount we use before we close the day like how we change on a recipe."
+**Rule:** The house-food card ("view nutrition", `HouseFoodNutritionCard`) has "change amount" and "all of it", saved to the slot's `cook_servings` / `cook_servings_meal_id`, the recipe card's own columns. `closeDayLines` takes a set amount first, ticked, over logged or planned servings.
+**Applies to:** `src/components/plan/HouseFoodNutrition.tsx`, `src/utils/closeDay.ts`.

@@ -310,7 +310,7 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
 
       {/* Expandable suggestions section */}
       {nutritionOpen && houseFoodItem && meal && (
-        <div className="px-3 pb-2"><HouseFoodNutritionCard item={houseFoodItem} name={meal.name} /></div>
+        <div className="px-3 pb-2"><HouseFoodNutritionCard item={houseFoodItem} name={meal.name} slot={slot} plannedServings={suggestions?.suggestions.length} /></div>
       )}
       {expanded && suggestions && (
         <div className="px-3 pb-2 pt-0 border-t border-accent/10">

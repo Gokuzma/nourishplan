@@ -33,6 +33,9 @@ export interface CloseDaySlot {
   fill_source: string | null
   leftover_of_day: number | null
   meals: { name: string; meal_items: { item_type: string; item_id: string }[] } | null
+  /** Servings set by hand on the meal's card, kept while the slot has the meal it was set for. */
+  cook_servings?: number | null
+  cook_servings_meal_id?: string | null
 }
 
 export interface CloseDayIngredient {
@@ -195,13 +198,16 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
         // What was logged for it is what comes out. Planned but logged by nobody, it is
         // listed for the people planned to eat it, unticked: eaten and missed, it can still be ticked
         const logged = logs.filter(log => log.meal_id === slot.meal_id)
-        const servings = logged.length > 0 ? logged.reduce((sum, log) => sum + (log.servings_logged > 0 ? log.servings_logged : 1), 0) : eaters
+        // An amount set on the meal's card is what is used, logged or not
+        const set = Number(slot.cook_servings) > 0 && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null
+        const servings = set ?? (logged.length > 0 ? logged.reduce((sum, log) => sum + (log.servings_logged > 0 ? log.servings_logged : 1), 0) : eaters)
         const perUnit = item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1
         const amount = item.unit === 'units'
           ? servings / perUnit
           : inItemUnit(item, servings * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
         const count = Math.round(servings * 100) / 100
-        if (logged.length > 0) add(item, allIfScrapLeft(item, amount), `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true, CLOSE_DAY_GROUPS.ready)
+        if (set !== null) add(item, allIfScrapLeft(item, amount), `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}, set on the meal`, true, CLOSE_DAY_GROUPS.ready)
+        else if (logged.length > 0) add(item, allIfScrapLeft(item, amount), `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true, CLOSE_DAY_GROUPS.ready)
         else {
           // Kept apart from anything else drawn from the same item, as a cooked meal's amounts are
           outAlready.set(keyOf(item, CLOSE_DAY_GROUPS.ready), (outAlready.get(keyOf(item, CLOSE_DAY_GROUPS.ready)) ?? 0) + (amount ?? 0))
