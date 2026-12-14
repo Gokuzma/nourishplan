@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import type { StorageLocation, InventoryItem, RemovalReason } from '../types/database'
 import type { BarcodeProduct } from '../utils/barcodeLookup'
 import { useInventoryItems, useRemoveInventoryItem, useConsolidateInventory, useDiscardInventoryItems, useUpdateInventoryItem } from '../hooks/useInventory'
@@ -52,7 +52,12 @@ const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' |
 ]
 
 export function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<StorageLocation>('pantry')
+  // A link can open one place, already searched: a leftover from the Today page opens on it in the fridge
+  const [searchParams] = useSearchParams()
+  const linkedWhere = searchParams.get('where')
+  const [activeTab, setActiveTab] = useState<StorageLocation>(
+    TABS.some(tab => tab.value === linkedWhere) ? linkedWhere as StorageLocation : 'pantry'
+  )
   // The household's own foods are a fourth tab: not stock, so the stock's list and tools give way to them
   const [showFoods, setShowFoods] = useState(false)
   // The basics always in the house, to run down and check: in place of the stock's list too
@@ -79,7 +84,7 @@ export function InventoryPage() {
   const { data: freezerItems = [] } = useInventoryItems('freezer')
   const { data: householdItems = [] } = useInventoryItems('household')
   // Search looks in every place at once, by name or brand
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => searchParams.get('search') ?? '')
   const query = search.trim().toLowerCase()
   // One filter at a time: a kind of item (snacks, ready meals...) or a kind of food (meat, produce...)
   const [filter, setFilter] = useState<string | null>(null)

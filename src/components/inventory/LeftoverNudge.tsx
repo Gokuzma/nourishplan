@@ -38,7 +38,7 @@ export function LeftoverNudge() {
       {[...byName.values()].map(l => (
         <Link
           key={l.name}
-          to="/inventory"
+          to={`/inventory?where=fridge&search=${encodeURIComponent(l.name)}`}
           className="no-underline"
           style={{ display: 'block', padding: '8px 0', borderBottom: '1px dashed var(--rule-softer)' }}
         >
