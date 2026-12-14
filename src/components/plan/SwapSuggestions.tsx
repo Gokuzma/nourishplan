@@ -197,7 +197,8 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
   }, [ingredientsByRecipe, foodPrices, referencePrices, recipes])
   const currentCost = currentRecipeId ? costPerServing.get(currentRecipeId) : undefined
 
-  const screening = (keepToHouse && !houseCoveredIds) || (!!target && pool.length > 0 && (!ingredientsByRecipe || !wontEat || !targets))
+  // Nothing is shown until the nutrition the suggestions are matched on has loaded, or they come out in name order
+  const screening = !macrosById || (keepToHouse && !houseCoveredIds) || (!!target && pool.length > 0 && (!ingredientsByRecipe || !wontEat || !targets))
   const candidates = useMemo(() => {
     if (!ingredientsByRecipe || !wontEat || !targets) return []
     const banned = wontEat.map(entry => entry.food_name)
@@ -218,7 +219,7 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
   // screened by name for what someone will not or cannot eat. Nothing to buy
   const assignHouseFood = useAssignInventoryItem(weekStart)
   const houseOptions = useMemo(() => {
-    if (!target || !inventory || !wontEat || !targets) return []
+    if (!target || !inventory || !wontEat || !targets || !macrosById) return []
     const banned = wontEat.map(entry => entry.food_name)
     const anyonePregnant = targets.some(row => isCurrentlyPregnant(row, new Date()))
     const currentItemId = currentHouseItem?.item_id.replace('ready:', '')
