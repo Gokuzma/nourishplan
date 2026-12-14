@@ -923,3 +923,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "we need the use this up when we're changing and adding ingredients, or at least to see how much is in the inventory."
 **Rule:** In RecipePeek, once the typed food is in the inventory, the note gives every package of it together ("you have 4.25 kg (4250 g)"), and "use it all" sets the amount to all of it in g or ml for the whole cook (typedAmount divides by the cook's scale).
 **Applies to:** `src/components/plan/RecipePeek.tsx`.
+
+### L-144: A planner-added side goes when its meal is changed to one that does not need it
+**Ask:** (2026-12-13.) "if you change a meal to something that doesn't need a carb and/or veg that should not stay on the calendar."
+**Rule:** Trigger `drop_unneeded_planner_sides` (migration 142) runs after an update of `meal_plan_slots.meal_id`. It deletes the slot's `picked_by_planner` sides whose `side_kind` the new main's `needs_side` does not cover ('both' keeps both, null counts as 'none'). Sides added by hand stay. Every meal-changing mutation must also invalidate `['slot-sides']`.
+**Applies to:** `supabase/migrations/142_drop_unneeded_planner_sides.sql`, `src/hooks/useMealPlanTemplates.ts`.

@@ -133,6 +133,7 @@ export function useLoadTemplate() {
     },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }
@@ -226,6 +227,7 @@ export function useRepeatLastWeek() {
     },
     onSuccess: (_, { currentPlanId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(currentPlanId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
   })
 }
