@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { stockName } from '../../../supabase/functions/_shared/foodNames'
 import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients, useRecipes } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
@@ -104,6 +105,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const [asCooked, setAsCooked] = useState(true)
   // The ingredient being changed, and what is typed to use in its place
   const [changingId, setChangingId] = useState<string | null>(null)
+  // Changing only how much of the same ingredient, not what it is
+  const [amountOnly, setAmountOnly] = useState(false)
   const [withText, setWithText] = useState('')
   // How much of it; blank keeps the recipe's weight
   const [amountText, setAmountText] = useState('')
@@ -233,6 +236,18 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const typeWith = (text: string) => {
     setWithText(text)
     setAmountUnit('each')
+  }
+  // The same food, under the recipe's name or the inventory's
+  const sameFood = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || (!!stockName(a) && stockName(a) === stockName(b))
+  /** Opens the amount for this ingredient as it is: the inventory's own item when the house has it, for its units and what is left. */
+  function openAmount(ingredientId: string, ingredientName: string) {
+    const held = inventory.find(item => item.removed_at === null && !item.is_leftover && item.quantity_remaining > 0 && sameFood(item.food_name, ingredientName))
+    setChangingId(ingredientId)
+    setAmountOnly(true)
+    setScratchId(null)
+    setAdding(false)
+    typeWith(held?.food_name ?? ingredientName)
+    setAmountText('')
   }
 
   // The meal made the day before it is eaten: kept on its place in the plan
@@ -718,6 +733,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                 const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale, asCooked ? breadSlices : null))
                 const name = ing.ingredient_name ?? 'Ingredient'
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
+                const amountChanged = !!swap && swap.action === 'swap' && !swap.with_recipe_id && !!swap.with_name && sameFood(swap.with_name, name)
                 const skippedRule = swap ? undefined : ruleFor(swapRules.filter(rule => ruleSkips.some(skip => skip.recipe_id === recipeId && skip.rule_id === rule.id)), ing.ingredient_name)
                 const skip = skippedRule ? ruleSkips.find(candidate => candidate.recipe_id === recipeId && candidate.rule_id === skippedRule.id) : undefined
                 const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name
@@ -725,8 +741,12 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   <li key={ing.id} className="py-1.5 text-sm font-sans">
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="text-text min-w-0">
-                        <span style={swap ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
-                        {swap && (
+                        <span style={swap && !amountChanged ? { textDecoration: 'line-through', opacity: 0.55 } : undefined}>{name}</span>
+                        {amountChanged ? (
+                          <span className="ml-2" data-testid="ingredient-amount-changed">
+                            now {wholeCook(swap) || 'as written'} this week
+                          </span>
+                        ) : swap && (
                           <span className="ml-2" data-testid="ingredient-swap">
                             {swap.action === 'omit'
                               ? 'left out'
@@ -756,7 +776,15 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                             >
                               as written{swap.rule_id ? ' this week' : ''}
                             </button>
-                            {swap.action === 'swap' && swap.with_name && !swap.rule_id && !swap.with_recipe_id && (
+                            {amountChanged && (
+                              <>
+                                {' · '}
+                                <button type="button" style={linkStyle} onClick={() => openAmount(ing.id, name)} aria-label={`Change how much ${name} this week`}>
+                                  change amount
+                                </button>
+                              </>
+                            )}
+                            {swap.action === 'swap' && swap.with_name && !swap.rule_id && !swap.with_recipe_id && !amountChanged && (
                               <>
                                 {' · '}
                                 <button type="button" style={linkStyle} disabled={addRule.isPending} onClick={() => addRule.mutate({ fromName: name, toName: swap.with_name! })} aria-label={`Always use ${swap.with_name} for ${name}`}>
@@ -777,8 +805,12 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                                 {' · '}
                               </span>
                             )}
-                            <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
-                              change
+                            <button type="button" style={linkStyle} onClick={() => openAmount(ing.id, name)} aria-label={`Change how much ${name} this week`}>
+                              change amount
+                            </button>
+                            {' · '}
+                            <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setAmountOnly(false); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
+                              use something else
                             </button>
                             {scratchRecipeFor(name, homemadeRecipes) && (
                               <>
@@ -826,16 +858,22 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                     )}
                     {canChange && changingId === ing.id && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={withText}
-                          onChange={event => typeWith(event.target.value)}
-                          maxLength={200}
-                          placeholder="Use instead…"
-                          aria-label={`Use instead of ${name}`}
-                          className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
-                        />
-                        {stockMatches}
+                        {amountOnly ? (
+                          <p className="basis-full text-xs text-text/60 font-sans" data-testid="peek-amount-only">
+                            How much {name} {scale === 1 ? 'the recipe uses' : 'in all for this cook'}, this week only (now {amount.text}{amount.grams ? ` ${amount.grams}` : ''}).
+                          </p>
+                        ) : (
+                          <input
+                            type="text"
+                            value={withText}
+                            onChange={event => typeWith(event.target.value)}
+                            maxLength={200}
+                            placeholder="Use instead…"
+                            aria-label={`Use instead of ${name}`}
+                            className="flex-1 min-w-[140px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
+                          />
+                        )}
+                        {(!amountOnly || chosen) && stockMatches}
                         <input
                           type="number"
                           inputMode="decimal"
@@ -844,7 +882,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           value={amountText}
                           onChange={event => setAmountText(event.target.value)}
                           placeholder={scale === 1 ? 'How much' : 'How much in all'}
-                          aria-label={`How much to use instead of ${name}`}
+                          aria-label={amountOnly ? `How much ${name}` : `How much to use instead of ${name}`}
                           className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
                         <select
@@ -856,8 +894,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
                         {amountLine}
-                        <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === ''} onClick={() => save(ing.ingredient_name!, withText)}>Use this</button>
-                        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>
+                        <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === '' || (amountOnly && amountText.trim() === '')} onClick={() => save(ing.ingredient_name!, withText)}>{amountOnly ? 'Save amount' : 'Use this'}</button>
+                        {!amountOnly && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>}
                         {homemadeRecipes.length > 0 && (
                           <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => openScratch(ing.id, name)}>make from scratch</button>
                         )}

@@ -948,3 +948,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "Yes, fix it" (planned leftover packs counted 0 kcal in the day's totals).
 **Rule:** Trigger `fill_leftover_serving` (migration 143), before insert or update of is_leftover / leftover_from_recipe_id / serving_calories on inventory_items: when a leftover has `serving_calories` null, it fills `serving_*` from its recipe's ingredients ÷ servings, and `serving_grams` when empty. Values typed on the pack win. Every path that writes a `ready:` meal item (picker, planner, plan chat) then gets real values. The migration also refilled planned meal items stuck at 0.
 **Applies to:** `supabase/migrations/143_leftover_pack_nutrition.sql`.
+
+### L-149: "change amount" on a recipe card keeps the ingredient and changes how much
+**Ask:** (2026-12-13.) "there's still no way to just change the amount of the ingredient you already have without having to change the ingredient."
+**Rule:** Each ingredient has "change amount" (the amount only, with what the house has and "use it all") and "use something else" (the old swap form). An amount change is saved as a swap to the same food (the inventory's name when the house has it), so the cook, grocery list and Close the day follow it. A swap is shown as an amount change when `with_name` is the same food (`stockName`), "now 150 g this week", not struck through.
+**Applies to:** `src/components/plan/RecipePeek.tsx`.
