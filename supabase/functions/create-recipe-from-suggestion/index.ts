@@ -98,7 +98,7 @@ serve(async (req) => {
       body: JSON.stringify({
         model: "claude-haiku-4-5",
         max_tokens: 4096,
-        system: "You are a recipe generator. Given a recipe name and optional description, generate a complete recipe with ingredients (including accurate nutritional data per 100g) and cooking instructions. Return ONLY valid JSON matching this schema: { \"servings\": number, \"instructions\": \"step-by-step cooking method as a single string with numbered steps\", \"ingredients\": [{ \"name\": \"ingredient name\", \"quantity_grams\": number, \"display_amount\": number, \"display_unit\": string, \"calories_per_100g\": number, \"protein_per_100g\": number, \"fat_per_100g\": number, \"carbs_per_100g\": number }] }. Use realistic nutritional values. Keep instructions concise but complete. " + DISPLAY_UNIT_RULES,
+        system: "You are a recipe generator. Given a recipe name and optional description, generate a complete recipe with ingredients (including accurate nutritional data per 100g) and cooking instructions. Return ONLY valid JSON matching this schema: { \"servings\": number, \"instructions\": \"step-by-step cooking method as a single string with numbered steps\", \"ingredients\": [{ \"name\": \"ingredient name\", \"quantity_grams\": number, \"display_amount\": number, \"display_unit\": string, \"calories_per_100g\": number, \"protein_per_100g\": number, \"fat_per_100g\": number, \"carbs_per_100g\": number }] }. Use realistic nutritional values. Every ingredient needs its real per-100g nutrition, store and brand names included (give the plain food's values); 0 only for water, salt, ice and baking soda. Keep instructions concise but complete. " + DISPLAY_UNIT_RULES,
         messages: [
           {
             role: "user",
