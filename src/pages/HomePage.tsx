@@ -40,6 +40,7 @@ import { sandwichSlices } from '../utils/cookScale'
 import { convertQuantity, unitsForLog } from '../utils/portionUnits'
 import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
+import { HouseFoodNutritionCard } from '../components/plan/HouseFoodNutrition'
 import { useSlotSkips, useSkipSlot, useRestoreSlot } from '../hooks/useSlotSkips'
 import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
@@ -460,7 +461,10 @@ export function HomePage() {
   // A planned meal's card is worked out afresh from the plan each time, so a servings
   // change made on it shows at once, and the card knows which meal the slot has
   const [peekMealSlotId, setPeekMealSlotId] = useState<string | null>(null)
+  const [houseFoodSlotId, setHouseFoodSlotId] = useState<string | null>(null)
   const peekMealSlot = peekMealSlotId ? aheadSlots.find(slot => slot.id === peekMealSlotId) : undefined
+  const houseFoodSlot = houseFoodSlotId ? allSlots.find(slot => slot.id === houseFoodSlotId) : undefined
+  const houseFoodSlotItem = houseFoodSlot?.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
   const peekBreakdown = peekMealSlot ? cookBreakdown(peekMealSlot, aheadSlots, eatersBySlotId, weekStart) : null
   const peekCooked = peekBreakdown?.cooked
   const peekPortions: PortionGroup[] = peekBreakdown?.groups ?? []
@@ -470,6 +474,19 @@ export function HomePage() {
   const mealTitle = (slot: (typeof allSlots)[number], fallback = '—') => {
     const recipeId = slotRecipeId(slot)
     const name = slot.meals?.name ?? fallback
+    // A ready meal or snack from the house: its card, with the amount to use
+    if (!recipeId && slot.meals?.meal_items.some(item => item.item_id?.startsWith('ready:'))) {
+      return (
+        <button
+          type="button"
+          onClick={() => setHouseFoodSlotId(slot.id)}
+          aria-label={`View ${name}`}
+          style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', letterSpacing: 'inherit', lineHeight: 'inherit', textAlign: 'left', cursor: 'pointer' }}
+        >
+          {name}
+        </button>
+      )
+    }
     if (!recipeId) return name
     return (
       <button
@@ -1497,6 +1514,22 @@ export function HomePage() {
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}
         />
+      )}
+      {houseFoodSlot && houseFoodSlotItem && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-label={houseFoodSlot.meals?.name ?? 'Food'} data-testid="house-food-dialog">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setHouseFoodSlotId(null)} />
+          <div className="relative bg-surface rounded-t-2xl sm:rounded-2xl shadow-xl w-full sm:max-w-md max-h-[80vh] overflow-y-auto p-4">
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setHouseFoodSlotId(null)} aria-label="Close" className="text-text/60 text-lg leading-none">×</button>
+            </div>
+            <HouseFoodNutritionCard
+              item={houseFoodSlotItem}
+              name={houseFoodSlot.meals?.name ?? ''}
+              slot={houseFoodSlot}
+              plannedServings={eatersBySlotId.get(houseFoodSlot.id)?.length}
+            />
+          </div>
+        </div>
       )}
     </div>
   )
