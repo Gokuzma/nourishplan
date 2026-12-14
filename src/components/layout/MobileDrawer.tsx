@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { Icon, type IconName } from '../Icon'
+import { Wordmark } from '../editorial/Wordmark'
 
 interface DrawerItem {
   label: string
@@ -43,14 +44,12 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
       >
         {/* Masthead */}
         <div className="px-[18px] py-5 border-b-2 border-[var(--rule-c)]">
-          <div className="mono text-[9px] uppercase tracking-[0.2em] text-[var(--tomato)]">
-            Meal planning for the household
+          {/* The name first, then what it is, as the sidebar has them */}
+          <div>
+            <Wordmark size={28} />
           </div>
-          <div
-            className="serif-italic mt-1 text-[28px] font-normal leading-[0.9] tracking-[-0.03em] text-[var(--ink)]"
-            aria-hidden="true"
-          >
-            More
+          <div className="mono mt-2 text-[9px] uppercase tracking-[0.2em] text-[var(--tomato)]">
+            Meal planning for the household
           </div>
           <span className="sr-only">More navigation options</span>
         </div>

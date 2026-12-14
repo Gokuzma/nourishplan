@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useHousehold } from '../../hooks/useHousehold'
 import { Icon, type IconName } from '../Icon'
+import { Wordmark } from '../editorial/Wordmark'
 
 interface NavItem {
   label: string
@@ -76,13 +77,8 @@ export function Sidebar() {
 
       {/* Brand */}
       <div className="px-[18px] pb-4 border-b-2 border-[var(--rule-c)] relative">
-        {/* Accessible: preserve "NourishPlan" as a single word for existing tests/screen readers. */}
-        <span className="sr-only">NourishPlan</span>
-        <div
-          className="serif-italic text-[28px] font-semibold leading-[0.9] tracking-[-0.03em] text-[var(--ink)]"
-          aria-hidden="true"
-        >
-          Nourish<span className="not-italic text-[var(--tomato)]">·</span>plan
+        <div>
+          <Wordmark size={28} />
         </div>
         <div className="mono mt-2 text-[9px] tracking-[0.2em] uppercase text-[var(--tomato)]">
           Meal planning for the household
