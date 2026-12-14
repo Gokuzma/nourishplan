@@ -943,3 +943,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) Snack suggestions for Thursday's protein-ball pack matched nothing: the pack's meal item had 0 calories.
 **Rule:** Inventory leftovers have no `serving_calories`; use `macrosById.get(leftover_from_recipe_id)` for them. A leftover suits the slots its recipe's `meal_types` name. For a Snacks slot, ready meals come after snacks. A planned leftover pack still counts 0 calories in the day's totals (its meal item is written from `serving_*`), which is not fixed yet.
 **Applies to:** `src/components/plan/SwapSuggestions.tsx`, `supabase/functions/_shared/houseFood.ts` (`readyMealItemRow`).
+
+### L-148: A leftover pack with no nutrition takes a serving of its recipe
+**Ask:** (2026-12-13.) "Yes, fix it" (planned leftover packs counted 0 kcal in the day's totals).
+**Rule:** Trigger `fill_leftover_serving` (migration 143), before insert or update of is_leftover / leftover_from_recipe_id / serving_calories on inventory_items: when a leftover has `serving_calories` null, it fills `serving_*` from its recipe's ingredients ÷ servings, and `serving_grams` when empty. Values typed on the pack win. Every path that writes a `ready:` meal item (picker, planner, plan chat) then gets real values. The migration also refilled planned meal items stuck at 0.
+**Applies to:** `supabase/migrations/143_leftover_pack_nutrition.sql`.
