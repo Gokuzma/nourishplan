@@ -105,6 +105,19 @@ function inItemUnit(item: CloseDayItem, grams: number): number | null {
   return each ? grams / each : null
 }
 
+/** A serving's amount in the item's unit; null when it cannot be told. */
+function servingAmount(item: CloseDayItem): number | null {
+  if (item.unit === 'units') return 1 / (item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1)
+  return item.serving_grams != null && item.serving_grams > 0 ? inItemUnit(item, Number(item.serving_grams)) : null
+}
+
+/** All of it when less than a serving would be left: nobody keeps a few fries in the bag. */
+function allIfScrapLeft(item: CloseDayItem, amount: number | null): number | null {
+  const serving = servingAmount(item)
+  if (amount == null || serving == null) return amount
+  return Number(item.quantity_remaining) - amount < serving ? Number(item.quantity_remaining) : amount
+}
+
 function round(amount: number, unit: string): number {
   const places = unit === 'g' || unit === 'ml' ? 0 : 2
   const factor = 10 ** places
@@ -131,13 +144,15 @@ export interface CloseDayInput {
   recipeServings?: Map<string, number>
   /** Slices of bread for the day's sandwich meals (two each, one for a child), by slot id. */
   breadSlicesBySlotId?: Map<string, number>
+  /** Food from the house added to the day's meals (fries with the nuggets), by the slot they go with. */
+  sides?: { slotId: string; inventoryItemId: string; servingsEach: number; notForCount: number }[]
 }
 
 /** The fixed headings of the list, after the meals. */
 export const CLOSE_DAY_GROUPS = { ready: 'Snacks and ready meals', beyond: 'Eaten beyond the plan', hand: 'Logged by hand', alsoUsed: 'Also used' } as const
 
 /** The list to confirm: under each meal its own ingredients in its own amounts, then the snacks, the extras and what was logged by hand. */
-export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, sides = [] }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const keyOf = (item: CloseDayItem, group: string) => `${item.id}|${group}`
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean, group: string) => {
@@ -151,6 +166,22 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
 
   const outAlready = new Map<string, number>()
   const plannedMealIds = new Set<string>()
+
+  // Food from the house added to a meal: its servings for each person having it, ticked,
+  // since it was chosen for that meal by hand
+  for (const side of sides) {
+    const slot = slots.find(candidate => candidate.id === side.slotId)
+    const item = inventory.find(candidate => candidate.id === side.inventoryItemId && inStock(candidate))
+    if (!slot || !item || !(side.servingsEach > 0)) continue
+    const people = Math.max(1, (eatersBySlotId.get(slot.id) ?? 1) - side.notForCount)
+    const servings = side.servingsEach * people
+    const perUnit = item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1
+    const amount = item.unit === 'units'
+      ? servings / perUnit
+      : inItemUnit(item, servings * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
+    const count = Math.round(servings * 100) / 100
+    add(item, allIfScrapLeft(item, amount), `${slot.slot_name}, with ${slot.meals?.name ?? 'the meal'}: ${count} serving${count === 1 ? '' : 's'}`, true, CLOSE_DAY_GROUPS.ready)
+  }
   for (const slot of slots) {
     if (!slot.meal_id || !slot.meals) continue
     plannedMealIds.add(slot.meal_id)
@@ -170,7 +201,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
           ? servings / perUnit
           : inItemUnit(item, servings * (item.serving_grams != null && item.serving_grams > 0 ? Number(item.serving_grams) : DEFAULT_SERVING_GRAMS))
         const count = Math.round(servings * 100) / 100
-        if (logged.length > 0) add(item, amount, `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true, CLOSE_DAY_GROUPS.ready)
+        if (logged.length > 0) add(item, allIfScrapLeft(item, amount), `${slot.slot_name}: ${count} serving${count === 1 ? '' : 's'}`, true, CLOSE_DAY_GROUPS.ready)
         else {
           // Kept apart from anything else drawn from the same item, as a cooked meal's amounts are
           outAlready.set(keyOf(item, CLOSE_DAY_GROUPS.ready), (outAlready.get(keyOf(item, CLOSE_DAY_GROUPS.ready)) ?? 0) + (amount ?? 0))

@@ -2612,6 +2612,8 @@ export type Database = {
           id: string
           make_day_before: boolean
           not_for: string[]
+          inventory_item_id: string | null
+          servings_each: number | null
           picked_by_planner: boolean
           plan_id: string
           protein_g: number
@@ -2631,6 +2633,8 @@ export type Database = {
           id?: string
           make_day_before?: boolean
           not_for?: string[]
+          inventory_item_id?: string | null
+          servings_each?: number | null
           picked_by_planner?: boolean
           plan_id: string
           protein_g?: number
@@ -2649,6 +2653,8 @@ export type Database = {
           id?: string
           make_day_before?: boolean
           not_for?: string[]
+          inventory_item_id?: string | null
+          servings_each?: number | null
           picked_by_planner?: boolean
           plan_id?: string
           protein_g?: number

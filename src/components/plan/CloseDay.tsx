@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
+import { useSlotSides } from '../../hooks/useSlotSides'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
 import { CLOSE_DAY_GROUPS, closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
@@ -45,6 +46,14 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   const householdId = membership?.household_id
   const { data: inventory = [] } = useInventoryItems()
   const { data: swaps = [] } = useIngredientSwaps(planId)
+  const { data: slotSides = [] } = useSlotSides(planId)
+  // Food from the house added to the day's meals, by the slot it goes with
+  const sides = useMemo(() => slotSides.flatMap(side => {
+    const slot = daySlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
+    return slot && side.inventory_item_id && side.servings_each
+      ? [{ slotId: slot.id, inventoryItemId: side.inventory_item_id, servingsEach: Number(side.servings_each), notForCount: side.not_for?.length ?? 0 }]
+      : []
+  }), [slotSides, daySlots])
   const [open, setOpen] = useState(false)
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [saving, setSaving] = useState(false)
@@ -154,6 +163,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       cookedRecipeIds: new Set(cookedRecipeIds),
       recipeServings: new Map(recipeServings.map(recipe => [recipe.id, recipe.servings])),
       alreadyTaken,
+      sides,
     })
     // Then what was added by hand, when the list does not have it yet
     const byHand = alsoUsedIds
@@ -163,7 +173,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
         return item ? [{ key: `${itemId}|${CLOSE_DAY_GROUPS.alsoUsed}`, group: CLOSE_DAY_GROUPS.alsoUsed as string, itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides])
 
   const stock = useMemo(
     () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),

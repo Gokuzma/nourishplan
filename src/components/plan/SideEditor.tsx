@@ -291,6 +291,8 @@ function FoodFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         protein_g: Math.round(chosen.protein * count * 10) / 10,
         carbs_g: Math.round(chosen.carbs * count * 10) / 10,
         fat_g: Math.round(chosen.fat * count * 10) / 10,
+        // From the house: Close the day takes it out of the inventory
+        ...(chosen.key.startsWith('stock:') ? { inventoryItemId: chosen.key.slice('stock:'.length), servingsEach: count } : {}),
       })
       onDone()
     } catch {

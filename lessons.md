@@ -898,3 +898,13 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) Suggest alternatives must not offer recipes needing shopping after an Only-what-we-have plan, "a toggle", and "available even if you don't have the use only what we have".
 **Rule:** The switch is always shown. It checks the recipes of the slot against the inventory now, with the planner's own `buildStock` / `shortOf` (each recipe alone, scale 1, leftovers and ready meals excluded) and the always-on-hand basics. It starts ticked only when the week's latest run had `onlyWhatWeHave`. recipe_ingredients is read with `.range` pages because a read stops at 1000 rows.
 **Applies to:** `src/components/plan/SwapSuggestions.tsx`.
+
+### L-139: A side picked from the house's food comes off stock at Close the day
+**Ask:** (2026-12-13.) "Link sides to stock", "I'm trying to have the shoestring fries be done with this meal", "we're using up the nuggets".
+**Rule:** slot_sides keeps `inventory_item_id` and `servings_each` (migration 141) when picked from "A food we have". `closeDayLines` lists it ticked under Snacks and ready meals, servings each times the people eating minus `not_for`. For sides and logged ready meals, when less than a serving would be left, all of it is taken (`allIfScrapLeft`).
+**Applies to:** `src/utils/closeDay.ts`, `src/components/plan/CloseDay.tsx`, `src/components/plan/SideEditor.tsx`, `src/hooks/useSlotSides.ts`.
+
+### L-140: The database went unhealthy after a heavy day; a restart through the Management API cleared it
+**Ask:** (2026-12-13.) "things don't look good."
+**Rule:** When every query times out, check `GET /v1/projects/{ref}/health?services=db&services=rest&services=auth` before chasing app bugs. Status page fine + db unhealthy = our instance. A restart (`POST /v1/projects/{ref}/restart`, with the user's OK) took about 5 minutes to bring db, rest and auth back.
+**Applies to:** operations.

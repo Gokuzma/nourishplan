@@ -26,6 +26,30 @@ const ingredient = (recipe_id: string, name: string, quantity_grams: number, ove
 const base = { eatersBySlotId: new Map<string, number>(), cookScaleBySlotId: new Map<string, number>(), ingredients: [], logs: [], cookedRecipeIds: new Set<string>() }
 
 describe('closeDayLines', () => {
+  it('takes out food from the house added to a meal, for each person having it', () => {
+    const inventory = [item('nuggets', 'Chicken Nuggets', 1, 'kg', { serving_grams: 100 }), item('fries', 'Shoestring Fries', 0.3, 'kg', { serving_grams: 85 })]
+    const lines = closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Chicken Nuggets', 'nuggets')],
+      eatersBySlotId: new Map([['s1', 3]]),
+      inventory,
+      sides: [{ slotId: 's1', inventoryItemId: 'fries', servingsEach: 1, notForCount: 1 }],
+    })
+    const fries = lines.find(line => line.itemId === 'fries')
+    expect(fries).toMatchObject({ amount: 0.17, ticked: true, why: ['Dinner, with Chicken Nuggets: 2 servings'] })
+  })
+
+  it('takes all of it when less than a serving would be left', () => {
+    const lines = closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Chicken Nuggets', 'nuggets')],
+      eatersBySlotId: new Map([['s1', 3]]),
+      inventory: [item('nuggets', 'Chicken Nuggets', 1, 'kg', { serving_grams: 100 }), item('fries', 'Shoestring Fries', 0.3, 'kg', { serving_grams: 85 })],
+      sides: [{ slotId: 's1', inventoryItemId: 'fries', servingsEach: 1, notForCount: 0 }],
+    })
+    expect(lines.find(line => line.itemId === 'fries')).toMatchObject({ amount: 0.3, ticked: true })
+  })
+
   it('takes what was logged of a planned ready meal, and lists one nobody logged unticked', () => {
     const inventory = [item('kd', 'Kraft Dinner', 1400, 'g', { serving_grams: 85 }), item('waffles', 'Eggo Waffles', 50, 'units', { servings_per_unit: 0.5 })]
     const lines = closeDayLines({

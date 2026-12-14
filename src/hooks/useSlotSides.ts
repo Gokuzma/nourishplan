@@ -20,6 +20,10 @@ export interface SlotSide {
   make_day_before?: boolean
   /** The people eating the meal who do not have this (member user or profile ids). */
   not_for?: string[]
+  /** The inventory item it is, when picked from the house's food: Close the day takes it out. */
+  inventory_item_id?: string | null
+  /** Servings each person has of that item. */
+  servings_each?: number | null
 }
 
 /**
@@ -36,7 +40,7 @@ export function useSlotSides(planId: string | undefined) {
     queryFn: async (): Promise<SlotSide[]> => {
       const { data, error } = await supabase
         .from('slot_sides')
-        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id, make_day_before, not_for')
+        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id, make_day_before, not_for, inventory_item_id, servings_each')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
@@ -63,6 +67,9 @@ export function useAddSlotSide() {
       carbs_g: number
       fat_g: number
       recipeId?: string
+      /** Picked from the house's food: the item, and servings each person has. */
+      inventoryItemId?: string
+      servingsEach?: number
     }) => {
       const { error } = await supabase.from('slot_sides').insert({
         household_id: householdId!,
@@ -75,6 +82,8 @@ export function useAddSlotSide() {
         carbs_g: params.carbs_g,
         fat_g: params.fat_g,
         recipe_id: params.recipeId ?? null,
+        inventory_item_id: params.inventoryItemId ?? null,
+        servings_each: params.inventoryItemId ? params.servingsEach ?? null : null,
         created_by: session!.user.id,
       })
       if (error) throw error
