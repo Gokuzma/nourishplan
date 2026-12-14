@@ -81,11 +81,24 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
   }, [slots, mealId, slotId, emptySlot])
   // A meal from the house (a snack, a ready meal) has its values a serving on its one item
   const currentHouseItem = target?.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
+  const { data: inventory } = useInventoryItems()
+  // A serving of something in the house: its label's values, or for a leftover pack, a serving
+  // of the recipe it was cooked from
+  const houseValues = useMemo(() => {
+    const byId = new Map<string, { calories: number; protein: number; fat: number; carbs: number }>()
+    for (const item of inventory ?? []) {
+      const calories = Number(item.serving_calories)
+      if (calories > 0) byId.set(item.id, { calories, protein: Number(item.serving_protein_g ?? 0), fat: Number(item.serving_fat_g ?? 0), carbs: Number(item.serving_carbs_g ?? 0) })
+      else if (item.leftover_from_recipe_id && macrosById?.get(item.leftover_from_recipe_id)) byId.set(item.id, macrosById.get(item.leftover_from_recipe_id)!)
+    }
+    return byId
+  }, [inventory, macrosById])
   const currentMacros = useMemo(
-    () => currentHouseItem && currentHouseItem.calories_per_100g > 0
-      ? { calories: currentHouseItem.calories_per_100g, protein: currentHouseItem.protein_per_100g, fat: currentHouseItem.fat_per_100g, carbs: currentHouseItem.carbs_per_100g }
-      : undefined,
-    [currentHouseItem],
+    () => !currentHouseItem ? undefined
+      : currentHouseItem.calories_per_100g > 0
+        ? { calories: currentHouseItem.calories_per_100g, protein: currentHouseItem.protein_per_100g, fat: currentHouseItem.fat_per_100g, carbs: currentHouseItem.carbs_per_100g }
+        : houseValues.get(currentHouseItem.item_id.replace('ready:', '')),
+    [currentHouseItem, houseValues],
   )
   // "Only what we have": keep to recipes the house covers now, each judged on
   // its own against the inventory and the always-on-hand basics, as the
@@ -94,7 +107,6 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
   const plannedOnlyWhatWeHave = !!(latestGeneration?.constraint_snapshot as { onlyWhatWeHave?: unknown } | null | undefined)?.onlyWhatWeHave
   const [onlyWhatWeHaveChoice, setOnlyWhatWeHave] = useState<boolean | null>(null)
   const keepToHouse = onlyWhatWeHaveChoice ?? plannedOnlyWhatWeHave
-  const { data: inventory } = useInventoryItems()
   const { data: basics } = useAlwaysOnHand()
   const slotRecipeIds = useMemo(() => {
     if (!keepToHouse || !target) return []
@@ -209,20 +221,28 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
     const anyonePregnant = targets.some(row => isCurrentlyPregnant(row, new Date()))
     const currentItemId = currentHouseItem?.item_id.replace('ready:', '')
     const reference = currentMacros ?? macrosById?.get(slotRecipeId(target) ?? '')
-    const distance = (calories: number | null, protein: number | null) => {
-      if (calories == null || !(calories > 0)) return Number.POSITIVE_INFINITY
+    const distance = (values: { calories: number; protein: number } | undefined) => {
+      if (!values || !(values.calories > 0)) return Number.POSITIVE_INFINITY
       if (!reference || !(reference.calories > 0)) return 0
-      return Math.abs(calories - reference.calories) / reference.calories + Math.abs((protein ?? 0) - reference.protein) / Math.max(reference.protein, 1)
+      return Math.abs(values.calories - reference.calories) / reference.calories + Math.abs(values.protein - reference.protein) / Math.max(reference.protein, 1)
     }
+    // A leftover pack suits what its recipe is for (protein balls are a snack)
+    const recipeOfItem = new Map((inventory ?? []).map(item => [item.id, item.leftover_from_recipe_id ?? null]))
+    const suits = (food: { id: string; kind: string; slots: string[] }) => {
+      const recipe = food.kind === 'leftover' ? recipes.find(candidate => candidate.id === recipeOfItem.get(food.id)) : undefined
+      return recipe && (recipe.meal_types ?? []).length > 0 ? (recipe.meal_types ?? []).includes(target.slot_name) : food.slots.includes(target.slot_name)
+    }
+    // For a snack, snacks come before a ready meal that could also be one
+    const later = (kind: string) => (target.slot_name === 'Snacks' && kind === 'ready meal' ? 1 : 0)
     return houseFoods(inventory as Parameters<typeof houseFoods>[0], new Date().toISOString().slice(0, 10))
-      .filter(food => food.id !== currentItemId && food.slots.includes(target.slot_name))
+      .filter(food => food.id !== currentItemId && suits(food))
       .filter(food => query.trim() === '' || matchesSearch(food.name, query))
       .filter(food => !containsBannedIngredient([food.name], banned) && !(anyonePregnant && isPregnancyUnsafe(food.name, [], pregnancyAllowedFor(targets, new Date()))))
-      .map(food => ({ food, d: distance(food.calories, food.protein) }))
-      .sort((a, b) => (a.d - b.d) || a.food.name.localeCompare(b.food.name))
+      .map(food => ({ food: { ...food, values: houseValues.get(food.id) }, d: distance(houseValues.get(food.id)) }))
+      .sort((a, b) => (later(a.food.kind) - later(b.food.kind)) || (a.d - b.d) || a.food.name.localeCompare(b.food.name))
       .slice(0, 3)
       .map(entry => entry.food)
-  }, [target, inventory, wontEat, targets, currentHouseItem, currentMacros, macrosById, query])
+  }, [target, inventory, wontEat, targets, currentHouseItem, currentMacros, macrosById, query, recipes, houseValues])
   const busy = assignSlot.isPending || mealForRecipe.isPending || assignHouseFood.isPending
 
   async function chooseHouseFood(inventoryItemId: string) {
@@ -334,8 +354,8 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
             >
               <span className="block">{food.name}</span>
               <span className="block text-xs text-text/50">
-                {food.calories != null && food.calories > 0
-                  ? `${Math.round(food.calories)} kcal${food.protein != null ? ` · P ${Math.round(food.protein)}g` : ''} a serving`
+                {food.values
+                  ? `${Math.round(food.values.calories)} kcal · P ${Math.round(food.values.protein)}g a serving`
                   : 'No nutrition data'}
                 {` · ${food.kind === 'leftover' ? `leftover, ${food.left}` : food.left}`}
               </span>

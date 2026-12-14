@@ -938,3 +938,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "can we have suggest for snacks?"
 **Rule:** SwapSuggestions also lists up to three `houseFoods` that suit the slot, ranked by calories and protein against the current meal (a house item's values come from its `ready:` meal item), screened by name for won't-eat and pregnancy. Choosing one goes through `useAssignInventoryItem`. In PlanGrid, a Snacks slot gets the button when empty or leftovers too (`emptySlot` prop when there is no row). Any test rendering SwapSuggestions must mock `useAssignInventoryItem`.
 **Applies to:** `src/components/plan/SwapSuggestions.tsx`, `src/components/plan/PlanGrid.tsx`, `src/utils/swapCandidates.ts`.
+
+### L-147: A leftover pack's nutrition is its recipe's, a serving
+**Ask:** (2026-12-13.) Snack suggestions for Thursday's protein-ball pack matched nothing: the pack's meal item had 0 calories.
+**Rule:** Inventory leftovers have no `serving_calories`; use `macrosById.get(leftover_from_recipe_id)` for them. A leftover suits the slots its recipe's `meal_types` name. For a Snacks slot, ready meals come after snacks. A planned leftover pack still counts 0 calories in the day's totals (its meal item is written from `serving_*`), which is not fixed yet.
+**Applies to:** `src/components/plan/SwapSuggestions.tsx`, `supabase/functions/_shared/houseFood.ts` (`readyMealItemRow`).

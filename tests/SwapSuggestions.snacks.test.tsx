@@ -43,7 +43,9 @@ vi.mock('../src/hooks/useInventory', () => {
     row('peaches', 'Sliced Peaches', 100),
     row('yogurt', 'Yogurt Tubes', 90),
     row('bars', 'Granola Bars', 190),
-    row('pizza', 'Frozen Pizza', 800, { eat_as_is: false, is_ready_meal: true }),
+    row('pizza', 'Frozen Pizza', 120, { eat_as_is: false, is_ready_meal: true, ready_meal_slots: ['Snacks', 'Lunch'] }),
+    row('balls', 'Protein Balls', 0, { eat_as_is: false, is_leftover: true, serving_calories: null, leftover_from_recipe_id: 'r-balls' }),
+    row('stew', 'Beef Stew', 0, { eat_as_is: false, is_leftover: true, serving_calories: null, leftover_from_recipe_id: 'r-stew' }),
   ] }) }
 })
 vi.mock('../src/hooks/useAlwaysOnHand', () => ({ useAlwaysOnHand: () => ({ data: [] }) }))
@@ -73,8 +75,11 @@ describe('Suggest alternatives for a snack', () => {
     expect(house).toHaveTextContent('Granola Bars')
     expect(house).not.toHaveTextContent('Sliced Peaches')
     expect(house).not.toHaveTextContent('Frozen Pizza')
-    expect(house.textContent!.indexOf('Yogurt Tubes')).toBeLessThan(house.textContent!.indexOf('Granola Bars'))
-    expect(await screen.findByText('Protein Balls')).toBeInTheDocument()
+    expect(house).toHaveTextContent('Protein Balls110 kcal')
+    expect(house).not.toHaveTextContent('Beef Stew')
+    expect(house).not.toHaveTextContent('Frozen Pizza')
+    expect(house.textContent!.indexOf('Yogurt Tubes')).toBeLessThan(house.textContent!.indexOf('Protein Balls'))
+    expect((await screen.findAllByText('Protein Balls')).length).toBe(2)
     fireEvent.click(screen.getByText('Yogurt Tubes'))
     expect(assignHouse).toHaveBeenCalledWith(expect.objectContaining({ dayIndex: 1, slotName: 'Snacks', inventoryItemId: 'yogurt' }))
   })
