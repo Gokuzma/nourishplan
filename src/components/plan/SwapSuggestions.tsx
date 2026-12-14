@@ -152,10 +152,12 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, 
     // "Cheaper only" looks through every recipe that fits, not just the closest in nutrition
     () => {
       if (!target) return []
-      const from = keepToHouse ? recipes.filter(recipe => houseCoveredIds?.has(recipe.id)) : recipes
+      // Not the recipe a planned leftover pack was cooked from: that is the same food
+      const packRecipeId = currentHouseItem ? (inventory ?? []).find(item => item.id === currentHouseItem.item_id.replace('ready:', ''))?.leftover_from_recipe_id : null
+      const from = (keepToHouse ? recipes.filter(recipe => houseCoveredIds?.has(recipe.id)) : recipes).filter(recipe => recipe.id !== packRecipeId)
       return swapCandidates(from, macrosById, slots, target, query, cheaperOnly ? from.length : 15, currentMacros)
     },
-    [recipes, macrosById, slots, target, query, cheaperOnly, keepToHouse, houseCoveredIds, currentMacros],
+    [recipes, macrosById, slots, target, query, cheaperOnly, keepToHouse, houseCoveredIds, currentMacros, currentHouseItem, inventory],
   )
   const currentRecipeId = target ? slotRecipeId(target) : null
   const poolIds = [...pool.map(recipe => recipe.id), ...(currentRecipeId ? [currentRecipeId] : [])].sort()
