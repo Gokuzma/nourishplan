@@ -49,7 +49,7 @@
         pointer-events: none;
       }
       #splash-title {
-        color: #282220;
+        color: #5c6e54;
         font-size: 2.75rem;
         font-weight: 600;
         font-style: italic;
@@ -57,10 +57,20 @@
         letter-spacing: -0.03em;
         margin: 0;
       }
-      #splash-title .dot {
-        color: #7a8c70;
-        font-style: normal;
+      /* The N is the logo's N with the leaf, painted in the name's colour (as the Wordmark draws it) */
+      #splash-title .n {
+        display: inline-block;
+        height: 0.84em;
+        width: 0.91em;
+        background-color: currentColor;
+        -webkit-mask: url(/n-leaf-mark.png) 0 0 / 100% 100%;
+        mask: url(/n-leaf-mark.png) 0 0 / 100% 100%;
+        margin-right: -0.3em;
       }
+      /* Dark mode, put on by theme-init.js before the page paints */
+      html.dark #splash { background: #1b1b19; }
+      html.dark #splash-title { color: #a9bd9c; }
+      html.dark #splash-subtitle { color: #918b7e; }
       #splash-subtitle {
         color: #9c9490;
         font-size: 0.7rem;
@@ -75,7 +85,7 @@
   </head>
   <body>
     <div id="splash">
-      <p id="splash-title">Nourish<span class="dot">·</span>plan</p>
+      <p id="splash-title" aria-label="NourishPlan"><span class="n"></span>ourishplan</p>
       <p id="splash-subtitle">Meal planning for the household</p>
     </div>
     <div id="root"></div>
