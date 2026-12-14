@@ -27,7 +27,7 @@ describe('FoodSearchOverlay recents', () => {
     render(<FoodSearchOverlay mode="log" logDate="2026-12-13" memberId="u" memberType="user" onClose={() => {}} />)
     const list = screen.getByTestId('recent-foods')
     expect(list).toHaveTextContent('Banana')
-    expect(list).toHaveTextContent('1 × medium (118 g) · 105 kcal')
+    expect(list).toHaveTextContent('1 medium (118 g) · 105 kcal')
     expect(list).toHaveTextContent('Fries · McCain')
   })
 

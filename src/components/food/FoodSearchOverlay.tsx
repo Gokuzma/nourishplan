@@ -606,9 +606,12 @@ export function FoodSearchOverlay({
   // "1.5 servings (45 g) · 180 kcal": the amount logged last time
   const recentAmount = (row: FoodLog) => {
     const count = Math.round(row.servings_logged * 100) / 100
-    const unit = row.serving_unit?.trim() || (count === 1 ? 'serving' : 'servings')
-    const grams = row.serving_grams ? ` (${Math.round(row.serving_grams * row.servings_logged)} g)` : ''
-    return `${count} × ${unit}${grams} · ${Math.round(row.calories_per_serving * row.servings_logged)} kcal`
+    const unit = row.serving_unit?.trim() || 'serving'
+    // "15 g", not "15 × g (15 g)"; "2 servings"; "0.5 oz (14 g)"
+    const byWeight = /^(g|ml)$/i.test(unit)
+    const named = unit === 'serving' && count !== 1 ? 'servings' : unit
+    const grams = !byWeight && row.serving_grams ? ` (${Math.round(row.serving_grams * row.servings_logged)} g)` : ''
+    return `${count} ${named}${grams} · ${Math.round(row.calories_per_serving * row.servings_logged)} kcal`
   }
   const recentMatches = recentFoods.filter(row => !query || anyMatchesSearch([row.item_name, row.item_brand ?? null], query))
   const recentSection = mode === 'log' && recentMatches.length > 0 && (
