@@ -212,6 +212,13 @@ describe('PlanGrid meal picker: slots held by hand', () => {
     expect(screen.getByTestId('swap-suggestions')).toHaveTextContent('meal-chili|slot-lunch')
   })
 
+  it('suggests for an empty snack', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Snacks')[0])
+    fireEvent.click(screen.getByTestId('suggest-alternatives'))
+    expect(screen.getByTestId('swap-suggestions')).toBeInTheDocument()
+  })
+
   it('offers no alternatives for an empty meal', async () => {
     await renderGrid()
     fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])

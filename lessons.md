@@ -933,3 +933,8 @@ This runs inside the page, polls every 100ms, and resolves as soon as the elemen
 **Ask:** (2026-12-13.) "why can't i add the salsa verde ready meals?" It was a frozen pack saved with `is_leftover` true, and `houseFoods` left out every leftover.
 **Rule:** `houseFoods` (picker and plan chat) includes inventory leftovers as kind 'leftover', for Lunch and Dinner unless `ready_meal_slots` says otherwise. Close the day finds a planned or added item by its own id with `heldItem`, which keeps leftovers in; matching recipe ingredients by name (`itemFor` / `inStock`) still leaves leftovers out.
 **Applies to:** `supabase/functions/_shared/houseFood.ts`, `src/utils/closeDay.ts`, `src/components/plan/PlanGrid.tsx`.
+
+### L-146: Suggest alternatives works for snacks, with foods from the house
+**Ask:** (2026-12-13.) "can we have suggest for snacks?"
+**Rule:** SwapSuggestions also lists up to three `houseFoods` that suit the slot, ranked by calories and protein against the current meal (a house item's values come from its `ready:` meal item), screened by name for won't-eat and pregnancy. Choosing one goes through `useAssignInventoryItem`. In PlanGrid, a Snacks slot gets the button when empty or leftovers too (`emptySlot` prop when there is no row). Any test rendering SwapSuggestions must mock `useAssignInventoryItem`.
+**Applies to:** `src/components/plan/SwapSuggestions.tsx`, `src/components/plan/PlanGrid.tsx`, `src/utils/swapCandidates.ts`.

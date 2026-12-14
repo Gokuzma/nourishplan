@@ -53,10 +53,12 @@ export function swapCandidates(
   target: SwapSlot,
   query = '',
   limit = 3,
+  /** What the current meal has a serving when it is not a recipe (a snack from the house). */
+  currentMacros?: MacroSummary,
 ): SwapRecipe[] {
   const planned = new Set(slots.map(slot => slotRecipeId(slot)).filter((id): id is string => !!id))
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  const current = macrosById?.get(slotRecipeId(target) ?? '')
+  const current = macrosById?.get(slotRecipeId(target) ?? '') ?? currentMacros
   const distance = (recipe: SwapRecipe): number => {
     const macros = macrosById?.get(recipe.id)
     if (!macros || !(macros.calories > 0)) return Number.POSITIVE_INFINITY

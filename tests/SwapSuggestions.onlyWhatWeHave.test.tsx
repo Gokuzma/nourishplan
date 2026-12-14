@@ -44,6 +44,7 @@ vi.mock('../src/hooks/useInventory', () => ({
     ],
   }),
 }))
+vi.mock('../src/hooks/useAssignInventoryItem', () => ({ useAssignInventoryItem: () => ({ mutateAsync: vi.fn(), isPending: false }) }))
 vi.mock('../src/hooks/useAlwaysOnHand', () => ({ useAlwaysOnHand: () => ({ data: [] }) }))
 vi.mock('../src/lib/supabase', () => {
   const rows = (table: string) => (table === 'recipe_ingredients' ? INGREDIENTS : [])

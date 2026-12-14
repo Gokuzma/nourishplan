@@ -210,7 +210,7 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
                   >
                     <span className="block">Suggest alternatives</span>
                     <span className="block text-xs text-text/50 mt-0.5">
-                      A few recipes close to {alternatives.mealName} in calories and protein, that everyone can eat.
+                      A few recipes and foods from the house close to {alternatives.mealName} in calories and protein, that everyone can eat.
                     </span>
                   </button>
                   {showAlternatives && <div className="px-3 pb-2" data-testid="alternatives-list">{alternatives.content}</div>}
@@ -689,6 +689,10 @@ export function PlanGrid({
   // Changing a planned (not leftover) meal: the picker can suggest close alternatives
   const pickerAlternativeSlot = pickerState?.isSwap
     ? slots.find(slot => slot.day_index === pickerState.dayIndex && slot.slot_name === pickerState.slotName && slot.meal_id && slot.leftover_of_day == null)
+    : undefined
+  // A snack can be suggested anywhere: empty, or eating an earlier snack's leftovers
+  const pickerSnackSlot = pickerState && pickerState.slotName === 'Snacks' && !pickerAlternativeSlot
+    ? slots.find(slot => slot.day_index === pickerState.dayIndex && slot.slot_name === 'Snacks') ?? null
     : undefined
 
   function openPicker(dayIndex: number, slotName: string, isSwap: boolean) {
@@ -1429,6 +1433,17 @@ export function PlanGrid({
                 weekStart={weekStart}
                 mealId={pickerAlternativeSlot.meal_id}
                 slotId={pickerAlternativeSlot.id}
+                onDone={() => setPickerState(null)}
+              />
+            ),
+          } : pickerState.slotName === 'Snacks' && pickerSnackSlot !== undefined ? {
+            mealName: pickerSnackSlot?.meals?.name ?? 'a snack',
+            content: (
+              <SwapSuggestions
+                planId={planId}
+                weekStart={weekStart}
+                slotId={pickerSnackSlot?.id}
+                emptySlot={pickerSnackSlot ? undefined : { dayIndex: pickerState.dayIndex, slotName: 'Snacks' }}
                 onDone={() => setPickerState(null)}
               />
             ),

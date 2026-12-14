@@ -17,14 +17,20 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useAlwaysOnHand } from '../../hooks/useAlwaysOnHand'
 import { swapCandidates, swapTargetFor } from '../../utils/swapCandidates'
 import { useLatestGeneration } from '../../hooks/usePlanGeneration'
+import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
+import { houseFoods } from '../../../supabase/functions/_shared/houseFood'
+import { matchesSearch } from '../../utils/search'
+import type { SlotWithMeal } from '../../hooks/useMealPlan'
 
 interface SwapSuggestionsProps {
   planId: string
   weekStart: string
-  /** The repeated meal (meal id, as the repeat warning carries it). */
-  mealId: string
+  /** The repeated meal (meal id, as the repeat warning carries it); none for an empty slot. */
+  mealId?: string | null
   /** Replace the meal in this slot, instead of the meal's last unpinned appearance. */
   slotId?: string
+  /** An empty slot with no row yet: where a suggestion goes. */
+  emptySlot?: { dayIndex: number; slotName: string }
   /** Called once a replacement has been saved. */
   onDone?: () => void
 }
@@ -40,7 +46,7 @@ interface SwapSuggestionsProps {
  * and none that is unsafe in pregnancy while someone is pregnant. Nothing is
  * offered until the ingredients needed for that check have loaded.
  */
-export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: SwapSuggestionsProps) {
+export function SwapSuggestions({ planId, weekStart, mealId, slotId, emptySlot, onDone }: SwapSuggestionsProps) {
   const { data: slots = [] } = useMealPlanSlots(planId)
   const { data: recipes = [] } = useRecipes()
   const { data: macrosById } = useRecipeMacros()
@@ -65,9 +71,21 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
     enabled: !!householdId,
   })
 
-  const target = useMemo(
-    () => (slotId ? slots.find(slot => slot.id === slotId) ?? null : swapTargetFor(slots, mealId)),
-    [slots, mealId, slotId],
+  const target = useMemo((): SlotWithMeal | null => {
+    if (slotId) return slots.find(slot => slot.id === slotId) ?? null
+    if (mealId) return swapTargetFor(slots, mealId)
+    if (!emptySlot) return null
+    // An empty slot: the row there, or one standing for it
+    return slots.find(slot => slot.day_index === emptySlot.dayIndex && slot.slot_name === emptySlot.slotName)
+      ?? ({ id: '', day_index: emptySlot.dayIndex, slot_name: emptySlot.slotName, meal_id: null, is_locked: false, fill_source: null, leftover_of_day: null, meals: null } as unknown as SlotWithMeal)
+  }, [slots, mealId, slotId, emptySlot])
+  // A meal from the house (a snack, a ready meal) has its values a serving on its one item
+  const currentHouseItem = target?.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
+  const currentMacros = useMemo(
+    () => currentHouseItem && currentHouseItem.calories_per_100g > 0
+      ? { calories: currentHouseItem.calories_per_100g, protein: currentHouseItem.protein_per_100g, fat: currentHouseItem.fat_per_100g, carbs: currentHouseItem.carbs_per_100g }
+      : undefined,
+    [currentHouseItem],
   )
   // "Only what we have": keep to recipes the house covers now, each judged on
   // its own against the inventory and the always-on-hand basics, as the
@@ -123,9 +141,9 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
     () => {
       if (!target) return []
       const from = keepToHouse ? recipes.filter(recipe => houseCoveredIds?.has(recipe.id)) : recipes
-      return swapCandidates(from, macrosById, slots, target, query, cheaperOnly ? from.length : 15)
+      return swapCandidates(from, macrosById, slots, target, query, cheaperOnly ? from.length : 15, currentMacros)
     },
-    [recipes, macrosById, slots, target, query, cheaperOnly, keepToHouse, houseCoveredIds],
+    [recipes, macrosById, slots, target, query, cheaperOnly, keepToHouse, houseCoveredIds, currentMacros],
   )
   const currentRecipeId = target ? slotRecipeId(target) : null
   const poolIds = [...pool.map(recipe => recipe.id), ...(currentRecipeId ? [currentRecipeId] : [])].sort()
@@ -182,7 +200,49 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
       .sort((a, b) => costOf(a.id) - costOf(b.id))
       .slice(0, 3)
   }, [pool, ingredientsByRecipe, wontEat, targets, cheaperOnly, currentCost, costPerServing])
-  const busy = assignSlot.isPending || mealForRecipe.isPending
+  // From the house: snacks or ready meals that suit the slot, closest in calories and protein,
+  // screened by name for what someone will not or cannot eat. Nothing to buy
+  const assignHouseFood = useAssignInventoryItem(weekStart)
+  const houseOptions = useMemo(() => {
+    if (!target || !inventory || !wontEat || !targets) return []
+    const banned = wontEat.map(entry => entry.food_name)
+    const anyonePregnant = targets.some(row => isCurrentlyPregnant(row, new Date()))
+    const currentItemId = currentHouseItem?.item_id.replace('ready:', '')
+    const reference = currentMacros ?? macrosById?.get(slotRecipeId(target) ?? '')
+    const distance = (calories: number | null, protein: number | null) => {
+      if (calories == null || !(calories > 0)) return Number.POSITIVE_INFINITY
+      if (!reference || !(reference.calories > 0)) return 0
+      return Math.abs(calories - reference.calories) / reference.calories + Math.abs((protein ?? 0) - reference.protein) / Math.max(reference.protein, 1)
+    }
+    return houseFoods(inventory as Parameters<typeof houseFoods>[0], new Date().toISOString().slice(0, 10))
+      .filter(food => food.id !== currentItemId && food.slots.includes(target.slot_name))
+      .filter(food => query.trim() === '' || matchesSearch(food.name, query))
+      .filter(food => !containsBannedIngredient([food.name], banned) && !(anyonePregnant && isPregnancyUnsafe(food.name, [], pregnancyAllowedFor(targets, new Date()))))
+      .map(food => ({ food, d: distance(food.calories, food.protein) }))
+      .sort((a, b) => (a.d - b.d) || a.food.name.localeCompare(b.food.name))
+      .slice(0, 3)
+      .map(entry => entry.food)
+  }, [target, inventory, wontEat, targets, currentHouseItem, currentMacros, macrosById, query])
+  const busy = assignSlot.isPending || mealForRecipe.isPending || assignHouseFood.isPending
+
+  async function chooseHouseFood(inventoryItemId: string) {
+    if (!target) return
+    setFailed(false)
+    try {
+      const slotOrder = DEFAULT_SLOTS.indexOf(target.slot_name as typeof DEFAULT_SLOTS[number])
+      await assignHouseFood.mutateAsync({
+        planId,
+        dayIndex: target.day_index,
+        slotName: target.slot_name,
+        slotOrder: slotOrder >= 0 ? slotOrder : DEFAULT_SLOTS.length,
+        inventoryItemId,
+        isOverride: true,
+      })
+      onDone?.()
+    } catch {
+      setFailed(true)
+    }
+  }
 
   if (!target) {
     return (
@@ -215,7 +275,7 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
   return (
     <div className="mt-2 flex flex-col gap-1.5" data-testid="swap-suggestions">
       <p className="text-xs text-text/60 font-sans">
-        Replace it on {slotLabel(weekStart, target.day_index, target.slot_name)} with:
+        {target.meal_id ? 'Replace it on' : 'For'} {slotLabel(weekStart, target.day_index, target.slot_name)}{target.meal_id ? ' with' : ''}:
       </p>
       <label className="flex items-center gap-2 text-xs text-text/70 font-sans cursor-pointer">
         <input type="checkbox" checked={cheaperOnly} onChange={e => setCheaperOnly(e.target.checked)} />
@@ -260,6 +320,28 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
             </button>
           )
         })
+      )}
+      {houseOptions.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-testid="swap-house-foods">
+          <p className="text-xs text-text/60 font-sans">From the house, nothing to buy:</p>
+          {houseOptions.map(food => (
+            <button
+              key={food.id}
+              type="button"
+              disabled={busy}
+              onClick={() => chooseHouseFood(food.id)}
+              className="w-full text-left px-3 py-2 rounded-lg border border-accent/30 bg-surface hover:bg-primary/5 text-sm text-text font-sans transition-colors disabled:opacity-60"
+            >
+              <span className="block">{food.name}</span>
+              <span className="block text-xs text-text/50">
+                {food.calories != null && food.calories > 0
+                  ? `${Math.round(food.calories)} kcal${food.protein != null ? ` · P ${Math.round(food.protein)}g` : ''} a serving`
+                  : 'No nutrition data'}
+                {` · ${food.kind === 'leftover' ? `leftover, ${food.left}` : food.left}`}
+              </span>
+            </button>
+          ))}
+        </div>
       )}
       <input
         type="text"
