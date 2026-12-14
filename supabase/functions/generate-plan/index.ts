@@ -1274,9 +1274,12 @@ serve(async (req) => {
           ingredients: pricedIngredientsByRecipeId.get(r.id) ?? [],
           scale: recipeScale(r.id, servingsToCook(rosterIds, 0, provisionalWeek)),
         }], stockForCandidates).length === 0;
+      // Kept for every plan: "Suggest alternatives" can then keep to what the
+      // house covers on any week, not only one planned with this setting.
+      const houseCoveredIds = new Set(allRecipesEnriched.filter(coveredByHouse).map((r) => r.id));
       const recipeEnriched: EnrichedRecipe[] = onlyWhatWeHave
         ? allRecipesEnriched.filter((r) =>
-          coveredByHouse(r) || leftoverNames.some((ln) => ln.toLowerCase().includes(r.name.toLowerCase()))
+          houseCoveredIds.has(r.id) || leftoverNames.some((ln) => ln.toLowerCase().includes(r.name.toLowerCase()))
         )
         : allRecipesEnriched;
       if (onlyWhatWeHave) console.log(`[generate-plan] only what we have: ${recipeEnriched.length} of ${allRecipesEnriched.length} recipes covered by the house`);
@@ -2919,6 +2922,7 @@ serve(async (req) => {
         _debug_upsertError: upsertError,
         _debug_bestSlots: bestResult.slots.length,
         _debug_mealIds: Object.keys(mealIdByRecipeId).length,
+        houseCoveredIds: [...houseCoveredIds],
         droppedAssignments,
         skippedSlots,
         reusedFills,
@@ -2927,7 +2931,7 @@ serve(async (req) => {
         suggestedSwaps: houseSwaps.suggested.slice(0, 30).map((swap) => ({ from: swap.from, to: swap.to.slice(0, 3), recipeIds: swap.recipeIds, recipes: recipeNames(swap.recipeIds) })),
         basicsUsed: basicsUsed.map((basic) => ({ name: basic.name, recipes: recipeNames(basic.recipeIds) })),
         ...(onlyWhatWeHave
-          ? { onlyWhatWeHave: { covered: recipeEnriched.length, coveredIds: recipeEnriched.map((r) => r.id), of: allRecipesEnriched.length, swaps: stockSwapCount, emptied: stockEmptied } }
+          ? { onlyWhatWeHave: { covered: recipeEnriched.length, of: allRecipesEnriched.length, swaps: stockSwapCount, emptied: stockEmptied } }
           : {}),
         ...(pregnancyActive
           ? {

@@ -46,14 +46,18 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
   const mealForRecipe = useGetOrCreateMealForRecipe()
   const [query, setQuery] = useState('')
   const [cheaperOnly, setCheaperOnly] = useState(false)
-  // A week planned on "Only what we have" keeps to the recipes the house
-  // covered then, unless the switch is turned off.
+  // "Only what we have": keep to the recipes the house covered when the week
+  // was planned (the planner records them). Ticked to start with on a week
+  // planned with that setting.
   const { data: latestGeneration } = useLatestGeneration(planId)
-  const houseCoveredIds = useMemo(() => {
-    const only = (latestGeneration?.constraint_snapshot as { onlyWhatWeHave?: { coveredIds?: string[] } } | null | undefined)?.onlyWhatWeHave
-    return Array.isArray(only?.coveredIds) ? new Set(only.coveredIds) : null
-  }, [latestGeneration])
-  const [onlyWhatWeHave, setOnlyWhatWeHave] = useState(true)
+  const snapshot = latestGeneration?.constraint_snapshot as { houseCoveredIds?: string[]; onlyWhatWeHave?: unknown } | null | undefined
+  const houseCoveredIds = useMemo(
+    () => (Array.isArray(snapshot?.houseCoveredIds) ? new Set(snapshot.houseCoveredIds) : null),
+    [snapshot],
+  )
+  const plannedOnlyWhatWeHave = !!snapshot?.onlyWhatWeHave
+  const [onlyWhatWeHaveChoice, setOnlyWhatWeHave] = useState<boolean | null>(null)
+  const onlyWhatWeHave = onlyWhatWeHaveChoice ?? plannedOnlyWhatWeHave
   const keepToHouse = !!houseCoveredIds && onlyWhatWeHave
   const { data: foodPrices } = useFoodPrices()
   const { data: referencePrices } = useReferencePrices()
@@ -181,13 +185,19 @@ export function SwapSuggestions({ planId, weekStart, mealId, slotId, onDone }: S
         Cheaper only
         {currentCost != null && currentCost > 0 && <span className="text-text/50">(this meal: about {formatCost(currentCost)} a serving)</span>}
       </label>
-      {houseCoveredIds && (
-        <label className="flex items-center gap-2 text-xs text-text/70 font-sans cursor-pointer">
-          <input type="checkbox" checked={onlyWhatWeHave} onChange={e => setOnlyWhatWeHave(e.target.checked)} data-testid="swap-only-what-we-have" />
-          Only what we have
-          <span className="text-text/50">(nothing to buy, as the week was planned)</span>
-        </label>
-      )}
+      <label className={`flex items-center gap-2 text-xs font-sans ${houseCoveredIds ? 'text-text/70 cursor-pointer' : 'text-text/40'}`}>
+        <input
+          type="checkbox"
+          checked={keepToHouse}
+          disabled={!houseCoveredIds}
+          onChange={e => setOnlyWhatWeHave(e.target.checked)}
+          data-testid="swap-only-what-we-have"
+        />
+        Only what we have
+        <span className="text-text/50">
+          {houseCoveredIds ? '(nothing to buy)' : '(generate this week again to use this)'}
+        </span>
+      </label>
       {screening ? (
         <p className="text-xs text-text/60 font-sans">Checking recipes against your household's restrictions…</p>
       ) : candidates.length === 0 ? (

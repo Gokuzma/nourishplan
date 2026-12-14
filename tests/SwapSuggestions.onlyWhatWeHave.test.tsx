@@ -49,9 +49,9 @@ async function renderIt() {
     React.createElement(SwapSuggestions, { planId: 'plan-1', weekStart: '2026-12-14', mealId: 'meal-ham', slotId: 'slot-1' })))
 }
 
-describe('Suggest alternatives on an Only-what-we-have week', () => {
-  it('keeps to recipes the house covered, with a switch to see the rest', async () => {
-    snapshot = { onlyWhatWeHave: { covered: 2, coveredIds: ['r-ham', 'r-soup'] } }
+describe('Suggest alternatives: Only what we have', () => {
+  it('starts ticked on a week planned with Only what we have, and can be unticked', async () => {
+    snapshot = { onlyWhatWeHave: { covered: 2 }, houseCoveredIds: ['r-ham', 'r-soup'] }
     await renderIt()
     expect(await screen.findByText('Chicken Soup')).toBeInTheDocument()
     expect(screen.queryByText('Turkey Wrap')).toBeNull()
@@ -59,10 +59,21 @@ describe('Suggest alternatives on an Only-what-we-have week', () => {
     expect(await screen.findByText('Turkey Wrap')).toBeInTheDocument()
   })
 
-  it('shows no switch on a week planned another way', async () => {
-    snapshot = { inventoryFocus: 1 }
+  it('is there, unticked, on a week planned another way', async () => {
+    snapshot = { inventoryFocus: 1, houseCoveredIds: ['r-ham', 'r-soup'] }
     await renderIt()
     expect(await screen.findByText('Turkey Wrap')).toBeInTheDocument()
-    expect(screen.queryByTestId('swap-only-what-we-have')).toBeNull()
+    const toggle = screen.getByTestId('swap-only-what-we-have') as HTMLInputElement
+    expect(toggle.checked).toBe(false)
+    fireEvent.click(toggle)
+    expect(await screen.findByText('Chicken Soup')).toBeInTheDocument()
+    expect(screen.queryByText('Turkey Wrap')).toBeNull()
+  })
+
+  it('is shown but cannot be used on a week planned before coverage was recorded', async () => {
+    snapshot = { inventoryFocus: 2 }
+    await renderIt()
+    expect(await screen.findByText('Turkey Wrap')).toBeInTheDocument()
+    expect((screen.getByTestId('swap-only-what-we-have') as HTMLInputElement).disabled).toBe(true)
   })
 })
