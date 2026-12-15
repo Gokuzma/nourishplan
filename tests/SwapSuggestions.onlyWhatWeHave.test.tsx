@@ -17,6 +17,7 @@ let snapshot: Record<string, unknown> | null = null
 
 vi.mock('../src/hooks/useMealPlan', () => ({
   useMealPlanSlots: () => ({ data: SLOTS }),
+  useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }))
 vi.mock('../src/hooks/useMeals', () => ({ useGetOrCreateMealForRecipe: () => ({ mutateAsync: vi.fn(), isPending: false }) }))

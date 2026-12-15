@@ -44,6 +44,7 @@ const SLOTS = [
 
 vi.mock('../src/hooks/useMealPlan', () => ({
   useMealPlanSlots: vi.fn(() => ({ data: SLOTS, isPending: false, isError: false })),
+  useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   useClearSlot: vi.fn(() => ({ mutate: clearSlotMock, mutateAsync: clearSlotMock })),
   useToggleLock: vi.fn(() => ({ mutate: vi.fn() })),

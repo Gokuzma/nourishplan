@@ -29,6 +29,7 @@ const invokeMock = vi.fn()
 
 vi.mock('../src/hooks/useMealPlan', () => ({
   useMealPlanSlots: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: vi.fn(() => ({ mutate: assignSlotMock, mutateAsync: assignSlotMock, isPending: false })),
   useClearSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn() })),
   useToggleLock: vi.fn(() => ({ mutate: vi.fn() })),

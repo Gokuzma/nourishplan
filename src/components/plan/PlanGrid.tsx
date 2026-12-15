@@ -11,7 +11,7 @@ import {
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { useMealPlanSlots, useAssignSlot, useClearSlot, useHoldSlot, useToggleLock, useLockWeek, type SlotHold } from '../../hooks/useMealPlan'
+import { useMealPlanSlots, useAssignSlot, useSwapSlots, useClearSlot, useHoldSlot, useToggleLock, useLockWeek, type SlotHold } from '../../hooks/useMealPlan'
 import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
@@ -368,6 +368,7 @@ export function PlanGrid({
   const pickerHouseFoods = useMemo(() => houseFoods(inventoryItems, todayString()), [inventoryItems])
   const navigate = useNavigate()
   const assignSlot = useAssignSlot()
+  const swapSlots = useSwapSlots()
   const assignInventoryItem = useAssignInventoryItem(weekStart)
   const clearSlot = useClearSlot()
   const holdSlot = useHoldSlot()
@@ -839,7 +840,7 @@ export function PlanGrid({
 
   function executeSwap() {
     if (!pendingDrop) return
-    const { sourceSlot, targetSlot, targetDayIndex, targetSlotName } = pendingDrop
+    const { sourceSlot, targetSlot } = pendingDrop
 
     // Optimistic update
     setPendingSlots(prev => {
@@ -852,27 +853,9 @@ export function PlanGrid({
     })
     setPendingDrop(null)
 
-    const targetOrder = DEFAULT_SLOTS.indexOf(targetSlotName as typeof DEFAULT_SLOTS[number])
-    const sourceOrder = DEFAULT_SLOTS.indexOf(sourceSlot.slot_name as typeof DEFAULT_SLOTS[number])
-
-    Promise.all([
-      assignSlot.mutateAsync({
-        planId,
-        dayIndex: targetDayIndex,
-        slotName: targetSlotName,
-        slotOrder: targetOrder >= 0 ? targetOrder : DEFAULT_SLOTS.length,
-        mealId: sourceSlot.meal_id!,
-        isOverride: false,
-      }),
-      assignSlot.mutateAsync({
-        planId,
-        dayIndex: sourceSlot.day_index,
-        slotName: sourceSlot.slot_name,
-        slotOrder: sourceOrder >= 0 ? sourceOrder : DEFAULT_SLOTS.length,
-        mealId: targetSlot.meal_id!,
-        isOverride: false,
-      }),
-    ]).finally(() => setPendingSlots(null))
+    // Each meal moves with its leftovers mark, servings, sides and lock
+    swapSlots.mutateAsync({ slotIdA: sourceSlot.id, slotIdB: targetSlot.id, planId })
+      .finally(() => setPendingSlots(null))
   }
 
   function executeReplace() {

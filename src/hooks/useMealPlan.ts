@@ -288,6 +288,26 @@ export function useAssignSlot() {
 }
 
 /**
+ * Swaps the meals of two slots of a plan. Each meal takes with it everything
+ * that belongs to it (leftovers marks, servings set by hand, freezer and extra
+ * portions, its sides, its lock); each slot keeps its place and who eats it.
+ */
+export function useSwapSlots() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ slotIdA, slotIdB }: { slotIdA: string; slotIdB: string; planId: string }): Promise<void> => {
+      const { error } = await supabase.rpc('swap_plan_slots' as never, { p_slot_a: slotIdA, p_slot_b: slotIdB } as never)
+      if (error) throw error
+    },
+    onSuccess: (_, { planId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
+    },
+  })
+}
+
+/**
  * Mutation to clear a slot (set meal_id = null). The slot is unlocked too: an
  * empty locked slot shows no lock to tap, and Generate Plan would skip it.
  */

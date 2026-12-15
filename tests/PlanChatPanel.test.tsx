@@ -31,6 +31,7 @@ vi.mock('../src/hooks/usePlanChat', () => ({
 }))
 
 vi.mock('../src/hooks/useMealPlan', () => ({
+  useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: vi.fn(() => ({ mutateAsync: assignSlotMock, isPending: false })),
 }))
 

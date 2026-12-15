@@ -71,6 +71,7 @@ vi.mock('../src/hooks/useSchedule', () => ({
 // dot branch lights up for every test where a schedule row exists.
 vi.mock('../src/hooks/useMealPlan', () => ({
   useMealPlanSlots: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   useClearSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn() })),
   useToggleLock: vi.fn(() => ({ mutate: vi.fn() })),
