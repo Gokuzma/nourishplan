@@ -54,6 +54,13 @@ export function RateMealsCard() {
     )
   }
 
+  // A meal not rated on its own day is asked about once more the next day
+  const hasYesterday = unratedMeals.some(meal => meal.eatenOn !== today)
+  const hasToday = unratedMeals.some(meal => meal.eatenOn === today)
+  const heading = hasYesterday
+    ? (hasToday ? "How were yesterday's and today's meals?" : "How were yesterday's meals?")
+    : "How were today's meals?"
+
   if (hidden) return null
   if (unratedMeals.length === 0 && savedIds.size === 0) return null
 
@@ -62,7 +69,7 @@ export function RateMealsCard() {
       className={`bg-secondary rounded-[--radius-card] border border-accent/30 p-4 transition-opacity duration-300 ${fadeOut ? 'opacity-0' : 'opacity-100'}`}
       onTransitionEnd={handleTransitionEnd}
     >
-      <h3 className="text-base font-semibold text-text mb-3">How were today's meals?</h3>
+      <h3 className="text-base font-semibold text-text mb-3">{heading}</h3>
       <div className="divide-y divide-secondary/50">
         {unratedMeals.map(meal => (
           <MealRatingRow
@@ -71,6 +78,7 @@ export function RateMealsCard() {
             recipeName={meal.recipeName}
             onRate={handleRate}
             saved={savedIds.has(meal.recipeId)}
+            dayLabel={hasYesterday && hasToday && meal.eatenOn !== today ? 'yesterday' : undefined}
           />
         ))}
       </div>

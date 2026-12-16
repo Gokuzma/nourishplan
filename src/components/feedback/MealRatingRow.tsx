@@ -10,6 +10,8 @@ interface MealRatingRowProps {
   recipeName: string
   onRate: (recipeId: string, rating: number, followUp?: RatingFollowUp) => void
   saved?: boolean
+  /** Shown after the name when the card mixes days ("yesterday"). */
+  dayLabel?: string
 }
 
 /** At or under this many stars, the row asks what could be better before saving. */
@@ -33,7 +35,7 @@ function StarIcon({ filled }: { filled: boolean }) {
   )
 }
 
-export function MealRatingRow({ recipeId, recipeName, onRate, saved }: MealRatingRowProps) {
+export function MealRatingRow({ recipeId, recipeName, onRate, saved, dayLabel }: MealRatingRowProps) {
   const [hoveredStar, setHoveredStar] = useState<number | null>(null)
   // A low rating picked and not yet saved: the follow-up is open
   const [picked, setPicked] = useState<number | null>(null)
@@ -57,7 +59,10 @@ export function MealRatingRow({ recipeId, recipeName, onRate, saved }: MealRatin
   return (
     <div className="py-2">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-text flex-1 mr-3">{recipeName}</span>
+        <span className="text-sm font-medium text-text flex-1 mr-3">
+          {recipeName}
+          {dayLabel && <span className="ml-2 text-xs font-normal text-text/60">{dayLabel}</span>}
+        </span>
         <div className="flex gap-1">
           {[1, 2, 3, 4, 5].map(n => {
             const isFilled = hoveredStar !== null ? n <= hoveredStar : picked !== null && n <= picked
