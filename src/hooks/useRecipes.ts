@@ -3,7 +3,6 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
-import { calcPerServingMacros, type IngredientMacroRow } from '../utils/recipeMacros'
 import type { Database } from '../types/database.gen'
 import type { MacroSummary, Recipe, RecipeIngredient, RecipeSummary } from '../types/database'
 
@@ -74,7 +73,9 @@ export function useRecipeInstructions(recipeIds: string[]) {
 
 /**
  * Returns per-serving macros for every recipe in the household, keyed by
- * recipe id, computed from the denormalized recipe_ingredients snapshots.
+ * recipe id. The database adds up the denormalized recipe_ingredients snapshots
+ * (migration 152, the same sum as calcPerServingMacros) and sends the totals
+ * only, not every ingredient of every recipe.
  */
 export function useRecipeMacros() {
   const { data: membership } = useHousehold()
@@ -83,15 +84,13 @@ export function useRecipeMacros() {
   return useQuery({
     queryKey: queryKeys.recipes.macros(householdId),
     queryFn: async (): Promise<Map<string, MacroSummary>> => {
-      const { data, error } = await supabase
-        .from('recipes')
-        .select('id, servings, recipe_ingredients(quantity_grams, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g)')
-        .eq('household_id', householdId!)
-        .is('deleted_at', null)
+      const { data, error } = await supabase.rpc('recipe_macros' as never, { p_household_id: householdId } as never)
 
       if (error) throw error
-      const rows = (data ?? []) as { id: string; servings: number; recipe_ingredients: IngredientMacroRow[] }[]
-      return new Map(rows.map((r) => [r.id, calcPerServingMacros(r.recipe_ingredients ?? [], r.servings)]))
+      const totals = (data ?? {}) as Record<string, [number, number, number, number]>
+      return new Map(
+        Object.entries(totals).map(([id, [calories, protein, fat, carbs]]) => [id, { calories, protein, fat, carbs }]),
+      )
     },
     enabled: !!householdId,
   })
