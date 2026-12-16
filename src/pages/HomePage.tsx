@@ -48,6 +48,7 @@ import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
 import { ManagedMembersLog } from '../components/log/ManagedMembersLog'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
+import { ChildReactionsCard } from '../components/feedback/ChildReactionsCard'
 import { Nameplate, StoryHead, SectionHead, Folio, Rule } from '../components/editorial'
 import type { FoodLog } from '../types/database'
 import type { SlotWithMeal } from '../hooks/useMealPlan'
@@ -1093,7 +1094,7 @@ export function HomePage() {
       <NewNotesFlag />
 
       {/* How was what was cooked today: asked of everyone, until they answer */}
-      {dayOffset === 0 && <div className="px-4 pt-3"><RateMealsCard /></div>}
+      {dayOffset === 0 && <div className="px-4 pt-3"><RateMealsCard /><ChildReactionsCard /></div>}
 
       {/* Date picker + member selector — controls row */}
       <div className="flex items-center justify-between gap-3 flex-wrap mt-4 mb-2 no-print">

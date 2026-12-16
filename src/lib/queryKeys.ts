@@ -96,6 +96,14 @@ export const queryKeys = {
     forMember: (householdId: string | undefined, memberId: string | undefined) =>
       ['ratings', householdId, memberId] as const,
   },
+  childReactions: {
+    /** Prefix of every key below, for invalidating them together. */
+    all: (householdId: string | undefined) => ['child-reactions', householdId] as const,
+    due: (householdId: string | undefined, today: string | undefined) =>
+      ['child-reactions', householdId, 'due', today] as const,
+    list: (householdId: string | undefined, recipeId?: string) =>
+      ['child-reactions', householdId, 'list', recipeId ?? 'all'] as const,
+  },
   restrictions: {
     forMember: (householdId: string | undefined, memberId: string | undefined) =>
       ['restrictions', householdId, memberId] as const,

@@ -4,6 +4,7 @@ import { useHousehold } from '../hooks/useHousehold'
 import { useHouseholdInsights, useTriggerAnalysis } from '../hooks/useAITags'
 import { RecipeAITagPill } from '../components/feedback/RecipeAITagPill'
 import { WeeklyTrends } from '../components/insights/WeeklyTrends'
+import { ChildReactionsSummary } from '../components/insights/ChildReactionsSummary'
 import { Nameplate, StoryHead, Rule } from '../components/editorial'
 import type { RecipeRating, AIRecipeTag } from '../types/database'
 
@@ -136,6 +137,8 @@ export function InsightsPage() {
           ))}
         </div>
       )}
+
+      <ChildReactionsSummary householdId={householdId} />
 
       <WeeklyTrends
         householdId={householdId}

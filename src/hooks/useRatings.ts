@@ -4,6 +4,59 @@ import { queryKeys } from '../lib/queryKeys'
 import { localToday } from '../utils/localDate'
 import { dayBefore, dueRatingDays, ratingSettles, type RatingCook, type RatingSlotDay } from '../utils/ratingDue'
 
+/**
+ * The recipes eaten today or yesterday that are due a "how was it" question,
+ * each with the day it was eaten (see dueRatingDays). Shared by the star ratings
+ * and the children's reactions.
+ */
+export async function fetchDueMeals(householdId: string, today: string): Promise<Map<string, string>> {
+  // Cooks of yesterday, today and the two days before yesterday: something made
+  // ahead is asked about on the day it is eaten, and a meal not rated on its day
+  // is asked about once more the next day
+  const yesterday = dayBefore(today)
+  const from = new Date(today + 'T00:00:00Z')
+  from.setUTCDate(from.getUTCDate() - 3)
+  const { data: spendLogs, error: spendError } = await supabase
+    .from('spend_logs')
+    .select('recipe_id, log_date, slot_ids' as 'recipe_id, log_date')
+    .eq('household_id', householdId)
+    .gte('log_date', from.toISOString().slice(0, 10))
+    .lte('log_date', today)
+    .eq('source', 'cook')
+    .not('recipe_id', 'is', null)
+
+  if (spendError) throw spendError
+  const cooks = (spendLogs ?? []) as unknown as RatingCook[]
+  if (cooks.length === 0) return new Map()
+
+  // The day each planned meal a cook was for falls on, and what has been logged yesterday and today
+  const slotIds = [...new Set(cooks.flatMap(cook => cook.slot_ids ?? []))]
+  const slotDay = new Map<string, RatingSlotDay>()
+  if (slotIds.length > 0) {
+    const { data: slots } = await supabase.from('meal_plan_slots').select('id, day_index, meal_id, meal_plans(week_start)').in('id', slotIds)
+    for (const slot of (slots ?? []) as unknown as { id: string; day_index: number; meal_id: string | null; meal_plans: { week_start: string } | null }[]) {
+      if (!slot.meal_plans) continue
+      const day = new Date(slot.meal_plans.week_start + 'T00:00:00Z')
+      day.setUTCDate(day.getUTCDate() + slot.day_index)
+      slotDay.set(slot.id, { date: day.toISOString().slice(0, 10), mealId: slot.meal_id })
+    }
+  }
+  const { data: recentLogs } = await supabase
+    .from('food_logs')
+    .select('meal_id, log_date')
+    .eq('household_id', householdId)
+    .in('log_date', [yesterday, today])
+    .not('meal_id', 'is', null)
+  const loggedMealIdsByDate = new Map<string, Set<string>>()
+  for (const log of (recentLogs ?? []) as { meal_id: string; log_date: string }[]) {
+    const ids = loggedMealIdsByDate.get(log.log_date) ?? new Set<string>()
+    ids.add(log.meal_id)
+    loggedMealIdsByDate.set(log.log_date, ids)
+  }
+
+  return dueRatingDays(cooks, slotDay, loggedMealIdsByDate, today)
+}
+
 export function useUnratedCookedMeals(
   householdId: string | undefined,
   userId: string | undefined,
@@ -12,51 +65,7 @@ export function useUnratedCookedMeals(
   return useQuery({
     queryKey: ['unrated-cooked', householdId, userId, today] as const,
     queryFn: async (): Promise<{ recipeId: string; recipeName: string; eatenOn: string }[]> => {
-      // Cooks of yesterday, today and the two days before yesterday: something made
-      // ahead is asked about on the day it is eaten, and a meal not rated on its day
-      // is asked about once more the next day
-      const yesterday = dayBefore(today!)
-      const from = new Date(today! + 'T00:00:00Z')
-      from.setUTCDate(from.getUTCDate() - 3)
-      const { data: spendLogs, error: spendError } = await supabase
-        .from('spend_logs')
-        .select('recipe_id, log_date, slot_ids' as 'recipe_id, log_date')
-        .eq('household_id', householdId!)
-        .gte('log_date', from.toISOString().slice(0, 10))
-        .lte('log_date', today!)
-        .eq('source', 'cook')
-        .not('recipe_id', 'is', null)
-
-      if (spendError) throw spendError
-      const cooks = (spendLogs ?? []) as unknown as RatingCook[]
-      if (cooks.length === 0) return []
-
-      // The day each planned meal a cook was for falls on, and what has been logged yesterday and today
-      const slotIds = [...new Set(cooks.flatMap(cook => cook.slot_ids ?? []))]
-      const slotDay = new Map<string, RatingSlotDay>()
-      if (slotIds.length > 0) {
-        const { data: slots } = await supabase.from('meal_plan_slots').select('id, day_index, meal_id, meal_plans(week_start)').in('id', slotIds)
-        for (const slot of (slots ?? []) as unknown as { id: string; day_index: number; meal_id: string | null; meal_plans: { week_start: string } | null }[]) {
-          if (!slot.meal_plans) continue
-          const day = new Date(slot.meal_plans.week_start + 'T00:00:00Z')
-          day.setUTCDate(day.getUTCDate() + slot.day_index)
-          slotDay.set(slot.id, { date: day.toISOString().slice(0, 10), mealId: slot.meal_id })
-        }
-      }
-      const { data: recentLogs } = await supabase
-        .from('food_logs')
-        .select('meal_id, log_date')
-        .eq('household_id', householdId!)
-        .in('log_date', [yesterday, today!])
-        .not('meal_id', 'is', null)
-      const loggedMealIdsByDate = new Map<string, Set<string>>()
-      for (const log of (recentLogs ?? []) as { meal_id: string; log_date: string }[]) {
-        const ids = loggedMealIdsByDate.get(log.log_date) ?? new Set<string>()
-        ids.add(log.meal_id)
-        loggedMealIdsByDate.set(log.log_date, ids)
-      }
-
-      const due = dueRatingDays(cooks, slotDay, loggedMealIdsByDate, today!)
+      const due = await fetchDueMeals(householdId!, today!)
       if (due.size === 0) return []
 
       const recipeIds = [...due.keys()]

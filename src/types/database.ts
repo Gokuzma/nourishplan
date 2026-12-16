@@ -411,6 +411,24 @@ export interface RecipeRating {
   created_at: string
 }
 
+/** How a child took to a meal (migration 153); 'skipped' = didn't have it that day. */
+export type ChildReaction = 'loved' | 'some' | 'refused' | 'skipped'
+
+/** One child's reaction to one recipe on one day. Kept apart from the star ratings: the planner never reads it. */
+export interface ChildMealReaction {
+  id: string
+  household_id: string
+  member_profile_id: string
+  recipe_id: string | null
+  recipe_name: string
+  eaten_on: string
+  reaction: ChildReaction
+  note: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface DietaryRestriction {
   id: string
   household_id: string

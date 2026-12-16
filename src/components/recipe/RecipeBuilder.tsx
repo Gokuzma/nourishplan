@@ -23,6 +23,7 @@ import { normaliseToCostPer100g, computeRecipeCostWithEstimates, formatCost } fr
 import { typicalCostPer100g } from '../../../supabase/functions/_shared/planBudget'
 import { RecipeSuggestions } from './RecipeSuggestions'
 import { MyRecipeRating } from './MyRecipeRating'
+import { ChildReactionsOnRecipe } from './ChildReactionsOnRecipe'
 import type { DeductionResult } from '../../hooks/useInventoryDeduct'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
 import { supabase } from '../../lib/supabase'
@@ -1084,6 +1085,12 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
           {recipe && (
             <div className="mt-4 no-print">
               <MyRecipeRating recipeId={recipe.id} recipeName={recipe.name} />
+            </div>
+          )}
+
+          {recipe && (
+            <div className="mt-3 no-print">
+              <ChildReactionsOnRecipe recipeId={recipe.id} recipeName={recipe.name} />
             </div>
           )}
 

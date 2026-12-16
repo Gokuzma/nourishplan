@@ -167,6 +167,71 @@ export type Database = {
           },
         ]
       }
+      child_meal_reactions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          eaten_on: string
+          household_id: string
+          id: string
+          member_profile_id: string
+          note: string | null
+          reaction: string
+          recipe_id: string | null
+          recipe_name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          eaten_on: string
+          household_id: string
+          id?: string
+          member_profile_id: string
+          note?: string | null
+          reaction: string
+          recipe_id?: string | null
+          recipe_name: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          eaten_on?: string
+          household_id?: string
+          id?: string
+          member_profile_id?: string
+          note?: string | null
+          reaction?: string
+          recipe_id?: string | null
+          recipe_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "child_meal_reactions_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "child_meal_reactions_member_profile_id_fkey"
+            columns: ["member_profile_id"]
+            isOneToOne: false
+            referencedRelation: "member_profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "child_meal_reactions_recipe_id_fkey"
+            columns: ["recipe_id"]
+            isOneToOne: false
+            referencedRelation: "recipes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_errors: {
         Row: {
           context: NonNullable<Json>
