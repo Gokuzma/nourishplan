@@ -4,10 +4,31 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import { calcPerServingMacros, type IngredientMacroRow } from '../utils/recipeMacros'
-import type { MacroSummary, Recipe, RecipeIngredient } from '../types/database'
+import type { Database } from '../types/database.gen'
+import type { MacroSummary, Recipe, RecipeIngredient, RecipeSummary } from '../types/database'
+
+type RecipeColumn = keyof Database['public']['Tables']['recipes']['Row']
 
 /**
- * Returns all non-deleted recipes for the current user's household, ordered by name.
+ * Every recipes column but `instructions`. The steps are about two thirds of the
+ * cookbook's size (roughly 650 kB of 950 kB), and the list is loaded on most
+ * pages, so they are left out here. A new recipes column must be added to this
+ * list (the line below it fails to compile when database.gen.ts has a column
+ * the list lacks).
+ */
+const RECIPE_LIST_COLUMNS = [
+  'id', 'household_id', 'created_by', 'name', 'servings', 'notes', 'description', 'source_url',
+  'meal_types', 'freezer_friendly', 'freezer_shelf_life_weeks', 'prep_ahead', 'prep_ahead_kind',
+  'cooked_grams_per_serving', 'needs_side', 'side_kind', 'tags', 'diet_override',
+  'deleted_at', 'created_at', 'updated_at',
+] as const satisfies readonly Exclude<RecipeColumn, 'instructions'>[]
+const everyColumnListed: Exclude<RecipeColumn, 'instructions'> extends (typeof RECIPE_LIST_COLUMNS)[number] ? true : never = true
+void everyColumnListed
+
+
+/**
+ * Returns all non-deleted recipes for the current user's household, ordered by
+ * name, without their steps (see RECIPE_LIST_COLUMNS).
  */
 export function useRecipes() {
   const { data: membership } = useHousehold()
@@ -15,18 +36,39 @@ export function useRecipes() {
 
   return useQuery({
     queryKey: queryKeys.recipes.list(householdId),
-    queryFn: async (): Promise<Recipe[]> => {
+    queryFn: async (): Promise<RecipeSummary[]> => {
       const { data, error } = await supabase
         .from('recipes')
-        .select('*')
+        .select(RECIPE_LIST_COLUMNS.join(', '))
         .eq('household_id', householdId!)
         .is('deleted_at', null)
         .order('name')
 
       if (error) throw error
-      return (data ?? []) as unknown as Recipe[]
+      return (data ?? []) as unknown as RecipeSummary[]
     },
     enabled: !!householdId,
+  })
+}
+
+/**
+ * The steps of a few recipes, by recipe id, as stored (parse with
+ * parseStepsSafely). For pages that need the steps of the recipes on screen,
+ * such as today's meals, without loading the whole cookbook's.
+ */
+export function useRecipeInstructions(recipeIds: string[]) {
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  const ids = [...new Set(recipeIds)].sort()
+
+  return useQuery({
+    queryKey: queryKeys.recipes.instructions(householdId, ids),
+    queryFn: async (): Promise<Record<string, unknown>> => {
+      const { data, error } = await supabase.from('recipes').select('id, instructions').in('id', ids)
+      if (error) throw error
+      return Object.fromEntries((data ?? []).map(row => [row.id, row.instructions]))
+    },
+    enabled: !!householdId && ids.length > 0,
   })
 }
 

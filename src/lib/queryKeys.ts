@@ -18,6 +18,9 @@ export const queryKeys = {
     ingredientLists: (householdId: string | undefined) => ['recipes', householdId, 'ingredient-lists'] as const,
     /** Meal ideas from plan runs not yet added or dismissed */
     ideas: (householdId: string | undefined) => ['recipes', householdId, 'ideas'] as const,
+    /** The steps of a few recipes (the cookbook list leaves steps out) */
+    instructions: (householdId: string | undefined, recipeIds: string[]) =>
+      ['recipes', householdId, 'instructions', recipeIds.join(',')] as const,
   },
   meals: {
     list: (householdId: string | undefined) => ['meals', householdId] as const,

@@ -7,7 +7,7 @@ import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useAddSlotSide, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
-import type { Recipe } from '../../types/database'
+import type { RecipeSummary } from '../../types/database'
 import { SideWho } from './SideWho'
 import { matchesSearch } from '../../utils/search'
 
@@ -152,10 +152,10 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
 
   const term = search.trim().toLowerCase()
   const named = (recipes ?? []).filter(recipe => matchesSearch(recipe.name, term))
-  const goesWithAMeal = (recipe: Recipe) => (recipe.meal_types ?? []).some(type => WITH_A_MEAL_TYPES.includes(type))
+  const goesWithAMeal = (recipe: RecipeSummary) => (recipe.meal_types ?? []).some(type => WITH_A_MEAL_TYPES.includes(type))
   const matches = [...named.filter(goesWithAMeal), ...named.filter(recipe => !goesWithAMeal(recipe))]
 
-  async function pick(recipe: Recipe) {
+  async function pick(recipe: RecipeSummary) {
     setError(null)
     try {
       // Nutrition not loaded yet is not zero nutrition: wait for it

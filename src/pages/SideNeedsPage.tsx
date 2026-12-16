@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useRecipes, useRecipeIngredientLists } from '../hooks/useRecipes'
 import { StoryHead, Rule } from '../components/editorial'
 import { suggestSideNeed } from '../utils/sideNeeds'
-import type { Recipe, SideNeed } from '../types/database'
+import type { RecipeSummary, SideNeed } from '../types/database'
 
 type Choice = SideNeed | 'skip'
 
@@ -18,7 +18,7 @@ const CHOICES: { value: Choice; label: string }[] = [
 ]
 
 // Mains: not a side, a dessert or an ingredient (a sauce, a dough)
-const isMain = (recipe: Recipe) => !(recipe.meal_types ?? []).some(type => type === 'Side' || type === 'Dessert' || type === 'Ingredient')
+const isMain = (recipe: RecipeSummary) => !(recipe.meal_types ?? []).some(type => type === 'Side' || type === 'Dessert' || type === 'Ingredient')
 
 /**
  * Which meals need a side. Each main not yet decided has a guess from its
@@ -56,7 +56,7 @@ export function SideNeedsPage() {
 
   // What a row shows: the household's pick on this screen, else what is
   // saved, else the guess
-  const choiceFor = (recipe: Recipe): Choice => choices[recipe.id] ?? recipe.needs_side ?? suggestions[recipe.id]?.need ?? 'skip'
+  const choiceFor = (recipe: RecipeSummary): Choice => choices[recipe.id] ?? recipe.needs_side ?? suggestions[recipe.id]?.need ?? 'skip'
   const toSave = shown.filter(recipe => {
     const choice = choiceFor(recipe)
     return choice !== 'skip' && choice !== recipe.needs_side

@@ -1,10 +1,10 @@
 import type { BatchPrepSession } from '../../hooks/useBatchPrepSummary'
-import type { Recipe } from '../../types/database'
+import type { RecipeSummary } from '../../types/database'
 import { FreezerBadge } from './FreezerBadge'
 
 interface BatchPrepSessionCardProps {
   session: BatchPrepSession
-  recipes: Recipe[]
+  recipes: RecipeSummary[]
   onCookThisSession: (sessionId: string) => void
   isDueSoon?: boolean
 }

@@ -57,7 +57,7 @@ import { useMicrosShown } from '../utils/microsPref'
 import { WaterLogger } from '../components/log/WaterLogger'
 import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
 import { useSlotSides } from '../hooks/useSlotSides'
-import { useRecipes } from '../hooks/useRecipes'
+import { useRecipes, useRecipeInstructions } from '../hooks/useRecipes'
 import { PlainExtraTitle } from '../components/plan/AlsoMaking'
 import { mealPerServing } from '../utils/planPortions'
 
@@ -435,6 +435,12 @@ export function HomePage() {
     enabled: !!householdId,
   })
   const { data: allRecipes = [] } = useRecipes()
+  // The cookbook list carries no steps; a long cook's start time needs those of the planned recipes
+  const plannedRecipeIds = useMemo(
+    () => aheadSlots.map(slot => slotRecipeId(slot)).filter((id): id is string => !!id),
+    [aheadSlots],
+  )
+  const { data: instructionsByRecipe } = useRecipeInstructions(plannedRecipeIds)
   // The date a recipe was cooked for the day shown: that day, or one of the two evenings
   // before when it is made ahead (the recipe says so, or the plan does for that meal or side)
   // A cook that names the planned meals it was for counts only for those; one that names none counts for any
@@ -551,7 +557,7 @@ export function HomePage() {
   const startLine = (slot: (typeof allSlots)[number]) => {
     const recipeId = slotRecipeId(slot)
     if (!recipeId || !isCookedSlot(slot) || slot.make_day_before || isCookedAlready(slot)) return null
-    const when = startBy(allRecipes.find(recipe => recipe.id === recipeId)?.instructions, slot.slot_name)
+    const when = startBy(instructionsByRecipe?.[recipeId], slot.slot_name)
     if (!when) return null
     const hours = Math.floor(when.totalMinutes / 60)
     const minutes = when.totalMinutes % 60

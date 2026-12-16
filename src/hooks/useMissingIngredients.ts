@@ -28,7 +28,7 @@ import type { InventoryUnit } from '../types/database'
 export function useMissingIngredients(weekStart: string, slots: SlotWithMeal[]) {
   const queryClient = useQueryClient()
   const { data: list } = useGroceryList(weekStart)
-  const { data: items = [] } = useGroceryItems(list?.id)
+  const { data: items = [] } = useGroceryItems(list?.id, { live: false })
   const { data: inventory = [] } = useInventoryItems()
   const updateItem = useUpdateGroceryItem()
   const addToInventory = useBulkAddInventoryItems()

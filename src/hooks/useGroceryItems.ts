@@ -4,7 +4,13 @@ import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
 import type { GroceryItem } from '../types/database'
 
-export function useGroceryItems(listId: string | undefined) {
+/**
+ * A grocery list's items. With `live` (the Grocery page, where two phones shop
+ * the same list) changes made on another device arrive as they happen. Other
+ * pages pass `live: false`: an open live channel keeps the database reading its
+ * change log several times a second for as long as the page is open.
+ */
+export function useGroceryItems(listId: string | undefined, { live = true }: { live?: boolean } = {}) {
   const queryClient = useQueryClient()
 
   const query = useQuery({
@@ -23,7 +29,7 @@ export function useGroceryItems(listId: string | undefined) {
   })
 
   useEffect(() => {
-    if (!listId) return
+    if (!listId || !live) return
     const channel = supabase
       .channel(`grocery-items-${listId}`)
       .on(
@@ -42,7 +48,7 @@ export function useGroceryItems(listId: string | undefined) {
     return () => {
       supabase.removeChannel(channel)
     }
-  }, [listId, queryClient])
+  }, [listId, live, queryClient])
 
   return query
 }

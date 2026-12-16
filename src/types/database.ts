@@ -118,6 +118,13 @@ export interface Recipe {
   updated_at: string
 }
 
+/**
+ * A recipe as the cookbook list carries it: everything but its steps, which are
+ * most of a recipe's size and are read one recipe at a time (useRecipe,
+ * useRecipeSteps) or for a few recipes (useRecipeInstructions).
+ */
+export type RecipeSummary = Omit<Recipe, 'instructions'>
+
 export interface CookSessionStepState {
   completed_at: string | null
   completed_by: string | null                    // auth.users.id

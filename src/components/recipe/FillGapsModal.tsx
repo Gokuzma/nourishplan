@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import type { Recipe } from '../../types/database'
+import type { RecipeSummary } from '../../types/database'
 import {
   computeSlotSupply,
   detectUnderSuppliedSlots,
@@ -13,7 +13,7 @@ import {
 } from '../../hooks/useRecipeSupply'
 
 interface FillGapsModalProps {
-  recipes: Recipe[]
+  recipes: RecipeSummary[]
   onClose: () => void
 }
 

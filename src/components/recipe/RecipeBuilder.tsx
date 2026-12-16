@@ -34,7 +34,7 @@ import { MicronutrientPanel } from '../plan/MicronutrientPanel'
 import { microsShown } from '../../utils/microsPref'
 import { CookDeductionReceipt } from '../inventory/CookDeductionReceipt'
 import { AddInventoryItemModal } from '../inventory/AddInventoryItemModal'
-import type { NormalizedFoodResult, MacroSummary, RecipeIngredient, Recipe } from '../../types/database'
+import type { NormalizedFoodResult, MacroSummary, RecipeIngredient, RecipeSummary } from '../../types/database'
 import { StoryHead, SectionHead, Rule } from '../editorial'
 import { RecipeStepsSection } from './RecipeStepsSection'
 import { RecipeFreezerToggle } from './RecipeFreezerToggle'
@@ -317,8 +317,8 @@ async function getIngredientsForCycle(id: string): Promise<{ ingredient_type: st
  */
 interface RecipePickerProps {
   currentRecipeId: string
-  recipes: Recipe[]
-  onSelect: (recipe: Recipe) => void
+  recipes: RecipeSummary[]
+  onSelect: (recipe: RecipeSummary) => void
   cycleError: string | null
 }
 
@@ -411,7 +411,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
   const [showFoodSearch, setShowFoodSearch] = useState(false)
   const [, setSearchTab] = useState<'food' | 'recipe'>('food')
   const [pendingFood, setPendingFood] = useState<NormalizedFoodResult | null>(null)
-  const [pendingRecipe, setPendingRecipe] = useState<Recipe | null>(null)
+  const [pendingRecipe, setPendingRecipe] = useState<RecipeSummary | null>(null)
   const [editingIngredient, setEditingIngredient] = useState<RecipeIngredient | null>(null)
   const [foodDataMap, setFoodDataMap] = useState<Record<string, FoodDataEntry>>({})
 
@@ -599,7 +599,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
     setPendingFood(null)
   }
 
-  async function handleRecipeSelected(selectedRecipe: Recipe) {
+  async function handleRecipeSelected(selectedRecipe: RecipeSummary) {
     setCycleError(null)
     setCycleCheckInProgress(true)
 
