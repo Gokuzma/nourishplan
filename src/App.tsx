@@ -67,8 +67,16 @@ const queryClient = new QueryClient({
  */
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { session, loading: authLoading } = useAuth()
-  const { data: membership, isPending: householdLoading } = useHousehold()
+  const { data: membership, isPending: householdLoading, isError: householdFailed, refetch: retryHousehold } = useHousehold()
   const location = useLocation()
+
+  // While the household can't be read (no connection, or the database is
+  // restarting), keep trying every 15 seconds
+  useEffect(() => {
+    if (!householdFailed || membership) return
+    const timer = setInterval(() => { void retryHousehold() }, 15_000)
+    return () => clearInterval(timer)
+  }, [householdFailed, membership, retryHousehold])
 
   if (authLoading) {
     return (
@@ -86,6 +94,24 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <p className="serif-italic text-2xl text-text/60">Loading…</p>
+      </div>
+    )
+  }
+
+  // A failed read is not "no household": sending them to /setup here could
+  // lead to a second household being made while the database is unreachable
+  if (householdFailed && !membership) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center gap-4 px-6 text-center font-sans">
+        <p className="serif-italic text-2xl text-text/70">Can't reach NourishPlan right now</p>
+        <p className="text-sm text-text/60 max-w-sm">Your household and plans are safe. This page will keep trying, or you can try again now.</p>
+        <button
+          type="button"
+          onClick={() => { void retryHousehold() }}
+          className="px-4 py-2 rounded-[var(--radius-btn)] border border-accent/40 text-sm text-text hover:bg-primary/10"
+        >
+          Try again
+        </button>
       </div>
     )
   }
