@@ -7,6 +7,7 @@ export interface PushSubscriptionRow {
   endpoint: string;
   p256dh: string;
   auth: string;
+  household_id?: string | null;
 }
 
 export interface PushPayload {
@@ -50,6 +51,7 @@ export async function sendPush(
   let sent = 0;
   let errors = 0;
   const gone: string[] = [];
+  const outcomes: PushLogRow[] = [];
 
   await Promise.all(subscriptions.map(async (sub) => {
     try {
@@ -58,18 +60,59 @@ export async function sendPush(
         JSON.stringify(payload),
       );
       sent++;
+      outcomes.push(logRow(sub, payload.title, "sent", null));
     } catch (err) {
       const status = (err as { statusCode?: number }).statusCode;
+      const said = `${status ?? "no status"}: ${String((err as { body?: string }).body ?? (err as Error).message ?? "").slice(0, 300)}`;
       if (status === 404 || status === 410) {
         gone.push(sub.id);
+        outcomes.push(logRow(sub, payload.title, "gone", said));
       } else {
         errors++;
+        outcomes.push(logRow(sub, payload.title, "error", said));
       }
     }
   }));
+  await writeLog(adminClient, outcomes);
 
   if (gone.length > 0) {
     await adminClient.from("push_subscriptions").delete().in("id", gone);
   }
   return { sent, removed: gone.length, errors };
+}
+
+interface PushLogRow {
+  subscription_id: string;
+  household_id: string | null;
+  title: string;
+  outcome: "sent" | "gone" | "error" | "skipped";
+  detail: string | null;
+  push_service: string | null;
+}
+
+function logRow(sub: PushSubscriptionRow, title: string, outcome: PushLogRow["outcome"], detail: string | null): PushLogRow {
+  let service: string | null = null;
+  try {
+    service = new URL(sub.endpoint).host;
+  } catch {
+    // An endpoint that is not a URL: logged without its service
+  }
+  return { subscription_id: sub.id, household_id: sub.household_id ?? null, title, outcome, detail, push_service: service };
+}
+
+// deno-lint-ignore no-explicit-any
+async function writeLog(adminClient: any, rows: PushLogRow[]): Promise<void> {
+  if (rows.length === 0) return;
+  // The record is a help, never a reason for a notification to fail
+  try {
+    await adminClient.from("push_log").insert(rows);
+  } catch {
+    // ignored
+  }
+}
+
+/** A notification that was due and was not sent, with why (nothing to say, the day closed already). */
+// deno-lint-ignore no-explicit-any
+export async function logSkippedPush(adminClient: any, sub: PushSubscriptionRow, title: string, why: string): Promise<void> {
+  await writeLog(adminClient, [logRow(sub, title, "skipped", why)]);
 }

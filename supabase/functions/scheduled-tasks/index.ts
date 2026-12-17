@@ -7,7 +7,7 @@
 // Auth: x-internal-secret must match the INTERNAL_FN_SECRET function secret.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { sendPush, type PushSubscriptionRow } from "../_shared/push.ts";
+import { logSkippedPush, sendPush, type PushSubscriptionRow } from "../_shared/push.ts";
 import { isSameFood, labelColumns, lookUpLabel, type LabelItem } from "../_shared/labelLookup.ts";
 import { addDays, eveningText, morningText, weekStartOf, type DigestIngredient, type DigestSlot, type DigestStock } from "../_shared/dailyDigest.ts";
 
@@ -135,7 +135,7 @@ serve(async (req) => {
       await adminClient.from("household_notes").update({ pushed_at: new Date().toISOString() }).eq("id", note.id);
       const { data: subscriptions } = await adminClient
         .from("push_subscriptions")
-        .select("id, endpoint, p256dh, auth, user_id")
+        .select("id, endpoint, p256dh, auth, user_id, household_id")
         .eq("household_id", note.household_id)
         .eq("notes_on", true);
       // deno-lint-ignore no-explicit-any
@@ -317,10 +317,12 @@ serve(async (req) => {
         if (localHour === sub.morning_hour) {
           const text = await morningFor(sub.household_id, localDate);
           if (text) sent.morning += (await sendPush(adminClient, [sub as PushSubscriptionRow], { title: "Today's plan", body: text, url: "/today" })).sent;
+          else await logSkippedPush(adminClient, sub as PushSubscriptionRow, "Today's plan", "nothing to say for the day");
         }
         if (localHour === sub.evening_hour) {
           const text = await eveningFor(sub.household_id, localDate);
           if (text) sent.evening += (await sendPush(adminClient, [sub as PushSubscriptionRow], { title: "For tomorrow", body: text, url: "/today" })).sent;
+          else await logSkippedPush(adminClient, sub as PushSubscriptionRow, "For tomorrow", "nothing to get ready for tomorrow");
         }
         if (localHour === sub.close_day_hour) {
           const key = `${sub.household_id}:${localDate}`;
@@ -332,6 +334,7 @@ serve(async (req) => {
               .eq("day", localDate);
             closedCache.set(key, (count ?? 0) > 0);
           }
+          if (closedCache.get(key)) await logSkippedPush(adminClient, sub as PushSubscriptionRow, "Close the day", "the day was closed already");
           if (!closedCache.get(key)) {
             sent.closeDay += (await sendPush(adminClient, [sub as PushSubscriptionRow], {
               title: "Close the day",
@@ -366,6 +369,9 @@ serve(async (req) => {
     if (rt?.waitUntil) rt.waitUntil(p);
     else p.catch(() => {});
   };
+
+  // The notification record keeps 30 days
+  await adminClient.from("push_log").delete().lt("at", new Date(Date.now() - 30 * 86400000).toISOString());
 
   // ---- A. Auto-draft ----
   const { data: households } = await adminClient

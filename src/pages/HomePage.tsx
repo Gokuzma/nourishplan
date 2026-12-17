@@ -60,7 +60,7 @@ import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
 import { useSlotSides } from '../hooks/useSlotSides'
 import { useRecipes, useRecipeInstructions } from '../hooks/useRecipes'
 import { PlainExtraTitle } from '../components/plan/AlsoMaking'
-import { mealPerServing } from '../utils/planPortions'
+import { cookServingsSet, mealPerServing } from '../utils/planPortions'
 
 function todayString(): string {
   const now = new Date()
@@ -601,17 +601,35 @@ export function HomePage() {
     if (isCookedAlready(slot)) return null
     const eaters = eatersBySlotId.get(slot.id) ?? []
     const scale = cookScaleBySlotId.get(slot.id)
+    // A ready meal: servings set by hand for the whole meal, or everyone's added up
+    const servingsInAll = cookServingsSet(slot) ?? eaters.reduce((sum, eater) => sum + eater.servings, 0)
     const amount = scale != null
       ? (Math.abs(scale - 1) < 0.05 ? 'Make the recipe once' : `Make the recipe ×${Math.round(scale * 10) / 10}`)
       : eaters.length > 0
-        ? `${Math.round(eaters.reduce((sum, eater) => sum + eater.servings, 0) * 2) / 2} servings in all`
+        ? `${Math.round(servingsInAll * 10) / 10} servings in all`
         : null
     if (eaters.length === 0 && !amount) return null
+    // A food from the house (frozen waffles): each person's servings, tapped to change them on its card
+    const houseFood = !slotRecipeId(slot) && !!slot.meals?.meal_items.some(item => item.item_id?.startsWith('ready:'))
+    const each = eaters.map(eater => `${eater.memberName} ${Math.round(eater.servings * 100) / 100}`).join(' · ')
     return (
-      <div className="flex items-center gap-2 flex-wrap" data-testid="who-and-how-much" style={{ marginTop: 6 }}>
-        <EaterDots eaters={eaters.map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
-        {amount && <span className="mono" style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>{amount}</span>}
-      </div>
+      <>
+        <div className="flex items-center gap-2 flex-wrap" data-testid="who-and-how-much" style={{ marginTop: 6 }}>
+          <EaterDots eaters={eaters.map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
+          {amount && <span className="mono" style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>{amount}</span>}
+        </div>
+        {houseFood && eaters.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setHouseFoodSlotId(slot.id)}
+            data-testid="servings-each"
+            aria-label={`Change each person's servings of ${slot.meals?.name ?? 'this meal'}`}
+            style={{ background: 'none', border: 0, padding: 0, marginTop: 4, font: 'inherit', fontSize: 13, color: 'var(--ink-soft)', textAlign: 'left', cursor: 'pointer' }}
+          >
+            Servings: {each} · <span style={{ textDecoration: 'underline' }}>change</span>
+          </button>
+        )}
+      </>
     )
   }
 
@@ -665,8 +683,20 @@ export function HomePage() {
   // (a meal whose hour has gone by without being cooked does not hold it back)
   const tonightAllCooked = selectedDate === todayString() && !tonightSlot && cookedAlready.length > 0
     && stillToCook.every(slot => slot.slot_name in mealOverHours && new Date().getHours() >= mealOverHours[slot.slot_name])
-  const otherCooking = otherCookSlots.length > 0 && (
+  // The day's foods from the house (frozen waffles): nothing to cook, but who has how much
+  const readySlots = daySlots.filter(slot => slot.id !== tonightSlot?.id && !!slot.meal_id && !slotRecipeId(slot) && !!slot.meals?.meal_items.some(item => item.item_id?.startsWith('ready:')))
+  const otherCooking = (otherCookSlots.length > 0 || readySlots.length > 0) && (
     <div className="py-2" data-testid="other-cooking">
+      {readySlots.length > 0 && <div className="eyebrow" style={{ marginBottom: 4 }}>Ready to serve</div>}
+      {readySlots.map(slot => (
+        <div key={slot.id} data-testid="ready-to-serve" style={{ padding: '4px 0', marginBottom: 6 }}>
+          <span style={{ fontSize: 14 }}>
+            <span className="mono" style={{ fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--ink-dim)', marginRight: 6 }}>{slot.slot_name}</span>
+            {mealTitle(slot)}
+          </span>
+          <div>{whoAndHowMuch(slot)}</div>
+        </div>
+      ))}
       {stillToCook.length > 0 && <div className="eyebrow" style={{ marginBottom: 4 }}>Or cook</div>}
       {stillToCook.map(slot => (
         <div key={slot.id} className="flex items-baseline justify-between gap-3 flex-wrap" style={{ padding: '4px 0' }}>
