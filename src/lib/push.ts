@@ -46,7 +46,7 @@ export async function subscribeToPush(userId: string, householdId: string): Prom
     applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
   })
 
-  await saveSubscription(subscription, userId, householdId)
+  await saveSubscription(subscription, userId, householdId, true)
   try {
     localStorage.removeItem(TURNED_OFF_KEY)
   } catch {
@@ -58,7 +58,7 @@ export async function subscribeToPush(userId: string, householdId: string): Prom
  * Stores this browser's subscription for the household's senders, with the
  * reminder times and choices this person already made on another device.
  */
-async function saveSubscription(subscription: PushSubscription, userId: string, householdId: string): Promise<void> {
+async function saveSubscription(subscription: PushSubscription, userId: string, householdId: string, undoOnError: boolean): Promise<void> {
   const json = subscription.toJSON()
   if (!json.keys?.p256dh || !json.keys?.auth) throw new Error('Subscription is missing keys.')
 
@@ -73,9 +73,10 @@ async function saveSubscription(subscription: PushSubscription, userId: string, 
     { onConflict: 'endpoint' }
   )
   if (error) {
-    // Roll back the browser subscription so the UI doesn't show "Enabled"
-    // with no server row (which would silently deliver zero notifications).
-    await subscription.unsubscribe().catch(() => {})
+    // Turning them on in Settings: roll back the browser subscription so the UI doesn't
+    // show "Enabled" with no server row. Opening the app never turns notifications off;
+    // it tries again the next time
+    if (undoOnError) await subscription.unsubscribe().catch(() => {})
     throw error
   }
 
@@ -139,7 +140,7 @@ export async function keepPushLinked(userId: string, householdId: string): Promi
     .eq('endpoint', subscription.endpoint)
     .maybeSingle()
   if (known && known.household_id === householdId && known.p256dh === keys?.p256dh) return
-  await saveSubscription(subscription, userId, householdId)
+  await saveSubscription(subscription, userId, householdId, false)
 }
 
 /**
