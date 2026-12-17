@@ -4,6 +4,7 @@ import { TabBar } from './TabBar'
 import { Sidebar } from './Sidebar'
 import { OfflineBanner } from '../log/OfflineBanner'
 import { MemberNotices } from './MemberNotices'
+import { PushLinkKeeper } from './PushLinkKeeper'
 
 export function AppShell() {
   return (
@@ -15,6 +16,7 @@ export function AppShell() {
       <main className="flex-1 min-w-0 pb-16 md:pb-0">
         <OfflineBanner />
         <MemberNotices />
+        <PushLinkKeeper />
         {/* A page being fetched for the first time: the menu stays put */}
         <Suspense fallback={<p className="serif-italic px-4 md:px-8 pt-6" style={{ fontSize: 16, color: 'var(--ink-soft)' }}>Loading…</p>}>
           <Outlet />

@@ -2,6 +2,9 @@ import { supabase } from './supabase'
 
 export type PushStatus = 'subscribed' | 'unsubscribed' | 'denied' | 'unsupported'
 
+// Notifications turned off on this device in Settings: not turned back on when the app opens
+const TURNED_OFF_KEY = 'push-turned-off'
+
 export function pushSupported(): boolean {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 }
@@ -43,6 +46,19 @@ export async function subscribeToPush(userId: string, householdId: string): Prom
     applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
   })
 
+  await saveSubscription(subscription, userId, householdId)
+  try {
+    localStorage.removeItem(TURNED_OFF_KEY)
+  } catch {
+    // Storage refused: the link is still kept up while notifications are allowed
+  }
+}
+
+/**
+ * Stores this browser's subscription for the household's senders, with the
+ * reminder times and choices this person already made on another device.
+ */
+async function saveSubscription(subscription: PushSubscription, userId: string, householdId: string): Promise<void> {
   const json = subscription.toJSON()
   if (!json.keys?.p256dh || !json.keys?.auth) throw new Error('Subscription is missing keys.')
 
@@ -86,6 +102,47 @@ export async function subscribeToPush(userId: string, householdId: string): Prom
 }
 
 /**
+ * Opening the app: when notifications are allowed here, makes sure the server
+ * sends to this device's current push address. A phone can be given a new
+ * address (the app added to the Home Screen again, the browser renewing it);
+ * the old one then goes nowhere while Apple still accepts what is sent to it
+ * (L-163). Nothing happens when notifications were turned off in Settings.
+ */
+export async function keepPushLinked(userId: string, householdId: string): Promise<void> {
+  if (!pushSupported() || Notification.permission !== 'granted') return
+  const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
+  if (!vapidKey) return
+  try {
+    if (localStorage.getItem(TURNED_OFF_KEY)) return
+  } catch {
+    // Storage refused: go on
+  }
+  const registration = await navigator.serviceWorker.ready
+  let subscription = await registration.pushManager.getSubscription()
+  if (!subscription) {
+    // Allowed, with no address on this device: only made again for someone who has notifications on
+    const { count } = await supabase.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', userId)
+    if (!count) return
+    try {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidKey) as BufferSource,
+      })
+    } catch {
+      return
+    }
+  }
+  const keys = subscription.toJSON().keys
+  const { data: known } = await supabase
+    .from('push_subscriptions')
+    .select('p256dh, household_id')
+    .eq('endpoint', subscription.endpoint)
+    .maybeSingle()
+  if (known && known.household_id === householdId && known.p256dh === keys?.p256dh) return
+  await saveSubscription(subscription, userId, householdId)
+}
+
+/**
  * If this browser is already subscribed, re-point the stored subscription at
  * the current household (households can change; sends are scoped by household).
  * Safe no-op when unsubscribed or unsupported.
@@ -110,6 +167,11 @@ export async function unsubscribeFromPush(): Promise<void> {
   // Unsubscribe the browser first; if the DB delete then failed, the endpoint
   // is already dead and gets pruned server-side on the next send (404/410).
   const endpoint = subscription.endpoint
+  try {
+    localStorage.setItem(TURNED_OFF_KEY, '1')
+  } catch {
+    // Storage refused: the device may be linked again when the app opens
+  }
   await subscription.unsubscribe()
   await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
 }
