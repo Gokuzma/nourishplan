@@ -120,6 +120,24 @@ serve(async (req) => {
   // closing the day.
   // Notes left on a household's board since the last run: sent to the others in the
   // household who asked to be told. Runs every couple of minutes; a note goes out once.
+  // One test notification to one device, to tell a phone that is not showing them
+  // from one the push service never reached. Recorded in push_log like any other.
+  if ((body as { task?: string }).task === "test-push") {
+    const subscriptionId = (body as { subscriptionId?: string }).subscriptionId;
+    const { data: subs } = await adminClient
+      .from("push_subscriptions")
+      .select("id, endpoint, p256dh, auth, household_id")
+      .eq("id", subscriptionId ?? "");
+    const result = await sendPush(adminClient, (subs ?? []) as PushSubscriptionRow[], {
+      title: "Test notification",
+      body: "If you can see this, NourishPlan's notifications reach this phone.",
+      url: "/today",
+    });
+    return new Response(JSON.stringify({ success: true, ...result }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   if ((body as { task?: string }).task === "notes") {
     const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
     const { data: notes } = await adminClient
