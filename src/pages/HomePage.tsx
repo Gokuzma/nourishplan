@@ -403,9 +403,26 @@ export function HomePage() {
   const skipSlot = useSkipSlot()
   const restoreSlot = useRestoreSlot()
   const skipsOf = (slotId: string) => slotSkips.filter(skip => skip.slot_id === slotId && (skip.member_id === null || skip.member_id === selectedMemberId))
+  // Who eats each planned meal, by schedules, meals out and servings set to 0 (as on the Plan page)
+  const { cookScaleBySlotId, plannedCookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  // Meals this journal is not down for go straight to "Not eaten", until brought back here
+  const [broughtBackSlotIds, setBroughtBackSlotIds] = useState<string[]>([])
+  const notDownFor = (slotId: string) => {
+    if (broughtBackSlotIds.includes(slotId)) return false
+    const eaters = eatersBySlotId.get(slotId)
+    if (!eaters) return false
+    const eater = eaters.find(member => member.memberId === selectedMemberId)
+    return !eater || eater.servings <= 0
+  }
   const notLoggedSlots = getUnloggedSlots(daySlots, logs)
-  const unloggedSlots = notLoggedSlots.filter(slot => skipsOf(slot.id).length === 0)
-  const skippedSlots = notLoggedSlots.filter(slot => skipsOf(slot.id).length > 0)
+  const isPutAway = (slotId: string) => skipsOf(slotId).length > 0 || notDownFor(slotId)
+  const unloggedSlots = notLoggedSlots.filter(slot => !isPutAway(slot.id))
+  const skippedSlots = notLoggedSlots.filter(slot => isPutAway(slot.id))
+  const bringBack = (slot: { id: string }) => {
+    const skipIds = skipsOf(slot.id).map(skip => skip.id)
+    if (skipIds.length > 0) restoreSlot.mutate(skipIds)
+    setBroughtBackSlotIds(current => [...current, slot.id])
+  }
 
   // Tonight — find dinner-ish slot for selected day, prefer Dinner > Supper > Lunch.
   // A dinner left open to decide on the day is tonight's meal too, with no recipe.
@@ -471,7 +488,6 @@ export function HomePage() {
     ?? null
   const tonightSlot = nextUpSlot ?? (eveningSlot && isCookedAlready(eveningSlot) ? null : eveningSlot)
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
-  const { cookScaleBySlotId, plannedCookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
   const { data: mealSides = [] } = useSlotSides(mealPlan?.id)
   // The day's sides this journal has and has not logged yet (fries with the nuggets), each with its own + in the log
   const unloggedSides = daySlots
@@ -1276,7 +1292,7 @@ export function HomePage() {
                 unloggedSlots={unloggedSlots}
                 skippedSlots={skippedSlots}
                 onSkip={(slot, forEveryone) => skipSlot.mutate({ slotId: slot.id, date: selectedDate, memberId: forEveryone ? null : selectedMemberId ?? null })}
-                onRestore={slot => restoreSlot.mutate(skipsOf(slot.id).map(skip => skip.id))}
+                onRestore={bringBack}
                 onLogMeal={slot => setLogMealSlot(slot)}
                 onEditLog={log => setEditLog(log)}
                 onDeleteLog={handleDeleteLog}
@@ -1393,7 +1409,7 @@ export function HomePage() {
               unloggedSlots={unloggedSlots}
               skippedSlots={skippedSlots}
               onSkip={(slot, forEveryone) => skipSlot.mutate({ slotId: slot.id, date: selectedDate, memberId: forEveryone ? null : selectedMemberId ?? null })}
-              onRestore={slot => restoreSlot.mutate(skipsOf(slot.id).map(skip => skip.id))}
+              onRestore={bringBack}
               onLogMeal={slot => setLogMealSlot(slot)}
               onEditLog={log => setEditLog(log)}
               onDeleteLog={handleDeleteLog}
