@@ -1,4 +1,5 @@
 import { EaterDots } from './EaterDots'
+import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
@@ -31,6 +32,8 @@ interface PlanCellProps {
   portion?: { name: string; servings: number }
   /** The people eating this meal. */
   eaters?: { id: string; name: string }[]
+  /** Who is down to have the meal and how many servings each (a food from the house shows and changes them). */
+  portions?: MemberPortion[]
   pendingDrop: boolean
   onAssign: () => void
   onSwap: () => void
@@ -96,6 +99,7 @@ export function PlanCell({
   isFreezerFriendly,
   portion,
   eaters,
+  portions,
   pendingDrop,
   onAssign,
   onSwap,
@@ -249,7 +253,7 @@ export function PlanCell({
                 view recipe
               </button>
             )}
-            {!onView && houseFoodItem && <HouseFoodNutrition item={houseFoodItem} name={slot.meals!.name} slot={slot} plannedServings={eaters?.length} />}
+            {!onView && houseFoodItem && <HouseFoodNutrition item={houseFoodItem} name={slot.meals!.name} slot={slot} plannedServings={eaters?.length} eaters={portions} />}
           </div>
           {eaters && eaters.length > 0 && (
             <div style={{ marginTop: 3 }}><EaterDots eaters={eaters} /></div>

@@ -1,4 +1,5 @@
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { PlanCell } from './PlanCell'
 import { isCookedSlot, slotRecipeId } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -22,6 +23,8 @@ interface DesktopPlanGridProps {
   getSlotPortion?: (slot: SlotWithMeal) => { name: string; servings: number } | undefined
   /** The people eating a planned meal. */
   getSlotEaters?: (slot: SlotWithMeal) => { id: string; name: string }[]
+  /** Who is down to have the meal and how many servings each (a food from the house shows and changes them). */
+  getSlotPortions?: (slot: SlotWithMeal) => MemberPortion[] | undefined
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
   onSwap: (dayIndex: number, slotName: string) => void
@@ -78,6 +81,7 @@ export function DesktopPlanGrid({
   getSlotFreezerFriendly,
   getSlotPortion,
   getSlotEaters,
+  getSlotPortions,
   pendingDropSlotKey,
   onAssign,
   onSwap,
@@ -129,6 +133,7 @@ export function DesktopPlanGrid({
             getSlotFreezerFriendly={getSlotFreezerFriendly}
             getSlotPortion={getSlotPortion}
             getSlotEaters={getSlotEaters}
+            getSlotPortions={getSlotPortions}
             pendingDropSlotKey={pendingDropSlotKey}
             onAssign={onAssign}
             onSwap={onSwap}
@@ -166,6 +171,8 @@ interface DayRowProps {
   getSlotPortion?: (slot: SlotWithMeal) => { name: string; servings: number } | undefined
   /** The people eating a planned meal. */
   getSlotEaters?: (slot: SlotWithMeal) => { id: string; name: string }[]
+  /** Who is down to have the meal and how many servings each (a food from the house shows and changes them). */
+  getSlotPortions?: (slot: SlotWithMeal) => MemberPortion[] | undefined
   pendingDropSlotKey: string | null
   onAssign: (dayIndex: number, slotName: string) => void
   onSwap: (dayIndex: number, slotName: string) => void
@@ -201,6 +208,7 @@ function DayRow({
   getSlotFreezerFriendly,
   getSlotPortion,
   getSlotEaters,
+  getSlotPortions,
   pendingDropSlotKey,
   onAssign,
   onSwap,
@@ -263,6 +271,7 @@ function DayRow({
             isFreezerFriendly={slot ? getSlotFreezerFriendly(slot) : false}
             portion={slot && getSlotPortion ? getSlotPortion(slot) : undefined}
             eaters={slot && slot.meals && getSlotEaters ? getSlotEaters(slot) : undefined}
+            portions={slot && getSlotPortions ? getSlotPortions(slot) : undefined}
             pendingDrop={pendingDropSlotKey === `${dayIndex}:${slotName}`}
             onAssign={() => onAssign(dayIndex, slotName)}
             onSwap={() => onSwap(dayIndex, slotName)}

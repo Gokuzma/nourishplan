@@ -1298,6 +1298,7 @@ export function PlanGrid({
               getSlotEaters={slot =>
                 (slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions ?? [])
                   .map(s => ({ id: s.memberId, name: s.fullName ?? s.memberName }))}
+              getSlotPortions={slot => eatersBySlotId?.get(slot.id)}
               getSlotPortion={slot => {
                 const eaters = slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions
                 const mine = eaters?.find(s => s.memberId === focusMemberId)
