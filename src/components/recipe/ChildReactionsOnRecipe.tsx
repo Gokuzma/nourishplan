@@ -58,8 +58,10 @@ export function ChildReactionsOnRecipe({ recipeId, recipeName }: ChildReactionsO
             <ChildReactionPicker
               label={`${child.name}, ${recipeName}`}
               current={todays && todays.reaction !== 'skipped' ? todays.reaction : null}
+              currentNote={todays?.note}
               disabled={save.isPending}
               onPick={(reaction, note) => save.mutate({ householdId, profileId: child.id, recipeId, recipeName, eatenOn: today, reaction, note: note || todays?.note || '' })}
+              onSaveNote={note => todays && save.mutate({ householdId, profileId: child.id, recipeId, recipeName, eatenOn: today, reaction: todays.reaction, note })}
             />
           </div>
         )

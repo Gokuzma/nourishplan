@@ -12,10 +12,12 @@ export interface DueChildReaction {
   recipeId: string
   recipeName: string
   eatenOn: string
+  /** The answer already saved for this meal, if any (the meal stays listed so a note can be added). */
+  saved?: { reaction: ChildReaction; note: string | null }
 }
 
 /**
- * The meals eaten today or yesterday that each child has no reaction for yet,
+ * The meals eaten today or yesterday for each child, with the answer saved for each if there is one,
  * found the same way as the star ratings' question (fetchDueMeals), leaving out
  * meals the child was not at (away in their schedule, skipped, or 0 servings).
  */
@@ -39,7 +41,7 @@ export function useDueChildReactions(householdId: string | undefined, childIds: 
       ] = await Promise.all([
         supabase
           .from('child_meal_reactions')
-          .select('member_profile_id, recipe_id, eaten_on')
+          .select('member_profile_id, recipe_id, eaten_on, reaction, note')
           .in('member_profile_id', childIds)
           .in('recipe_id', recipeIds),
         supabase.from('recipes').select('id, name').in('id', recipeIds),
@@ -81,21 +83,23 @@ export function useDueChildReactions(householdId: string | undefined, childIds: 
       }
 
       const nameOf = new Map((recipes ?? []).map(recipe => [recipe.id, recipe.name]))
-      const settled = new Set(
-        (saved ?? [])
-          .filter(row => row.recipe_id && reactionSettles(row, due.get(row.recipe_id)!))
-          .map(row => `${row.member_profile_id}:${row.recipe_id}`),
-      )
+      const savedFor = new Map<string, { reaction: ChildReaction; note: string | null }>()
+      for (const row of saved ?? []) {
+        if (!row.recipe_id || !reactionSettles(row, due.get(row.recipe_id)!)) continue
+        savedFor.set(`${row.member_profile_id}:${row.recipe_id}`, { reaction: row.reaction as ChildReaction, note: row.note })
+      }
       const result: DueChildReaction[] = []
       for (const profileId of childIds) {
         for (const recipeId of recipeIds) {
           const recipeName = nameOf.get(recipeId)
-          if (!recipeName || settled.has(`${profileId}:${recipeId}`) || !wasAt(profileId, recipeId)) continue
-          result.push({ profileId, recipeId, recipeName, eatenOn: due.get(recipeId)! })
+          const answer = savedFor.get(`${profileId}:${recipeId}`)
+          // "Didn't have it" puts the meal away
+          if (!recipeName || answer?.reaction === 'skipped' || !wasAt(profileId, recipeId)) continue
+          result.push({ profileId, recipeId, recipeName, eatenOn: due.get(recipeId)!, ...(answer ? { saved: answer } : {}) })
         }
       }
-      // Today's meals first, then yesterday's
-      return result.sort((a, b) => b.eatenOn.localeCompare(a.eatenOn) || a.recipeName.localeCompare(b.recipeName))
+      // Meals still to answer first; then today's meals before yesterday's
+      return result.sort((a, b) => Number(!!a.saved) - Number(!!b.saved) || b.eatenOn.localeCompare(a.eatenOn) || a.recipeName.localeCompare(b.recipeName))
     },
     enabled: !!householdId && !!today && childIds.length > 0,
   })
