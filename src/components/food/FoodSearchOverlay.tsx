@@ -3,7 +3,7 @@ import { useFoodSearch } from '../../hooks/useFoodSearch'
 import { useCustomFoods, useDeleteCustomFood } from '../../hooks/useCustomFoods'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useInsertFoodLog, useRecentFoods } from '../../hooks/useFoodLogs'
-import { useHousehold } from '../../hooks/useHousehold'
+import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../../hooks/useHousehold'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { PortionStepper } from '../log/PortionStepper'
@@ -432,6 +432,8 @@ export function FoodSearchOverlay({
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
   // Eaten away from the house: what is logged from here takes nothing from the inventory
   const [ateOut, setAteOut] = useState(false)
+  // Who it is logged for: the log that is open, and anyone else tapped (maple syrup for everyone)
+  const [alsoFor, setAlsoFor] = useState<string[]>([])
 
   const searchInputRef = useRef<HTMLInputElement>(null)
 
@@ -441,6 +443,18 @@ export function FoodSearchOverlay({
   const { data: inventoryItems } = useInventoryItems()
   const deleteFood = useDeleteCustomFood()
   const insertLog = useInsertFoodLog()
+  const { data: householdMembers = [] } = useHouseholdMembers()
+  const { data: managedProfiles = [] } = useMemberProfiles()
+  const people: { id: string; type: 'user' | 'profile'; name: string }[] = [
+    ...householdMembers.map(member => ({ id: member.user_id, type: 'user' as const, name: member.profiles?.display_name ?? 'Member' })),
+    ...managedProfiles.map(profile => ({ id: profile.id, type: 'profile' as const, name: profile.name })),
+  ]
+  const loggingFor = memberId && memberType
+    ? [{ id: memberId, type: memberType }, ...people.filter(person => person.id !== memberId && alsoFor.includes(person.id))]
+    : []
+  const forWhom = (person: { id: string; type: 'user' | 'profile' }) =>
+    person.type === 'user' ? { member_user_id: person.id } : { member_profile_id: person.id }
+  const loggedFor = (name: string) => (loggingFor.length > 1 ? `${name} for ${loggingFor.length} people` : name)
   // What this member logged lately, to log the same again in one tap
   const { data: recentFoods = [] } = useRecentFoods(mode === 'log' ? membership?.household_id : undefined, memberId, memberType)
 
@@ -482,10 +496,8 @@ export function FoodSearchOverlay({
     setLogErrorId(null)
 
     try {
-      await insertLog.mutateAsync({
-        ...(memberType === 'user'
-          ? { member_user_id: memberId }
-          : { member_profile_id: memberId }),
+      await Promise.all(loggingFor.map(person => insertLog.mutateAsync({
+        ...forWhom(person),
         log_date: logDate,
         slot_name: null,
         meal_id: null,
@@ -509,11 +521,11 @@ export function FoodSearchOverlay({
         serving_is_liquid: !!food.liquid,
         is_private: false,
         ate_out: ateOut,
-      })
+      })))
       setExpandedId(null)
       // Visible confirmation — without it users can't tell the log saved and
       // may log the same food twice.
-      setLoggedName(food.name)
+      setLoggedName(loggedFor(food.name))
       if (loggedTimerRef.current) clearTimeout(loggedTimerRef.current)
       loggedTimerRef.current = setTimeout(() => setLoggedName(null), 2500)
     } catch {
@@ -529,8 +541,8 @@ export function FoodSearchOverlay({
     setLoggingId(row.id)
     setLogErrorId(null)
     try {
-      await insertLog.mutateAsync({
-        ...(memberType === 'user' ? { member_user_id: memberId } : { member_profile_id: memberId }),
+      await Promise.all(loggingFor.map(person => insertLog.mutateAsync({
+        ...forWhom(person),
         log_date: logDate,
         slot_name: null,
         meal_id: null,
@@ -550,8 +562,8 @@ export function FoodSearchOverlay({
         serving_is_liquid: row.serving_is_liquid ?? null,
         is_private: false,
         ate_out: ateOut,
-      })
-      setLoggedName(row.item_name)
+      })))
+      setLoggedName(loggedFor(row.item_name))
       if (loggedTimerRef.current) clearTimeout(loggedTimerRef.current)
       loggedTimerRef.current = setTimeout(() => setLoggedName(null), 2500)
     } catch {
@@ -697,6 +709,28 @@ export function FoodSearchOverlay({
             <input type="checkbox" checked={ateOut} onChange={event => setAteOut(event.target.checked)} className="accent-primary" />
             Ate out: nothing comes out of the inventory
           </label>
+        )}
+        {mode === 'log' && memberId && people.length > 1 && (
+          <div className="flex items-center gap-2 flex-wrap mt-3 text-sm text-text/70" role="group" aria-label="Logging for" data-testid="logging-for">
+            <span>Logging for</span>
+            {people.map(person => {
+              const open = person.id === memberId
+              const picked = open || alsoFor.includes(person.id)
+              return (
+                <button
+                  key={person.id}
+                  type="button"
+                  aria-pressed={picked}
+                  disabled={open}
+                  onClick={() => setAlsoFor(current => (current.includes(person.id) ? current.filter(id => id !== person.id) : [...current, person.id]))}
+                  className={`px-2.5 py-1 rounded-full border text-xs ${picked ? 'bg-primary text-white border-primary' : 'border-secondary text-text/70'}`}
+                >
+                  {person.name}
+                </button>
+              )
+            })}
+            {loggingFor.length > 1 && <span className="text-xs text-text/50">the same amount each</span>}
+          </div>
         )}
       </div>
 

@@ -14,7 +14,11 @@ const noStock = { data: [] }
 vi.mock('../src/hooks/useCustomFoods', () => ({ useCustomFoods: () => noFoods, useDeleteCustomFood: () => ({ mutateAsync: vi.fn() }) }))
 vi.mock('../src/hooks/useInventory', () => ({ useInventoryItems: () => noStock }))
 vi.mock('../src/hooks/useFoodLogs', () => ({ useInsertFoodLog: () => ({ mutateAsync: insert }), useRecentFoods: () => ({ data: recent }) }))
-vi.mock('../src/hooks/useHousehold', () => ({ useHousehold: () => ({ data: { household_id: 'h1', role: 'admin' } }) }))
+vi.mock('../src/hooks/useHousehold', () => ({
+  useHousehold: () => ({ data: { household_id: 'h1', role: 'admin' } }),
+  useHouseholdMembers: () => ({ data: [{ user_id: 'u1', profiles: { display_name: 'Mamma S' } }, { user_id: 'u2', profiles: { display_name: 'Daddy G' } }] }),
+  useMemberProfiles: () => ({ data: [{ id: 'kid', name: 'Alex' }] }),
+}))
 vi.mock('../src/hooks/useAuth', () => ({ useAuth: () => ({ session: { user: { id: 'u' } } }) }))
 vi.mock('../src/lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn().mockResolvedValue({ data: null }) } } }))
 
@@ -51,6 +55,17 @@ describe('FoodSearchOverlay recents', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Log Banana again' }))
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Banana', ate_out: true }))
+  })
+
+  it('logs the same amount for everyone picked under Logging for', async () => {
+    render(<FoodSearchOverlay mode="log" logDate="2026-12-14" memberId="u1" memberType="user" onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Daddy G' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Alex' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Log Banana again' }))
+    await waitFor(() => expect(insert).toHaveBeenCalledTimes(3))
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Banana', member_user_id: 'u1' }))
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Banana', member_user_id: 'u2' }))
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Banana', member_profile_id: 'kid' }))
   })
 })
 
