@@ -59,3 +59,25 @@ export function summariseChildReactions(reactions: Pick<ChildMealReaction, 'reci
   for (const summary of summaries) summary.entries.sort((a, b) => b.eatenOn.localeCompare(a.eatenOn))
   return summaries.sort((a, b) => b.lastEatenOn.localeCompare(a.lastEatenOn) || a.recipeName.localeCompare(b.recipeName))
 }
+
+/** What is known about one child at one planned meal. */
+export interface ChildAtMeal {
+  /** Their schedule status for that day and meal, the week's change if there is one. */
+  status: string | undefined
+  /** Marked as not having this meal on the day (a skip for them or for everyone). */
+  skipped: boolean
+  /** Servings set by hand for them at this meal, if any. */
+  servings: number | undefined
+}
+
+/**
+ * Whether a child was at a planned meal: not when their schedule has them away,
+ * when the meal was skipped for them, or when their servings there were set to 0.
+ * With nothing saying otherwise they count as there.
+ */
+export function childWasAtMeal({ status, skipped, servings }: ChildAtMeal): boolean {
+  if (status === 'away') return false
+  if (skipped) return false
+  if (servings !== undefined && Number(servings) <= 0) return false
+  return true
+}

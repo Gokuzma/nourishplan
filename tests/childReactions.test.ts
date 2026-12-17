@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { reactionSettles, summariseChildReactions } from '../src/utils/childReactions'
+import { childWasAtMeal } from '../src/utils/childReactions'
 
 const row = (recipe_id: string | null, recipe_name: string, eaten_on: string, reaction: 'loved' | 'some' | 'refused' | 'skipped', note: string | null = null) =>
   ({ recipe_id, recipe_name, eaten_on, reaction, note })
@@ -43,5 +44,20 @@ describe('summariseChildReactions', () => {
     ])
     expect(summaries.map(summary => summary.recipeName)).toEqual(['Old Soup', 'Pot Pie'])
     expect(summaries[0].recipeId).toBeNull()
+  })
+})
+
+describe('childWasAtMeal', () => {
+  it('counts a child as there when nothing says otherwise', () => {
+    expect(childWasAtMeal({ status: undefined, skipped: false, servings: undefined })).toBe(true)
+    expect(childWasAtMeal({ status: 'prep', skipped: false, servings: undefined })).toBe(true)
+    expect(childWasAtMeal({ status: 'packed', skipped: false, servings: 1 })).toBe(true)
+  })
+  it('leaves out a meal the schedule has them away for', () => {
+    expect(childWasAtMeal({ status: 'away', skipped: false, servings: undefined })).toBe(false)
+  })
+  it('leaves out a skipped meal or one set to 0 servings for them', () => {
+    expect(childWasAtMeal({ status: 'prep', skipped: true, servings: undefined })).toBe(false)
+    expect(childWasAtMeal({ status: 'prep', skipped: false, servings: 0 })).toBe(false)
   })
 })

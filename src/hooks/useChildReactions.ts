@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
-import { fetchDueMeals } from './useRatings'
-import { reactionSettles } from '../utils/childReactions'
+import { fetchDueMealsWithSlots, type DueMealSlot } from './useRatings'
+import { childWasAtMeal, reactionSettles } from '../utils/childReactions'
+import { dayOfWeekFor } from '../utils/mealPlan'
 import type { ChildMealReaction, ChildReaction } from '../types/database'
 
 /** A meal one child has not been marked for yet. */
@@ -15,26 +16,69 @@ export interface DueChildReaction {
 
 /**
  * The meals eaten today or yesterday that each child has no reaction for yet,
- * found the same way as the star ratings' question (fetchDueMeals).
+ * found the same way as the star ratings' question (fetchDueMeals), leaving out
+ * meals the child was not at (away in their schedule, skipped, or 0 servings).
  */
 export function useDueChildReactions(householdId: string | undefined, childIds: string[], today: string | undefined) {
   return useQuery({
     queryKey: [...queryKeys.childReactions.due(householdId, today), childIds.join(',')] as const,
     queryFn: async (): Promise<DueChildReaction[]> => {
-      const due = await fetchDueMeals(householdId!, today!)
+      const { due, slotsByRecipeId } = await fetchDueMealsWithSlots(householdId!, today!)
       if (due.size === 0) return []
       const recipeIds = [...due.keys()]
+      const dueSlots = [...slotsByRecipeId.values()].flat()
+      const slotIds = [...new Set(dueSlots.map(slot => slot.id))]
+      const weekStarts = [...new Set(dueSlots.map(slot => slot.weekStart))]
 
-      const [{ data: saved, error: savedError }, { data: recipes, error: recipesError }] = await Promise.all([
+      const [
+        { data: saved, error: savedError },
+        { data: recipes, error: recipesError },
+        { data: schedule, error: scheduleError },
+        { data: exceptions, error: exceptionsError },
+        { data: skips, error: skipsError },
+      ] = await Promise.all([
         supabase
           .from('child_meal_reactions')
           .select('member_profile_id, recipe_id, eaten_on')
           .in('member_profile_id', childIds)
           .in('recipe_id', recipeIds),
         supabase.from('recipes').select('id, name').in('id', recipeIds),
+        supabase
+          .from('member_schedule_slots')
+          .select('member_profile_id, day_of_week, slot_name, status')
+          .in('member_profile_id', childIds),
+        supabase
+          .from('member_schedule_exceptions')
+          .select('member_profile_id, week_start, day_of_week, slot_name, status')
+          .in('member_profile_id', childIds)
+          .in('week_start', weekStarts.length > 0 ? weekStarts : ['1970-01-01']),
+        supabase
+          .from('plan_slot_skips')
+          .select('slot_id, member_id')
+          .in('slot_id', slotIds.length > 0 ? slotIds : ['00000000-0000-0000-0000-000000000000']),
       ])
       if (savedError) throw savedError
       if (recipesError) throw recipesError
+      if (scheduleError) throw scheduleError
+      if (exceptionsError) throw exceptionsError
+      if (skipsError) throw skipsError
+
+      // A child's schedule status at a meal: this week's change if there is one, else the usual week
+      const scheduleKey = (slot: DueMealSlot) => `${dayOfWeekFor(slot.weekStart, slot.dayIndex)}:${slot.slotName === 'Snacks' ? 'Snack' : slot.slotName}`
+      const usualStatus = new Map((schedule ?? []).map(row => [`${row.member_profile_id}:${row.day_of_week}:${row.slot_name}`, row.status]))
+      const weekStatus = new Map((exceptions ?? []).map(row => [`${row.member_profile_id}:${row.week_start}:${row.day_of_week}:${row.slot_name}`, row.status]))
+      const statusAt = (profileId: string, slot: DueMealSlot) =>
+        weekStatus.get(`${profileId}:${slot.weekStart}:${scheduleKey(slot)}`) ?? usualStatus.get(`${profileId}:${scheduleKey(slot)}`)
+      const wasAt = (profileId: string, recipeId: string) => {
+        const slots = slotsByRecipeId.get(recipeId) ?? []
+        // A cook that names no planned meal: nothing says who ate it, so ask
+        if (slots.length === 0) return true
+        return slots.some(slot => childWasAtMeal({
+          status: statusAt(profileId, slot),
+          skipped: (skips ?? []).some(skip => skip.slot_id === slot.id && (skip.member_id === null || skip.member_id === profileId)),
+          servings: slot.memberServings?.[profileId],
+        }))
+      }
 
       const nameOf = new Map((recipes ?? []).map(recipe => [recipe.id, recipe.name]))
       const settled = new Set(
@@ -46,7 +90,7 @@ export function useDueChildReactions(householdId: string | undefined, childIds: 
       for (const profileId of childIds) {
         for (const recipeId of recipeIds) {
           const recipeName = nameOf.get(recipeId)
-          if (!recipeName || settled.has(`${profileId}:${recipeId}`)) continue
+          if (!recipeName || settled.has(`${profileId}:${recipeId}`) || !wasAt(profileId, recipeId)) continue
           result.push({ profileId, recipeId, recipeName, eatenOn: due.get(recipeId)! })
         }
       }
