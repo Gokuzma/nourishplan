@@ -967,6 +967,9 @@ export function HomePage() {
   // here goes on that member, so the page says so and offers the way back
   const { data: householdMembers = [] } = useHouseholdMembers()
   const { data: managedProfiles = [] } = useMemberProfiles()
+  const viewingChildId = selectedMemberType === 'profile' && managedProfiles.some(profile => profile.id === selectedMemberId && profile.is_child)
+    ? selectedMemberId
+    : undefined
   const ownId = session?.user.id ?? ''
   const otherJournalName = selectedMemberId && selectedMemberId !== ownId
     ? (selectedMemberType === 'user'
@@ -1094,7 +1097,16 @@ export function HomePage() {
       <NewNotesFlag />
 
       {/* How was what was cooked today: asked of everyone, until they answer */}
-      {dayOffset === 0 && <div className="px-4 pt-3"><RateMealsCard /><ChildReactionsCard /></div>}
+      {/* A child's reactions: at the top of that child's view all day; on everyone
+          else's view only from dinner's end time, and only while a meal is unanswered */}
+      {dayOffset === 0 && (
+        <div className="px-4 pt-3">
+          <RateMealsCard />
+          {viewingChildId
+            ? <ChildReactionsCard key={viewingChildId} childId={viewingChildId} />
+            : <ChildReactionsCard showFromHour={dinnerOverHour} />}
+        </div>
+      )}
 
       {/* Date picker + member selector — controls row */}
       <div className="flex items-center justify-between gap-3 flex-wrap mt-4 mb-2 no-print">

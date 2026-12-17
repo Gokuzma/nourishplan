@@ -9,26 +9,33 @@ import type { ChildReaction } from '../../types/database'
 /**
  * "How did Alex do?": each child's reaction to today's (and, once more,
  * yesterday's) meals. Kept apart from the star ratings, so it never changes
- * what the planner picks; it is a record for the family. A meal already
- * answered stays as a short line, so a note can be added or the answer changed.
+ * what the planner picks; it is a record for the family.
+ *
+ * On a child's own view (childId) it lists that child's meals all day, answered
+ * ones as a short line so a note can be added or the answer changed. Elsewhere
+ * (showFromHour) it appears only from that hour, and only for meals not yet
+ * answered; a row answered there stays open for a note until "Done".
  */
-export function ChildReactionsCard() {
+export function ChildReactionsCard({ childId, showFromHour }: { childId?: string; showFromHour?: number }) {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const { data: profiles = [] } = useMemberProfiles()
-  const children = profiles.filter(profile => profile.is_child)
+  const children = profiles.filter(profile => profile.is_child && (!childId || profile.id === childId))
   const today = localToday()
 
-  const { data: rows = [] } = useDueChildReactions(householdId, children.map(child => child.id), today)
+  const { data: dueRows = [] } = useDueChildReactions(householdId, children.map(child => child.id), today)
   const save = useSaveChildReaction()
   // Answered rows opened to add a note or change the answer, until "Done"
   const [open, setOpen] = useState<Set<string>>(new Set())
   // Answers picked here, shown at once while the list refreshes
   const [picked, setPicked] = useState<Record<string, ChildReaction>>({})
 
-  if (!householdId || rows.length === 0) return null
-
   const keyOf = (item: DueChildReaction) => `${item.profileId}:${item.recipeId}`
+  const rows = childId ? dueRows : dueRows.filter(item => !item.saved || open.has(keyOf(item)))
+  const tooEarly = showFromHour !== undefined && new Date().getHours() < showFromHour
+
+  if (!householdId || rows.length === 0 || tooEarly) return null
+
   const nameOf = new Map(children.map(child => [child.id, child.name]))
   const oneChild = new Set(rows.map(item => item.profileId)).size === 1
   const heading = oneChild ? `How did ${nameOf.get(rows[0].profileId)} do?` : 'How did the kids do?'
