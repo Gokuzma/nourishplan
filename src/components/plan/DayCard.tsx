@@ -1,4 +1,5 @@
 import { useDroppable } from '@dnd-kit/core'
+import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { calcIngredientNutrition, calcMealNutrition, calcDayNutrition } from '../../utils/nutrition'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
 import { ProgressRing } from './ProgressRing'
@@ -61,6 +62,8 @@ interface DayCardProps {
   memberTarget: NutritionTarget | null
   currentUserId?: string
   slotSuggestions?: Map<string, PortionResult | null>
+  /** Who is down to have each meal, by slot id, with their servings. */
+  eatersBySlotId?: Map<string, MemberPortion[]>
   /** What was added to this day's meals. */
   slotSides?: SlotSide[]
   onAssignSlot: (slotName: string) => void
@@ -120,6 +123,7 @@ export function DayCard({
   memberTarget,
   currentUserId,
   slotSuggestions,
+  eatersBySlotId,
   slotSides,
   onAssignSlot,
   onClearSlot,
@@ -238,6 +242,7 @@ export function DayCard({
                 slot={s}
                 suggestions={slotSuggestions?.get(slotName) ?? null}
                 sides={slotSides?.filter(side => side.slot_name === slotName)}
+                eaters={s ? eatersBySlotId?.get(s.id) : undefined}
                 currentUserId={currentUserId}
                 absentLabel={absentLabel}
                 memberTarget={memberTarget}
@@ -283,6 +288,7 @@ export function DayCard({
                 slot={s}
                 suggestions={slotSuggestions?.get(s.slot_name) ?? null}
                 sides={slotSides?.filter(side => side.slot_name === s.slot_name)}
+                eaters={eatersBySlotId?.get(s.id)}
                 currentUserId={currentUserId}
                 absentLabel={absentLabel}
                 memberTarget={memberTarget}

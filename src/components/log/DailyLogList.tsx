@@ -23,6 +23,9 @@ interface DailyLogListProps {
   onRestore?: (slot: SlotWithMeal) => void
   /** Puts a planned meal away for this journal and logs something else in its place (leftovers from earlier in the week). */
   onHadSomethingElse?: (slot: SlotWithMeal) => void
+  /** Logs a planned meal for everyone down to have it, each at their own portion; and how many people that is. */
+  onLogForEveryone?: (slot: SlotWithMeal) => Promise<void>
+  everyoneCount?: (slot: SlotWithMeal) => number
   /** What was added to the day's meals (fries) and not logged yet: each logged with one tap, at the planned amount. */
   unloggedSides?: SlotSide[]
   onLogSide?: (side: SlotSide) => void
@@ -52,6 +55,8 @@ export function DailyLogList({
   skippedSlots = [],
   onRestore,
   onHadSomethingElse,
+  onLogForEveryone,
+  everyoneCount,
   unloggedSides = [],
   onLogSide,
   sidePortion,
@@ -61,6 +66,22 @@ export function DailyLogList({
   const sortedLogs = [...logs].sort(
     (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
   )
+
+  // The planned meal being logged for everyone, and one that could not be
+  const [loggingEveryone, setLoggingEveryone] = useState<string | null>(null)
+  const [everyoneFailed, setEveryoneFailed] = useState<string | null>(null)
+  async function logForEveryone(slot: SlotWithMeal) {
+    if (!onLogForEveryone) return
+    setLoggingEveryone(slot.id)
+    setEveryoneFailed(null)
+    try {
+      await onLogForEveryone(slot)
+    } catch {
+      setEveryoneFailed(slot.id)
+    } finally {
+      setLoggingEveryone(null)
+    }
+  }
 
   // A side tapped goes at once, so a second tap before the log reloads does not log it twice
   const [tappedSides, setTappedSides] = useState<string[]>([])
@@ -125,6 +146,15 @@ export function DailyLogList({
                   </button>
                 )}
               </div>
+              {onLogForEveryone && (everyoneCount?.(slot) ?? 0) > 1 && (
+                <div className="flex items-center gap-2 flex-wrap px-3 pb-3 text-xs" data-testid="log-for-everyone">
+                  <button type="button" className="btn btn-sm" disabled={loggingEveryone !== null} onClick={() => logForEveryone(slot)}>
+                    {loggingEveryone === slot.id ? 'Logging…' : `Log for everyone (${everyoneCount!(slot)})`}
+                  </button>
+                  <span className="text-text/50">each at their own portion</span>
+                  {everyoneFailed === slot.id && <span role="alert" className="text-primary">That could not be logged. Try again.</span>}
+                </div>
+              )}
               {onSkip && skipping === slot.id && (
                 <div className="flex items-center gap-2 flex-wrap px-3 pb-3 text-xs" data-testid="skip-choice">
                   <span className="text-text/60">Not eaten?</span>

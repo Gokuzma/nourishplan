@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { HouseFoodNutritionCard } from './HouseFoodNutrition'
 import { SideName } from './SideAmount'
 import { slotFillLabels } from '../../utils/slotFill'
@@ -22,6 +23,8 @@ export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
 
 interface SlotCardProps {
   slotName: string
+  /** Who is down to have the meal and how many servings each (a food from the house shows and changes them). */
+  eaters?: MemberPortion[]
   slot: SlotWithMeal | null
   onAssign: () => void
   onClear: () => void
@@ -65,7 +68,7 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
   return calcMealNutrition(items)
 }
 
-function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides, onMove }: SlotCardProps & { slot: SlotWithMeal }) {
+function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides, onMove, eaters }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [nutritionOpen, setNutritionOpen] = useState(false)
@@ -311,7 +314,7 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
 
       {/* Expandable suggestions section */}
       {nutritionOpen && houseFoodItem && meal && (
-        <div className="px-3 pb-2"><HouseFoodNutritionCard item={houseFoodItem} name={meal.name} slot={slot} plannedServings={suggestions?.suggestions.length} /></div>
+        <div className="px-3 pb-2"><HouseFoodNutritionCard item={houseFoodItem} name={meal.name} slot={slot} plannedServings={suggestions?.suggestions.length} eaters={eaters} /></div>
       )}
       {expanded && suggestions && (
         <div className="px-3 pb-2 pt-0 border-t border-accent/10">

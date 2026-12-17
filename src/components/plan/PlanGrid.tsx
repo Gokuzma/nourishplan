@@ -59,7 +59,7 @@ import { PlanChatPanel } from './PlanChatPanel'
 import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { addIdeaToRecipes } from '../../hooks/useRecipeIdeas'
 import { GenerationJobBadge } from './GenerationJobBadge'
-import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+import { DEFAULT_SLOTS, dayOfWeekFor, todayIndexInWeek } from '../../utils/mealPlan'
 import { isCookedSlot, isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, slotRecipeId, type LeftoverSource } from '../../utils/slotStates'
 import { rememberPlanSlot } from '../../utils/lastPlanSlot'
 import { useQueryClient } from '@tanstack/react-query'
@@ -603,7 +603,13 @@ export function PlanGrid({
     return byDay
   }, [effectiveScheduleSlots, memberNameById])
 
-  const [currentDayIndex, setCurrentDayIndex] = useState(0)
+  // A phone opens on today's day; another week opens on its first day
+  const [currentDayIndex, setCurrentDayIndex] = useState(() => todayIndexInWeek(weekStart, todayString()))
+  const [shownWeekStart, setShownWeekStart] = useState(weekStart)
+  if (shownWeekStart !== weekStart) {
+    setShownWeekStart(weekStart)
+    setCurrentDayIndex(todayIndexInWeek(weekStart, todayString()))
+  }
   // On a phone: one day at a time, or the whole week as a list
   const [phoneView, setPhoneViewState] = useState<'day' | 'week'>(() => {
     try {
@@ -997,6 +1003,7 @@ export function PlanGrid({
         memberTarget={memberTarget}
         currentUserId={focusMemberId}
         slotSuggestions={daySuggestions}
+        eatersBySlotId={eatersBySlotId}
         slotSides={daySides}
         onAssignSlot={slotName => openPicker(i, slotName, false)}
         onClearSlot={slotId => clearSlot.mutate({ slotId, planId })}

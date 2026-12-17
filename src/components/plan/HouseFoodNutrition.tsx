@@ -3,22 +3,26 @@ import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useInventoryItems } from '../../hooks/useInventory'
 import type { MealItem } from '../../types/database'
+import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { linkStyle, servingsInHouse } from '../../utils/houseFood'
+import { memberServingsSet } from '../../utils/planPortions'
 
 interface HouseFoodNutritionProps {
   /** The meal's one item: a food from the house, its values per serving. */
   item: MealItem
   name: string
   /** The planned meal, so the amount used can be set on it, and how many servings the plan has for it. */
-  slot?: { id: string; meal_id: string | null; cook_servings?: number | null; cook_servings_meal_id?: string | null } | null
+  slot?: { id: string; meal_id: string | null; cook_servings?: number | null; cook_servings_meal_id?: string | null; member_servings?: unknown; member_servings_meal_id?: string | null } | null
   plannedServings?: number
+  /** Who is down to have it and how many servings each: each changed here, the plan's total following. */
+  eaters?: MemberPortion[]
 }
 
 
 const amount = (value: number) => `${Math.round(value * 10) / 10} g`
 
 /** What one serving of a planned food from the house has. */
-export function HouseFoodNutritionCard({ item, name, slot, plannedServings }: HouseFoodNutritionProps) {
+export function HouseFoodNutritionCard({ item, name, slot, plannedServings, eaters }: HouseFoodNutritionProps) {
   const queryClient = useQueryClient()
   const { data: inventoryItems } = useInventoryItems()
   const inventoryId = item.item_id?.replace('ready:', '')
@@ -28,7 +32,7 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings }: Ho
 
   // The servings used at this meal, set by hand like a recipe's servings: Close the day takes out that much
   const servingsSet = slot && Number(slot.cook_servings) > 0 && !!slot.meal_id && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null
-  const planned = Math.round((plannedServings ?? 0) * 100) / 100
+  const planned = Math.round((eaters ? eaters.reduce((sum, eater) => sum + eater.servings, 0) : plannedServings ?? 0) * 100) / 100
   const using = servingsSet ?? planned
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
@@ -36,22 +40,42 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings }: Ho
   const [failed, setFailed] = useState(false)
   const allOfIt = servingsInHouse(source)
   async function save(next: number | null) {
-    if (!slot) return
+    const updates = next === null ? { cook_servings: null, cook_servings_meal_id: null } : { cook_servings: next, cook_servings_meal_id: slot?.meal_id ?? null }
+    if (await saveSlot(updates)) setEditing(false)
+  }
+  async function saveSlot(updates: Record<string, unknown>): Promise<boolean> {
+    if (!slot) return false
     setSaving(true)
     setFailed(false)
-    const updates = next === null ? { cook_servings: null, cook_servings_meal_id: null } : { cook_servings: next, cook_servings_meal_id: slot.meal_id }
     const { error } = await supabase.from('meal_plan_slots').update(updates).eq('id', slot.id)
     setSaving(false)
     if (error) {
       setFailed(true)
-      return
+      return false
     }
     queryClient.setQueriesData<{ id: string }[]>({ queryKey: ['meal-plan-slots'] }, rows =>
       Array.isArray(rows) ? rows.map(row => (row.id === slot.id ? { ...row, ...updates } : row)) : rows,
     )
-    setEditing(false)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
+    return true
   }
+
+  // One person's servings, set by hand: kept on the meal with everyone else's as they are,
+  // and the amount used goes back to the total of everyone's
+  const [editingPerson, setEditingPerson] = useState<string | null>(null)
+  const [personText, setPersonText] = useState('')
+  const sharesSet = (eaters ?? []).some(eater => eater.plannedServings !== undefined)
+  async function savePerson(memberId: string, servings: number) {
+    // Anyone set by hand before stays as set (someone at 0 is no longer listed)
+    const kept: Record<string, number> = slot ? Object.fromEntries(memberServingsSet(slot)) : {}
+    for (const eater of eaters ?? []) kept[eater.memberId] = eater.memberId === memberId ? servings : eater.servings
+    const saved = await saveSlot({ member_servings: kept, member_servings_meal_id: slot?.meal_id ?? null, cook_servings: null, cook_servings_meal_id: null })
+    if (saved) setEditingPerson(null)
+  }
+  async function resetPeople() {
+    if (await saveSlot({ member_servings: null, member_servings_meal_id: null, cook_servings: null, cook_servings_meal_id: null })) setEditingPerson(null)
+  }
+  const personTyped = Number(personText)
   const typed = Number(text)
   const servingsWord = (count: number) => `${count} serving${count === 1 ? '' : 's'}`
 
@@ -73,6 +97,52 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings }: Ho
         </div>
       ) : (
         <div>No nutrition saved for this food yet. Add it on the item in the Inventory.</div>
+      )}
+      {slot?.meal_id && eaters && eaters.length > 0 && (
+        <div data-testid="house-food-people" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--rule-c)' }}>
+          <div>Each person</div>
+          {eaters.map(eater => (
+            <div key={eater.memberId} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+              <span style={{ minWidth: 70 }}>{eater.memberName}</span>
+              {editingPerson === eater.memberId ? (
+                <>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step={0.5}
+                    value={personText}
+                    onChange={event => setPersonText(event.target.value)}
+                    onKeyDown={event => { if (event.key === 'Enter' && personText !== '' && personTyped >= 0 && personTyped < 100) savePerson(eater.memberId, Math.round(personTyped * 100) / 100) }}
+                    aria-label={`Servings for ${eater.memberName}`}
+                    className="w-20 px-2 py-1 text-base rounded border border-accent/20 bg-transparent text-text"
+                    autoFocus
+                  />
+                  <button type="button" className="btn btn-sm" disabled={saving || personText === '' || !(personTyped >= 0 && personTyped < 100)} onClick={() => savePerson(eater.memberId, Math.round(personTyped * 100) / 100)}>Save</button>
+                  <button type="button" style={linkStyle} onClick={() => setEditingPerson(null)}>cancel</button>
+                </>
+              ) : (
+                <>
+                  <span className="tnum">{servingsWord(Math.round(eater.servings * 100) / 100)}</span>
+                  {eater.plannedServings !== undefined && <span style={{ color: 'var(--tomato)' }}>(plan: {Math.round(eater.plannedServings * 100) / 100})</span>}
+                  <button
+                    type="button"
+                    style={linkStyle}
+                    onClick={() => { setPersonText(String(Math.round(eater.servings * 100) / 100)); setEditingPerson(eater.memberId) }}
+                    aria-label={`Change ${eater.memberName}'s servings`}
+                  >
+                    change
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+          {sharesSet && (
+            <div style={{ color: 'var(--ink-soft)', marginTop: 2 }}>
+              <button type="button" style={linkStyle} disabled={saving} onClick={resetPeople}>back to the plan's portions</button>
+            </div>
+          )}
+        </div>
       )}
       {slot?.meal_id && (
         <div data-testid="house-food-amount" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--rule-c)' }}>
@@ -126,7 +196,7 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings }: Ho
  * "view nutrition" on a planned food from the house (a ready meal or a snack),
  * where a recipe has "view recipe": opens the card of what one serving has.
  */
-export function HouseFoodNutrition({ item, name, slot, plannedServings }: HouseFoodNutritionProps) {
+export function HouseFoodNutrition({ item, name, slot, plannedServings, eaters }: HouseFoodNutritionProps) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -139,7 +209,7 @@ export function HouseFoodNutrition({ item, name, slot, plannedServings }: HouseF
       >
         {open ? 'hide nutrition' : 'view nutrition'}
       </button>
-      {open && <HouseFoodNutritionCard item={item} name={name} slot={slot} plannedServings={plannedServings} />}
+      {open && <HouseFoodNutritionCard item={item} name={name} slot={slot} plannedServings={plannedServings} eaters={eaters} />}
     </>
   )
 }

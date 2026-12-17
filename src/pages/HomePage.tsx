@@ -1085,6 +1085,47 @@ export function HomePage() {
     }
   }
 
+  // A planned meal logged for everyone down to have it, each at their own portion, with one tap.
+  // Anyone who logged it already, or put it away for the day, is left out
+  const everyoneFor = (slot: SlotWithMeal) => {
+    const awayIds = slotSkips.filter(skip => skip.slot_id === slot.id && skip.member_id !== null).map(skip => skip.member_id)
+    return (eatersBySlotId.get(slot.id) ?? []).filter(eater => eater.servings > 0 && !awayIds.includes(eater.memberId))
+  }
+  async function handleLogForEveryone(slot: SlotWithMeal) {
+    const meal = slot.meals
+    if (!isOnline || !meal || !householdId) return
+    const { data: logged, error } = await supabase
+      .from('food_logs')
+      .select('member_user_id, member_profile_id')
+      .eq('household_id', householdId)
+      .eq('log_date', selectedDate)
+      .eq('meal_id', meal.id)
+      .eq('slot_name', slot.slot_name)
+    if (error) throw error
+    const loggedIds = new Set((logged ?? []).map(row => row.member_user_id ?? row.member_profile_id))
+    const perServing = mealPerServing(meal)
+    const rows: InsertFoodLogParams[] = everyoneFor(slot)
+      .filter(eater => !loggedIds.has(eater.memberId))
+      .map(eater => ({
+        ...(eater.memberType === 'user' ? { member_user_id: eater.memberId } : { member_profile_id: eater.memberId }),
+        log_date: selectedDate,
+        slot_name: slot.slot_name,
+        meal_id: meal.id,
+        item_type: 'meal' as const,
+        item_id: meal.id,
+        item_name: meal.name,
+        servings_logged: Math.round(eater.servings * 100) / 100,
+        calories_per_serving: perServing.calories,
+        protein_per_serving: perServing.protein,
+        fat_per_serving: perServing.fat,
+        carbs_per_serving: perServing.carbs,
+        micronutrients: {},
+        serving_unit: 'serving',
+        is_private: false,
+      }))
+    if (rows.length > 0) await bulkInsert.mutateAsync(rows)
+  }
+
   async function handleDeleteLog(id: string) {
     await deleteLog.mutateAsync(id)
   }
@@ -1298,6 +1339,8 @@ export function HomePage() {
                 onDeleteLog={handleDeleteLog}
                 plannedPortion={plannedPortionText}
                 onHadSomethingElse={handleHadSomethingElse}
+                onLogForEveryone={isOnline ? handleLogForEveryone : undefined}
+                everyoneCount={slot => everyoneFor(slot).length}
                 unloggedSides={unloggedSides}
                 sidePortion={sidePortionText}
                 onLogSide={side => { if (isOnline) bulkInsert.mutate([sideLogRow(side)]) }}
@@ -1415,6 +1458,8 @@ export function HomePage() {
               onDeleteLog={handleDeleteLog}
               plannedPortion={plannedPortionText}
               onHadSomethingElse={handleHadSomethingElse}
+                onLogForEveryone={isOnline ? handleLogForEveryone : undefined}
+                everyoneCount={slot => everyoneFor(slot).length}
               unloggedSides={unloggedSides}
               sidePortion={sidePortionText}
               onLogSide={side => { if (isOnline) bulkInsert.mutate([sideLogRow(side)]) }}
@@ -1625,7 +1670,7 @@ export function HomePage() {
               item={houseFoodSlotItem}
               name={houseFoodSlot.meals?.name ?? ''}
               slot={houseFoodSlot}
-              plannedServings={eatersBySlotId.get(houseFoodSlot.id)?.length}
+              eaters={eatersBySlotId.get(houseFoodSlot.id)}
             />
           </div>
         </div>

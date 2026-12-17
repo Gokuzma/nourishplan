@@ -80,3 +80,9 @@ export function buildTargetUpsertPayload(params: {
     macro_mode: 'grams' as const,
   };
 }
+
+/** Today's place in the week that starts on weekStart (0 to 6), or the first day when today is in another week. */
+export function todayIndexInWeek(weekStart: string, today: string): number {
+  const days = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(weekStart + 'T00:00:00Z')) / 86400000)
+  return days >= 0 && days < 7 ? days : 0
+}
