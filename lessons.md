@@ -1005,3 +1005,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-161 A question about one person must check that person was at the meal
 **What happened:** Alex's "How did Alex do?" card asked about a lunch Alex was away for (daycare), because it reused the household-wide "what was cooked" lookup used by the star ratings.
 **Rule:** Anything that asks about one person and a meal (reactions, ratings for a profile, per-person logs) filters by that person's schedule status for the day (the week's exception first, then the usual week), plan_slot_skips, and member_servings of 0. Use `childWasAtMeal` / `fetchDueMealsWithSlots` rather than the bare recipe list.
+
+## L-162 Notifications left no record, so "I'm not getting all of them" could not be checked (2026-12-17)
+**What happened:** Stacy felt some notifications were missing. The cron jobs had all run, but pg_net keeps responses only ~6 hours and sendPush only returned counts, so earlier days' sends, failures and skips (no morning text, day already closed) could not be traced.
+**Rule:** Every push goes through `sendPush` in `_shared/push.ts`, which writes `push_log` (migration 154: sent / gone / error with the push service's reply). A notification that is due but not sent calls `logSkippedPush` with why. The daily tick purges rows older than 30 days. To check a missed one: `select at, title, outcome, detail, push_service from push_log where household_id = … order by at desc`.
