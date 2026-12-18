@@ -91,6 +91,8 @@ describe('wholeCounts', () => {
     expect(wholeCounts([0.25, 0.25], 8)).toEqual([2, 2])
     // a child still gets one when there are enough
     expect(wholeCounts([0.45, 0.45, 0.1], 4)).toEqual([2, 1, 1])
+    // and when there are not: 2 eggs for three people is one each
+    expect(wholeCounts([0.4, 0.4, 0.2], 2)).toEqual([1, 1, 1])
   })
   it('says the eggs a person gets out of the whole cook', () => {
     const eggs = { ingredient: { ingredient_name: 'Eggs', display_amount: 2, display_unit: '' }, made: 9 }

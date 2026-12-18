@@ -145,17 +145,17 @@ export interface Table {
 
 /**
  * Whole things shared out by share: 9 eggs for shares of 0.4, 0.4 and 0.2 are 4, 3 and 2, never
- * 3.6. What the shares leave (leftovers) is kept back; each person gets at least one while there
- * are enough. Largest remainders get the odd ones.
+ * 3.6. What the shares leave (leftovers) is kept back. Everyone eating gets at least one, even
+ * when that takes one more than is made. Largest remainders get the odd ones.
  */
 export function wholeCounts(shares: number[], made: number): number[] {
   const total = Math.min(Math.round(made), Math.round(shares.reduce((sum, share) => sum + share, 0) * made))
   const exact = shares.map(share => share * made)
   const counts = exact.map(value => Math.floor(value))
   let left = total - counts.reduce((sum, count) => sum + count, 0)
-  // Nobody eating goes without one, while there are enough to go round
-  for (let index = 0; index < counts.length && left > 0; index++) {
-    if (counts[index] === 0 && shares[index] > 0) { counts[index] = 1; left-- }
+  // Nobody eating goes without one (an egg for Alex), even past what is made
+  for (let index = 0; index < counts.length; index++) {
+    if (counts[index] === 0 && shares[index] > 0) { counts[index] = 1; left = Math.max(0, left - 1) }
   }
   const order = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest)
   for (let step = 0; left > 0 && step < order.length; step++, left--) counts[order[step].index]++
