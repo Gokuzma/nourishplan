@@ -214,7 +214,8 @@ export function PlanCell({
           {sides && sides.length > 0 && (
             <div data-testid="cell-sides" onDoubleClick={e => e.stopPropagation()}>
               {sides.map(side => (
-                <div key={side.id} className="slot-meta" style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+                <div key={side.id} className="slot-meta">
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
                   <span
                     style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                     title={`${side.description}: ${Math.round(side.calories)} kcal a serving`}
@@ -223,7 +224,6 @@ export function PlanCell({
                     {side.recipe_id
                       ? <Link to={`/recipes/${side.recipe_id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>{side.description}</Link>
                       : <SideName side={side} people={(eaters ?? []).filter(eater => !(side.not_for ?? []).includes(eater.id)).length} />}
-                    {eaters && <>{' '}<SideWho side={side} eaters={eaters} compact /></>}
                   </span>
                   {onRemoveSide && (
                     <button
@@ -236,6 +236,9 @@ export function PlanCell({
                       &times;
                     </button>
                   )}
+                  </div>
+                  {/* Who has it, on a line of its own so a narrow cell never cuts it off */}
+                  {eaters && <SideWho side={side} eaters={eaters} compact />}
                 </div>
               ))}
             </div>
