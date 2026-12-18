@@ -941,6 +941,7 @@ export function PlanGrid({
           percentage: null,
           servings: eater.servings,
           hasMacroWarning: false,
+          familyServing: eater.familyServing,
         }))
         .sort((a, b) => Number(b.memberId === focusMemberId) - Number(a.memberId === focusMemberId))
       map.set(`${slot.day_index}:${slot.slot_name}`, { suggestions, leftoverPercentage: 0 })
@@ -1302,7 +1303,7 @@ export function PlanGrid({
               getSlotPortion={slot => {
                 const eaters = slotSuggestionsMap.get(`${slot.day_index}:${slot.slot_name}`)?.suggestions
                 const mine = eaters?.find(s => s.memberId === focusMemberId)
-                if (mine) return { name: mine.memberName, servings: mine.servings }
+                if (mine) return { name: mine.memberName, servings: mine.servings, familyServing: mine.familyServing }
                 // The meal has eaters, and the chosen person is not one of them
                 return eaters ? { name: focusMemberId === currentUserId ? 'You' : focusMemberName, servings: 0 } : undefined
               }}

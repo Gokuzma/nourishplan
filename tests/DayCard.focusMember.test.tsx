@@ -66,15 +66,15 @@ describe('DayCard follows the picked person', () => {
   it('shows that person\'s portion on each meal and totals what they get', () => {
     renderDay('adult')
     expect(screen.getAllByTestId('focus-portion').map(el => el.textContent)).toEqual([
-      'You: 1.5 serv = 750 kcal',
-      'You: 1.5 serv = 750 kcal',
+      'You: 1½ serv = 750 kcal',
+      'You: 1½ serv = 750 kcal',
     ])
     expect(screen.getByText('1500 kcal')).toBeTruthy()
   })
 
   it('counts nothing from a meal the person is not at', () => {
     renderDay('kid')
-    expect(screen.getAllByTestId('focus-portion').map(el => el.textContent)).toEqual(['Kid: 0.5 serv = 250 kcal'])
+    expect(screen.getAllByTestId('focus-portion').map(el => el.textContent)).toEqual(['Kid: ½ serv = 250 kcal'])
     expect(screen.getByText('250 kcal')).toBeTruthy()
   })
 

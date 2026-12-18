@@ -41,7 +41,7 @@ import { useIngredientSwaps } from '../hooks/useIngredientSwaps'
 import { useInventoryItems } from '../hooks/useInventory'
 import { applyIngredientSwaps, swapsForCook } from '../utils/ingredientSwaps'
 import { scaledIngredient, sandwichSlices } from '../utils/cookScale'
-import { isPlatePiece, portionWords, servingPiece } from '../utils/portionShares'
+import { familyServingsText, isPlatePiece, portionWords, servingPiece } from '../utils/portionShares'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
@@ -726,18 +726,18 @@ export function CookModePage() {
               <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
               <ul className="text-sm font-sans">
                 {group.people.map(person => {
-                  const tenth = Math.round(person.servings * 10) / 10
                   const made = (cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale
                   // Said one way: a share ("a third"), pieces ("2 balls") or, for eggs and toast, "about 1½ eggs"
                   const sandwich = sandwichSlices(cookingRecipe.name, portionGroups.flatMap(each => each.people)) != null
+                  const everyone = portionGroups.flatMap(each => each.people)
                   const said = portionWords(person.servings, made, cookingRecipe.name ?? '', (cookingIngredients ?? [])
                     .filter(ingredient => isPlatePiece(ingredient, cookingRecipe.name ?? ''))
                     .filter(ingredient => !(sandwich && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
-                    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })))
+                    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })), { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) })
                   return (
                     <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
                       <span className="text-text">{person.name}</span>
-                      <span className="text-text/60 text-right">{said}{!servingPiece(cookingRecipe.name ?? '') && <> <span className="text-text/40">({tenth} serving{tenth === 1 ? '' : 's'})</span></>}</span>
+                      <span className="text-text/60 text-right">{said}{!servingPiece(cookingRecipe.name ?? '') && <> <span className="text-text/40">({familyServingsText(person.servings, person.familyServing)})</span></>}</span>
                     </li>
                   )
                 })}

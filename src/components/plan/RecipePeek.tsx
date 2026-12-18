@@ -10,7 +10,7 @@ import { planWeekday } from '../../utils/prepAhead'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
-import { evenShares, isPlatePiece, pieceCount, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
+import { evenShares, familyServingsText, isPlatePiece, pieceCount, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
@@ -603,7 +603,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
                   <ul className="text-sm font-sans">
                     {group.people.map(person => {
-                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces)
+                      const everyone = portionGroups.flatMap(each => each.people)
+                      // Whole eggs and slices, shared out among everyone this cook feeds
+                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces, { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) })
                       const key = person.memberId ? shareKey(group, person.memberId) : `${group.label}:${person.name}`
                       const canChange = !!group.slotId && !!group.mealId && !!person.memberId && changeable.length > 1
                       const tenth = Math.round(person.servings * 10) / 10
@@ -616,7 +618,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                               {(!servedAsPieces || person.plannedServings !== undefined) && (
                                 <>
                                   {' '}<span className="text-text/40">({[
-                                    servedAsPieces ? '' : `${tenth} serving${tenth === 1 ? '' : 's'}`,
+                                    servedAsPieces ? '' : familyServingsText(person.servings, person.familyServing),
                                     person.plannedServings !== undefined ? `plan: ${portionWords(person.plannedServings, madeServings, recipe.name ?? '', platePieces)}` : '',
                                   ].filter(Boolean).join('; ')})</span>
                                 </>

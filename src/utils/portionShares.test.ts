@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evenShares, isPlatePiece, pieceCount, piecesWords, portionWords, rebalanceShares, servingPiece, shareChoices, shareWords } from './portionShares'
+import { evenShares, isPlatePiece, pieceCount, piecesWords, portionWords, rebalanceShares, servingPiece, shareChoices, shareWords, wholeCounts } from './portionShares'
 
 describe('shareWords', () => {
   it('says plain fractions, "about" when close, and a percent otherwise', () => {
@@ -62,7 +62,7 @@ describe('portionWords', () => {
   const tortillas = { ingredient: { ingredient_name: 'Flour tortillas', display_amount: 8, display_unit: '' }, made: 8 }
   it('says one thing per recipe: pieces, eggs and toast, or a share', () => {
     expect(portionWords(2, 16, 'No-Bake Peanut Butter Oat Protein Balls', [])).toBe('2 balls')
-    expect(portionWords(1, 3, 'Classic Scrambled Eggs with Toast', [eggs, bread])).toBe('about 1½ eggs and 1 slice of bread')
+    expect(portionWords(1, 3, 'Classic Scrambled Eggs with Toast', [eggs, bread])).toBe('2 eggs and 1 slice of bread')
     expect(portionWords(2, 6, 'Slow Cooker Apple Bacon BBQ Pulled Pork', [])).toBe('a third')
   })
   it('uses a share, not tortillas, for fajitas', () => {
@@ -71,14 +71,32 @@ describe('portionWords', () => {
 })
 
 describe('piecesWords', () => {
-  it('says what a share comes to, to the half', () => {
+  it('says what a share comes to in whole ones', () => {
     const pieces = [
       { ingredient: { ingredient_name: 'Eggs', display_amount: 3, display_unit: '' }, made: 5 },
       { ingredient: { ingredient_name: 'bread', display_amount: 2, display_unit: 'slice' }, made: 3 },
     ]
-    expect(piecesWords(1 / 3, pieces)).toBe('about 1½ eggs and 1 slice of bread')
-    expect(piecesWords(0.2, pieces)).toBe('about 1 egg and ½ slice of bread')
+    expect(piecesWords(1 / 3, pieces)).toBe('2 eggs and 1 slice of bread')
+    expect(piecesWords(0.2, pieces)).toBe('1 egg and 1 slice of bread')
     expect(piecesWords(0.5, [])).toBe('')
+  })
+})
+
+describe('wholeCounts', () => {
+  it('shares whole things out so they add up to what is made', () => {
+    // two parents and a child at half: 9 eggs
+    expect(wholeCounts([0.4, 0.4, 0.2], 9)).toEqual([4, 3, 2])
+    expect(wholeCounts([0.4, 0.4, 0.2], 9).reduce((a, b) => a + b, 0)).toBe(9)
+    // leftovers kept back: the eaters have half of 8
+    expect(wholeCounts([0.25, 0.25], 8)).toEqual([2, 2])
+    // a child still gets one when there are enough
+    expect(wholeCounts([0.45, 0.45, 0.1], 4)).toEqual([2, 1, 1])
+  })
+  it('says the eggs a person gets out of the whole cook', () => {
+    const eggs = { ingredient: { ingredient_name: 'Eggs', display_amount: 2, display_unit: '' }, made: 9 }
+    const table = { everyone: [1.71, 1.71, 0.86], me: 2 }
+    expect(portionWords(0.86, 4.28, 'Classic Scrambled Eggs with Toast', [eggs], table)).toBe('2 eggs')
+    expect(portionWords(1.71, 4.28, 'Classic Scrambled Eggs with Toast', [eggs], { ...table, me: 0 })).toBe('4 eggs')
   })
 })
 

@@ -136,6 +136,8 @@ interface NutritionTargetRow {
   due_date: string | null;
   pregnancy_allowed?: string[] | null;
   notes: string | null;
+  portion_same_as?: string | null;
+  portion_fraction?: number | null;
 }
 
 interface AssignedSlot {
@@ -507,7 +509,7 @@ serve(async (req) => {
           .or("addressed_at.is.null,rating.gt.3"),
         adminClient
           .from("nutrition_targets")
-          .select("user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, pregnancy_allowed, is_pregnant, due_date, notes")
+          .select("user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, pregnancy_allowed, is_pregnant, due_date, notes, portion_same_as, portion_fraction")
           .eq("household_id", householdId),
         adminClient
           .from("household_members")
@@ -1146,7 +1148,14 @@ serve(async (req) => {
           .flatMap((linked) => eaterIdsAt(linked.day_index, capitalize(linked.slot_name)));
       const portionMembers: PortionMember[] = roster.map((member) => {
         const target = nutritionTargets.find((t) => t.user_id === member.id || t.member_profile_id === member.id);
-        return { id: member.id, calories: target?.calories ?? null, protein_g: target?.protein_g ?? null };
+        return {
+          id: member.id,
+          calories: target?.calories ?? null,
+          protein_g: target?.protein_g ?? null,
+          // Served as the app serves them: the same as another member, or a fixed fraction of a parent's portion
+          sameAs: target?.portion_same_as ?? null,
+          fraction: target?.portion_fraction != null ? Number(target.portion_fraction) : null,
+        };
       });
       const NO_MACROS: Macros = { calories: 0, protein: 0, fat: 0, carbs: 0 };
       const perServingByRecipeId = new Map<string, Macros>();

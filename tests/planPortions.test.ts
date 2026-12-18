@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  familyServing,
   mealTargets,
   planWeek,
   servingsToCook,
@@ -23,6 +24,25 @@ const adult: PortionMember = { id: 'adult', calories: 2700, protein_g: 110, carb
 const child: PortionMember = { id: 'child', calories: 1350, protein_g: 40, carbs_g: 180, fat_g: 45 }
 
 describe('planWeek', () => {
+  it('serves a child a fixed fraction of the full portion, listed first or not, and counts family servings from it', () => {
+    // The child eats fewer meals than the adult: their own portion would not be half
+    const meals = [...fullWeek(['adult', 'child']), meal('Dinner', ['adult'])]
+    const week = planWeek(meals, [{ ...child, fraction: 0.5 }, adult])
+    const full = week.get('adult')!.servings
+    expect(week.get('child')!.servings).toBeCloseTo(full / 2, 6)
+    expect(week.get('adult')!.share).toBeCloseTo(1, 6)
+    expect(week.get('child')!.share).toBe(0.5)
+    expect(familyServing(week)).toBeCloseTo(full, 6)
+    // their percent of target still says how the meals meet their own needs
+    expect(week.get('child')!.percent.calories).not.toBeNull()
+  })
+
+  it('gives a child served a fraction half of one serving when nobody has targets', () => {
+    const week = planWeek(fullWeek(['adult', 'child']), [{ id: 'adult', calories: null }, { id: 'child', calories: null, fraction: 0.5 }])
+    expect(week.get('child')!.servings).toBe(0.5)
+    expect(week.get('adult')!.servings).toBe(1)
+  })
+
   it('serves someone the same portions as another member when asked to, whoever is listed first', () => {
     // same targets, but one of them eats fewer of the week's meals: their own portion would come out different
     const meals = [...fullWeek(['adult', 'other']), meal('Dinner', ['adult'])]
@@ -100,6 +120,7 @@ describe('planWeek', () => {
       servings: 1,
       percent: { calories: null, protein: null, carbs: null, fat: null },
       short: [],
+      share: null,
     })
   })
 

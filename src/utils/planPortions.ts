@@ -1,4 +1,5 @@
 import {
+  familyServing,
   planWeek,
   servingsToCook,
   type Macros,
@@ -62,6 +63,7 @@ export interface TargetRow {
   carbs_g: number | null
   fat_g: number | null
   portion_same_as?: string | null
+  portion_fraction?: number | null
 }
 
 /** A meal one person eats away from home: it counts for them as described. */
@@ -93,6 +95,10 @@ export interface WeekPortions {
   plannedServingsBySlot: number[]
   /** Each person's servings set by hand at each slot's meal, in the order of the slots given. */
   memberServingsBySlot: Map<string, number>[]
+  /** Each eater's servings at each slot's meal: as set by hand, else their portion, made to share a total set by hand (2 packs). */
+  eaterServingsBySlot: Map<string, number>[]
+  /** One recipe serving in family servings (1 is a parent's portion): recipe servings × this. Null with no targets. */
+  familyServing: number | null
 }
 
 /** One serving of a slot's meal: a recipe item is stored as 100 g at per-serving values. */
@@ -139,6 +145,7 @@ export function weekPortions(
       carbs_g: target?.carbs_g ?? null,
       fat_g: target?.fat_g ?? null,
       sameAs: target?.portion_same_as ?? null,
+      fraction: target?.portion_fraction != null ? Number(target.portion_fraction) : null,
     }
   })
   const week = planWeek(
@@ -177,5 +184,12 @@ export function weekPortions(
   const memberServingsBySlot = slots.map(memberServingsSet)
   // Servings to make set by hand on the meal's card are what is made (and bought for)
   const servingsBySlot = slots.map((slot, index) => plannedServingsBySlot[index] > 0 ? cookServingsSet(slot) ?? plannedServingsBySlot[index] : plannedServingsBySlot[index])
-  return { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot }
+  // When the whole amount is set by hand (2 packs for everyone), people's portions share it
+  const eaterServingsBySlot = slots.map((slot, index) => {
+    const handSet = memberServingsBySlot[index]
+    const planned = plannedServingsBySlot[index]
+    const factor = planned > 0 && cookServingsSet(slot) !== null ? servingsBySlot[index] / planned : 1
+    return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? (week.get(id)?.servings ?? 1) * factor]))
+  })
+  return { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing: familyServing(week) }
 }

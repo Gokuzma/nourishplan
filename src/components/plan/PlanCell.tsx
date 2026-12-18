@@ -9,6 +9,7 @@ import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutritio
 import { DropActionMenu } from './DropActionMenu'
 import { FreezerPortions } from './FreezerPortions'
 import { HouseFoodNutrition } from './HouseFoodNutrition'
+import { familyServings } from '../../utils/portionShares'
 import { slotFillLabels } from '../../utils/slotFill'
 import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -29,7 +30,7 @@ interface PlanCellProps {
   hasAllergyViolation?: boolean
   isFreezerFriendly?: boolean
   /** The picked person's share of this meal, in servings. */
-  portion?: { name: string; servings: number }
+  portion?: { name: string; servings: number; familyServing?: number | null }
   /** The people eating this meal. */
   eaters?: { id: string; name: string }[]
   /** Who is down to have the meal and how many servings each (a food from the house shows and changes them). */
@@ -264,7 +265,7 @@ export function PlanCell({
           {portion && (
             <div className="slot-meta tnum" data-testid="cell-portion">
               {portion.servings > 0
-                ? `${portion.name}: ${portion.servings.toFixed(1)} serv = ${Math.round(kcal * portion.servings)} kcal`
+                ? `${portion.name}: ${familyServings(portion.servings, portion.familyServing)} serv = ${Math.round(kcal * portion.servings)} kcal`
                 : `${portion.name}: away for this meal`}
             </div>
           )}

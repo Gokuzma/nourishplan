@@ -290,6 +290,8 @@ export interface NutritionTarget {
   id: string
   /** Served the same portions as this other member (a user id or a profile id), when set. */
   portion_same_as?: string | null
+  /** A fixed fraction of the household's full portion (Alex: ⅔). */
+  portion_fraction?: number | null
   household_id: string
   user_id: string | null
   member_profile_id: string | null

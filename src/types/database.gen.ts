@@ -1844,6 +1844,7 @@ export type Database = {
           member_profile_id: string | null
           micronutrients: NonNullable<Json>
           notes: string | null
+          portion_fraction: number | null
           portion_same_as: string | null
           pre_pregnancy_weight_kg: number | null
           pregnancy_allowed: string[]
@@ -1872,6 +1873,7 @@ export type Database = {
           member_profile_id?: string | null
           micronutrients?: NonNullable<Json>
           notes?: string | null
+          portion_fraction?: number | null
           portion_same_as?: string | null
           pre_pregnancy_weight_kg?: number | null
           pregnancy_allowed?: string[]
@@ -1899,6 +1901,7 @@ export type Database = {
           member_profile_id?: string | null
           micronutrients?: NonNullable<Json>
           notes?: string | null
+          portion_fraction?: number | null
           portion_same_as?: string | null
           pre_pregnancy_weight_kg?: number | null
           pregnancy_allowed?: string[]

@@ -14,6 +14,30 @@ const FRACTIONS: [number, string][] = [
   [1 / 6, 'a sixth'],
 ]
 
+const VULGAR: [number, string][] = [[1 / 4, '¼'], [1 / 3, '⅓'], [1 / 2, '½'], [2 / 3, '⅔'], [3 / 4, '¾']]
+
+/**
+ * Servings in family servings, where 1 is a parent's portion: "1", "½", "1½", "⅔".
+ * `familyServing` is one recipe serving in family servings' terms (the full portion, in
+ * recipe servings); without one, the servings as they are ("1½", "0.8").
+ */
+export function familyServings(servings: number, familyServing: number | null | undefined): string {
+  const value = familyServing && familyServing > 0 ? servings / familyServing : servings
+  const whole = Math.floor(value + 0.04)
+  const rest = value - whole
+  if (rest < 0.04) return String(whole)
+  const near = VULGAR.find(([fraction]) => Math.abs(fraction - rest) < 0.04)
+  if (near) return `${whole || ''}${near[1]}`
+  return String(Math.round(value * 10) / 10)
+}
+
+/** "1 serving", "½ serving", "2½ servings" */
+export function familyServingsText(servings: number, familyServing: number | null | undefined): string {
+  const said = familyServings(servings, familyServing)
+  const value = familyServing && familyServing > 0 ? servings / familyServing : servings
+  return `${said} serving${value > 1.04 ? 's' : ''}`
+}
+
 /** "a third", "about a quarter", or "40%" when no plain fraction is near. */
 export function shareWords(fraction: number): string {
   if (!(fraction > 0)) return 'none'
@@ -96,12 +120,38 @@ export function pieceCount(servings: number, piece: { one: string; many: string 
  * dish is that thing ("about 1½ eggs and 1 slice of bread" for scrambled eggs on toast): not the
  * tortillas of fajitas or the thighs of a rice bowl. Asked for on 2026-12-11.
  */
-export function portionWords(servings: number, madeServings: number, recipeName: string, platePieces: { ingredient: Piece; made: number }[]): string {
+export function portionWords(servings: number, madeServings: number, recipeName: string, platePieces: { ingredient: Piece; made: number }[], table?: Table): string {
   const piece = servingPiece(recipeName)
   if (piece) return pieceCount(servings, piece)
   const fraction = madeServings > 0 ? servings / madeServings : 0
-  const counted = platePieces.some(({ ingredient }) => isTheDish(ingredient, recipeName)) ? piecesWords(fraction, platePieces) : ''
+  const shared = table && madeServings > 0 ? { shares: table.everyone.map(each => each / madeServings), me: table.me } : undefined
+  const counted = platePieces.some(({ ingredient }) => isTheDish(ingredient, recipeName)) ? piecesWords(fraction, platePieces, shared) : ''
   return counted || shareWords(fraction)
+}
+
+/** Everyone's servings at the meal, and which of them this person is: so whole things are shared out whole. */
+export interface Table {
+  everyone: number[]
+  me: number
+}
+
+/**
+ * Whole things shared out by share: 9 eggs for shares of 0.4, 0.4 and 0.2 are 4, 3 and 2, never
+ * 3.6. What the shares leave (leftovers) is kept back; each person gets at least one while there
+ * are enough. Largest remainders get the odd ones.
+ */
+export function wholeCounts(shares: number[], made: number): number[] {
+  const total = Math.min(Math.round(made), Math.round(shares.reduce((sum, share) => sum + share, 0) * made))
+  const exact = shares.map(share => share * made)
+  const counts = exact.map(value => Math.floor(value))
+  let left = total - counts.reduce((sum, count) => sum + count, 0)
+  // Nobody eating goes without one, while there are enough to go round
+  for (let index = 0; index < counts.length && left > 0; index++) {
+    if (counts[index] === 0 && shares[index] > 0) { counts[index] = 1; left-- }
+  }
+  const order = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest)
+  for (let step = 0; left > 0 && step < order.length; step++, left--) counts[order[step].index]++
+  return counts
 }
 
 /** 1.5 → "1½", 0.5 → "½" */
@@ -129,14 +179,14 @@ function pieceText(count: number, ingredient: Piece): string {
  * What a share of the whole cook comes to in its plate pieces: "about 1½ eggs and 1 slice of
  * bread". `pieces` are the counts made for the whole cook. Empty when the dish has none.
  */
-export function piecesWords(fraction: number, pieces: { ingredient: Piece; made: number }[]): string {
+export function piecesWords(fraction: number, pieces: { ingredient: Piece; made: number }[], shared?: { shares: number[]; me: number }): string {
+  // Eggs and slices are never split: whole ones, shared out so they add up to what is made
   const parts = pieces.flatMap(({ ingredient, made }) => {
-    const count = Math.round(fraction * made * 2) / 2
-    return count >= 0.5 ? [pieceText(count, ingredient)] : []
+    const count = shared ? wholeCounts(shared.shares, made)[shared.me] ?? 0 : Math.max(fraction > 0 ? 1 : 0, Math.round(fraction * made))
+    return count >= 1 ? [pieceText(count, ingredient)] : []
   })
   if (parts.length === 0) return ''
-  const listed = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
-  return `about ${listed}`
+  return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
 }
 
 /**

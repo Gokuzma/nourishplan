@@ -1,3 +1,4 @@
+import { familyServings } from '../../utils/portionShares'
 import type { MemberSuggestion } from '../../utils/portionSuggestions'
 
 interface PortionSuggestionRowProps {
@@ -13,9 +14,9 @@ interface PortionSuggestionRowProps {
  * Format: "{percentage}% ({servings} svg)" — or just "{servings} svg" if no target.
  */
 export function PortionSuggestionRow({ suggestion, isCurrentUser }: PortionSuggestionRowProps) {
-  const { memberName, percentage, servings, hasMacroWarning } = suggestion
+  const { memberName, percentage, servings, hasMacroWarning, familyServing } = suggestion
 
-  const servingsLabel = servings.toFixed(1)
+  const servingsLabel = familyServings(servings, familyServing)
   const portionText =
     percentage !== null
       ? `${Math.round(percentage)}% (${servingsLabel} svg)`

@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { HouseFoodNutritionCard } from './HouseFoodNutrition'
 import { SideName } from './SideAmount'
+import { familyServings } from '../../utils/portionShares'
 import { slotFillLabels } from '../../utils/slotFill'
 import { useDraggable } from '@dnd-kit/core'
 import { calcIngredientNutrition, calcMealNutrition } from '../../utils/nutrition'
@@ -178,8 +179,8 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
             {currentUserSuggestion && (
               <span className="text-xs text-primary/80 font-sans" data-testid="focus-portion">
                 {currentUserSuggestion.memberName}: {currentUserSuggestion.percentage !== null
-                  ? `${Math.round(currentUserSuggestion.percentage)}% (${currentUserSuggestion.servings.toFixed(1)} serv)`
-                  : `${currentUserSuggestion.servings.toFixed(1)} serv = ${Math.round(calories * currentUserSuggestion.servings)} kcal`}
+                  ? `${Math.round(currentUserSuggestion.percentage)}% (${familyServings(currentUserSuggestion.servings, currentUserSuggestion.familyServing)} serv)`
+                  : `${familyServings(currentUserSuggestion.servings, currentUserSuggestion.familyServing)} serv = ${Math.round(calories * currentUserSuggestion.servings)} kcal`}
                 {currentUserSuggestion.hasMacroWarning && (
                   <span className="ml-1 inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400 text-white text-[8px] font-bold leading-none align-middle">!</span>
                 )}

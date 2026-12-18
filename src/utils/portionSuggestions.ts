@@ -18,6 +18,8 @@ export interface MemberSuggestion {
   percentage: number | null  // null for members without targets
   servings: number           // 1.0 default for no-target members
   hasMacroWarning: boolean
+  /** One family serving (a parent's portion) in recipe servings: servings are said as "1" and "½" with it. */
+  familyServing?: number | null
 }
 
 export interface PortionResult {

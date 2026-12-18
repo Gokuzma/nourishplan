@@ -20,6 +20,9 @@ export interface PortionMember {
   fat_g?: number | null;
   // Served the same portions as this other member, when set.
   sameAs?: string | null;
+  // Served this fixed fraction of the household's full portion at every meal
+  // (a child: 2/3), whatever their own targets say. Wins over sameAs.
+  fraction?: number | null;
 }
 
 export interface PlannedMeal {
@@ -45,6 +48,10 @@ export interface MemberWeek {
   // What the plan cannot give this person. Calories are short only when the
   // portion would have to be larger than MAX_PORTION.
   short: ("calories" | "protein")[];
+  // The portion in family servings: 1 is the household's full portion (a
+  // parent's), a child served a fraction of it has that fraction. Null when
+  // nobody's portion is worked out from targets.
+  share: number | null;
 }
 
 export const MIN_PORTION = 0.5;
@@ -64,12 +71,30 @@ export function mealTargets(member: PortionMember, slotName: string): { calories
   return { calories: part(member.calories), protein: part(member.protein_g), carbs: part(member.carbs_g), fat: part(member.fat_g) };
 }
 
+const hasFraction = (member: PortionMember) => !!member.fraction && member.fraction > 0;
+
 export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<string, MemberWeek> {
   const week = new Map<string, MemberWeek>();
-  // Members followed by someone else are worked out first, whatever the order given
+  // Members followed by someone else are worked out first, whatever the order given,
+  // and members served a fraction last, once the full portion is known
   const followedIds = new Set(members.map((member) => member.sameAs).filter((id): id is string => !!id));
-  const ordered = [...members.filter((member) => followedIds.has(member.id) && !member.sameAs), ...members.filter((member) => !(followedIds.has(member.id) && !member.sameAs))];
+  const own = members.filter((member) => !hasFraction(member));
+  const ordered = [
+    ...own.filter((member) => followedIds.has(member.id) && !member.sameAs),
+    ...own.filter((member) => !(followedIds.has(member.id) && !member.sameAs)),
+    ...members.filter(hasFraction),
+  ];
+  // The household's full portion: the largest portion worked out from someone's own targets
+  let full: number | null = null;
   for (const member of ordered) {
+    if (hasFraction(member) && full === null) {
+      for (const other of own) {
+        const worked = week.get(other.id);
+        if (worked && worked.percent.calories !== null) full = Math.max(full ?? 0, worked.servings);
+      }
+      // Nobody's portion comes from targets: one serving is the full portion
+      if (full === null) full = 1;
+    }
     const eaten = meals.filter((meal) => meal.perServing.calories > 0 && meal.eaterIds.includes(member.id));
     // Home-cooked meals scale with the person's portion; meals out do not.
     const oneServing: Macros = { calories: 0, protein: 0, fat: 0, carbs: 0 };
@@ -85,8 +110,9 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
     }
 
     const kcalTarget = member.calories && member.calories > 0 ? member.calories : null;
-    if (kcalTarget === null || eaten.length === 0) {
-      week.set(member.id, { servings: 1, percent: { calories: null, protein: null, carbs: null, fat: null }, short: [] });
+    const fixedShare = hasFraction(member) && full !== null ? member.fraction! : null;
+    if ((kcalTarget === null || eaten.length === 0) && fixedShare === null) {
+      week.set(member.id, { servings: 1, percent: { calories: null, protein: null, carbs: null, fat: null }, short: [], share: null });
       continue;
     }
 
@@ -94,13 +120,15 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
     // Someone served the same as another member takes that member's portion
     // (a member who follows someone who follows someone else keeps their own).
     const followed = member.sameAs ? week.get(member.sameAs) : undefined;
-    const servings = followed
+    const servings = fixedShare !== null
+      ? full! * fixedShare
+      : followed
       ? followed.servings
       : oneServing.calories > 0
-        ? Math.min(MAX_PORTION, Math.max(MIN_PORTION, (kcalTarget * days - out.calories) / oneServing.calories))
+        ? Math.min(MAX_PORTION, Math.max(MIN_PORTION, ((kcalTarget ?? 0) * days - out.calories) / oneServing.calories))
         : 1;
     const percentOf = (perServingTotal: number, outTotal: number, dailyTarget: number | null | undefined) =>
-      dailyTarget && dailyTarget > 0 ? (servings * perServingTotal + outTotal) / (dailyTarget * days) : null;
+      dailyTarget && dailyTarget > 0 && days > 0 ? (servings * perServingTotal + outTotal) / (dailyTarget * days) : null;
     const percent = {
       calories: percentOf(oneServing.calories, out.calories, kcalTarget),
       protein: percentOf(oneServing.protein, out.protein, member.protein_g),
@@ -110,9 +138,23 @@ export function planWeek(meals: PlannedMeal[], members: PortionMember[]): Map<st
     const short: ("calories" | "protein")[] = [];
     if (percent.calories !== null && percent.calories < SHORT_BELOW) short.push("calories");
     if (percent.protein !== null && percent.protein < SHORT_BELOW) short.push("protein");
-    week.set(member.id, { servings, percent, short });
+    week.set(member.id, { servings, percent, short, share: fixedShare });
+  }
+  // Family servings for everyone else, now that the full portion is known
+  const fullPortion = full ?? Math.max(0, ...[...week.values()].filter((worked) => worked.percent.calories !== null).map((worked) => worked.servings));
+  for (const worked of week.values()) {
+    if (worked.share === null && fullPortion > 0 && worked.percent.calories !== null) worked.share = worked.servings / fullPortion;
   }
   return week;
+}
+
+// One recipe serving of a meal in family servings: a parent's portion of
+// 1.7 recipe servings is 1 family serving, so 1 recipe serving is 1/1.7.
+export function familyServing(week: Map<string, MemberWeek>): number | null {
+  for (const worked of week.values()) {
+    if (worked.share && worked.share > 0) return worked.servings / worked.share;
+  }
+  return null;
 }
 
 // Recipe servings to cook for a meal: the portions of the people eating it,
