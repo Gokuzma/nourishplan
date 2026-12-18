@@ -15,10 +15,6 @@ export const SANDWICH = /sandwich|panini|grilled cheese/i;
 // The meals a recipe can be sized for; a side, a dessert or a sauce is left as written
 const MEAL_SLOTS = new Set(["Breakfast", "Lunch", "Dinner", "Snacks", "Snack"]);
 
-// What the side a main dish needs adds to the plate, so the main leaves room
-// for it: the average serving of the household's carb and veggie side recipes.
-const SIDE_CALORIES: Record<string, number> = { carb: 230, veggie: 115, both: 345 };
-
 /** What one serving of a recipe is, when it is made as pieces ("ball", "muffin"); null when a serving is a portion of a dish. */
 export function servingPiece(recipeName: string): { one: string; many: string } | null {
   const head = recipeName.split(/\s+with\s+/i)[0];
@@ -43,13 +39,22 @@ export function fullPortionCalories(members: Pick<PortionMember, "calories" | "f
   return Math.max(...withTargets.filter((member) => member.fraction === most).map((member) => member.calories! / most));
 }
 
-/** The calories one serving should have: the meal's share of a full portion's day, less the side it needs. */
-export function servingCalories(mealTypes: string[] | null | undefined, needsSide: string | null | undefined, fullCalories: number): number | null {
+/** The calories a meal should have for someone eating a full portion: the average share of their day of the meals the recipe is for. Null for a recipe that is not a meal. */
+export function mealCalories(mealTypes: string[] | null | undefined, fullCalories: number): number | null {
   const slots = (mealTypes ?? []).filter((type) => MEAL_SLOTS.has(type));
   if (slots.length === 0) return null;
-  const share = slots.reduce((sum, slot) => sum + slotShare(slot), 0) / slots.length;
-  const side = slots.some((slot) => slot === "Lunch" || slot === "Dinner") ? SIDE_CALORIES[needsSide ?? ""] ?? 0 : 0;
-  return Math.max(fullCalories * share - side, fullCalories * share * 0.5);
+  return fullCalories * slots.reduce((sum, slot) => sum + slotShare(slot), 0) / slots.length;
+}
+
+/**
+ * The calories one serving should have: the meal, less the recipe's usual
+ * sides (the bun with the pulled pork, the rice with the curry), which are
+ * on the plate with it. The main is never sized under half the meal.
+ */
+export function servingCalories(mealTypes: string[] | null | undefined, sideCalories: number | null | undefined, fullCalories: number): number | null {
+  const meal = mealCalories(mealTypes, fullCalories);
+  if (meal === null) return null;
+  return Math.max(meal - Math.max(0, sideCalories ?? 0), meal * 0.5);
 }
 
 export interface SizedRecipe {
@@ -59,7 +64,8 @@ export interface SizedRecipe {
   /** All the recipe's calories, every serving together. */
   totalCalories: number;
   mealTypes?: string[] | null;
-  needsSide?: string | null;
+  /** The calories of the recipe's usual sides with one full portion of it; nothing with none. */
+  sideCalories?: number | null;
 }
 
 /**
@@ -69,7 +75,7 @@ export interface SizedRecipe {
  * meal (a side, a dessert, a sauce) or has no calories: it stays as written.
  */
 export function mealSizedServings(recipe: SizedRecipe, fullCalories: number): number | null {
-  const wanted = servingCalories(recipe.mealTypes, recipe.needsSide, fullCalories);
+  const wanted = servingCalories(recipe.mealTypes, recipe.sideCalories, fullCalories);
   if (wanted === null || !(recipe.totalCalories > 0) || !(recipe.writtenServings > 0)) return null;
   if (SANDWICH.test(recipe.name)) return recipe.writtenServings;
   if (servingPiece(recipe.name)) {

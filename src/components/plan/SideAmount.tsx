@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useInventoryItems } from '../../hooks/useInventory'
-import type { SlotSide } from '../../hooks/useSlotSides'
+import { sidePeople, usePortionShares, type SlotSide } from '../../hooks/useSlotSides'
 import { linkStyle, servingsInHouse } from '../../utils/houseFood'
 
 interface SideAmountProps {
@@ -21,9 +21,17 @@ const round = (value: number) => Math.round(value * 100) / 100
  * changed, or set to all of it, as a ready meal's amount is: Close the day
  * takes out that much. Anything else added to a meal is just its name.
  */
-export function SideName({ side, people }: SideAmountProps) {
+export function SideName({ side, eaterIds }: { side: SlotSide; /** Who eats the meal it goes with. */ eaterIds: string[] }) {
   const [open, setOpen] = useState(false)
   if (!side.inventory_item_id || !(Number(side.servings_each) > 0)) return <>{side.description}</>
+  return <HouseSideName side={side} eaterIds={eaterIds} open={open} setOpen={setOpen} />
+}
+
+/** A side from the house's food: its name opens how much of it the meal uses. */
+function HouseSideName({ side, eaterIds, open, setOpen }: { side: SlotSide; eaterIds: string[]; open: boolean; setOpen: (open: boolean) => void }) {
+  const shares = usePortionShares()
+  // The servings its eaters have between them: their shares when it goes by share, else a count of them
+  const people = sidePeople(side, eaterIds, shares)
   return (
     <>
       <button
@@ -94,7 +102,7 @@ export function SideAmount({ side, people }: SideAmountProps) {
     <div data-testid="side-amount" style={{ fontSize: 13, lineHeight: 1.5 }}>
       <div className="serif" style={{ fontSize: 15 }}>{side.description}</div>
       <div>
-        Using {servingsWord(using)}{having > 1 ? ` (${round(each)} each)` : ''}
+        Using {servingsWord(using)}{having > 1 ? ` (${round(each)} ${side.by_share ? 'for a full portion' : 'each'})` : ''}
         {source && <span style={{ color: 'var(--ink-soft)' }}> · have {round(Number(source.quantity_remaining))} {source.unit}</span>}
       </div>
       {editing ? (

@@ -72,6 +72,18 @@ describe('closeDayLines', () => {
     expect(lines.find(line => line.itemId === 'fries')).toMatchObject({ amount: 0.3, ticked: true })
   })
 
+  it('takes a side that goes by share for the shares of the people having it', () => {
+    // Two parents and a child at a half: 2.5 servings of 85 g
+    const lines = closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Chicken Nuggets', 'nuggets')],
+      eatersBySlotId: new Map([['s1', 3]]),
+      inventory: [item('nuggets', 'Chicken Nuggets', 1, 'kg', { serving_grams: 100 }), item('fries', 'Shoestring Fries', 2, 'kg', { serving_grams: 85 })],
+      sides: [{ slotId: 's1', inventoryItemId: 'fries', servingsEach: 1, notForCount: 0, people: 2.5 }],
+    })
+    expect(lines.find(line => line.itemId === 'fries')!.amount).toBeCloseTo(0.21, 2)
+  })
+
   it('takes what was logged of a planned ready meal, and lists one nobody logged unticked', () => {
     const inventory = [item('kd', 'Kraft Dinner', 1400, 'g', { serving_grams: 85 }), item('waffles', 'Eggo Waffles', 50, 'units', { servings_per_unit: 0.5 })]
     const lines = closeDayLines({

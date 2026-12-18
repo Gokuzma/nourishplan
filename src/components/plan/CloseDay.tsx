@@ -5,7 +5,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
-import { useSlotSides } from '../../hooks/useSlotSides'
+import { sidePeople, usePortionShares, useSlotSides } from '../../hooks/useSlotSides'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
 import { CLOSE_DAY_GROUPS, closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
@@ -25,6 +25,8 @@ interface CloseDayProps {
   cookScaleBySlotId: Map<string, number>
   /** Slices of bread for the day's sandwich meals, by slot id. */
   breadSlicesBySlotId?: Map<string, number>
+  /** Who eats each slot, for a side that goes by each person's share. */
+  eaterIdsBySlotId?: Map<string, string[]>
 }
 
 interface Choice {
@@ -39,7 +41,7 @@ interface Choice {
  * ingredients of the meals cooked, food logged by hand) for the household to
  * check, change and confirm. Only then is the inventory changed.
  */
-export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId }: CloseDayProps) {
+export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, eaterIdsBySlotId }: CloseDayProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -47,13 +49,17 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   const { data: inventory = [] } = useInventoryItems()
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const { data: slotSides = [] } = useSlotSides(planId)
+  const shares = usePortionShares()
   // Food from the house added to the day's meals, by the slot it goes with
   const sides = useMemo(() => slotSides.flatMap(side => {
     const slot = daySlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
     return slot && side.inventory_item_id && side.servings_each
-      ? [{ slotId: slot.id, inventoryItemId: side.inventory_item_id, servingsEach: Number(side.servings_each), notForCount: side.not_for?.length ?? 0 }]
+      ? [{
+          slotId: slot.id, inventoryItemId: side.inventory_item_id, servingsEach: Number(side.servings_each), notForCount: side.not_for?.length ?? 0,
+          people: side.by_share && eaterIdsBySlotId?.has(slot.id) ? sidePeople(side, eaterIdsBySlotId.get(slot.id)!, shares) : undefined,
+        }]
       : []
-  }), [slotSides, daySlots])
+  }), [slotSides, daySlots, eaterIdsBySlotId, shares])
   const [open, setOpen] = useState(false)
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [saving, setSaving] = useState(false)

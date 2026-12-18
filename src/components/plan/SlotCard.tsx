@@ -166,7 +166,7 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
           {/* What goes with the meal, and who has it */}
           {sides && sides.map(side => (
             <p key={side.id} className="text-xs text-text/70 font-sans flex items-center gap-1.5 flex-wrap" data-testid="slot-card-side">
-              <span>+ <SideName side={side} people={(suggestions?.suggestions ?? []).filter(s => !(side.not_for ?? []).includes(s.memberId)).length} /></span>
+              <span>+ <SideName side={side} eaterIds={(suggestions?.suggestions ?? []).map(s => s.memberId)} /></span>
               {suggestions && (
                 <EaterDots eaters={suggestions.suggestions
                   .filter(s => !(side.not_for ?? []).includes(s.memberId))

@@ -1,4 +1,5 @@
 import { gramsEachFromPrices } from '../utils/inventory'
+import { sidePeople } from './useSlotSides'
 import { inStoreFirst } from '../../supabase/functions/_shared/pricePreference'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -92,7 +93,7 @@ export function useGenerateGroceryList() {
         // Recipes added to go with a meal are bought for too; typed ones are not
         const { data: sidesData, error: sidesError } = await supabase
           .from('slot_sides')
-          .select('id, recipe_id, day_index, slot_name, not_for')
+          .select('id, recipe_id, day_index, slot_name, not_for, by_share')
           .eq('plan_id', mealPlan.id)
           .not('recipe_id', 'is', null)
         if (sidesError) throw sidesError
@@ -150,7 +151,7 @@ export function useGenerateGroceryList() {
         // main dish is portioned here as it is on the Plan page
         const withMealRes = await supabase
           .from('slot_sides')
-          .select('day_index, slot_name, calories, protein_g, carbs_g, fat_g, not_for')
+          .select('day_index, slot_name, calories, protein_g, carbs_g, fat_g, not_for, by_share')
           .eq('plan_id', mealPlan.id)
         if (withMealRes.error) throw withMealRes.error
         const servingsByRecipeId = new Map((servingsRes.data ?? []).map(recipe => [recipe.id, recipe.servings]))
@@ -184,6 +185,7 @@ export function useGenerateGroceryList() {
             slot_name: side.slot_name,
             perServing: { calories: Number(side.calories), protein: Number(side.protein_g), fat: Number(side.fat_g), carbs: Number(side.carbs_g) },
             notFor: (side.not_for ?? []) as string[],
+            byShare: side.by_share,
           })),
         )
         const scales = slotBuyScales(
@@ -220,6 +222,11 @@ export function useGenerateGroceryList() {
           extrasToBuy.map(extra => ({ ...extra, batches: Number(extra.batches), name: nameByRecipeId.get(extra.recipe_id) })),
           recipeIngredientsMap,
         ))
+        // Each person's share of a full portion, for the sides that go by share
+        const sharesById = new Map((targetsRes.data ?? []).flatMap(target => {
+          const id = target.user_id ?? target.member_profile_id
+          return id && Number(target.portion_fraction) > 0 ? [[id, Number(target.portion_fraction)] as [string, number]] : []
+        }))
         slots.push(...sideBuySlots(
           (sidesData ?? []).map(side => {
             // The people eating the meal the recipe goes with
@@ -227,7 +234,7 @@ export function useGenerateGroceryList() {
             return {
               id: side.id,
               recipe_id: side.recipe_id!,
-              eaters: index < 0 ? 0 : portions.eaterIdsBySlot[index].filter(id => !((side.not_for ?? []) as string[]).includes(id)).length,
+              eaters: index < 0 ? 0 : sidePeople({ by_share: side.by_share, not_for: (side.not_for ?? []) as string[] }, portions.eaterIdsBySlot[index], sharesById),
               recipeServings: servingsByRecipeId.get(side.recipe_id!) ?? null,
               name: nameByRecipeId.get(side.recipe_id!),
             }

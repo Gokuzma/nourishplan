@@ -41,6 +41,7 @@ import { RecipeStepsSection } from './RecipeStepsSection'
 import { RecipeFreezerToggle } from './RecipeFreezerToggle'
 import { RecipePrepAheadToggle } from './RecipePrepAheadToggle'
 import { RecipeSideSetting } from './RecipeSideSetting'
+import { RecipeUsualSides } from './RecipeUsualSides'
 import { MealSizedServings } from './MealSizedServings'
 import { RecipeDietSetting } from './RecipeDietSetting'
 import { RecipeTagsSetting } from './RecipeTagsSetting'
@@ -1003,6 +1004,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
           {recipe && <RecipePrepAheadToggle recipeId={recipe.id} value={recipe.prep_ahead ? (recipe.prep_ahead_kind ?? 'make') : null} />}
 
           {recipe && <RecipeSideSetting recipeId={recipe.id} mealTypes={recipe.meal_types ?? []} needsSide={recipe.needs_side ?? null} sideKind={recipe.side_kind ?? null} />}
+
+          {recipe && <RecipeUsualSides recipeId={recipe.id} mealTypes={recipe.meal_types ?? []} />}
 
           {recipe && ingredients && (
             <RecipeDietSetting recipeId={recipe.id} ingredientNames={ingredients.map(ing => ing.ingredient_name ?? '')} override={recipe.diet_override ?? null} />

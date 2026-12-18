@@ -224,7 +224,7 @@ export function PlanCell({
                     +{' '}
                     {side.recipe_id
                       ? <Link to={`/recipes/${side.recipe_id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>{side.description}</Link>
-                      : <SideName side={side} people={(eaters ?? []).filter(eater => !(side.not_for ?? []).includes(eater.id)).length} />}
+                      : <SideName side={side} eaterIds={(eaters ?? []).map(eater => eater.id)} />}
                   </span>
                   {onRemoveSide && (
                     <button

@@ -2421,6 +2421,60 @@ export type Database = {
           },
         ]
       }
+      recipe_sides: {
+        Row: {
+          id: string
+          household_id: string
+          recipe_id: string
+          side_recipe_id: string | null
+          inventory_item_id: string | null
+          name: string
+          calories: number
+          protein_g: number
+          carbs_g: number
+          fat_g: number
+          servings_each: number
+          whole: boolean
+          sort_order: number
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          household_id: string
+          recipe_id: string
+          side_recipe_id?: string | null
+          inventory_item_id?: string | null
+          name: string
+          calories?: number
+          protein_g?: number
+          carbs_g?: number
+          fat_g?: number
+          servings_each?: number
+          whole?: boolean
+          sort_order?: number
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          household_id?: string
+          recipe_id?: string
+          side_recipe_id?: string | null
+          inventory_item_id?: string | null
+          name?: string
+          calories?: number
+          protein_g?: number
+          carbs_g?: number
+          fat_g?: number
+          servings_each?: number
+          whole?: boolean
+          sort_order?: number
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       recipe_ingredients: {
         Row: {
           calories_per_100g: number | null
@@ -2694,6 +2748,8 @@ export type Database = {
           not_for: string[]
           inventory_item_id: string | null
           servings_each: number | null
+          from_usual: boolean
+          by_share: boolean
           picked_by_planner: boolean
           plan_id: string
           protein_g: number
@@ -2715,6 +2771,8 @@ export type Database = {
           not_for?: string[]
           inventory_item_id?: string | null
           servings_each?: number | null
+          from_usual?: boolean
+          by_share?: boolean
           picked_by_planner?: boolean
           plan_id: string
           protein_g?: number
@@ -2735,6 +2793,8 @@ export type Database = {
           not_for?: string[]
           inventory_item_id?: string | null
           servings_each?: number | null
+          from_usual?: boolean
+          by_share?: boolean
           picked_by_planner?: boolean
           plan_id?: string
           protein_g?: number
@@ -2960,6 +3020,7 @@ export type Database = {
     }
     Functions: {
       apply_swap_rules: { Args: { p_plan_id: string }; Returns: number }
+      refresh_usual_sides: { Args: { p_recipe_id: string; p_from: string }; Returns: number }
       can_write_away_meal: {
         Args: {
           p_household_id: string

@@ -26,6 +26,8 @@ interface LogMealModalProps {
   cookScale?: number
   /** What was added to this meal on the plan (fries, a salad): logged with it, each in its own amount. */
   sides?: SlotSide[]
+  /** This person's share of a full portion (a child's 1/2): what they have of a side that goes by share. */
+  sideShare?: number
 }
 
 /** "2 servings" for a side from the house (servings_each × portions), else "1 portion" */
@@ -66,6 +68,7 @@ export function LogMealModal({
   planId,
   cookScale,
   sides = [],
+  sideShare,
 }: LogMealModalProps) {
   const recipeId = meal.meal_items.find(item => item.item_type === 'recipe')?.item_id
   const [servings, setServings] = useState(
@@ -103,7 +106,7 @@ export function LogMealModal({
     .filter(side => !dayLogs.some(log => log.item_type === 'side' && log.slot_name === side.slot_name && log.item_name === side.description))
   const [sideOff, setSideOff] = useState<Record<string, boolean>>({})
   const [sidePortions, setSidePortions] = useState<Record<string, number>>({})
-  const portionsOf = (side: SlotSide) => sidePortions[side.id] ?? 1
+  const portionsOf = (side: SlotSide) => sidePortions[side.id] ?? (side.by_share && sideShare && sideShare > 0 ? sideShare : 1)
   const sidesEaten = mySides.filter(side => !sideOff[side.id] && portionsOf(side) > 0)
   const sideTotal = (field: 'calories' | 'protein_g' | 'carbs_g' | 'fat_g') =>
     sidesEaten.reduce((sum, side) => sum + (Number(side[field]) || 0) * portionsOf(side), 0)

@@ -1,7 +1,8 @@
 // Sizes a newly made recipe by the meal, for a household whose members are
 // each served a set share of a full portion: its servings become the number of
 // a full portion's meals it makes (see recipeServings.ts), and the yield it was
-// written with is kept. Does nothing for a household still fitted to targets.
+// written with is kept. A new recipe has no usual sides yet, so it is sized as
+// a meal on its own. Does nothing for a household still fitted to targets.
 
 import { fullPortionCalories, mealSizedServings } from "./recipeServings.ts";
 
@@ -20,14 +21,14 @@ export async function sizeRecipeByMeal(client: Client, recipeId: string, househo
     if (full === null) return;
     const { data: recipe } = await client
       .from("recipes")
-      .select("name, servings, written_servings, meal_types, needs_side, recipe_ingredients(quantity_grams, calories_per_100g)")
+      .select("name, servings, written_servings, meal_types, recipe_ingredients(quantity_grams, calories_per_100g)")
       .eq("id", recipeId)
       .single();
     if (!recipe) return;
     const written = Number(recipe.written_servings ?? recipe.servings);
     const totalCalories = ((recipe.recipe_ingredients ?? []) as { quantity_grams: number; calories_per_100g: number | null }[])
       .reduce((sum, ingredient) => sum + (Number(ingredient.calories_per_100g) || 0) * (Number(ingredient.quantity_grams) / 100), 0);
-    const sized = mealSizedServings({ name: recipe.name, writtenServings: written, totalCalories, mealTypes: recipe.meal_types, needsSide: recipe.needs_side }, full);
+    const sized = mealSizedServings({ name: recipe.name, writtenServings: written, totalCalories, mealTypes: recipe.meal_types }, full);
     if (sized === null) return;
     await client.from("recipes").update({ servings: sized, written_servings: written }).eq("id", recipeId);
   } catch (error) {

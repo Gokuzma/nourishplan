@@ -2734,6 +2734,8 @@ serve(async (req) => {
           .delete()
           .eq("plan_id", planId)
           .eq("day_index", day)
+          // A recipe's usual sides were put on its meal as it was saved (migration 158): they stay
+          .eq("from_usual", false)
           .in("slot_name", slotNames);
         if (additionsError) console.error("[generate-plan] removing replaced meals' additions failed:", additionsError);
       }
@@ -2804,6 +2806,10 @@ serve(async (req) => {
         const planned = bestResult.slots
           .filter((s) => s.recipe_id && upsertedKeys.has(`${s.day_index}|${capSlot(s.slot_name)}`))
           .map((s) => ({ s, slotName: capSlot(s.slot_name), fill: eatFill.fills.get(fillSlotKey(s.day_index, capSlot(s.slot_name))) }));
+        // A recipe with usual sides chosen for it brings them itself: nothing is picked for it
+        const { data: usualSideRows, error: usualSidesError } = await adminClient.from("recipe_sides").select("recipe_id").eq("household_id", householdId);
+        if (usualSidesError) console.error("[generate-plan] usual sides read failed:", usualSidesError);
+        const hasUsualSides = new Set(((usualSideRows ?? []) as { recipe_id: string }[]).map((row) => row.recipe_id));
         const sideSlots: SideSlot[] = planned.map(({ s, slotName, fill }) => {
           const key = `${s.day_index}|${slotName}`;
           const order = slotOrderMap[slotName] ?? 0;
@@ -2817,7 +2823,7 @@ serve(async (req) => {
             leftoverOf = source ? `${source.s.day_index}|${source.slotName}` : undefined;
           }
           const main = recipeOf.get(s.recipe_id);
-          return { key, dayIndex: s.day_index, slotOrder: order, mainName: main?.name ?? "", need: main?.needs_side ?? null, leftoverOf };
+          return { key, dayIndex: s.day_index, slotOrder: order, mainName: main?.name ?? "", need: hasUsualSides.has(s.recipe_id) ? null : main?.needs_side ?? null, leftoverOf };
         });
         const picks = pickSides(sideSlots, sideOptions);
         const rows: Record<string, unknown>[] = [];

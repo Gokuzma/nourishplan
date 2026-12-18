@@ -83,6 +83,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
         slot_name: side.slot_name,
         perServing: { calories: Number(side.calories), protein: Number(side.protein_g), fat: Number(side.fat_g), carbs: Number(side.carbs_g) },
         notFor: side.not_for ?? [],
+        byShare: side.by_share,
       })),
       new Map((inventory ?? []).map(item => [item.id, { unit: item.unit, servings_per_unit: item.servings_per_unit, is_leftover: item.is_leftover }])),
     )

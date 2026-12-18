@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { fullPortionCalories, mealSizedServings, piecesPerServing, servingCalories } from '../supabase/functions/_shared/recipeServings'
 import { houseItemId, weekPortions, type PortionSlot } from '../src/utils/planPortions'
+import { sidePeople } from '../src/hooks/useSlotSides'
+import { usualSideCalories } from '../src/hooks/useRecipeSides'
 
 const FULL = 2040
 
@@ -34,9 +36,17 @@ describe('mealSizedServings', () => {
     expect(servingCalories(['Lunch', 'Dinner'], null, FULL)).toBeCloseTo(663, 0)
   })
 
-  it('leaves room for the side a main dish needs', () => {
-    expect(servingCalories(['Dinner'], 'carb', FULL)).toBeCloseTo(484, 0)
-    expect(servingCalories(['Breakfast'], 'carb', FULL)).toBeCloseTo(510, 0)
+  it('leaves room for the usual sides of a main dish', () => {
+    // A 714 kcal dinner with 274 of rice beside it: the main is 440
+    expect(servingCalories(['Dinner'], 274, FULL)).toBeCloseTo(440, 0)
+    expect(servingCalories(['Dinner'], 0, FULL)).toBeCloseTo(714, 0)
+    // Butter chicken, 3107 kcal in all, is 4.5 dinners on its own and 7 with rice
+    expect(mealSizedServings({ name: 'Butter Chicken', writtenServings: 6, totalCalories: 3107, mealTypes: ['Dinner'] }, FULL)).toBe(4.5)
+    expect(mealSizedServings({ name: 'Butter Chicken', writtenServings: 6, totalCalories: 3107, mealTypes: ['Dinner'], sideCalories: 274 }, FULL)).toBe(7)
+  })
+
+  it('never sizes the main under half the meal, whatever goes with it', () => {
+    expect(servingCalories(['Dinner'], 600, FULL)).toBeCloseTo(357, 0)
   })
 
   it('leaves a side, a dessert or a sauce as written', () => {
@@ -100,10 +110,49 @@ describe('weekPortions with set shares', () => {
     expect(result.eaterServingsBySlot[0].get('alex')).toBe(0.5)
   })
 
+  it('gives each person their share of a side that goes by share, and all of one that does not', () => {
+    const dinner = slot('Dinner', [item(440)])
+    const rice = { day_index: 0, slot_name: 'Dinner', perServing: { calories: 274, protein: 5, fat: 1, carbs: 60 } }
+    const shared = weekPortions([dinner], new Map(), '2026-12-14', roster, targets, [], [{ ...rice, byShare: true }])
+    // Mom: 440 + 274 of a 714 dinner. Alex: half of each against his own dinner (35% of 1250)
+    expect(shared.week.get('mom')!.percent.calories).toBeCloseTo(1, 6)
+    expect(shared.week.get('alex')!.percent.calories).toBeCloseTo((220 + 137) / (1250 * 0.35), 4)
+    const whole = weekPortions([dinner], new Map(), '2026-12-14', roster, targets, [], [rice])
+    expect(whole.week.get('alex')!.percent.calories).toBeCloseTo((220 + 274) / (1250 * 0.35), 4)
+  })
+
   it('measures an amount set by hand as what the person gets', () => {
     const dinner = slot('Dinner', [item(714)], { member_servings: { mom: 0.5 }, member_servings_meal_id: 'meal-Dinner' })
     const result = weekPortions([dinner], new Map(), '2026-12-14', roster, targets)
     expect(result.week.get('mom')!.percent.calories).toBeCloseTo(0.5, 6)
     expect(result.week.get('dad')!.percent.calories).toBeCloseTo(1, 6)
+  })
+})
+
+describe('sidePeople', () => {
+  const shares = new Map([['mom', 1], ['dad', 1], ['alex', 0.5]])
+
+  it('counts shares for a side that goes by share and people for any other', () => {
+    expect(sidePeople({ by_share: true }, ['mom', 'dad', 'alex'], shares)).toBe(2.5)
+    expect(sidePeople({ by_share: false }, ['mom', 'dad', 'alex'], shares)).toBe(3)
+  })
+
+  it('leaves out the people who do not have the side, and counts someone with no share as one', () => {
+    expect(sidePeople({ by_share: true, not_for: ['dad'] }, ['mom', 'dad', 'alex'], shares)).toBe(1.5)
+    expect(sidePeople({ by_share: true }, ['mom', 'guest'], shares)).toBe(2)
+  })
+})
+
+describe('usualSideCalories', () => {
+  const side = { id: 's', recipe_id: 'r', inventory_item_id: null, protein_g: 0, carbs_g: 0, fat_g: 0, whole: false, sort_order: 0 }
+
+  it('adds a serving of each side recipe as it stands now and the servings of each food', () => {
+    const sides = [
+      { ...side, side_recipe_id: 'rice', name: 'Rice', calories: 250, servings_each: 1 },
+      { ...side, side_recipe_id: null, name: 'Buns', calories: 140, servings_each: 2 },
+    ]
+    expect(usualSideCalories(sides, new Map([['rice', { calories: 274 }]]))).toBe(554)
+    // The recipe's nutrition not loaded: what was saved with the side
+    expect(usualSideCalories(sides)).toBe(530)
   })
 })

@@ -57,7 +57,7 @@ import { supabase } from '../lib/supabase'
 import { useMicrosShown } from '../utils/microsPref'
 import { WaterLogger } from '../components/log/WaterLogger'
 import { NewNotesFlag, NoteBoard } from '../components/household/NoteBoard'
-import { useSlotSides } from '../hooks/useSlotSides'
+import { usePortionShares, useSlotSides } from '../hooks/useSlotSides'
 import { useRecipes, useRecipeInstructions } from '../hooks/useRecipes'
 import { PlainExtraTitle } from '../components/plan/AlsoMaking'
 import { cookServingsSet, mealPerServing } from '../utils/planPortions'
@@ -489,6 +489,7 @@ export function HomePage() {
   const tonightSlot = nextUpSlot ?? (eveningSlot && isCookedAlready(eveningSlot) ? null : eveningSlot)
   // Cook Mode deducts the plan's "Make xN" for tonight's meal, as from the Plan page
   const { data: mealSides = [] } = useSlotSides(mealPlan?.id)
+  const shares = usePortionShares()
   // The day's sides this journal has and has not logged yet (fries with the nuggets), each with its own + in the log
   const unloggedSides = daySlots
     .filter(slot => skipsOf(slot.id).length === 0)
@@ -591,7 +592,7 @@ export function HomePage() {
     const eaters = eatersBySlotId.get(slot.id) ?? []
     return sides.map(side => (
       <div key={side.id} className="flex items-center gap-2 flex-wrap" data-testid="today-side" style={{ marginTop: 6, fontSize: 13 }}>
-        <span>+ <SideName side={side} people={eaters.filter(eater => !(side.not_for ?? []).includes(eater.memberId)).length} /></span>
+        <span>+ <SideName side={side} eaterIds={eaters.map(eater => eater.memberId)} /></span>
         <EaterDots eaters={eaters.filter(eater => !(side.not_for ?? []).includes(eater.memberId)).map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
       </div>
     ))
@@ -842,12 +843,14 @@ export function HomePage() {
 
   // Taking the day's food out of the inventory: today and days gone by, not days ahead
   const eaterCounts = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, eaters.length] as const))
+  const eaterIdsBySlotId = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, eaters.map(eater => eater.memberId)] as const))
   const closeDaySection = dayOffset <= 0 && (
     <CloseDay
       date={selectedDate}
       daySlots={daySlots}
       planId={mealPlan?.id}
       eatersBySlotId={eaterCounts}
+      eaterIdsBySlotId={eaterIdsBySlotId}
       cookScaleBySlotId={cookScaleBySlotId}
       breadSlicesBySlotId={new Map(daySlots.flatMap(slot => { const slices = breadSlicesOf(slot); return slices != null ? [[slot.id, slices] as [string, number]] : [] }))}
     />
@@ -1064,7 +1067,8 @@ export function HomePage() {
       item_type: 'side',
       item_id: side.inventory_item_id ?? side.recipe_id ?? side.id,
       item_name: side.description,
-      servings_logged: 1,
+      // Their share of a side that goes by share (a child's half), else all of it
+      servings_logged: side.by_share ? shares.get(selectedMemberId) ?? 1 : 1,
       calories_per_serving: Number(side.calories) || 0,
       protein_per_serving: Number(side.protein_g) || 0,
       fat_per_serving: Number(side.fat_g) || 0,
@@ -1624,6 +1628,7 @@ export function HomePage() {
           planId={mealPlan?.id}
           cookScale={cookScaleOf(allSlots.find(slot => slot.id === logMealSlot.id))}
           sides={mealSides.filter(side => side.plan_id === logMealSlot.plan_id && side.day_index === logMealSlot.day_index && side.slot_name === logMealSlot.slot_name)}
+          sideShare={shares.get(selectedMemberId)}
         />
       )}
 

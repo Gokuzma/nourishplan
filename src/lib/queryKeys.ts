@@ -148,6 +148,9 @@ export const queryKeys = {
     latestForMeal: (householdId: string | undefined, mealId: string | undefined) =>
       ['cook-session', householdId, 'meal', mealId, 'latest'] as const,
   },
+  recipeSides: {
+    list: (householdId: string | undefined, recipeId: string | undefined) => ['recipe-sides', householdId, recipeId] as const,
+  },
   slotSides: {
     list: (householdId: string | undefined, planId: string | undefined) =>
       ['slot-sides', householdId, planId] as const,

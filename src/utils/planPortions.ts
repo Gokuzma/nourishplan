@@ -137,6 +137,8 @@ export interface SidePortion {
   perServing: Macros
   /** People eating the meal who are left out of this. */
   notFor?: string[]
+  /** Each person has their share of a full portion of it (a child's half), when shares are set. */
+  byShare?: boolean
 }
 
 export interface WeekPortions {
@@ -210,7 +212,14 @@ export function weekPortions(
     // A side goes to whoever eats the slot's meal
     ...sides.flatMap(side => {
       const index = slots.findIndex(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name && slot.meals)
-      return index < 0 ? [] : [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: eaterIdsBySlot[index].filter(id => !(side.notFor ?? []).includes(id)), fixed: true, side: true }]
+      if (index < 0) return []
+      const having = eaterIdsBySlot[index].filter(id => !(side.notFor ?? []).includes(id))
+      if (!side.byShare) return [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: having, fixed: true, side: true }]
+      return having.map(id => {
+        const share = members.find(member => member.id === id)?.fraction ?? 1
+        const one = side.perServing
+        return { slot_name: side.slot_name, perServing: { calories: one.calories * share, protein: one.protein * share, fat: one.fat * share, carbs: one.carbs * share }, eaterIds: [id], fixed: true, side: true }
+      })
     }),
   ]
   const perServingBySlot = slots.map(slot => mealPerServing(slot.meals))

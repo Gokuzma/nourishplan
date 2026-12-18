@@ -161,7 +161,7 @@ export interface CloseDayInput {
   /** Slices of bread for the day's sandwich meals (two each, one for a child), by slot id. */
   breadSlicesBySlotId?: Map<string, number>
   /** Food from the house added to the day's meals (fries with the nuggets), by the slot they go with. */
-  sides?: { slotId: string; inventoryItemId: string; servingsEach: number; notForCount: number }[]
+  sides?: { slotId: string; inventoryItemId: string; servingsEach: number; notForCount: number; /** Full servings its eaters have between them, when it goes by share (two parents and a child at 1/2: 2.5). */ people?: number }[]
 }
 
 /** The fixed headings of the list, after the meals. */
@@ -189,7 +189,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     const slot = slots.find(candidate => candidate.id === side.slotId)
     const item = inventory.find(candidate => candidate.id === side.inventoryItemId && heldItem(candidate))
     if (!slot || !item || !(side.servingsEach > 0)) continue
-    const people = Math.max(1, (eatersBySlotId.get(slot.id) ?? 1) - side.notForCount)
+    const people = side.people != null && side.people > 0 ? side.people : Math.max(1, (eatersBySlotId.get(slot.id) ?? 1) - side.notForCount)
     const servings = side.servingsEach * people
     const perUnit = item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1
     const amount = item.unit === 'units'

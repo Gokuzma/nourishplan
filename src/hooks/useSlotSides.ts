@@ -1,8 +1,10 @@
+import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
+import { useNutritionTargets } from './useNutritionTargets'
 
 export interface SlotSide {
   id: string
@@ -24,6 +26,31 @@ export interface SlotSide {
   inventory_item_id?: string | null
   /** Servings each person has of that item. */
   servings_each?: number | null
+  /** One of the recipe's usual sides, put on the meal with it: it leaves with the meal. */
+  from_usual?: boolean
+  /** Each person has their share of it (a parent 1, a child 1/2), not all the same. */
+  by_share?: boolean
+}
+
+/**
+ * How many full servings of a side its eaters have between them: a side that
+ * goes by share counts each person's share of a full portion (two parents and
+ * a child at 1/2 make 2.5), any other counts the people.
+ */
+export function sidePeople(side: Pick<SlotSide, 'by_share' | 'not_for'>, eaterIds: string[], shares: Map<string, number>): number {
+  const having = eaterIds.filter(id => !(side.not_for ?? []).includes(id))
+  return side.by_share ? having.reduce((sum, id) => sum + (shares.get(id) ?? 1), 0) : having.length
+}
+
+/** Each person's share of a full portion (a parent 1, a child 1/2) by member id, for those with one set. */
+export function usePortionShares(): Map<string, number> {
+  const { data: membership } = useHousehold()
+  const { data: targets } = useNutritionTargets(membership?.household_id)
+  return useMemo(() => new Map((targets ?? []).flatMap(target => {
+    const id = target.user_id ?? target.member_profile_id
+    const share = Number(target.portion_fraction)
+    return id && share > 0 ? [[id, share] as [string, number]] : []
+  })), [targets])
 }
 
 /**
@@ -40,7 +67,7 @@ export function useSlotSides(planId: string | undefined) {
     queryFn: async (): Promise<SlotSide[]> => {
       const { data, error } = await supabase
         .from('slot_sides')
-        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id, make_day_before, not_for, inventory_item_id, servings_each')
+        .select('id, plan_id, day_index, slot_name, description, calories, protein_g, carbs_g, fat_g, recipe_id, make_day_before, not_for, inventory_item_id, servings_each, from_usual, by_share')
         .eq('plan_id', planId!)
         .order('created_at', { ascending: true })
       if (error) throw error
