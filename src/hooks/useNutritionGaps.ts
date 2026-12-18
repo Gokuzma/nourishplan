@@ -1,6 +1,10 @@
 import { awayMealMemberId, useAwayMeals } from './useAwayMeals'
 import { useSlotSides } from './useSlotSides'
 import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
+import { servingsInHouse } from '../utils/houseFood'
+import { localToday } from '../utils/localDate'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from './useHousehold'
 import { useMealPlanSlots } from './useMealPlan'
 import { useNutritionTargets } from './useNutritionTargets'
@@ -54,6 +58,19 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
   const { data: recipes } = useRecipes()
   const { data: latestGen } = useLatestGeneration(planId)
   const { data: inventory } = useInventoryItems()
+  // Days of this week closed already: their food is out of the inventory, so they no longer draw on it
+  const { data: closedDays } = useQuery({
+    queryKey: ['day-closings', householdId, 'week', weekStart],
+    queryFn: async (): Promise<string[]> => {
+      const last = new Date(weekStart + 'T00:00:00')
+      last.setDate(last.getDate() + 6)
+      const lastDay = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
+      const { data, error } = await supabase.from('day_closings').select('day').eq('household_id', householdId!).gte('day', weekStart!).lte('day', lastDay)
+      if (error) throw error
+      return (data ?? []).map(row => row.day)
+    },
+    enabled: !!householdId && !!weekStart && !!planId,
+  })
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
@@ -69,6 +86,15 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       })),
       ...profiles.map(p => ({ id: p.id, isChild: !!p.is_child, type: 'profile' as const, name: p.name })),
     ]
+    // Past days, and days closed, have been eaten and taken out of the inventory
+    const today = localToday()
+    const settledDays = new Set<number>()
+    for (let day = 0; day < 7; day++) {
+      const date = new Date(weekStart + 'T00:00:00')
+      date.setDate(date.getDate() + day)
+      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      if (iso < today || (closedDays ?? []).includes(iso)) settledDays.add(day)
+    }
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
     const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing } = weekPortions(
       slots, table, weekStart, roster.map(r => r.id), targets,
@@ -85,7 +111,8 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
         notFor: side.not_for ?? [],
         byShare: side.by_share,
       })),
-      new Map((inventory ?? []).map(item => [item.id, { unit: item.unit, servings_per_unit: item.servings_per_unit, is_leftover: item.is_leftover }])),
+      new Map((inventory ?? []).map(item => [item.id, { unit: item.unit, servings_per_unit: item.servings_per_unit, is_leftover: item.is_leftover, servings_left: servingsInHouse(item) }])),
+      settledDays,
     )
 
     const memberPortions: MemberPortion[] = roster.map(r => ({
@@ -165,7 +192,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     }
 
     return { gaps, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
-  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory])
+  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory, closedDays])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
 }

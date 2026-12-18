@@ -199,4 +199,72 @@ describe('houseServings', () => {
     expect(packs.get('dad')).toBeCloseTo(0.8, 6)
     expect(packs.get('alex')).toBeCloseTo(0.4, 6)
   })
+  describe('food from the house, held to what the house has', () => {
+    const shares = new Map([['m', 1], ['d', 1], ['a', 0.5]])
+    const total = (planned: Map<string, number>) => [...planned.values()].reduce((sum, value) => sum + value, 0)
+
+    it('plans the cans that are there when the meal would take more', () => {
+      // A lunch that wants 22 servings of soup, with 2 cans (4.6 servings) in the house
+      const wanted = new Map([['m', 8.8], ['d', 8.8], ['a', 4.4]])
+      const planned = houseServings({ unit: 'units', servings_per_unit: 2.3 }, ['m', 'd', 'a'], wanted, shares, null, 4.6)
+      expect(total(planned)).toBeCloseTo(4.6)
+      expect(planned.get('m')).toBeCloseTo(1.84)
+      expect(planned.get('a')).toBeCloseTo(0.92)
+    })
+
+    it('shares what is left of a big bag in half servings', () => {
+      // 15-serving bag with a third left (about 5 servings), two parents wanting 3.5 each
+      const wanted = new Map([['m', 3.6], ['d', 3.6]])
+      const planned = houseServings({ unit: 'units', servings_per_unit: 15 }, ['m', 'd'], wanted, shares, null, 4.95)
+      expect(planned.get('m')).toBe(2)
+      expect(planned.get('d')).toBe(2)
+    })
+
+    it('shares out a leftover pack no further than its pieces', () => {
+      const wanted = new Map([['m', 3.76], ['d', 3.76], ['a', 1.88]])
+      const planned = houseServings({ unit: 'units', servings_per_unit: null, is_leftover: true }, ['m', 'd', 'a'], wanted, shares, null, 6)
+      expect(total(planned)).toBeCloseTo(6)
+      expect(planned.get('a')).toBeCloseTo(1.2)
+    })
+
+    it('leaves a meal alone when the house has enough, and when the amount was set by hand', () => {
+      const wanted = new Map([['m', 2.3], ['d', 2.3], ['a', 1.15]])
+      const box = { unit: 'units', servings_per_unit: 2.35 }
+      expect(total(houseServings(box, ['m', 'd', 'a'], wanted, shares, null, 11.75))).toBeCloseTo(4.7)
+      expect(total(houseServings(box, ['m', 'd', 'a'], wanted, shares, 7.05, 2.35))).toBeCloseTo(7.05)
+    })
+  })
+})
+
+describe('weekPortions with food from the house', () => {
+  const family: TargetRow[] = [
+    { user_id: 'mum', member_profile_id: null, calories: 2040, protein_g: 100, carbs_g: 300, fat_g: 90, portion_fraction: 1 },
+    { user_id: null, member_profile_id: 'kid', calories: 1250, protein_g: 40, carbs_g: 180, fat_g: 45, portion_fraction: 0.5 },
+  ]
+  const kraftDinner = { meal_items: [{ item_id: 'ready:kd', quantity_grams: 100, calories_per_100g: 310, protein_per_100g: 9, fat_per_100g: 3, carbs_per_100g: 60 }] }
+  const withDinners = (days: number[]) => fullWeek().map(slot => (slot.slot_name === 'Dinner' && days.includes(slot.day_index) ? { ...slot, meals: kraftDinner } : slot))
+  const dinnerTotal = (result: ReturnType<typeof weekPortions>, slots: PortionSlot[], day: number) => {
+    const index = slots.findIndex(slot => slot.day_index === day && slot.slot_name === 'Dinner')
+    return [...result.eaterServingsBySlot[index].values()].reduce((sum, servings) => sum + servings, 0)
+  }
+  const house = (boxes: number) => new Map([['kd', { unit: 'units', servings_per_unit: 2.35, servings_left: boxes * 2.35 }]])
+
+  it('plans later meals from what earlier ones leave in the house', () => {
+    const slots = withDinners([1, 3])
+    // Each dinner wants about 3.5 servings: one box. With three boxes both get theirs
+    const plenty = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, family, [], [], house(3))
+    expect(dinnerTotal(plenty, slots, 1)).toBeCloseTo(2.35)
+    expect(dinnerTotal(plenty, slots, 3)).toBeCloseTo(2.35)
+    // With a box and a half, the second dinner shares the half box that is left
+    const short = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, family, [], [], house(1.5))
+    expect(dinnerTotal(short, slots, 1)).toBeCloseTo(2.35)
+    expect(dinnerTotal(short, slots, 3)).toBeCloseTo(1.175)
+  })
+
+  it('does not count a settled day against the stock', () => {
+    const slots = withDinners([1, 3])
+    const result = weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, family, [], [], house(1), new Set([0, 1]))
+    expect(dinnerTotal(result, slots, 1)).toBeCloseTo(2.35)
+    expect(dinnerTotal(result, slots, 3)).toBeCloseTo(2.35)
+  })
 })

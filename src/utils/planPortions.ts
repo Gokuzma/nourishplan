@@ -2,14 +2,16 @@ import {
   familyServing,
   planWeek,
   servingsToCook,
-  slotShare,
   type Macros,
   type MemberWeek,
   type PortionMember,
 } from '../../supabase/functions/_shared/planPortions'
 import { fullPortionCalories } from '../../supabase/functions/_shared/recipeServings'
+import { houseServings, houseWanted, type HouseItem } from '../../supabase/functions/_shared/houseServings'
 import { mealEaterIds, type ResolvedSlot } from '../../supabase/functions/_shared/slotSchedule'
 import { dayOfWeekFor } from './mealPlan'
+
+export { houseServings, isSharedHouseItem, type HouseItem } from '../../supabase/functions/_shared/houseServings'
 
 interface MacroItem {
   /** "ready:<inventory item id>" for a food from the house. */
@@ -41,62 +43,10 @@ export interface PortionSlot {
   meals: { meal_items: MacroItem[] } | null
 }
 
-/** A food from the house, as far as portions need it: how it is counted. */
-export interface HouseItem {
-  unit: string
-  servings_per_unit?: number | null
-  /** Leftovers packed away (a frozen pack of a dish): always shared out of, never one each. */
-  is_leftover?: boolean | null
-}
-
-/** True for a food from the house that is shared out of (a box, a can, a leftover pack), not eaten one each. */
-export function isSharedHouseItem(item: HouseItem): boolean {
-  if (item.unit !== 'units' || item.is_leftover) return true
-  return (Number(item.servings_per_unit) > 0 ? Number(item.servings_per_unit) : 1) >= SHARED_CONTAINER
-}
-
-// An item that holds this many servings or more is shared out of (a box of Kraft Dinner, a can
-// of peaches); one that holds less is eaten whole, one each (a waffle, a snack bag, a frozen pack)
-const SHARED_CONTAINER = 2
-
 /** The inventory item a slot's meal is, when it is a food from the house. */
 export function houseItemId(slot: Pick<PortionSlot, 'meals'>): string | null {
   const ready = slot.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
   return ready ? ready.item_id!.slice('ready:'.length) : null
-}
-
-/**
- * Each eater's servings of a food from the house, in round amounts. A container shared out of
- * (Kraft Dinner) is made a whole number of times, and people get their share of it: 2 boxes for two
- * parents and a child at half are 2/5, 2/5 and 1/5. Things eaten one at a time are whole ones each,
- * and nobody eating gets none. A bag that holds far more than the meal wants is not made whole:
- * each takes round servings out of it. `total`, set by hand, is shared the same way. `portions` are
- * the servings the targets give (a parent's 1.7), `shares` the family servings (1, 1, 1/2).
- */
-export function houseServings(item: HouseItem, eaterIds: string[], portions: Map<string, number>, shares: Map<string, number>, total: number | null): Map<string, number> {
-  const perUnit = item.unit === 'units' ? (Number(item.servings_per_unit) > 0 ? Number(item.servings_per_unit) : 1) : null
-  const shareOf = (id: string) => shares.get(id) ?? portions.get(id) ?? 1
-  const shareSum = eaterIds.reduce((sum, id) => sum + shareOf(id), 0)
-  if (eaterIds.length === 0 || shareSum <= 0) return new Map()
-  if (!isSharedHouseItem(item) && perUnit !== null) {
-    // One at a time: whole ones each, at least one
-    const pieces = total !== null ? Math.round(total / perUnit) : null
-    return new Map(eaterIds.map(id => {
-      const exact = pieces !== null ? (pieces * shareOf(id)) / shareSum : (portions.get(id) ?? 1) / perUnit
-      return [id, Math.max(1, Math.round(exact)) * perUnit]
-    }))
-  }
-  // Shared out of: a whole number of containers (or whole servings, for food by weight)
-  const wanted = eaterIds.reduce((sum, id) => sum + (portions.get(id) ?? 1), 0)
-  const step = perUnit ?? 1
-  const whole = Math.max(1, Math.round(wanted / step)) * step
-  // A big bag (15 servings of chicken strips for a lunch that wants 7) is not finished at one
-  // meal: when whole containers miss the meal by more than a third, each takes round servings
-  if (total === null && perUnit !== null && !item.is_leftover && Math.abs(whole - wanted) > wanted / 3) {
-    return new Map(eaterIds.map(id => [id, Math.max(0.5, Math.round((portions.get(id) ?? 1) * 2) / 2)]))
-  }
-  const made = total ?? whole
-  return new Map(eaterIds.map(id => [id, (made * shareOf(id)) / shareSum]))
 }
 
 /** Each person's servings set by hand for a slot's meal, when they still apply to the meal in it. */
@@ -193,6 +143,8 @@ export function weekPortions(
   awayMeals: AwayPortion[] = [],
   sides: SidePortion[] = [],
   houseItems: Map<string, HouseItem> = new Map(),
+  /** Days of the week (day_index) whose meals are eaten and out of the house's stock already. */
+  settledDays: ReadonlySet<number> = new Set(),
 ): WeekPortions {
   const eaterIdsBySlot = slots.map(slot => {
     // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
@@ -254,18 +206,30 @@ export function weekPortions(
   // Foods from the house in round amounts: whole boxes shared out, or whole pieces each
   const portionsById = new Map([...week].map(([id, worked]) => [id, worked.servings]))
   const sharesById = new Map([...week].flatMap(([id, worked]) => (worked.share !== null ? [[id, worked.share] as [string, number]] : [])))
-  const houseBySlot = slots.map((slot, index) => {
+  // A food from the house is planned no further than the house holds it: the week's meals take
+  // from its stock in the order they are eaten. Meals of days already settled (past, or closed)
+  // have been taken out of the stock, so they neither draw on it nor are held to it.
+  const SLOT_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
+  const inEatingOrder = slots.map((_, index) => index).sort((a, b) =>
+    slots[a].day_index - slots[b].day_index || SLOT_ORDER.indexOf(slots[a].slot_name) - SLOT_ORDER.indexOf(slots[b].slot_name))
+  const leftByItem = new Map<string, number>()
+  const houseBySlot: ({ item: HouseItem; wanted: Map<string, number>; planned: Map<string, number> } | null)[] = slots.map(() => null)
+  for (const index of inEatingOrder) {
+    const slot = slots[index]
     const itemId = houseItemId(slot)
     const item = itemId ? houseItems.get(itemId) : undefined
-    if (!item) return null
-    // With meal-sized servings, a box or can shared out is as much as the meal should give its
-    // eaters (2 boxes of Kraft Dinner for a dinner); a thing eaten one each is one of its servings
-    const calories = perServingBySlot[index].calories
-    const wanted = fullCalories !== null && isSharedHouseItem(item) && calories > 0
-      ? new Map(eaterIdsBySlot[index].map(id => [id, ((sharesById.get(id) ?? 1) * slotShare(slot.slot_name) * fullCalories) / calories]))
-      : portionsById
-    return { item, wanted, planned: houseServings(item, eaterIdsBySlot[index], wanted, sharesById, null) }
-  })
+    if (!itemId || !item) continue
+    const wanted = houseWanted(item, perServingBySlot[index].calories, eaterIdsBySlot[index], slot.slot_name, portionsById, sharesById, fullCalories)
+    const counted = Number(item.servings_left) > 0 && !settledDays.has(slot.day_index)
+    const stock = counted ? leftByItem.get(itemId) ?? Number(item.servings_left) : null
+    // With none left for this meal (two meals planned from one box) it shows as planned, not as nothing
+    const planned = houseServings(item, eaterIdsBySlot[index], wanted, sharesById, null, stock !== null && stock > 0.05 ? stock : null)
+    if (stock !== null) {
+      const taken = cookServingsSet(slot) ?? [...planned.values()].reduce((sum, servings) => sum + servings, 0)
+      leftByItem.set(itemId, Math.max(0, stock - taken))
+    }
+    houseBySlot[index] = { item, wanted, planned }
+  }
   const plannedServingsBySlot = slots.map((slot, index) => {
     if (sourceIndexBySlot[index] >= 0) return 0
     const house = houseBySlot[index]

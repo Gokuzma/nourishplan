@@ -17,7 +17,9 @@ import { fitToProtein } from "../_shared/proteinFit.ts";
 import { overDishLimit } from "../_shared/dishKind.ts";
 import { guessIdeaMeal, IDEA_MEALS, recipeForIdea } from "../_shared/ideaMatch.ts";
 import { pickSides, sideMacrosPerServing, type SideNeed, type SideOption, type SideSlot } from "../_shared/sidePicker.ts";
-import { planWeek, servingsToCook, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
+import { houseServings, houseWanted, isSharedHouseItem, type HouseItem } from "../_shared/houseServings.ts";
+import { fullPortionCalories } from "../_shared/recipeServings.ts";
+import { planWeek, servingsToCook, slotShare, worstProteinShortfall, type Macros, type MemberWeek, type PlannedMeal, type PortionMember } from "../_shared/planPortions.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -2230,6 +2232,46 @@ serve(async (req) => {
         fat: i.serving_fat_g ?? 0,
         carbs: i.serving_carbs_g ?? 0,
       }]));
+      // What a meal takes of a ready meal, counted as the app's plan counts it:
+      // boxes made whole and shared, a big bag in round servings, one each of
+      // things eaten whole. The planner places it only where the house holds
+      // enough, and its stock goes down by this much.
+      const readyHouseItems = new Map<string, HouseItem>(readyMealRows.map((i) => [i.id, {
+        unit: i.unit,
+        servings_per_unit: i.servings_per_unit,
+        is_leftover: i.is_leftover,
+      }]));
+      const familyFullCalories = fullPortionCalories(portionMembers);
+      const provisionalPortions = new Map([...provisionalWeek].map(([id, worked]) => [id, worked.servings]));
+      const familyShares = new Map([...provisionalWeek].flatMap(([id, worked]) => (worked.share !== null ? [[id, worked.share] as [string, number]] : [])));
+      // A ready meal is placed when the house holds at least two thirds of
+      // what the meal takes (all of it for things eaten whole), and, at lunch and dinner with family portions,
+      // when that gives the table at least a third of the meal: a 50 kcal
+      // soup packet each is not a dinner.
+      const readyServingsFor = (meal: { id: string }, slot: { day_index: number; slot_name: string }): { want: number; least: number } => {
+        const item = readyHouseItems.get(meal.id);
+        const eaterIds = eaterIdsAt(slot.day_index, slot.slot_name);
+        if (!item || eaterIds.length === 0) { const people = Math.max(1, eaterIds.length); return { want: people, least: people }; }
+        const calories = readyMealPerServing.get(meal.id)?.calories ?? 0;
+        const wanted = houseWanted(item, calories, eaterIds, slot.slot_name, provisionalPortions, familyShares, familyFullCalories);
+        const want = [...houseServings(item, eaterIds, wanted, familyShares, null).values()].reduce((sum, servings) => sum + servings, 0);
+        const isMain = slot.slot_name === "Lunch" || slot.slot_name === "Dinner";
+        const shareSum = eaterIds.reduce((sum, id) => sum + (familyShares.get(id) ?? 1), 0);
+        const aThirdOfTheMeal = isMain && familyFullCalories !== null && calories > 0
+          ? (shareSum * slotShare(slot.slot_name) * familyFullCalories) / 3 / calories
+          : 0;
+        // Things eaten whole (a Pizza Pop each) are not split: there must be one for everybody
+        return { want, least: Math.max(isSharedHouseItem(item) ? (want * 2) / 3 : want, aThirdOfTheMeal) };
+      };
+      // One family serving of a ready meal at a slot: what someone on a full
+      // portion gets of the servings the meal takes.
+      const readyPerFamilyServing = (itemId: string, taken: number | undefined, eaterIds: string[]): Macros | undefined => {
+        const one = readyMealPerServing.get(itemId);
+        const shareSum = eaterIds.reduce((sum, id) => sum + (familyShares.get(id) ?? 1), 0);
+        if (!one || familyFullCalories === null || !taken || shareSum <= 0) return one;
+        const each = taken / shareSum;
+        return { calories: one.calories * each, protein: one.protein * each, fat: one.fat * each, carbs: one.carbs * each };
+      };
       const weekFor = (recipeIdByKey: Map<string, string | null>): { meals: CostedMeal[]; week: Map<string, MemberWeek> } => {
         const fill = fillEatSlots(
           fillInput((key) => recipeIdByKey.get(key) ?? null),
@@ -2238,6 +2280,7 @@ serve(async (req) => {
           isUnsafeReadyMealName,
           slotDates,
           todayStr,
+          readyServingsFor,
         );
         // Everything the week holds once the fill has run (leftovers and ready
         // meals in place, locked meals included): the portions depend on it.
@@ -2246,7 +2289,7 @@ serve(async (req) => {
           const key = fillSlotKey(s.day_index, s.slot_name);
           const slotFill = fill.fills.get(key);
           const perServing = slotFill?.fill_source === "ready_meal"
-            ? readyMealPerServing.get(slotFill.ready_meal_id ?? "")
+            ? readyPerFamilyServing(slotFill.ready_meal_id ?? "", fill.readyMealServingsBySlot.get(key), eaterIdsAt(s.day_index, s.slot_name))
             : perServingByRecipeId.get(slotFill?.recipe_id ?? recipeIdByKey.get(key) ?? "");
           eaten.push({ slot_name: s.slot_name, perServing: perServing ?? NO_MACROS, eaterIds: eaterIdsAt(s.day_index, s.slot_name) });
         }
@@ -2570,6 +2613,7 @@ serve(async (req) => {
         isUnsafeReadyMealName,
         slotDates,
         todayStr,
+        readyServingsFor,
       );
       const readyMealSlotRows: { day_index: number; slot_name: string; mealId: string; note: string; name: string }[] = [];
       // Ready-meal meals are identified by their single food item

@@ -189,3 +189,35 @@ describe('readyMealNote', () => {
     expect(readyMealNote('pantry', 3, 12)).toBe('Pantry · uses 3 of 12')
   })
 })
+
+describe('fillEatSlots with ready meals sized by what people eat', () => {
+  const soup: ReadyMealInput = { id: 'inv-soup', name: 'Chicken Noodle Soup', storage_location: 'pantry', slots: ['Lunch'], servings: 4, expires_at: null }
+  const boxes: ReadyMealInput = { id: 'inv-kd', name: 'Kraft Dinner', storage_location: 'pantry', slots: ['Lunch', 'Dinner'], servings: 11, expires_at: null }
+  // The table eats 23 servings of soup at a lunch, 4.7 of Kraft Dinner at any meal
+  const packets: ReadyMealInput = { id: 'inv-packet', name: 'Instant Soup', storage_location: 'pantry', slots: ['Dinner'], servings: 6, expires_at: null }
+  // A packet each is far less than a dinner: the table would need 9 servings for a third of one
+  const servingsFor = (meal: ReadyMealInput) =>
+    meal.id === 'inv-packet' ? { want: 3, least: 9 } : meal.id === 'inv-soup' ? { want: 23, least: 23 * 2 / 3 } : { want: 4.7, least: 4.7 * 2 / 3 }
+
+  it('passes over food that would not make a meal', () => {
+    const r = fillEatSlots([slot(0, 'Dinner', 'consume', null, 3)], [packets], DAYS, safe, undefined, undefined, servingsFor)
+    expect(r.fills.has('0|Dinner')).toBe(false)
+  })
+
+  it('passes over food the house does not hold enough of', () => {
+    const r = fillEatSlots([slot(0, 'Lunch', 'consume', null, 3)], [soup], DAYS, safe, undefined, undefined, servingsFor)
+    expect(r.fills.has('0|Lunch')).toBe(false)
+  })
+
+  it('takes what the meal eats out of the stock, and stops when too little is left', () => {
+    const r = fillEatSlots(
+      [slot(0, 'Dinner', 'consume', null, 3), slot(1, 'Dinner', 'consume', null, 3), slot(2, 'Dinner', 'consume', null, 3)],
+      [boxes], DAYS, safe, undefined, undefined, servingsFor,
+    )
+    expect(r.fills.get('0|Dinner')?.fill_note).toBe('Pantry · uses 4.7 of 11')
+    expect(r.readyMealServingsBySlot.get('1|Dinner')).toBe(4.7)
+    // 1.6 servings are left: under two thirds of a meal
+    expect(r.fills.has('2|Dinner')).toBe(false)
+    expect(r.readyMealServingsUsed.get('inv-kd')).toBeCloseTo(9.4)
+  })
+})

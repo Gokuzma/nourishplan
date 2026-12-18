@@ -60,6 +60,8 @@ export interface EatFillResult {
   fills: Map<string, SlotFill>;
   extraPortions: Map<string, number>;
   readyMealServingsUsed: Map<string, number>;
+  // The servings each slot filled with a ready meal takes of it, by slot key.
+  readyMealServingsBySlot: Map<string, number>;
   packedFills: Map<string, PackedFill>;
   // Cooked meals whose extra portions feed someone eating away from home.
   packedSources: Set<string>;
@@ -96,10 +98,15 @@ export function fillEatSlots(
   isUnsafe: (name: string) => boolean,
   slotDates?: string[],
   today?: string,
+  // The servings of a ready meal the people at a slot would eat (`want`: a
+  // box of Kraft Dinner is more than one serving each), and the fewest that
+  // still make a meal of it there (`least`). Without it, one each.
+  servingsFor?: (meal: ReadyMealInput, slot: PlanSlotInput) => { want: number; least: number },
 ): EatFillResult {
   const fills = new Map<string, SlotFill>();
   const extraPortions = new Map<string, number>();
   const readyMealServingsUsed = new Map<string, number>();
+  const readyMealServingsBySlot = new Map<string, number>();
   const packedFills = new Map<string, PackedFill>();
   const packedSources = new Set<string>();
   const sourceUses = new Map<string, number>();
@@ -108,13 +115,26 @@ export function fillEatSlots(
     .filter((s) => SLOT_ORDER.includes(s.slot_name))
     .sort((a, b) => timeIndex(a.day_index, a.slot_name) - timeIndex(b.day_index, b.slot_name));
 
-  function pickReadyMeal(slot: PlanSlotInput, needed: number): ReadyMealInput | null {
+  // What the meal takes of a ready meal: for the people at the table, the
+  // amount they would eat; for packed portions, one each.
+  const wanted = (meal: ReadyMealInput, slot: PlanSlotInput, needed: number, atTable: boolean): number =>
+    atTable && servingsFor ? Math.max(0.5, servingsFor(meal, slot).want) : needed;
+  const leftOf = (meal: ReadyMealInput): number => meal.servings - (readyMealServingsUsed.get(meal.id) ?? 0);
+  // The house must hold enough for the meal. Sized by what people eat, they
+  // share what there is, as long as that still makes a meal.
+  const enoughFor = (meal: ReadyMealInput, slot: PlanSlotInput, needed: number, atTable: boolean): boolean => {
+    if (!(atTable && servingsFor)) return leftOf(meal) >= needed;
+    const { want, least } = servingsFor(meal, slot);
+    return Math.min(Math.max(0.5, want), leftOf(meal)) + 1e-6 >= least;
+  };
+
+  function pickReadyMeal(slot: PlanSlotInput, needed: number, atTable = true): ReadyMealInput | null {
     const slotDate = slotDates?.[slot.day_index];
     if (slotDate && today && slotDate < today) return null;
     const candidates = readyMeals.filter((m) =>
       (!slotDate || stillUsable(m, slotDate)) &&
       m.slots.includes(slot.slot_name) &&
-      m.servings - (readyMealServingsUsed.get(m.id) ?? 0) >= needed &&
+      enoughFor(m, slot, needed, atTable) &&
       !isUnsafe(m.name)
     );
     candidates.sort((a, b) => {
@@ -135,9 +155,11 @@ export function fillEatSlots(
   }
 
   // Records the servings taken and returns the note describing them.
-  function takeReadyMeal(meal: ReadyMealInput, needed: number): string {
-    readyMealServingsUsed.set(meal.id, (readyMealServingsUsed.get(meal.id) ?? 0) + needed);
-    return readyMealNote(meal.storage_location, needed, meal.servings);
+  function takeReadyMeal(meal: ReadyMealInput, slot: PlanSlotInput, needed: number, atTable = true): string {
+    const taken = Math.round(Math.min(wanted(meal, slot, needed, atTable), leftOf(meal)) * 10) / 10;
+    readyMealServingsUsed.set(meal.id, (readyMealServingsUsed.get(meal.id) ?? 0) + taken);
+    if (atTable) readyMealServingsBySlot.set(slotKey(slot.day_index, slot.slot_name), taken);
+    return readyMealNote(meal.storage_location, taken, meal.servings);
   }
 
   // The latest meal cooked before this one that can still spare leftovers.
@@ -175,9 +197,9 @@ export function fillEatSlots(
       takeFromSource(source, portions, true);
       return { packed_source: "leftover", packed_note: leftoverNote(source), recipe_id: source.recipe_id, ready_meal_id: null };
     }
-    const meal = pickReadyMeal(slot, portions);
+    const meal = pickReadyMeal(slot, portions, false);
     if (meal) {
-      return { packed_source: "ready_meal", packed_note: takeReadyMeal(meal, portions), recipe_id: null, ready_meal_id: meal.id };
+      return { packed_source: "ready_meal", packed_note: takeReadyMeal(meal, slot, portions, false), recipe_id: null, ready_meal_id: meal.id };
     }
     return { packed_source: "none", packed_note: "", recipe_id: null, ready_meal_id: null };
   }
@@ -198,7 +220,7 @@ export function fillEatSlots(
         const needed = Math.max(1, slot.eaters);
         const meal = pickReadyMeal(slot, needed);
         if (meal) {
-          fills.set(key, { fill_source: "ready_meal", fill_note: takeReadyMeal(meal, needed), recipe_id: null, ready_meal_id: meal.id });
+          fills.set(key, { fill_source: "ready_meal", fill_note: takeReadyMeal(meal, slot, needed), recipe_id: null, ready_meal_id: meal.id });
         }
       }
       continue;
@@ -215,7 +237,7 @@ export function fillEatSlots(
 
     const meal = pickReadyMeal(slot, people);
     if (meal) {
-      fills.set(key, { fill_source: "ready_meal", fill_note: takeReadyMeal(meal, people), recipe_id: null, ready_meal_id: meal.id });
+      fills.set(key, { fill_source: "ready_meal", fill_note: takeReadyMeal(meal, slot, people), recipe_id: null, ready_meal_id: meal.id });
       continue;
     }
 
@@ -229,7 +251,7 @@ export function fillEatSlots(
     }
   }
 
-  return { fills, extraPortions, readyMealServingsUsed, packedFills, packedSources };
+  return { fills, extraPortions, readyMealServingsUsed, readyMealServingsBySlot, packedFills, packedSources };
 }
 
 // Servings a ready-meal inventory row provides: units × servings per unit
