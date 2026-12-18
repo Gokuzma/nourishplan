@@ -268,14 +268,17 @@ export function useGetOrCreateMealForRecipe() {
         .single()
       if (recipeErr || !recipe) throw new Error('Recipe not found')
 
+      // The recipe's meal holds that recipe and nothing else. A meal with the recipe's name can be
+      // a food from the house (a made batch of the same dish), so the name does not find it.
       const { data: existing } = await supabase
-        .from('meals')
-        .select('id')
-        .eq('household_id', householdId)
-        .eq('name', recipe.name)
-        .is('deleted_at', null)
-        .limit(1)
-      if (existing && existing.length > 0) return existing[0].id
+        .from('meal_items')
+        .select('meal_id, meals!inner(household_id, deleted_at, meal_items(id))')
+        .eq('item_type', 'recipe')
+        .eq('item_id', recipeId)
+        .eq('meals.household_id', householdId)
+        .is('meals.deleted_at', null)
+      const own = (existing ?? []).find(row => (row.meals as unknown as { meal_items: unknown[] }).meal_items.length === 1)
+      if (own) return own.meal_id
 
       const { data: newMeal, error: mealErr } = await supabase
         .from('meals')

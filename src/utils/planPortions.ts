@@ -69,7 +69,8 @@ export function houseItemId(slot: Pick<PortionSlot, 'meals'>): string | null {
  * Each eater's servings of a food from the house, in round amounts. A container shared out of
  * (Kraft Dinner) is made a whole number of times, and people get their share of it: 2 boxes for two
  * parents and a child at half are 2/5, 2/5 and 1/5. Things eaten one at a time are whole ones each,
- * and nobody eating gets none. `total`, set by hand, is shared the same way. `portions` are
+ * and nobody eating gets none. A bag that holds far more than the meal wants is not made whole:
+ * each takes round servings out of it. `total`, set by hand, is shared the same way. `portions` are
  * the servings the targets give (a parent's 1.7), `shares` the family servings (1, 1, 1/2).
  */
 export function houseServings(item: HouseItem, eaterIds: string[], portions: Map<string, number>, shares: Map<string, number>, total: number | null): Map<string, number> {
@@ -88,7 +89,13 @@ export function houseServings(item: HouseItem, eaterIds: string[], portions: Map
   // Shared out of: a whole number of containers (or whole servings, for food by weight)
   const wanted = eaterIds.reduce((sum, id) => sum + (portions.get(id) ?? 1), 0)
   const step = perUnit ?? 1
-  const made = total ?? Math.max(1, Math.round(wanted / step)) * step
+  const whole = Math.max(1, Math.round(wanted / step)) * step
+  // A big bag (15 servings of chicken strips for a lunch that wants 7) is not finished at one
+  // meal: when whole containers miss the meal by more than a third, each takes round servings
+  if (total === null && perUnit !== null && !item.is_leftover && Math.abs(whole - wanted) > wanted / 3) {
+    return new Map(eaterIds.map(id => [id, Math.max(0.5, Math.round((portions.get(id) ?? 1) * 2) / 2)]))
+  }
+  const made = total ?? whole
   return new Map(eaterIds.map(id => [id, (made * shareOf(id)) / shareSum]))
 }
 
@@ -267,7 +274,11 @@ export function weekPortions(
     sourceIndexBySlot.forEach((sourceIndex, linkedIndex) => {
       if (sourceIndex === index) eaterIds.push(...eaterIdsBySlot[linkedIndex])
     })
-    return servingsToCook(eaterIds, slot.extra_portions + (slot.freezer_portions ?? 0), week)
+    const extra = slot.extra_portions + (slot.freezer_portions ?? 0)
+    const servings = servingsToCook(eaterIds, extra, week)
+    // Extra portions (leftovers, the freezer) count at the family's average share, which leaves
+    // thirds with set shares: what is made goes up to the next half serving, never short
+    return fullCalories !== null && extra > 0 ? Math.ceil(servings * 2 - 1e-6) / 2 : servings
   })
   // One person's servings set by hand at a meal change only their own portion: what is
   // cooked (and bought for) stays as planned

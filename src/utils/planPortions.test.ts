@@ -176,6 +176,16 @@ describe('houseServings', () => {
     expect(kd.get('alex')! / total(kd)).toBeCloseTo(0.2, 6)
   })
 
+  it('takes round servings out of a bag far bigger than the meal', () => {
+    // Two parents at lunch want 3.6 servings each of a 15-serving bag of chicken strips
+    const wanted = new Map([['mom', 3.6], ['dad', 3.6]])
+    const strips = houseServings({ unit: 'units', servings_per_unit: 15 }, ['mom', 'dad'], wanted, shares, null)
+    expect([...strips.values()]).toEqual([3.5, 3.5])
+    // One parent and a box of Kraft Dinner that holds a little more than they want: the box is made
+    const box = houseServings({ unit: 'units', servings_per_unit: 2.35 }, ['mom'], new Map([['mom', 1.97]]), shares, null)
+    expect(box.get('mom')).toBeCloseTo(2.35, 6)
+  })
+
   it('gives whole pieces each, and the child at least one', () => {
     const bags = houseServings({ unit: 'units', servings_per_unit: 1 }, people, portions, shares, null)
     expect([...bags.values()]).toEqual([2, 2, 1])

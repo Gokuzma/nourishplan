@@ -1883,26 +1883,45 @@ serve(async (req) => {
         }
       }
 
-      // Pre-fetch/create meals for all recipes to avoid per-slot DB round-trips
+      // Pre-fetch/create meals for all recipes to avoid per-slot DB round-trips.
+      // A recipe's meal is the one that holds that recipe and nothing else. A
+      // meal found by name can be a food from the house with the recipe's name
+      // (a made batch of protein balls), and a serving would then count both.
       const mealIdByRecipeId: Record<string, string> = {};
+      const recipeMealCandidates: { meal_id: string; item_id: string }[] = [];
+      const recipeIdsForMeals = recipes.map((recipe) => recipe.id);
+      for (let start = 0; start < recipeIdsForMeals.length; start += 100) {
+        const { data: found, error: foundError } = await adminClient
+          .from("meal_items")
+          .select("meal_id, item_id, meals!inner(household_id, deleted_at)")
+          .eq("item_type", "recipe")
+          .in("item_id", recipeIdsForMeals.slice(start, start + 100))
+          .eq("meals.household_id", householdId)
+          .is("meals.deleted_at", null);
+        if (foundError) console.error("[generate-plan] recipe meals read failed:", foundError);
+        recipeMealCandidates.push(...((found ?? []) as { meal_id: string; item_id: string }[]));
+      }
+      const itemCountByMealId = new Map<string, number>();
+      const candidateMealIds = [...new Set(recipeMealCandidates.map((row) => row.meal_id))];
+      for (let start = 0; start < candidateMealIds.length; start += 100) {
+        const { data: counted, error: countedError } = await adminClient
+          .from("meal_items")
+          .select("meal_id")
+          .in("meal_id", candidateMealIds.slice(start, start + 100));
+        if (countedError) console.error("[generate-plan] recipe meal items read failed:", countedError);
+        for (const row of counted ?? []) itemCountByMealId.set(row.meal_id, (itemCountByMealId.get(row.meal_id) ?? 0) + 1);
+      }
+      for (const row of recipeMealCandidates) {
+        if (itemCountByMealId.get(row.meal_id) === 1 && !mealIdByRecipeId[row.item_id]) mealIdByRecipeId[row.item_id] = row.meal_id;
+      }
       for (const recipe of recipes) {
-        const { data: existingMeals } = await adminClient
+        if (mealIdByRecipeId[recipe.id]) continue;
+        const { data: newMeal } = await adminClient
           .from("meals")
+          .insert({ household_id: householdId, name: sanitizeString(recipe.name), created_by: triggeredByUserId })
           .select("id")
-          .eq("household_id", householdId)
-          .eq("name", recipe.name)
-          .limit(1);
-
-        if (existingMeals && existingMeals.length > 0) {
-          mealIdByRecipeId[recipe.id] = existingMeals[0].id;
-        } else {
-          const { data: newMeal } = await adminClient
-            .from("meals")
-            .insert({ household_id: householdId, name: sanitizeString(recipe.name), created_by: triggeredByUserId })
-            .select("id")
-            .single();
-          if (newMeal) mealIdByRecipeId[recipe.id] = newMeal.id;
-        }
+          .single();
+        if (newMeal) mealIdByRecipeId[recipe.id] = newMeal.id;
       }
 
       // Ensure each meal has a recipe meal_item with per-serving macros so plan
