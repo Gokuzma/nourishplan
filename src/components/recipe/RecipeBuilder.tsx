@@ -41,6 +41,7 @@ import { RecipeStepsSection } from './RecipeStepsSection'
 import { RecipeFreezerToggle } from './RecipeFreezerToggle'
 import { RecipePrepAheadToggle } from './RecipePrepAheadToggle'
 import { RecipeSideSetting } from './RecipeSideSetting'
+import { MealSizedServings } from './MealSizedServings'
 import { RecipeDietSetting } from './RecipeDietSetting'
 import { RecipeTagsSetting } from './RecipeTagsSetting'
 import { useRecipeSteps, useRegenerateRecipeSteps } from '../../hooks/useRecipeSteps'
@@ -528,7 +529,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
 
   function handleServingsBlur() {
     if (!recipe || localServings === null) return
-    const parsed = parseInt(localServings, 10)
+    // Halves count: a recipe sized by the meal often makes 2.5 servings
+    const parsed = Math.round(parseFloat(localServings) * 2) / 2
     if (!isNaN(parsed) && parsed > 0 && parsed !== recipe.servings) {
       updateRecipe.mutate({ id: recipe.id, updates: { servings: parsed } })
     }
@@ -933,8 +935,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             <label className="eyebrow shrink-0">Servings:</label>
             <input
               type="number"
-              min="1"
-              step="1"
+              min="0.5"
+              step="0.5"
               value={displayServings}
               onChange={e => setLocalServings(e.target.value)}
               onBlur={handleServingsBlur}
@@ -942,6 +944,12 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
               style={{ background: 'transparent', border: '1px solid var(--rule-soft)', color: 'var(--ink)' }}
             />
           </div>
+          {recipe && (
+            <MealSizedServings
+              recipe={recipe}
+              totalCalories={(ingredients ?? []).reduce((sum, ingredient) => sum + (ingredient.calories_per_100g ?? 0) * (ingredient.quantity_grams / 100), 0)}
+            />
+          )}
 
           {/* Source URL attribution (D-13) — shown only for imported recipes */}
           {recipe?.source_url && (

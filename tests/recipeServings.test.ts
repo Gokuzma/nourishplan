@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest'
+import { fullPortionCalories, mealSizedServings, piecesPerServing, servingCalories } from '../supabase/functions/_shared/recipeServings'
+import { houseItemId, weekPortions, type PortionSlot } from '../src/utils/planPortions'
+
+const FULL = 2040
+
+describe('fullPortionCalories', () => {
+  it('is the calories of whoever is served a whole portion', () => {
+    expect(fullPortionCalories([{ calories: 2040, fraction: 1 }, { calories: 2040, fraction: 1 }, { calories: 1250, fraction: 0.5 }])).toBe(2040)
+  })
+
+  it('is null while anyone with targets has no set share', () => {
+    expect(fullPortionCalories([{ calories: 2040, fraction: null }, { calories: 1250, fraction: 0.5 }])).toBeNull()
+    expect(fullPortionCalories([])).toBeNull()
+  })
+
+  it('leaves out people with no calorie target', () => {
+    expect(fullPortionCalories([{ calories: 2000, fraction: 1 }, { calories: null, fraction: null }])).toBe(2000)
+  })
+})
+
+describe('mealSizedServings', () => {
+  it('counts a dinner in a full portion’s dinners, to the half', () => {
+    // 4 written servings of 540 kcal: 2160 in all, a dinner is 714
+    expect(mealSizedServings({ name: 'Pasta with Tomato Sauce', writtenServings: 4, totalCalories: 2160, mealTypes: ['Dinner'] }, FULL)).toBe(3)
+    expect(mealSizedServings({ name: 'Pulled Pork', writtenServings: 10, totalCalories: 2410, mealTypes: ['Dinner'] }, FULL)).toBe(3.5)
+  })
+
+  it('never makes less than one serving', () => {
+    expect(mealSizedServings({ name: 'Cold Oats', writtenServings: 1, totalCalories: 313, mealTypes: ['Breakfast'] }, FULL)).toBe(1)
+  })
+
+  it('takes the middle for a recipe that suits two meals', () => {
+    expect(servingCalories(['Lunch', 'Dinner'], null, FULL)).toBeCloseTo(663, 0)
+  })
+
+  it('leaves room for the side a main dish needs', () => {
+    expect(servingCalories(['Dinner'], 'carb', FULL)).toBeCloseTo(484, 0)
+    expect(servingCalories(['Breakfast'], 'carb', FULL)).toBeCloseTo(510, 0)
+  })
+
+  it('leaves a side, a dessert or a sauce as written', () => {
+    expect(mealSizedServings({ name: 'Rice Pilaf', writtenServings: 4, totalCalories: 900, mealTypes: ['Side'] }, FULL)).toBeNull()
+    expect(mealSizedServings({ name: 'Brownies', writtenServings: 16, totalCalories: 3200, mealTypes: ['Dessert'] }, FULL)).toBeNull()
+    expect(mealSizedServings({ name: 'Stew', writtenServings: 4, totalCalories: 0, mealTypes: ['Dinner'] }, FULL)).toBeNull()
+  })
+
+  it('keeps whole pieces in a serving', () => {
+    // 16 balls of 116 kcal for a 204 kcal snack: 2 balls each, 8 servings
+    const balls = mealSizedServings({ name: 'Peanut Butter Protein Balls', writtenServings: 16, totalCalories: 1856, mealTypes: ['Snacks'] }, FULL)
+    expect(balls).toBe(8)
+    expect(piecesPerServing({ name: 'Peanut Butter Protein Balls', servings: 8, written_servings: 16 })).toBe(2)
+    // One wrap of 418 is nearer a 612 lunch than two
+    expect(mealSizedServings({ name: 'Turkey Wraps', writtenServings: 2, totalCalories: 836, mealTypes: ['Lunch'] }, FULL)).toBe(2)
+  })
+
+  it('keeps a sandwich one each', () => {
+    expect(mealSizedServings({ name: 'Classic Tuna Salad Sandwich', writtenServings: 2, totalCalories: 680, mealTypes: ['Lunch'] }, FULL)).toBe(2)
+    expect(piecesPerServing({ name: 'Classic Tuna Salad Sandwich', servings: 2, written_servings: 2 })).toBe(1)
+    expect(piecesPerServing({ name: 'Stew', servings: 2.5, written_servings: 4 })).toBe(1)
+  })
+})
+
+describe('weekPortions with set shares', () => {
+  const targets = [
+    { user_id: 'mom', member_profile_id: null, calories: 2040, protein_g: 120, carbs_g: null, fat_g: null, portion_fraction: 1 },
+    { user_id: 'dad', member_profile_id: null, calories: 2040, protein_g: 120, carbs_g: null, fat_g: null, portion_fraction: 1 },
+    { user_id: null, member_profile_id: 'alex', calories: 1250, protein_g: 19, carbs_g: null, fat_g: null, portion_fraction: 0.5 },
+  ]
+  const roster = ['mom', 'dad', 'alex']
+  const item = (calories: number, itemId = 'recipe-1') => ({ item_id: itemId, quantity_grams: 100, calories_per_100g: calories, protein_per_100g: 20, fat_per_100g: 10, carbs_per_100g: 30 })
+  const slot = (slot_name: string, meal_items: ReturnType<typeof item>[], more: Partial<PortionSlot> = {}): PortionSlot => ({ day_index: 0, slot_name, extra_portions: 0, meal_id: `meal-${slot_name}`, meals: { meal_items }, ...more })
+
+  it('serves a parent one serving and a child a half, with no multiplier', () => {
+    const result = weekPortions([slot('Dinner', [item(714)])], new Map(), '2026-12-14', roster, targets)
+    expect(result.week.get('mom')!.servings).toBe(1)
+    expect(result.week.get('alex')!.servings).toBe(0.5)
+    expect(result.servingsBySlot[0]).toBe(2.5)
+    expect(result.familyServing).toBe(1)
+    expect(result.week.get('mom')!.percent.calories).toBeCloseTo(1, 6)
+  })
+
+  it('makes as many boxes as the meal should give, and measures people on their share of them', () => {
+    // Kraft Dinner: 310 kcal a serving, 2.35 servings a box. A 714 kcal dinner for 2.5 portions is 2 boxes
+    const kd = slot('Dinner', [item(310, 'ready:kd')])
+    expect(houseItemId(kd)).toBe('kd')
+    const result = weekPortions([kd], new Map(), '2026-12-14', roster, targets, [], [], new Map([['kd', { unit: 'units', servings_per_unit: 2.35 }]]))
+    expect(result.servingsBySlot[0]).toBeCloseTo(4.7, 6)
+    expect(result.eaterServingsBySlot[0].get('mom')).toBeCloseTo(1.88, 6)
+    expect(result.eaterServingsBySlot[0].get('alex')).toBeCloseTo(0.94, 6)
+    // 1.88 servings of 310 against a 714 dinner
+    expect(result.week.get('mom')!.percent.calories).toBeCloseTo((1.88 * 310) / 714, 4)
+  })
+
+  it('gives one of its servings each of a thing eaten one at a time', () => {
+    // Waffles: 2 to a serving
+    const waffles = slot('Breakfast', [item(180, 'ready:waffles')])
+    const result = weekPortions([waffles], new Map(), '2026-12-14', roster, targets, [], [], new Map([['waffles', { unit: 'units', servings_per_unit: 0.5 }]]))
+    expect(result.eaterServingsBySlot[0].get('mom')).toBe(1)
+    expect(result.eaterServingsBySlot[0].get('alex')).toBe(0.5)
+  })
+
+  it('measures an amount set by hand as what the person gets', () => {
+    const dinner = slot('Dinner', [item(714)], { member_servings: { mom: 0.5 }, member_servings_meal_id: 'meal-Dinner' })
+    const result = weekPortions([dinner], new Map(), '2026-12-14', roster, targets)
+    expect(result.week.get('mom')!.percent.calories).toBeCloseTo(0.5, 6)
+    expect(result.week.get('dad')!.percent.calories).toBeCloseTo(1, 6)
+  })
+})

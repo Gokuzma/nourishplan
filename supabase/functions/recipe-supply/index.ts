@@ -13,6 +13,7 @@ import {
   type ProposedRecipe,
 } from "../_shared/recipeProposals.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sizeRecipeByMeal } from "../_shared/sizeRecipe.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -390,6 +391,8 @@ serve(async (req) => {
           await adminClient.from("recipes").delete().eq("id", recipe.id);
           continue;
         }
+        // One serving is one meal, for a household served set shares of a full portion
+        await sizeRecipeByMeal(adminClient, recipe.id, householdId);
         created.push({ id: recipe.id, name });
       }
 

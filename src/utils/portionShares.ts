@@ -1,6 +1,7 @@
 // Each person's portion, said the way that suits the recipe: pieces ("2 balls"), what goes
 // on the plate counted ("about 1½ eggs"), or a share of what is made ("a third").
 
+import { piecesPerServing, servingPiece } from '../../supabase/functions/_shared/recipeServings'
 import { roundsWhole, isWholeCount } from './cookScale'
 
 const FRACTIONS: [number, string][] = [
@@ -101,23 +102,11 @@ function isTheDish(ingredient: Piece, recipeName: string): boolean {
   return name.split(/[^a-z]+/).some(word => word.length >= 3 && heads.some(head => singular(head) === singular(word)))
 }
 
-// Recipes whose servings are pieces: 16 servings of protein balls are 16 balls
-const MADE_AS_PIECES = /\b(balls?|bites?|muffins?|cupcakes?|cookies?|bars?|scones?|biscuits?|doughnuts?|donuts?|buns?|rolls?|turnovers?|pastry|pastries|burritos?|naans?|truffles?|brownies?|claws?|crackers?|sandwich|sandwiches|wraps?)\b/gi
+export { piecesPerServing, servingPiece }
 
-/** What one serving of a recipe is, when it is made as pieces ("ball", "muffin"); null when a serving is a portion of a dish. */
-export function servingPiece(recipeName: string): { one: string; many: string } | null {
-  const head = recipeName.split(/\s+with\s+/i)[0]
-  const found = head.match(MADE_AS_PIECES)
-  if (!found) return null
-  const word = found[found.length - 1].toLowerCase()
-  const one = /pastries$/.test(word) ? 'pastry' : /ches$/.test(word) ? word.slice(0, -2) : /s$/.test(word) ? word.slice(0, -1) : word
-  const many = one === 'pastry' ? 'pastries' : one === 'naan' ? 'naan' : /ch$/.test(one) ? `${one}es` : `${one}s`
-  return { one, many }
-}
-
-/** "2 balls", "1 muffin", "½ sandwich": servings of a recipe made as pieces, to the half. */
-export function pieceCount(servings: number, piece: { one: string; many: string }): string {
-  const count = Math.round(servings * 2) / 2
+/** "2 balls", "1 muffin", "½ sandwich": servings of a recipe made as pieces, to the half. `perServing` is the pieces in one serving (2 balls), when the recipe is sized by the meal. */
+export function pieceCount(servings: number, piece: { one: string; many: string }, perServing = 1): string {
+  const count = Math.round(servings * perServing * 2) / 2
   if (count <= 0) return 'none'
   return `${halves(count)} ${count > 1 ? piece.many : piece.one}`
 }
@@ -128,9 +117,9 @@ export function pieceCount(servings: number, piece: { one: string; many: string 
  * dish is that thing ("about 1½ eggs and 1 slice of bread" for scrambled eggs on toast): not the
  * tortillas of fajitas or the thighs of a rice bowl. Asked for on 2026-12-11.
  */
-export function portionWords(servings: number, madeServings: number, recipeName: string, platePieces: { ingredient: Piece; made: number }[], table?: Table): string {
+export function portionWords(servings: number, madeServings: number, recipeName: string, platePieces: { ingredient: Piece; made: number }[], table?: Table, perServing = 1): string {
   const piece = servingPiece(recipeName)
-  if (piece) return pieceCount(servings, piece)
+  if (piece) return pieceCount(servings, piece, perServing)
   const fraction = madeServings > 0 ? servings / madeServings : 0
   const shared = table && madeServings > 0 ? { shares: table.everyone.map(each => each / madeServings), me: table.me } : undefined
   const counted = platePieces.some(({ ingredient }) => isTheDish(ingredient, recipeName)) ? piecesWords(fraction, platePieces, shared) : ''

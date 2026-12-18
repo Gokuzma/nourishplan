@@ -2,10 +2,12 @@ import {
   familyServing,
   planWeek,
   servingsToCook,
+  slotShare,
   type Macros,
   type MemberWeek,
   type PortionMember,
 } from '../../supabase/functions/_shared/planPortions'
+import { fullPortionCalories } from '../../supabase/functions/_shared/recipeServings'
 import { mealEaterIds, type ResolvedSlot } from '../../supabase/functions/_shared/slotSchedule'
 import { dayOfWeekFor } from './mealPlan'
 
@@ -203,22 +205,29 @@ export function weekPortions(
       fraction: target?.portion_fraction != null ? Number(target.portion_fraction) : null,
     }
   })
-  const week = planWeek(
+  const awayAndSides = [
+    ...awayMeals.map(meal => ({ slot_name: meal.slot_name, perServing: meal.perServing, eaterIds: [meal.memberId], fixed: true })),
+    // A side goes to whoever eats the slot's meal
+    ...sides.flatMap(side => {
+      const index = slots.findIndex(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name && slot.meals)
+      return index < 0 ? [] : [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: eaterIdsBySlot[index].filter(id => !(side.notFor ?? []).includes(id)), fixed: true, side: true }]
+    }),
+  ]
+  const perServingBySlot = slots.map(slot => mealPerServing(slot.meals))
+  let week = planWeek(
     [
       ...slots.map((slot, index) => ({
         slot_name: slot.slot_name,
-        perServing: mealPerServing(slot.meals),
+        perServing: perServingBySlot[index],
         eaterIds: eaterIdsBySlot[index],
       })),
-      ...awayMeals.map(meal => ({ slot_name: meal.slot_name, perServing: meal.perServing, eaterIds: [meal.memberId], fixed: true })),
-      // A side goes to whoever eats the slot's meal
-      ...sides.flatMap(side => {
-        const index = slots.findIndex(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name && slot.meals)
-        return index < 0 ? [] : [{ slot_name: side.slot_name, perServing: side.perServing, eaterIds: eaterIdsBySlot[index].filter(id => !(side.notFor ?? []).includes(id)), fixed: true, side: true }]
-      }),
+      ...awayAndSides,
     ],
     members,
   )
+  // Set when everyone is served a set share of a full portion (a parent 1, a child 1/2) and
+  // recipes are sized by the meal: the calories a day one full portion feeds
+  const fullCalories = fullPortionCalories(members)
   // A slot linked as leftovers is cooked at its source, when that meal exists.
   const indexByPosition = new Map(slots.map((slot, index) => [`${slot.day_index}:${slot.slot_name}`, index]))
   const sourceIndexBySlot = slots.map(slot => {
@@ -232,7 +241,14 @@ export function weekPortions(
   const houseBySlot = slots.map((slot, index) => {
     const itemId = houseItemId(slot)
     const item = itemId ? houseItems.get(itemId) : undefined
-    return item ? { item, planned: houseServings(item, eaterIdsBySlot[index], portionsById, sharesById, null) } : null
+    if (!item) return null
+    // With meal-sized servings, a box or can shared out is as much as the meal should give its
+    // eaters (2 boxes of Kraft Dinner for a dinner); a thing eaten one each is one of its servings
+    const calories = perServingBySlot[index].calories
+    const wanted = fullCalories !== null && isSharedHouseItem(item) && calories > 0
+      ? new Map(eaterIdsBySlot[index].map(id => [id, ((sharesById.get(id) ?? 1) * slotShare(slot.slot_name) * fullCalories) / calories]))
+      : portionsById
+    return { item, wanted, planned: houseServings(item, eaterIdsBySlot[index], wanted, sharesById, null) }
   })
   const plannedServingsBySlot = slots.map((slot, index) => {
     if (sourceIndexBySlot[index] >= 0) return 0
@@ -255,12 +271,29 @@ export function weekPortions(
     const house = houseBySlot[index]
     if (house) {
       const set = cookServingsSet(slot)
-      const shared = set !== null ? houseServings(house.item, eaterIdsBySlot[index], portionsById, sharesById, set) : house.planned
+      const shared = set !== null ? houseServings(house.item, eaterIdsBySlot[index], house.wanted, sharesById, set) : house.planned
       return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? shared.get(id) ?? 1]))
     }
     const planned = plannedServingsBySlot[index]
     const factor = planned > 0 && cookServingsSet(slot) !== null ? servingsBySlot[index] / planned : 1
     return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? (week.get(id)?.servings ?? 1) * factor]))
   })
+  // With set shares nobody's portion is fitted to the plan, so the week is measured on what each
+  // person really gets: a share of two boxes, an amount set by hand
+  if (fullCalories !== null) {
+    const scaled = (one: Macros, servings: number): Macros => ({ calories: one.calories * servings, protein: one.protein * servings, fat: one.fat * servings, carbs: one.carbs * servings })
+    week = planWeek(
+      [
+        ...slots.flatMap((slot, index) => eaterIdsBySlot[index].map(id => ({
+          slot_name: slot.slot_name,
+          perServing: scaled(perServingBySlot[index], eaterServingsBySlot[index].get(id) ?? 1),
+          eaterIds: [id],
+          fixed: true,
+        }))),
+        ...awayAndSides,
+      ],
+      members,
+    )
+  }
   return { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing: familyServing(week) }
 }

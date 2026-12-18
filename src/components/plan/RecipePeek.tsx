@@ -10,7 +10,7 @@ import { planWeekday } from '../../utils/prepAhead'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
 import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
-import { evenShares, familyServingsText, isPlatePiece, pieceCount, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
+import { evenShares, familyServingsText, isPlatePiece, pieceCount, piecesPerServing, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
@@ -145,6 +145,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const spareShare = Math.round((1 - spokenFor / madeServings) * 100)
   // A recipe made as pieces (protein balls, muffins) is shared out in pieces: a serving is one
   const servedAsPieces = servingPiece(recipe?.name ?? '')
+  // A recipe made as pieces and sized by the meal has more than one in a serving: 2 balls
+  const piecesEach = recipe ? piecesPerServing(recipe) : 1
   // Things counted whole are rounded, so the cook is a little more or less than planned
   const rounded = (ingredients ?? []).flatMap(ingredient => {
     const times = cookScale != null && cookScale > 0 ? cookScale : 1
@@ -605,7 +607,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                     {group.people.map(person => {
                       const everyone = portionGroups.flatMap(each => each.people)
                       // Whole eggs and slices, shared out among everyone this cook feeds
-                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces, { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) })
+                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces, { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) }, piecesEach)
                       const key = person.memberId ? shareKey(group, person.memberId) : `${group.label}:${person.name}`
                       const canChange = !!group.slotId && !!group.mealId && !!person.memberId && changeable.length > 1
                       const tenth = Math.round(person.servings * 10) / 10
@@ -619,7 +621,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                                 <>
                                   {' '}<span className="text-text/40">({[
                                     servedAsPieces ? '' : familyServingsText(person.servings, person.familyServing),
-                                    person.plannedServings !== undefined ? `plan: ${portionWords(person.plannedServings, madeServings, recipe.name ?? '', platePieces)}` : '',
+                                    person.plannedServings !== undefined ? `plan: ${portionWords(person.plannedServings, madeServings, recipe.name ?? '', platePieces, undefined, piecesEach)}` : '',
                                   ].filter(Boolean).join('; ')})</span>
                                 </>
                               )}
@@ -716,7 +718,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
                 {spareShare >= 5 && (servedAsPieces
-                  ? `${pieceCount(madeServings - spokenFor, servedAsPieces)} spare (extra or freezer portions). `
+                  ? `${pieceCount(madeServings - spokenFor, servedAsPieces, piecesEach)} spare (extra or freezer portions). `
                   : `About ${spareShare}% is spare (extra or freezer portions). `)}
                 Shares come from each person's targets. Picking a share for one person changes the others' to make up the rest; typing an exact number of servings changes only that person, and anything left over stays spare. What you make and the grocery list stay the same.
               </p>

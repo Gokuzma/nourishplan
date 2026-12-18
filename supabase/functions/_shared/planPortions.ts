@@ -63,6 +63,11 @@ export const SHORT_BELOW = 0.9;
 const SLOT_SHARE: Record<string, number> = { Breakfast: 0.25, Lunch: 0.3, Dinner: 0.35, Snacks: 0.1, Snack: 0.1 };
 const DEFAULT_SLOT_SHARE = 0.25;
 
+/** The share of a day's food the meal in this slot carries: 0.35 for dinner. */
+export function slotShare(slotName: string): number {
+  return SLOT_SHARE[slotName] ?? DEFAULT_SLOT_SHARE;
+}
+
 // What one meal in this slot should give a person with these daily targets:
 // the slot's share of each. Shown on a meal left open to decide on the day.
 export function mealTargets(member: PortionMember, slotName: string): { calories: number | null; protein: number | null; carbs: number | null; fat: number | null } {

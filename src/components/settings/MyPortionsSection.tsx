@@ -12,6 +12,7 @@ interface MyPortionsSectionProps {
 
 // A person served a fixed share of a full portion (a parent's): Alex at a half
 const FRACTIONS: { value: number; label: string }[] = [
+  { value: 1, label: 'a full portion' },
   { value: 3 / 4, label: '¾ of a full portion' },
   { value: 2 / 3, label: '⅔ of a full portion' },
   { value: 1 / 2, label: '½ of a full portion' },
@@ -111,6 +112,9 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
 
   return (
     <div style={{ padding: '14px 0' }}>
+      {/* Whose portions to follow matters only until a share of a full portion is set */}
+      {mine.portion_fraction == null && (
+        <>
       <label className="flex items-center gap-2 flex-wrap" style={{ fontSize: 13 }}>
         <span className="eyebrow">Serve me</span>
         <select
@@ -127,6 +131,8 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
       <p className="serif-italic mt-1 mb-3" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
         The same portions as someone else is simpler to cook and plate. Your own targets still measure how well the plan feeds you.
       </p>
+        </>
+      )}
 
       <p className="eyebrow" style={{ marginBottom: 6 }}>Family portions</p>
       {family.map(person => {
@@ -136,11 +142,11 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
             <span style={{ minWidth: 70 }}>{person.name}</span>
             <select
               value={choice}
-              onChange={event => saveFraction(person.target.id, person.id, event.target.value === '' ? null : Number(event.target.value))}
+              onChange={event => saveFraction(person.target.id, person.id, Number(event.target.value))}
               aria-label={`${person.name === 'Me' ? 'My' : `${person.name}'s`} share of a full portion`}
               style={fieldStyle}
             >
-              <option value="">a full portion</option>
+              {choice === '' && <option value="">not set</option>}
               {FRACTIONS.map(each => <option key={each.label} value={String(each.value)}>{each.label}</option>)}
               {choice !== '' && !FRACTIONS.some(each => String(each.value) === choice) && <option value={choice}>{Math.round(Number(choice) * 100)}% of a full portion</option>}
             </select>
@@ -149,7 +155,7 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
         )
       })}
       <p className="serif-italic mt-1 mb-3" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-        A full portion is one serving: what a parent gets. Someone at ½ gets half of it at every meal, so a meal for two parents and a child is 2½ servings. It applies to meals not yet eaten.
+        A full portion is one serving: what a parent gets. Someone at ½ gets half of it at every meal, so a meal for two parents and a child is 2½ servings. Recipes are counted in these servings: one serving is one meal for someone on a full portion. It applies to meals not yet eaten.
       </p>
 
       <label className="flex items-center gap-2 flex-wrap" style={{ fontSize: 13 }}>

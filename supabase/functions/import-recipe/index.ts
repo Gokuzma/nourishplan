@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { DISPLAY_UNIT_RULES, sanitizeDisplayUnit } from "../_shared/displayUnits.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sizeRecipeByMeal } from "../_shared/sizeRecipe.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -464,6 +465,9 @@ serve(async (req) => {
         );
       }
     }
+
+    // One serving is one meal, for a household served set shares of a full portion
+    await sizeRecipeByMeal(adminClient, recipe.id, membership.household_id);
 
     return new Response(
       JSON.stringify({ success: true, recipeId: recipe.id }),

@@ -18,7 +18,7 @@ type RecipeColumn = keyof Database['public']['Tables']['recipes']['Row']
 const RECIPE_LIST_COLUMNS = [
   'id', 'household_id', 'created_by', 'name', 'servings', 'notes', 'description', 'source_url',
   'meal_types', 'freezer_friendly', 'freezer_shelf_life_weeks', 'prep_ahead', 'prep_ahead_kind',
-  'cooked_grams_per_serving', 'needs_side', 'side_kind', 'tags', 'diet_override',
+  'cooked_grams_per_serving', 'needs_side', 'side_kind', 'tags', 'diet_override', 'written_servings',
   'deleted_at', 'created_at', 'updated_at',
 ] as const satisfies readonly Exclude<RecipeColumn, 'instructions'>[]
 const everyColumnListed: Exclude<RecipeColumn, 'instructions'> extends (typeof RECIPE_LIST_COLUMNS)[number] ? true : never = true
@@ -203,7 +203,7 @@ export function useUpdateRecipe() {
       updates,
     }: {
       id: string
-      updates: { name?: string; servings?: number; notes?: string | null; description?: string | null; meal_types?: string[] }
+      updates: { name?: string; servings?: number; written_servings?: number | null; notes?: string | null; description?: string | null; meal_types?: string[] }
     }): Promise<Recipe> => {
       const { data, error } = await supabase
         .from('recipes')
@@ -215,9 +215,14 @@ export function useUpdateRecipe() {
       if (error) throw error
       return data as unknown as Recipe
     },
-    onSuccess: (_, { id }) => {
+    onSuccess: (_, { id, updates }) => {
       queryClient.invalidateQueries({ queryKey: ['recipes'] })
       queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(id) })
+      // The planned meals' saved per-serving values follow the servings (migration 157)
+      if (updates.servings !== undefined) {
+        queryClient.invalidateQueries({ queryKey: ['meals'] })
+        queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
+      }
     },
   })
 }

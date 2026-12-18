@@ -105,6 +105,8 @@ export interface Recipe {
   prep_ahead_kind?: 'make' | 'start' | null
   /** Grams in one serving once cooked, when a batch has been weighed. */
   cooked_grams_per_serving?: number | null
+  /** The yield the recipe was written with, once its servings are sized by the meal; for a recipe made as pieces, how many pieces. */
+  written_servings?: number | null
   /** What a main needs alongside it; null = not decided yet (migration 135). */
   needs_side?: SideNeed | null
   /** What a side recipe is, for the planner to pick one; null = not picked automatically. */

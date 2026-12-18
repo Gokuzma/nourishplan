@@ -2558,6 +2558,7 @@ export type Database = {
       recipes: {
         Row: {
           cooked_grams_per_serving: number | null
+          written_servings: number | null
           created_at: string
           created_by: string
           deleted_at: string | null
@@ -2583,6 +2584,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           cooked_grams_per_serving?: number | null
+          written_servings?: number | null
           created_at?: string
           created_by: string
           deleted_at?: string | null
@@ -2607,6 +2609,7 @@ export type Database = {
         }
         Update: {
           cooked_grams_per_serving?: number | null
+          written_servings?: number | null
           created_at?: string
           created_by?: string
           deleted_at?: string | null

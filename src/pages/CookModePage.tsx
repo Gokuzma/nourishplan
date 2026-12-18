@@ -41,7 +41,7 @@ import { useIngredientSwaps } from '../hooks/useIngredientSwaps'
 import { useInventoryItems } from '../hooks/useInventory'
 import { applyIngredientSwaps, swapsForCook } from '../utils/ingredientSwaps'
 import { scaledIngredient, sandwichSlices } from '../utils/cookScale'
-import { familyServingsText, isPlatePiece, portionWords, servingPiece } from '../utils/portionShares'
+import { familyServingsText, isPlatePiece, piecesPerServing, portionWords, servingPiece } from '../utils/portionShares'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
@@ -733,7 +733,7 @@ export function CookModePage() {
                   const said = portionWords(person.servings, made, cookingRecipe.name ?? '', (cookingIngredients ?? [])
                     .filter(ingredient => isPlatePiece(ingredient, cookingRecipe.name ?? ''))
                     .filter(ingredient => !(sandwich && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
-                    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })), { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) })
+                    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })), { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) }, piecesPerServing(cookingRecipe))
                   return (
                     <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
                       <span className="text-text">{person.name}</span>

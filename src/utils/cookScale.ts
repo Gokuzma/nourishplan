@@ -1,3 +1,5 @@
+import { SANDWICH } from '../../supabase/functions/_shared/recipeServings'
+
 // An ingredient's amount for the number of times the plan makes its recipe.
 // Weights and volumes simply multiply. Things counted whole (eggs, a can)
 // cannot be split: 2 eggs made 2.67 times is 5, not 5⅓.
@@ -29,7 +31,7 @@ export function roundsWhole(ingredient: Pick<ScalableIngredient, 'display_amount
  * the slices for everyone a sandwich recipe feeds. Null for any other recipe.
  */
 export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean }[]): number | null {
-  if (!recipeName || !/sandwich|panini|grilled cheese/i.test(recipeName) || eaters.length === 0) return null
+  if (!recipeName || !SANDWICH.test(recipeName) || eaters.length === 0) return null
   return eaters.reduce((slices, eater) => slices + (eater.isChild ? 1 : 2), 0)
 }
 
