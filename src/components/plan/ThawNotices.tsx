@@ -175,11 +175,13 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
           const amount = thawAmount(notice.grams)
           const key = `${weekStart}:${notice.item.id}:${notice.dayIndex}`
           const stock = inventory.find(candidate => candidate.id === notice.item.id)
-          const split = stock ? thawSplit(stock, notice.grams) : null
+          // A frozen pack the meal is (no weight asked for): one of them comes out
+          const pack = notice.grams === 0 && stock?.unit === 'units' && Number(stock.quantity_remaining) > 1
+          const split = !stock ? null : pack ? { move: 1, keep: Number(stock.quantity_remaining) - 1 } : thawSplit(stock, notice.grams)
           return (
             <div key={notice.item.id} style={{ padding: '6px 0' }}>
               <div style={{ fontSize: 14 }}>
-                Take out <strong>{amount ? `${amount} of ` : ''}{notice.item.food_name}</strong>{isToday ? ' today' : ''} for {notice.meal} ({notice.when})
+                Take out <strong>{amount ? `${amount} of ` : ''}{notice.item.food_name}</strong>{isToday ? ' today' : ''} for {notice.meal === notice.item.food_name ? notice.when : `${notice.meal} (${notice.when})`}
                 {notice.moreMeals > 0 && ` and ${notice.moreMeals} more meal${notice.moreMeals === 1 ? '' : 's'}`}
                 {amount && notice.moreMeals === 0 && Math.abs(notice.scale - 1) >= 0.05 && (
                   <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
@@ -191,10 +193,10 @@ export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scale
                 <div data-testid="thaw-move-ask" className="mt-1">
                   <div style={{ fontSize: 13 }}>Move it to the fridge in Inventory?</div>
                   <div className="flex flex-wrap gap-2 mt-1">
-                    {split && amount && (
+                    {split && (amount || pack) && (
                       <button type="button" className="btn btn-sm" disabled={moving}
                         onClick={() => answer(key, notice.item.id, notice.item.food_name, notice.meal, split)}>
-                        Move {amount}
+                        Move {amount || '1'}
                       </button>
                     )}
                     <button type="button" className="btn btn-sm" disabled={moving}

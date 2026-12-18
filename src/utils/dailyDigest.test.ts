@@ -63,6 +63,14 @@ describe('eveningText', () => {
     expect(text).toBe('Prep tonight: Overnight Oats. Take out of the freezer: Frozen Shrimp, Chicken Thighs.')
   })
 
+  it('takes out a frozen pack of leftovers that tomorrow\'s meal is', () => {
+    const pack = slot('Dinner', 3, 'Salsa Verde Chicken, frozen pack', { recipe_id: null, ready_item_id: 'i-pack', id: 's-pack', day_index: 5, week_start: '2026-11-30' })
+    const packs = [{ id: 'i-pack', food_id: null, food_name: 'Salsa Verde Chicken, frozen pack', storage_location: 'freezer' }]
+    expect(eveningText({ ...base, tomorrow: [pack], packs })).toBe('Take out of the freezer: Salsa Verde Chicken, frozen pack.')
+    expect(eveningText({ ...base, tomorrow: [pack], packs: [{ ...packs[0], storage_location: 'fridge' }] })).toBeNull()
+    expect(eveningText({ ...base, tomorrow: [pack], packs, doneKeys: new Set(['thaw:2026-11-30:i-pack:5']) })).toBeNull()
+  })
+
   it('leaves out a food that is also in the fridge, and says nothing when there is nothing to do', () => {
     expect(eveningText({
       ...base,

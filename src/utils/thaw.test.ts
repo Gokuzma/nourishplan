@@ -77,6 +77,18 @@ describe('thawNotices', () => {
     expect(thawAmount(0)).toBe('')
   })
 
+  it('takes out a frozen pack of leftovers that a meal is, and not one already in the fridge', () => {
+    const pack = { ...slot(5, 'x', 'Salsa Verde Chicken, frozen pack'), meals: { name: 'Salsa Verde Chicken, frozen pack', meal_items: [{ item_type: 'food', item_id: 'ready:pack' }] } }
+    const packs = [{ ...stock('pack', 'Salsa Verde Chicken, frozen pack', 'freezer', 2), is_leftover: true }]
+    const [notice] = thawNotices([pack], [], packs, 4, '2026-11-30')
+    expect(notice.item.id).toBe('pack')
+    expect(notice.dayIndex).toBe(5)
+    expect(thawNotices([pack], [], [{ ...packs[0], storage_location: 'fridge' }], 4, '2026-11-30')).toEqual([])
+    expect(thawNotices([pack], [], packs, 1, '2026-11-30')).toEqual([])
+    // Store-bought frozen food (waffles) goes straight from the freezer
+    expect(thawNotices([pack], [], [{ ...packs[0], is_leftover: false }], 4, '2026-11-30')).toEqual([])
+  })
+
   it('skips a meal that is leftovers of another', () => {
     const leftovers = [slot(1, 'r1', 'Tacos', { fill_source: 'leftover' })]
     expect(thawNotices(leftovers, ingredients, freezer, 1, '2026-11-30')).toEqual([])

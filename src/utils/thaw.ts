@@ -145,6 +145,20 @@ export function thawNotices(
       }
     }
   }
+  // A meal that is a frozen pack of leftovers: the pack itself comes out (not store-bought frozen food, eaten from frozen)
+  const packSlots = slots
+    .filter(slot => slot.day_index >= fromDayIndex && slot.day_index <= fromDayIndex + THAW_DAYS_AHEAD && !slotRecipeId(slot))
+    .sort((a, b) => a.day_index - b.day_index)
+  for (const slot of packSlots) {
+    const ready = slot.meals?.meal_items.find(mealItem => mealItem.item_id?.startsWith('ready:'))
+    if (!ready) continue
+    const item = inventory.find(candidate => candidate.id === ready.item_id.replace('ready:', '')
+      && !!candidate.is_leftover && candidate.removed_at === null && candidate.quantity_remaining > 0 && candidate.storage_location === 'freezer')
+    if (!item) continue
+    const earlier = notices.get(item.id)
+    if (earlier) earlier.moreMeals += 1
+    else notices.set(item.id, { item, meal: slot.meals!.name, when: slotLabel(weekStart, slot.day_index, slot.slot_name), dayIndex: slot.day_index, grams: 0, moreMeals: 0, scale: 1 })
+  }
   return [...notices.values()]
 }
 

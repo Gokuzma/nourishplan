@@ -20,6 +20,8 @@ export interface DigestSlot {
   id?: string;
   day_index?: number;
   week_start?: string;
+  // The house food the meal is (a frozen pack of leftovers): its inventory item.
+  ready_item_id?: string | null;
 }
 
 export interface DigestIngredient {
@@ -98,6 +100,8 @@ export function eveningText(input: {
   madeSlotIds?: Set<string>;
   /** "thaw:<week>:<item>:<day>" and "prep:<week>:<slot>": ticked off as done on the Today page. */
   doneKeys?: Set<string>;
+  /** The house foods the meals are (frozen packs of leftovers), by inventory id: one kept in the freezer comes out. */
+  packs?: DigestStock[];
 }): string | null {
   const made = (slot: DigestSlot) => !!slot.id && !!input.madeSlotIds?.has(slot.id)
   const prepDone = (slot: DigestSlot) => !!slot.id && !!slot.week_start && !!input.doneKeys?.has(`prep:${slot.week_start}:${slot.id}`)
@@ -119,6 +123,11 @@ export function eveningText(input: {
       if (held.some((item) => thawDone(item, slot))) continue;
       if (!thaw.includes(held[0].food_name)) thaw.push(held[0].food_name);
     }
+  }
+  for (const slot of [...input.tomorrow, ...input.dayAfter].filter((slot) => !!slot.ready_item_id && !slot.recipe_id)) {
+    const pack = input.packs?.find((item) => item.id === slot.ready_item_id && item.storage_location === "freezer");
+    if (!pack || thawDone(pack, slot)) continue;
+    if (!thaw.includes(pack.food_name)) thaw.push(pack.food_name);
   }
   const parts = [
     prep.length > 0 ? `Prep tonight: ${[...new Set(prep)].join(", ")}.` : "",
