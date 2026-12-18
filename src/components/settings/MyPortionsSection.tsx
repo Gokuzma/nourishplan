@@ -10,10 +10,27 @@ interface MyPortionsSectionProps {
   householdId: string
 }
 
+// A person served a fixed share of a full portion (a parent's): Alex at a half
+const FRACTIONS: { value: number; label: string }[] = [
+  { value: 3 / 4, label: '¾ of a full portion' },
+  { value: 2 / 3, label: '⅔ of a full portion' },
+  { value: 1 / 2, label: '½ of a full portion' },
+  { value: 1 / 3, label: '⅓ of a full portion' },
+  { value: 1 / 4, label: '¼ of a full portion' },
+]
+
+/** The choice a saved fraction is, as the select's value; '' for none. */
+function fractionChoice(fraction: number | null | undefined): string {
+  if (fraction == null || !(Number(fraction) > 0)) return ''
+  const near = FRACTIONS.find(choice => Math.abs(choice.value - Number(fraction)) < 0.01)
+  return near ? String(near.value) : String(Number(fraction))
+}
+
 /**
- * Two things a person sets for themselves, kept on their own targets: whose
- * portions they are served (their own, worked out from their targets, or the
- * same as another member's), and how much water they mean to drink in a day.
+ * Portions and water, kept on people's targets: whose portions a person is
+ * served (their own, worked out from their targets, or the same as another
+ * member's), the share of a full portion each person in the family gets (a
+ * child at a half), and how much water a person means to drink in a day.
  */
 export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProps) {
   const queryClient = useQueryClient()
@@ -54,6 +71,30 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
     save({ custom_goals: goals }, 'water')
   }
 
+  // One person's share of a full portion, on their own targets row. Someone who may not
+  // change another person's targets saves nothing: said, not passed over
+  async function saveFraction(targetId: string, personId: string, fraction: number | null) {
+    setSaved(null)
+    setError(null)
+    const { data, error: saveError } = await supabase.from('nutrition_targets').update({ portion_fraction: fraction } as never).eq('id', targetId).select('id')
+    if (saveError || !data || data.length === 0) {
+      setError(saveError ? 'That could not be saved. Try again.' : 'Only a household admin can change someone else’s portion.')
+      return
+    }
+    queryClient.invalidateQueries({ queryKey: queryKeys.nutritionTargets.list(householdId) })
+    queryClient.invalidateQueries({ queryKey: queryKeys.nutritionTargets.detail(householdId, personId) })
+    setSaved(`fraction:${targetId}`)
+  }
+
+  // Everyone with targets, in the household's order: each can be served a share of a full portion
+  const family = [
+    ...members.map(member => ({ id: member.user_id, name: member.user_id === userId ? 'Me' : member.profiles?.display_name ?? 'Another member' })),
+    ...profiles.map(profile => ({ id: profile.id, name: profile.name })),
+  ].flatMap(person => {
+    const target = targets.find(each => each.user_id === person.id || each.member_profile_id === person.id)
+    return target ? [{ ...person, target }] : []
+  })
+
   if (!mine) {
     return (
       <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)', padding: '14px 0' }}>
@@ -85,6 +126,30 @@ export function MyPortionsSection({ userId, householdId }: MyPortionsSectionProp
       </label>
       <p className="serif-italic mt-1 mb-3" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
         The same portions as someone else is simpler to cook and plate. Your own targets still measure how well the plan feeds you.
+      </p>
+
+      <p className="eyebrow" style={{ marginBottom: 6 }}>Family portions</p>
+      {family.map(person => {
+        const choice = fractionChoice(person.target.portion_fraction)
+        return (
+          <label key={person.id} className="flex items-center gap-2 flex-wrap" style={{ fontSize: 13, marginBottom: 6 }} data-testid="family-portion">
+            <span style={{ minWidth: 70 }}>{person.name}</span>
+            <select
+              value={choice}
+              onChange={event => saveFraction(person.target.id, person.id, event.target.value === '' ? null : Number(event.target.value))}
+              aria-label={`${person.name === 'Me' ? 'My' : `${person.name}'s`} share of a full portion`}
+              style={fieldStyle}
+            >
+              <option value="">a full portion</option>
+              {FRACTIONS.map(each => <option key={each.label} value={String(each.value)}>{each.label}</option>)}
+              {choice !== '' && !FRACTIONS.some(each => String(each.value) === choice) && <option value={choice}>{Math.round(Number(choice) * 100)}% of a full portion</option>}
+            </select>
+            {saved === `fraction:${person.target.id}` && <span className="mono" style={{ fontSize: 10, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>Saved</span>}
+          </label>
+        )
+      })}
+      <p className="serif-italic mt-1 mb-3" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
+        A full portion is one serving: what a parent gets. Someone at ½ gets half of it at every meal, so a meal for two parents and a child is 2½ servings. It applies to meals not yet eaten.
       </p>
 
       <label className="flex items-center gap-2 flex-wrap" style={{ fontSize: 13 }}>
