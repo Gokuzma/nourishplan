@@ -38,6 +38,14 @@ export function familyServingsText(servings: number, familyServing: number | nul
   return `${said} serving${value > 1.04 ? 's' : ''}`
 }
 
+const MARKS: [number, string][] = [[1, 'all'], [1 / 2, '½'], [1 / 3, '⅓'], [2 / 3, '⅔'], [1 / 4, '¼'], [3 / 4, '¾'], [1 / 5, '⅕'], [2 / 5, '⅖'], [3 / 5, '⅗'], [4 / 5, '⅘'], [1 / 6, '⅙'], [5 / 6, '⅚']]
+
+/** A share of what is made as a mark: 0.4 → "⅖", 0.2 → "⅕"; "40%" when none is near. */
+export function shareMark(fraction: number): string {
+  const near = MARKS.find(([value]) => Math.abs(value - fraction) < 0.02)
+  return near ? near[1] : `${Math.round(fraction * 100)}%`
+}
+
 /** "a third", "about a quarter", or "40%" when no plain fraction is near. */
 export function shareWords(fraction: number): string {
   if (!(fraction > 0)) return 'none'

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mealPerServing, weekPortions, type PortionSlot, type TargetRow } from './planPortions'
+import { houseServings, mealPerServing, weekPortions, type PortionSlot, type TargetRow } from './planPortions'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 
 // A recipe meal is one item of 100 g holding the per-serving values
@@ -160,5 +160,33 @@ describe('weekPortions', () => {
   it('cooks one serving each when nobody has a calorie target', () => {
     const { servingsBySlot } = weekPortions(fullWeek(), resolveWeek([], roster), '2026-11-29', rosterIds, [])
     expect(servingsBySlot[0]).toBe(2)
+  })
+})
+
+describe('houseServings', () => {
+  const portions = new Map([['mom', 1.7], ['dad', 1.7], ['alex', 0.85]])
+  const shares = new Map([['mom', 1], ['dad', 1], ['alex', 0.5]])
+  const people = ['mom', 'dad', 'alex']
+  const total = (servings: Map<string, number>) => [...servings.values()].reduce((sum, value) => sum + value, 0)
+
+  it('makes a shared box a whole number of times and shares it 2/5, 2/5, 1/5', () => {
+    const kd = houseServings({ unit: 'units', servings_per_unit: 2.35 }, people, portions, shares, null)
+    expect(total(kd)).toBeCloseTo(4.7, 6) // 2 boxes
+    expect(kd.get('mom')! / total(kd)).toBeCloseTo(0.4, 6)
+    expect(kd.get('alex')! / total(kd)).toBeCloseTo(0.2, 6)
+  })
+
+  it('gives whole pieces each, and the child at least one', () => {
+    const bags = houseServings({ unit: 'units', servings_per_unit: 1 }, people, portions, shares, null)
+    expect([...bags.values()]).toEqual([2, 2, 1])
+    const tiny = houseServings({ unit: 'units', servings_per_unit: 1 }, people, new Map([['mom', 0.6], ['dad', 0.6], ['alex', 0.3]]), shares, null)
+    expect(tiny.get('alex')).toBe(1)
+  })
+
+  it('shares out a leftover pack, and a total set by hand, by share', () => {
+    const packs = houseServings({ unit: 'units', servings_per_unit: null, is_leftover: true }, people, portions, shares, 2)
+    expect(total(packs)).toBeCloseTo(2, 6)
+    expect(packs.get('dad')).toBeCloseTo(0.8, 6)
+    expect(packs.get('alex')).toBeCloseTo(0.4, 6)
   })
 })

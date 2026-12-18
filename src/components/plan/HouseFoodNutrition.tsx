@@ -5,6 +5,8 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import type { MealItem } from '../../types/database'
 import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { linkStyle, servingsInHouse } from '../../utils/houseFood'
+import { isSharedHouseItem } from '../../utils/planPortions'
+import { shareMark } from '../../utils/portionShares'
 import { memberServingsSet } from '../../utils/planPortions'
 
 interface HouseFoodNutritionProps {
@@ -27,6 +29,9 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings, eate
   const { data: inventoryItems } = useInventoryItems()
   const inventoryId = item.item_id?.replace('ready:', '')
   const source = (inventoryItems ?? []).find(inventoryItem => inventoryItem.id === inventoryId)
+  // Shared out of (a box, a can, a leftover pack): each person's share of what is used, "⅖"
+  const shared = !!source && isSharedHouseItem(source)
+  const eatersTotal = (eaters ?? []).reduce((sum, eater) => sum + eater.servings, 0)
   const liquid = source?.unit === 'ml' || source?.unit === 'L' || source?.unit_size_unit === 'ml'
   const servingSize = source?.serving_grams != null ? `${Math.round(source.serving_grams)} ${liquid ? 'ml' : 'g'}` : null
 
@@ -123,7 +128,10 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings, eate
                 </>
               ) : (
                 <>
-                  <span className="tnum">{servingsWord(Math.round(eater.servings * 100) / 100)}</span>
+                  <span className="tnum">
+                    {shared && eatersTotal > 0 && `${shareMark(eater.servings / eatersTotal)} · `}
+                    {servingsWord(Math.round(eater.servings * 100) / 100)}
+                  </span>
                   {eater.plannedServings !== undefined && <span style={{ color: 'var(--tomato)' }}>(plan: {Math.round(eater.plannedServings * 100) / 100})</span>}
                   <button
                     type="button"

@@ -7,6 +7,7 @@ import { useNutritionTargets } from './useNutritionTargets'
 import { useLatestGeneration } from './usePlanGeneration'
 import { useHouseholdSchedules, useScheduleExceptions } from './useSchedule'
 import { useRecipes } from './useRecipes'
+import { useInventoryItems } from './useInventory'
 import { applyExceptions } from '../utils/schedule'
 import { weekPortions } from '../utils/planPortions'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../utils/mealPlan'
@@ -52,6 +53,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
   const { data: scheduleExceptions } = useScheduleExceptions(householdId, weekStart ?? '')
   const { data: recipes } = useRecipes()
   const { data: latestGen } = useLatestGeneration(planId)
+  const { data: inventory } = useInventoryItems()
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
@@ -82,6 +84,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
         perServing: { calories: Number(side.calories), protein: Number(side.protein_g), fat: Number(side.fat_g), carbs: Number(side.carbs_g) },
         notFor: side.not_for ?? [],
       })),
+      new Map((inventory ?? []).map(item => [item.id, { unit: item.unit, servings_per_unit: item.servings_per_unit, is_leftover: item.is_leftover }])),
     )
 
     const memberPortions: MemberPortion[] = roster.map(r => ({
@@ -161,7 +164,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     }
 
     return { gaps, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
-  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides])
+  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
 }

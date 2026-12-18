@@ -10,6 +10,8 @@ import { mealEaterIds, type ResolvedSlot } from '../../supabase/functions/_share
 import { dayOfWeekFor } from './mealPlan'
 
 interface MacroItem {
+  /** "ready:<inventory item id>" for a food from the house. */
+  item_id?: string
   quantity_grams: number
   calories_per_100g: number
   protein_per_100g: number
@@ -33,7 +35,59 @@ export interface PortionSlot {
   member_servings?: unknown
   member_servings_meal_id?: string | null
   meal_id?: string | null
+  fill_source?: string | null
   meals: { meal_items: MacroItem[] } | null
+}
+
+/** A food from the house, as far as portions need it: how it is counted. */
+export interface HouseItem {
+  unit: string
+  servings_per_unit?: number | null
+  /** Leftovers packed away (a frozen pack of a dish): always shared out of, never one each. */
+  is_leftover?: boolean | null
+}
+
+/** True for a food from the house that is shared out of (a box, a can, a leftover pack), not eaten one each. */
+export function isSharedHouseItem(item: HouseItem): boolean {
+  if (item.unit !== 'units' || item.is_leftover) return true
+  return (Number(item.servings_per_unit) > 0 ? Number(item.servings_per_unit) : 1) >= SHARED_CONTAINER
+}
+
+// An item that holds this many servings or more is shared out of (a box of Kraft Dinner, a can
+// of peaches); one that holds less is eaten whole, one each (a waffle, a snack bag, a frozen pack)
+const SHARED_CONTAINER = 2
+
+/** The inventory item a slot's meal is, when it is a food from the house. */
+export function houseItemId(slot: Pick<PortionSlot, 'meals'>): string | null {
+  const ready = slot.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
+  return ready ? ready.item_id!.slice('ready:'.length) : null
+}
+
+/**
+ * Each eater's servings of a food from the house, in round amounts. A container shared out of
+ * (Kraft Dinner) is made a whole number of times, and people get their share of it: 2 boxes for two
+ * parents and a child at half are 2/5, 2/5 and 1/5. Things eaten one at a time are whole ones each,
+ * and nobody eating gets none. `total`, set by hand, is shared the same way. `portions` are
+ * the servings the targets give (a parent's 1.7), `shares` the family servings (1, 1, 1/2).
+ */
+export function houseServings(item: HouseItem, eaterIds: string[], portions: Map<string, number>, shares: Map<string, number>, total: number | null): Map<string, number> {
+  const perUnit = item.unit === 'units' ? (Number(item.servings_per_unit) > 0 ? Number(item.servings_per_unit) : 1) : null
+  const shareOf = (id: string) => shares.get(id) ?? portions.get(id) ?? 1
+  const shareSum = eaterIds.reduce((sum, id) => sum + shareOf(id), 0)
+  if (eaterIds.length === 0 || shareSum <= 0) return new Map()
+  if (!isSharedHouseItem(item) && perUnit !== null) {
+    // One at a time: whole ones each, at least one
+    const pieces = total !== null ? Math.round(total / perUnit) : null
+    return new Map(eaterIds.map(id => {
+      const exact = pieces !== null ? (pieces * shareOf(id)) / shareSum : (portions.get(id) ?? 1) / perUnit
+      return [id, Math.max(1, Math.round(exact)) * perUnit]
+    }))
+  }
+  // Shared out of: a whole number of containers (or whole servings, for food by weight)
+  const wanted = eaterIds.reduce((sum, id) => sum + (portions.get(id) ?? 1), 0)
+  const step = perUnit ?? 1
+  const made = total ?? Math.max(1, Math.round(wanted / step)) * step
+  return new Map(eaterIds.map(id => [id, (made * shareOf(id)) / shareSum]))
 }
 
 /** Each person's servings set by hand for a slot's meal, when they still apply to the meal in it. */
@@ -127,6 +181,7 @@ export function weekPortions(
   targets: TargetRow[],
   awayMeals: AwayPortion[] = [],
   sides: SidePortion[] = [],
+  houseItems: Map<string, HouseItem> = new Map(),
 ): WeekPortions {
   const eaterIdsBySlot = slots.map(slot => {
     // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
@@ -171,8 +226,18 @@ export function weekPortions(
     const sourceIndex = indexByPosition.get(`${slot.leftover_of_day}:${slot.leftover_of_slot}`)
     return sourceIndex !== undefined && slots[sourceIndex].meals ? sourceIndex : -1
   })
+  // Foods from the house in round amounts: whole boxes shared out, or whole pieces each
+  const portionsById = new Map([...week].map(([id, worked]) => [id, worked.servings]))
+  const sharesById = new Map([...week].flatMap(([id, worked]) => (worked.share !== null ? [[id, worked.share] as [string, number]] : [])))
+  const houseBySlot = slots.map((slot, index) => {
+    const itemId = houseItemId(slot)
+    const item = itemId ? houseItems.get(itemId) : undefined
+    return item ? { item, planned: houseServings(item, eaterIdsBySlot[index], portionsById, sharesById, null) } : null
+  })
   const plannedServingsBySlot = slots.map((slot, index) => {
     if (sourceIndexBySlot[index] >= 0) return 0
+    const house = houseBySlot[index]
+    if (house) return [...house.planned.values()].reduce((sum, servings) => sum + servings, 0) + servingsToCook([], slot.extra_portions + (slot.freezer_portions ?? 0), week)
     const eaterIds = [...eaterIdsBySlot[index]]
     sourceIndexBySlot.forEach((sourceIndex, linkedIndex) => {
       if (sourceIndex === index) eaterIds.push(...eaterIdsBySlot[linkedIndex])
@@ -187,6 +252,12 @@ export function weekPortions(
   // When the whole amount is set by hand (2 packs for everyone), people's portions share it
   const eaterServingsBySlot = slots.map((slot, index) => {
     const handSet = memberServingsBySlot[index]
+    const house = houseBySlot[index]
+    if (house) {
+      const set = cookServingsSet(slot)
+      const shared = set !== null ? houseServings(house.item, eaterIdsBySlot[index], portionsById, sharesById, set) : house.planned
+      return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? shared.get(id) ?? 1]))
+    }
     const planned = plannedServingsBySlot[index]
     const factor = planned > 0 && cookServingsSet(slot) !== null ? servingsBySlot[index] / planned : 1
     return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? (week.get(id)?.servings ?? 1) * factor]))
