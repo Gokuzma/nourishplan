@@ -52,7 +52,7 @@ import { useSlotSides, useRemoveSlotSide } from '../../hooks/useSlotSides'
 import { FreezerPortions } from './FreezerPortions'
 import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
 import { AlsoMaking } from './AlsoMaking'
-import { usePlanExtras } from '../../hooks/usePlanExtras'
+import { usePlanExtras, useUpdatePlanExtra, type PlanExtraWithRecipe } from '../../hooks/usePlanExtras'
 import { awayMealMemberId, useAwayMeals } from '../../hooks/useAwayMeals'
 import { SwapSuggestions } from './SwapSuggestions'
 import { PlanChatPanel } from './PlanChatPanel'
@@ -662,6 +662,9 @@ export function PlanGrid({
 
   // Drag-and-drop state
   const [activeSlot, setActiveSlot] = useState<SlotWithMeal | null>(null)
+  // An "Also making" entry being dragged to another day
+  const [activeExtra, setActiveExtra] = useState<PlanExtraWithRecipe | null>(null)
+  const updateExtra = useUpdatePlanExtra()
   const [pendingSlots, setPendingSlots] = useState<SlotWithMeal[] | null>(null)
   const [pendingDrop, setPendingDrop] = useState<{
     sourceSlot: SlotWithMeal
@@ -781,6 +784,11 @@ export function PlanGrid({
   }
 
   function handleDragStart(event: DragStartEvent) {
+    const extra = event.active.data.current?.extra as PlanExtraWithRecipe | undefined
+    if (extra) {
+      setActiveExtra(extra)
+      return
+    }
     const slot = event.active.data.current?.slot as SlotWithMeal
     setActiveSlot(slot)
   }
@@ -788,7 +796,16 @@ export function PlanGrid({
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     setActiveSlot(null)
+    setActiveExtra(null)
     if (!over) return
+
+    // Something to make, dropped on any meal of a day: it moves to that day
+    const extra = active.data.current?.extra as PlanExtraWithRecipe | undefined
+    if (extra) {
+      const dayIndex = (over.data.current as { dayIndex?: number } | undefined)?.dayIndex
+      if (dayIndex != null && dayIndex !== extra.day_index) updateExtra.mutate({ id: extra.id, updates: { day_index: dayIndex } })
+      return
+    }
 
     const sourceSlot = active.data.current?.slot as SlotWithMeal
     const overData = over.data.current as {
@@ -1081,6 +1098,7 @@ export function PlanGrid({
               entries={(planExtras ?? []).filter(extra => extra.day_index === i)}
               adding={addingExtraDay === i}
               onAddingChange={adding => setAddingExtraDay(adding ? i : null)}
+              weekStart={weekStart}
             />
           </>
         }
@@ -1351,6 +1369,7 @@ export function PlanGrid({
                       entries={entries}
                       adding={addingExtraDay === dayIndex}
                       onAddingChange={adding => setAddingExtraDay(adding ? dayIndex : null)}
+                      weekStart={weekStart}
                     />
                   </>
                 )
@@ -1369,6 +1388,10 @@ export function PlanGrid({
                 onClear={() => {}}
                 onSwap={() => {}}
               />
+            </div>
+          ) : activeExtra ? (
+            <div className="shadow-xl rounded-lg px-3 py-2 text-xs font-semibold font-sans text-text" style={{ background: 'var(--paper)', border: '1px solid var(--rule-c)' }}>
+              {activeExtra.recipes?.name ?? activeExtra.title ?? 'Something to make'}
             </div>
           ) : null}
         </DragOverlay>

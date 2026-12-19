@@ -85,12 +85,17 @@ export function useUpdatePlanExtra() {
   return useMutation({
     mutationFn: async ({ id, updates }: {
       id: string
-      updates: { batches?: number; note?: string | null; made_at?: string | null; title?: string }
+      updates: { batches?: number; note?: string | null; made_at?: string | null; title?: string; day_index?: number }
     }) => {
       const { error } = await supabase.from('plan_extras').update(updates as never).eq('id', id)
       if (error) throw error
     },
-    onSuccess: () => {
+    // Shown at once (an entry dragged to another day lands there), put right by the refetch if the save fails
+    onMutate: ({ id, updates }) => {
+      queryClient.setQueriesData<PlanExtraWithRecipe[]>({ queryKey: ['plan-extras', householdId] }, old =>
+        old?.map(entry => (entry.id === id ? { ...entry, ...updates } : entry)))
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['plan-extras', householdId] })
     },
   })

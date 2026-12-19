@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useDraggable } from '@dnd-kit/core'
 import { useRecipes } from '../../hooks/useRecipes'
 import {
   useAddPlanExtra,
@@ -17,6 +18,8 @@ interface AlsoMakingProps {
   /** Whether the add form is open; it is opened from the day's "make" link beside "schedule". */
   adding: boolean
   onAddingChange: (adding: boolean) => void
+  /** The plan's first day: with it, each entry can be moved to another day of the week. */
+  weekStart?: string
 }
 
 const MIN_BATCHES = 0.25
@@ -35,9 +38,8 @@ function batchesLabel(batches: number): string {
  * recipe. It is no one's nutrition, the planner leaves it where it is, and
  * the grocery list buys for it until it is ticked as made.
  */
-export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange }: AlsoMakingProps) {
+export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange, weekStart }: AlsoMakingProps) {
   const updateExtra = useUpdatePlanExtra()
-  const removeExtra = useRemovePlanExtra()
   const [editingId, setEditingId] = useState<string | null>(null)
 
   // A day with nothing to make takes no room
@@ -65,49 +67,102 @@ export function AlsoMaking({ planId, dayIndex, entries, adding, onAddingChange }
             />
           )
         }
-        return (
-          <div key={entry.id} className="flex items-center gap-2 flex-wrap text-xs text-text/70 py-1">
-            <label className="flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={!!entry.made_at}
-                onChange={e => updateExtra.mutate({ id: entry.id, updates: { made_at: e.target.checked ? new Date().toISOString() : null } })}
-                aria-label={`${name} made`}
-              />
-              Made
-            </label>
-            {entry.recipe_id ? (
-              <>
-                <span className={entry.made_at ? 'line-through' : undefined}>
-                  <Link to={`/recipes/${entry.recipe_id}`} className="font-semibold text-text underline">{name}</Link>{' '}
-                  <span className="tnum">{batchesLabel(entry.batches)}</span>
-                  {entry.note ? ` · ${entry.note}` : ''}
-                </span>
-                {!entry.made_at && (
-                  <Link to={`/cook/${entry.recipe_id}?source=recipe&scale=${entry.batches}`} className="text-primary underline">
-                    Cook
-                  </Link>
-                )}
-                <button type="button" onClick={() => setEditingId(entry.id)} className="text-primary underline">
-                  Edit
-                </button>
-              </>
-            ) : (
-              // A plain thing to make: its words, ticked off when done
-              <PlainExtraTitle entry={entry} className="font-semibold text-text" />
-            )}
-            <button
-              type="button"
-              onClick={() => removeExtra.mutate(entry.id)}
-              aria-label={`Remove ${name}`}
-              className="text-text/40 hover:text-text text-base leading-none"
-            >
-              &times;
-            </button>
-          </div>
-        )
+        return <EntryRow key={entry.id} entry={entry} name={name} weekStart={weekStart} onEdit={() => setEditingId(entry.id)} />
       })}
       {adding && <AddForm planId={planId} dayIndex={dayIndex} onDone={() => onAddingChange(false)} />}
+    </div>
+  )
+}
+
+/** The short names of the week's days, Monday first when the week starts on a Monday. */
+function weekDayNames(weekStart: string): string[] {
+  return Array.from({ length: 7 }, (_, day) => {
+    const date = new Date(weekStart + 'T00:00:00Z')
+    date.setUTCDate(date.getUTCDate() + day)
+    return date.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  })
+}
+
+/**
+ * One thing to make: ticked when made, cooked, edited or removed. On the week grid it is
+ * dragged by its handle to another day; on a phone, where one day shows at a time, it is
+ * moved with the day picker.
+ */
+function EntryRow({ entry, name, weekStart, onEdit }: { entry: PlanExtraWithRecipe; name: string; weekStart?: string; onEdit: () => void }) {
+  const updateExtra = useUpdatePlanExtra()
+  const removeExtra = useRemovePlanExtra()
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `extra-${entry.id}`,
+    data: { extra: entry },
+  })
+  const days = weekStart ? weekDayNames(weekStart) : null
+
+  return (
+    <div ref={setNodeRef} className="flex items-center gap-2 flex-wrap text-xs text-text/70 py-1" style={{ opacity: isDragging ? 0.4 : 1 }}>
+      {days && (
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag ${name} to another day`}
+          title="Drag to another day"
+          className="hidden md:inline-flex items-center text-text/40 hover:text-text cursor-grab active:cursor-grabbing touch-none leading-none"
+          data-testid="also-making-drag"
+        >
+          <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">
+            <circle cx="2.5" cy="2.5" r="1.3" /><circle cx="7.5" cy="2.5" r="1.3" />
+            <circle cx="2.5" cy="7" r="1.3" /><circle cx="7.5" cy="7" r="1.3" />
+            <circle cx="2.5" cy="11.5" r="1.3" /><circle cx="7.5" cy="11.5" r="1.3" />
+          </svg>
+        </button>
+      )}
+      <label className="flex items-center gap-1">
+        <input
+          type="checkbox"
+          checked={!!entry.made_at}
+          onChange={e => updateExtra.mutate({ id: entry.id, updates: { made_at: e.target.checked ? new Date().toISOString() : null } })}
+          aria-label={`${name} made`}
+        />
+        Made
+      </label>
+      {entry.recipe_id ? (
+        <>
+          <span className={entry.made_at ? 'line-through' : undefined}>
+            <Link to={`/recipes/${entry.recipe_id}`} className="font-semibold text-text underline">{name}</Link>{' '}
+            <span className="tnum">{batchesLabel(entry.batches)}</span>
+            {entry.note ? ` · ${entry.note}` : ''}
+          </span>
+          {!entry.made_at && (
+            <Link to={`/cook/${entry.recipe_id}?source=recipe&scale=${entry.batches}`} className="text-primary underline">
+              Cook
+            </Link>
+          )}
+          <button type="button" onClick={onEdit} className="text-primary underline">
+            Edit
+          </button>
+        </>
+      ) : (
+        // A plain thing to make: its words, ticked off when done
+        <PlainExtraTitle entry={entry} className="font-semibold text-text" />
+      )}
+      {days && (
+        <select
+          value={entry.day_index}
+          onChange={e => updateExtra.mutate({ id: entry.id, updates: { day_index: Number(e.target.value) } })}
+          aria-label={`Move ${name} to another day`}
+          className="md:hidden text-xs rounded border border-accent/30 bg-transparent text-text px-1 py-0.5"
+        >
+          {days.map((label, day) => <option key={day} value={day}>{day === entry.day_index ? label : `Move to ${label}`}</option>)}
+        </select>
+      )}
+      <button
+        type="button"
+        onClick={() => removeExtra.mutate(entry.id)}
+        aria-label={`Remove ${name}`}
+        className="text-text/40 hover:text-text text-base leading-none"
+      >
+        &times;
+      </button>
     </div>
   )
 }
