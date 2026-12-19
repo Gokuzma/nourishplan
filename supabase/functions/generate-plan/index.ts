@@ -2263,6 +2263,51 @@ serve(async (req) => {
         // Things eaten whole (a Pizza Pop each) are not split: there must be one for everybody
         return { want, least: Math.max(isSharedHouseItem(item) ? (want * 2) / 3 : want, aThirdOfTheMeal) };
       };
+      // A week still to come shares the house's food with the week before it:
+      // what that week's meals from today on take of a ready meal is not there
+      // for this one. Days closed are out of the inventory already.
+      if (weekStart > todayStr) {
+        const shiftDay = (iso: string, days: number) => {
+          const d = new Date(iso + "T00:00:00Z");
+          d.setUTCDate(d.getUTCDate() + days);
+          return d.toISOString().slice(0, 10);
+        };
+        const earlierStart = shiftDay(weekStart, -7);
+        const { data: earlierPlans } = await adminClient
+          .from("meal_plans")
+          .select("id")
+          .eq("household_id", householdId)
+          .eq("week_start", earlierStart);
+        const earlierPlanId = earlierPlans?.[0]?.id as string | undefined;
+        if (earlierPlanId) {
+          const [{ data: earlierSlots }, { data: closings }] = await Promise.all([
+            adminClient
+              .from("meal_plan_slots")
+              .select("day_index, slot_name, meal_id, cook_servings, cook_servings_meal_id, meals(meal_items(item_id))")
+              .eq("plan_id", earlierPlanId)
+              .not("meal_id", "is", null),
+            adminClient.from("day_closings").select("day").eq("household_id", householdId).gte("day", todayStr),
+          ]);
+          const closedDays = new Set((closings ?? []).map((row) => String(row.day).slice(0, 10)));
+          const inputById = new Map(readyMealInputs.map((meal) => [meal.id, meal]));
+          const still = (earlierSlots ?? [])
+            .filter((slot) => {
+              const date = shiftDay(earlierStart, slot.day_index);
+              return date >= todayStr && !closedDays.has(date);
+            })
+            .sort((a, b) => a.day_index - b.day_index);
+          for (const slot of still) {
+            const items = (slot.meals as unknown as { meal_items: { item_id: string | null }[] } | null)?.meal_items ?? [];
+            const itemId = items.find((item) => item.item_id?.startsWith("ready:"))?.item_id?.slice("ready:".length);
+            const input = itemId ? inputById.get(itemId) : undefined;
+            if (!input) continue;
+            const set = Number(slot.cook_servings) > 0 && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null;
+            const taken = set ?? readyServingsFor(input, { day_index: slot.day_index, slot_name: capitalize(slot.slot_name) }).want;
+            input.servings = Math.max(0, Math.round((input.servings - Math.min(taken, input.servings)) * 10) / 10);
+          }
+        }
+      }
+
       // One family serving of a ready meal at a slot: what someone on a full
       // portion gets of the servings the meal takes.
       const readyPerFamilyServing = (itemId: string, taken: number | undefined, eaterIds: string[]): Macros | undefined => {

@@ -6,14 +6,14 @@ import { supabase } from '../lib/supabase'
 import { servingsInHouse } from '../utils/houseFood'
 import { localToday } from '../utils/localDate'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from './useHousehold'
-import { useMealPlanSlots } from './useMealPlan'
+import { useMealPlan, useMealPlanSlots } from './useMealPlan'
 import { useNutritionTargets } from './useNutritionTargets'
 import { useLatestGeneration } from './usePlanGeneration'
 import { useHouseholdSchedules, useScheduleExceptions } from './useSchedule'
 import { useRecipes } from './useRecipes'
 import { useInventoryItems } from './useInventory'
 import { applyExceptions } from '../utils/schedule'
-import { weekPortions } from '../utils/planPortions'
+import { houseItemId, weekPortions } from '../utils/planPortions'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../utils/mealPlan'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import { mealTargets, type MemberWeek } from '../../supabase/functions/_shared/planPortions'
@@ -29,6 +29,13 @@ export interface MemberPortion extends MemberWeek {
   plannedServings?: number
   /** One family serving (a parent's portion) in recipe servings, for saying servings as "1" and "½". */
   familyServing: number | null
+}
+
+/** The date `days` after a YYYY-MM-DD date, by the calendar. */
+function shiftDay(iso: string, days: number): string {
+  const date = new Date(iso + 'T00:00:00')
+  date.setDate(date.getDate() + days)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 const NO_GAPS: WeeklyGap[] = []
@@ -58,14 +65,18 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
   const { data: recipes } = useRecipes()
   const { data: latestGen } = useLatestGeneration(planId)
   const { data: inventory } = useInventoryItems()
-  // Days of this week closed already: their food is out of the inventory, so they no longer draw on it
+  // A week still to come shares the house's food with the week before it: what that week's
+  // remaining meals take is not there for this one
+  const earlierWeekStart = weekStart && weekStart > localToday() ? shiftDay(weekStart, -7) : ''
+  const { data: earlierPlan } = useMealPlan(earlierWeekStart)
+  const { data: earlierSlots } = useMealPlanSlots(earlierPlan?.id)
+  const { data: earlierAway } = useAwayMeals(earlierPlan?.id)
+  const { data: earlierExceptions } = useScheduleExceptions(householdId, earlierWeekStart)
+  // Days closed already (this week and the one before): their food is out of the inventory, so they no longer draw on it
   const { data: closedDays } = useQuery({
     queryKey: ['day-closings', householdId, 'week', weekStart],
     queryFn: async (): Promise<string[]> => {
-      const last = new Date(weekStart + 'T00:00:00')
-      last.setDate(last.getDate() + 6)
-      const lastDay = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
-      const { data, error } = await supabase.from('day_closings').select('day').eq('household_id', householdId!).gte('day', weekStart!).lte('day', lastDay)
+      const { data, error } = await supabase.from('day_closings').select('day').eq('household_id', householdId!).gte('day', shiftDay(weekStart!, -7)).lte('day', shiftDay(weekStart!, 6))
       if (error) throw error
       return (data ?? []).map(row => row.day)
     },
@@ -88,22 +99,33 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     ]
     // Past days, and days closed, have been eaten and taken out of the inventory
     const today = localToday()
-    const settledDays = new Set<number>()
-    for (let day = 0; day < 7; day++) {
-      const date = new Date(weekStart + 'T00:00:00')
-      date.setDate(date.getDate() + day)
-      const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-      if (iso < today || (closedDays ?? []).includes(iso)) settledDays.add(day)
+    const settledIn = (start: string) => new Set([0, 1, 2, 3, 4, 5, 6].filter(day => shiftDay(start, day) < today || (closedDays ?? []).includes(shiftDay(start, day))))
+    const settledDays = settledIn(weekStart)
+    const awayPortions = (list: typeof awayMeals) => (list ?? []).map(meal => ({
+      day_index: meal.day_index,
+      slot_name: meal.slot_name,
+      memberId: awayMealMemberId(meal),
+      perServing: { calories: Number(meal.calories), protein: Number(meal.protein_g), fat: Number(meal.fat_g), carbs: Number(meal.carbs_g) },
+    }))
+    const houseItems = new Map((inventory ?? []).map(item => [item.id, { unit: item.unit, servings_per_unit: item.servings_per_unit, is_leftover: item.is_leftover, servings_left: servingsInHouse(item) }]))
+    // What the week before still has to eat of the house's food comes off first
+    if (earlierWeekStart && earlierSlots && earlierSlots.length > 0) {
+      const earlierSettled = settledIn(earlierWeekStart)
+      const earlier = weekPortions(
+        earlierSlots, resolveWeek(applyExceptions(scheduleSlots ?? [], earlierExceptions ?? []), roster), earlierWeekStart, roster.map(r => r.id), targets,
+        awayPortions(earlierAway), [], houseItems, earlierSettled,
+      )
+      earlierSlots.forEach((slot, index) => {
+        const item = houseItems.get(houseItemId(slot) ?? '')
+        if (!item || earlierSettled.has(slot.day_index) || item.servings_left == null) return
+        const taken = [...earlier.eaterServingsBySlot[index].values()].reduce((sum, servings) => sum + servings, 0)
+        item.servings_left = Math.max(0, item.servings_left - taken)
+      })
     }
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
     const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing } = weekPortions(
       slots, table, weekStart, roster.map(r => r.id), targets,
-      (awayMeals ?? []).map(meal => ({
-        day_index: meal.day_index,
-        slot_name: meal.slot_name,
-        memberId: awayMealMemberId(meal),
-        perServing: { calories: Number(meal.calories), protein: Number(meal.protein_g), fat: Number(meal.fat_g), carbs: Number(meal.carbs_g) },
-      })),
+      awayPortions(awayMeals),
       (slotSides ?? []).map(side => ({
         day_index: side.day_index,
         slot_name: side.slot_name,
@@ -111,7 +133,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
         notFor: side.not_for ?? [],
         byShare: side.by_share,
       })),
-      new Map((inventory ?? []).map(item => [item.id, { unit: item.unit, servings_per_unit: item.servings_per_unit, is_leftover: item.is_leftover, servings_left: servingsInHouse(item) }])),
+      houseItems,
       settledDays,
     )
 
@@ -192,7 +214,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     }
 
     return { gaps, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
-  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory, closedDays])
+  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory, closedDays, earlierWeekStart, earlierSlots, earlierAway, earlierExceptions])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
 }
