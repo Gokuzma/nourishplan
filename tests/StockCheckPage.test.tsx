@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-const { store, mutate, splitMutate } = vi.hoisted(() => {
+const { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock } = vi.hoisted(() => {
   const store = { items: [] as Record<string, unknown>[] }
   const mutate = vi.fn((...call: unknown[]) => {
     const [args, options] = call as [{ id: string; updates: Record<string, unknown> }, { onSuccess?: () => void } | undefined]
@@ -11,15 +11,27 @@ const { store, mutate, splitMutate } = vi.hoisted(() => {
     options?.onSuccess?.()
   })
   const splitMutate = vi.fn()
-  return { store, mutate, splitMutate }
+  const rack = { jars: [] as { id: string; name: string; on_hand: boolean }[] }
+  const setOnHand = vi.fn()
+  const addJars = vi.fn()
+  const addToList = vi.fn()
+  const removeStock = vi.fn()
+  return { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock }
 })
 vi.mock('../src/hooks/useInventory', () => ({
   useInventoryItems: () => ({ data: store.items, isLoading: false }),
   useUpdateInventoryItem: () => ({ mutate, isPending: false }),
-  useRemoveInventoryItem: () => ({ mutate: vi.fn(), isPending: false }),
+  useRemoveInventoryItem: () => ({ mutate: removeStock, isPending: false }),
   useSplitInventoryItem: () => ({ mutate: splitMutate, isPending: false }),
 }))
 vi.mock('../src/hooks/useDoneMarks', () => ({ useDoneMarks: () => ({ keys: [], markDone: vi.fn(), loaded: true }) }))
+vi.mock('../src/hooks/useAlwaysOnHand', () => ({
+  useAlwaysOnHand: () => ({ data: rack.jars, isPending: false }),
+  useAddAlwaysOnHand: () => ({ mutate: addJars, isPending: false }),
+  useSetOnHand: () => ({ mutate: setOnHand, isPending: false }),
+}))
+vi.mock('../src/hooks/useAddManualGroceryItem', () => ({ useAddManualGroceryItem: () => ({ mutate: addToList, isPending: false }) }))
+vi.mock('../src/hooks/useMealPlan', () => ({ usePlanWeekStart: () => '2026-12-14' }))
 vi.mock('../src/components/inventory/AddInventoryItemModal', () => ({ AddInventoryItemModal: () => null }))
 
 import { StockCheckPage } from '../src/pages/StockCheckPage'
@@ -34,7 +46,7 @@ function renderIt(where = 'fridge') {
 }
 
 describe('StockCheckPage: changing a row again after saving it', () => {
-  beforeEach(() => { mutate.mockClear() })
+  beforeEach(() => { mutate.mockClear(); rack.jars = [] })
 
   it('saves the second change too, and does not call it saved until then', () => {
     store.items = [item({})]
@@ -65,7 +77,7 @@ describe('StockCheckPage: changing a row again after saving it', () => {
 })
 
 describe('StockCheckPage: moving something to another place', () => {
-  beforeEach(() => { mutate.mockClear(); splitMutate.mockClear() })
+  beforeEach(() => { mutate.mockClear(); splitMutate.mockClear(); rack.jars = [] })
 
   it('moves all of it', () => {
     store.items = [item({ food_name: 'Salsa', storage_location: 'pantry', quantity_remaining: 1 })]
@@ -89,6 +101,40 @@ describe('StockCheckPage: moving something to another place', () => {
     store.items = [item({ food_name: 'Salsa', quantity_remaining: 0.5 })]
     renderIt()
     expect(screen.queryByRole('option', { name: /opened one/ })).toBeNull()
+  })
+})
+
+describe('StockCheckPage: the spice rack', () => {
+  beforeEach(() => { [setOnHand, addJars, addToList, removeStock].forEach(fn => fn.mockClear()) })
+
+  it('leaves jars on the rack out of the count', () => {
+    rack.jars = [{ id: 'j1', name: 'Fennel Seed', on_hand: true }]
+    store.items = [item({ id: 'f', food_name: 'Fennel Seed', storage_location: 'pantry', quantity_remaining: 1 }), item({ id: 'r', food_name: 'Rice', storage_location: 'pantry' })]
+    renderIt('pantry')
+    expect(screen.getAllByTestId('stock-check-row')).toHaveLength(1)
+    expect(screen.getByTestId('stock-check-rack-note').textContent).toContain('1 jar is on the spice rack')
+  })
+
+  it('shows every jar; a used-up one goes empty and on the list, an empty one is refilled', () => {
+    rack.jars = [{ id: 'j1', name: 'Fennel Seed', on_hand: true }, { id: 'j2', name: 'Saffron', on_hand: false }]
+    store.items = [item({ id: 'f', food_name: 'Fennel Seed', storage_location: 'pantry', quantity_remaining: 1 })]
+    renderIt('spices')
+    const jars = screen.getAllByTestId('spice-jar')
+    expect(jars.map(jar => jar.textContent)).toEqual(['Fennel Seedfull', 'Saffronempty'])
+    fireEvent.click(screen.getByRole('button', { name: 'Fennel Seed: mark used up' }))
+    expect(setOnHand).toHaveBeenCalledWith({ id: 'j1', onHand: false })
+    expect(removeStock).toHaveBeenCalledWith({ id: 'f', reason: 'used' })
+    expect(addToList.mock.calls[0][0]).toEqual({ weekStart: '2026-12-14', name: 'Fennel Seed' })
+    fireEvent.click(screen.getByRole('button', { name: 'Saffron: empty, mark refilled' }))
+    expect(setOnHand.mock.calls[1][0]).toEqual({ id: 'j2', onHand: true })
+  })
+
+  it('puts a jar from the stock check on the rack', () => {
+    rack.jars = []
+    store.items = [item({ food_name: 'Amchur', storage_location: 'pantry', quantity_remaining: 1 })]
+    renderIt('pantry')
+    fireEvent.change(screen.getByTestId('stock-check-move'), { target: { value: 'rack' } })
+    expect(addJars.mock.calls[0][0]).toEqual({ names: ['Amchur'], existing: [] })
   })
 })
 

@@ -5,20 +5,27 @@ import type { InventoryItem, StorageLocation } from '../types/database'
 import { useInventoryItems, useRemoveInventoryItem, useSplitInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
+import { SpiceRack } from '../components/inventory/SpiceRack'
+import { useAlwaysOnHand, useAddAlwaysOnHand } from '../hooks/useAlwaysOnHand'
+import { isBasicFor } from '../../supabase/functions/_shared/foodNames'
 import { PARTS, startingCount, countedAmount, shareOf, partFromWeight, parseFraction, stockCheckKey } from '../utils/stockCheck'
 
-const PLACES: { value: StorageLocation; label: string }[] = [
+// The spice rack is no place in the stock: its jars are always there, and only marked when used up
+type Place = StorageLocation | 'spices'
+const PLACES: { value: Place; label: string }[] = [
   { value: 'fridge', label: 'Fridge' },
   { value: 'freezer', label: 'Freezer' },
   { value: 'pantry', label: 'Pantry' },
+  { value: 'spices', label: 'Spice rack' },
   { value: 'household', label: 'Household' },
 ]
+const STOCK_PLACES = PLACES.filter((p): p is { value: StorageLocation; label: string } => p.value !== 'spices')
 
 type Checked = 'kept' | 'changed' | 'gone'
 /** All of it, or only the opened one of several */
 type MoveWhich = 'all' | 'opened'
-interface Moved { item: InventoryItem; to: StorageLocation; which: MoveWhich }
-const placeLabel = (where: StorageLocation) => PLACES.find(p => p.value === where)?.label ?? where
+interface Moved { item: InventoryItem; to: Place; which: MoveWhich }
+const placeLabel = (where: Place) => PLACES.find(p => p.value === where)?.label ?? where
 
 // What the stock says now: "0.9 × 370 ml (about 333 ml)", "2 units", "450 g"
 function recorded(item: InventoryItem): string {
@@ -35,14 +42,18 @@ function recorded(item: InventoryItem): string {
 // changed as each one is saved, and what has not been looked at yet is counted
 export function StockCheckPage() {
   const [params, setParams] = useSearchParams()
-  const place = (PLACES.find(p => p.value === params.get('where'))?.value ?? 'fridge') as StorageLocation
-  const { data: items = [], isLoading } = useInventoryItems(place)
+  const place = PLACES.find(p => p.value === params.get('where'))?.value ?? 'fridge'
+  const onRack = place === 'spices'
+  // On the spice rack, all of the stock: a used-up jar is taken out wherever it is kept
+  const { data: items = [], isLoading } = useInventoryItems(onRack ? undefined : place)
+  const { data: jars = [] } = useAlwaysOnHand()
+  const addJars = useAddAlwaysOnHand()
   // Checking before a week is planned: each place in turn, then back to the plan
   const forWeek = params.get('for')
   const navigate = useNavigate()
   const { markDone } = useDoneMarks('stock-check:')
   const nextPlace = PLACES[PLACES.findIndex(p => p.value === place) + 1]
-  const goTo = (where: StorageLocation) => setParams(forWeek ? { where, for: forWeek } : { where })
+  const goTo = (where: Place) => setParams(forWeek ? { where, for: forWeek } : { where })
   const update = useUpdateInventoryItem()
   const remove = useRemoveInventoryItem()
   const [checked, setChecked] = useState<Record<string, Checked>>({})
@@ -54,7 +65,10 @@ export function StockCheckPage() {
   const split = useSplitInventoryItem()
   const [adding, setAdding] = useState(false)
 
-  const shown = [...items].sort((a, b) => a.food_name.localeCompare(b.food_name))
+  // A jar on the spice rack is always there: not counted here
+  const isOnRack = (item: InventoryItem) => jars.some(jar => jar.on_hand && isBasicFor(jar.name, item.food_name))
+  const rackHere = items.filter(isOnRack).length
+  const shown = items.filter(item => !isOnRack(item)).sort((a, b) => a.food_name.localeCompare(b.food_name))
   const left = shown.filter(item => !checked[item.id]).length
 
   function save(item: InventoryItem, quantity: number, opened: boolean, packageSize?: number) {
@@ -101,6 +115,14 @@ export function StockCheckPage() {
           setChecked(current => ({ ...current, [item.id]: 'changed' }))
         },
       },
+    )
+  }
+
+  // Always there from now on: it joins the spice rack and is not counted again
+  function toRack(item: InventoryItem) {
+    addJars.mutate(
+      { names: [item.food_name], existing: jars },
+      { onSuccess: () => setMoved(current => [...current, { item, to: 'spices', which: 'all' }]) },
     )
   }
 
@@ -160,6 +182,7 @@ export function StockCheckPage() {
         <Link to="/inventory" className="btn btn-sm" style={{ marginLeft: 'auto' }}>Back to the stock</Link>
       </div>
 
+      {onRack ? <SpiceRack stock={items} /> : (<>
       <div className="flex items-center justify-between gap-2 mt-4" data-testid="stock-check-progress">
         <span className="mono" style={{ fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
           {isLoading ? 'Loading…' : left === 0 ? `All ${shown.length} looked at` : `${left} of ${shown.length} still to look at`}
@@ -168,6 +191,12 @@ export function StockCheckPage() {
           + Something not listed
         </button>
       </div>
+      {rackHere > 0 && (
+        <p className="mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }} data-testid="stock-check-rack-note">
+          {rackHere} {rackHere === 1 ? 'jar is' : 'jars are'} on the spice rack, so {rackHere === 1 ? 'it is' : 'they are'} not counted here.{' '}
+          <button type="button" onClick={() => goTo('spices')} style={{ textDecoration: 'underline' }}>See the spice rack</button>
+        </p>
+      )}
 
       <ul className="mt-2">
         {shown.map(item => (
@@ -181,9 +210,11 @@ export function StockCheckPage() {
             onSave={(quantity, opened, packageSize) => save(item, quantity, opened, packageSize)}
             onGone={() => markGone(item)}
             onMove={(to, which, count) => move(item, to, which, count)}
+            onToRack={() => toRack(item)}
           />
         ))}
       </ul>
+      </>)}
 
       {moved.length > 0 && (
         <div className="mt-6" data-testid="stock-check-moved">
@@ -195,7 +226,7 @@ export function StockCheckPage() {
                   {entry.item.food_name}
                   <span style={{ color: 'var(--ink-soft)' }}>{entry.which === 'opened' ? ' (the opened one)' : ''} → {placeLabel(entry.to)}</span>
                 </span>
-                {entry.which === 'all' && (
+                {entry.which === 'all' && entry.to !== 'spices' && (
                   <button type="button" className="btn btn-sm" disabled={update.isPending} onClick={() => moveBack(entry)}>Put back</button>
                 )}
               </li>
@@ -232,7 +263,7 @@ export function StockCheckPage() {
         </div>
       )}
 
-      <AddInventoryItemModal isOpen={adding} onClose={() => setAdding(false)} defaultLocation={place} />
+      <AddInventoryItemModal isOpen={adding} onClose={() => setAdding(false)} defaultLocation={onRack ? 'pantry' : place} />
     </div>
   )
 }
@@ -247,16 +278,17 @@ function countedLabel(whole: number, opened: string | null): string {
 interface CheckRowProps {
   item: InventoryItem
   /** The place being checked: the others are where it can move to */
-  place: StorageLocation
+  place: Place
   state: Checked | undefined
   busy: boolean
   onKept: () => void
   onSave: (quantity: number, opened: boolean, packageSize?: number) => void
   onGone: () => void
   onMove: (to: StorageLocation, which: MoveWhich, count: { quantity: number; whole: number; openedPart: number }) => void
+  onToRack: () => void
 }
 
-function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove }: CheckRowProps) {
+function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove, onToRack }: CheckRowProps) {
   const counted = item.unit === 'units'
   const start = startingCount(item.quantity_remaining)
   const [whole, setWhole] = useState(start.whole)
@@ -413,6 +445,7 @@ function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove }: 
             value=""
             disabled={busy}
             onChange={e => {
+              if (e.target.value === 'rack') { onToRack(); return }
               const [which, to] = e.target.value.split(':') as [MoveWhich, StorageLocation]
               if (to) onMove(to, which, { quantity, whole, openedPart: counted ? openedPart : 0 })
             }}
@@ -422,12 +455,13 @@ function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove }: 
             data-testid="stock-check-move"
           >
             <option value="">Move to…</option>
-            {PLACES.filter(p => p.value !== place).map(p => (
+            {STOCK_PLACES.filter(p => p.value !== place).map(p => (
               <option key={`all:${p.value}`} value={`all:${p.value}`}>{splitOpened ? `All of it to ${p.label}` : p.label}</option>
             ))}
-            {splitOpened && PLACES.filter(p => p.value !== place).map(p => (
+            {splitOpened && STOCK_PLACES.filter(p => p.value !== place).map(p => (
               <option key={`opened:${p.value}`} value={`opened:${p.value}`}>The opened one to {p.label}</option>
             ))}
+            {item.storage_location !== 'household' && <option value="rack">Spice rack (always there)</option>}
           </select>
         </div>
       )}
