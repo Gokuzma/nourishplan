@@ -66,6 +66,7 @@ export function ThawNotices({ slots: planSlots, planId, weekStart, dayIndex, isT
         ...slot,
         id,
         make_day_before: side.make_day_before ?? false,
+        make_on_day: side.make_on_day ?? null,
         meals: { ...slot.meals, name: `${side.description}, with ${slot.meals.name}`, meal_items: [{ ...slot.meals.meal_items[0], item_type: 'recipe', item_id: side.recipe_id }] },
       } as SlotWithMeal]
     })

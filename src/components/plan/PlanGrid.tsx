@@ -637,6 +637,8 @@ export function PlanGrid({
   const peekPortionSlot = peekPortionSlotId ? slots.find(slot => slot.id === peekPortionSlotId) : undefined
   const peekPortions: PortionGroup[] = peekPortionSlot && eatersBySlotId ? cookBreakdown(peekPortionSlot, slots, eatersBySlotId, weekStart).groups : []
   const [peekSlot, setPeekSlot] = useState<{ id: string; make_day_before?: boolean } | null>(null)
+  // A course opened from the plan: its make day is kept on it
+  const [peekCourseId, setPeekCourseId] = useState<string | null>(null)
   // Opening a meal's recipe also remembers the meal, for "Add to plan" on a recipe
   const viewRecipe = (recipeId: string) => {
     const planned = slots.filter(slot => slotRecipeId(slot) === recipeId)
@@ -646,6 +648,7 @@ export function PlanGrid({
     setPeekPortionSlotId(slot?.id ?? null)
     // The meal cooked from it: where "make it the day before" is kept
     setPeekSlot(slot && isCookedSlot(slot) ? { id: slot.id, make_day_before: slot.make_day_before } : null)
+    setPeekCourseId(null)
     setPeekRecipeId(recipeId)
   }
   const portionShares = usePortionShares()
@@ -659,6 +662,7 @@ export function PlanGrid({
     setPeekScale(makes && makes > 0 && people > 0 ? people / makes : undefined)
     setPeekPortionSlotId(null)
     setPeekSlot(null)
+    setPeekCourseId(side.id)
     setPeekRecipeId(side.recipe_id)
   }
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
@@ -1511,12 +1515,14 @@ export function PlanGrid({
       {/* A planned meal's recipe, shown without leaving the plan */}
       {peekRecipeId && (
         <RecipePeek
+          key={`${peekRecipeId}:${peekCourseId ?? ''}`}
           recipeId={peekRecipeId}
           planId={planId}
           cookScale={peekSlot ? cookScaleBySlotId?.get(peekSlot.id) ?? peekScale : peekScale}
           plannedCookScale={peekSlot ? plannedCookScaleBySlotId?.get(peekSlot.id) : undefined}
           portionGroups={peekPortions}
           slot={peekSlot ? slots.find(slot => slot.id === peekSlot.id) ?? peekSlot : null}
+          course={peekCourseId ? (slotSides ?? []).find(side => side.id === peekCourseId) ?? null : null}
           weekStart={weekStart}
           onOpenFull={() => navigate(`/recipes/${peekRecipeId}`)}
           onClose={() => setPeekRecipeId(null)}

@@ -30,6 +30,8 @@ interface RecipePeekProps {
   plannedCookScale?: number
   /** The planned meal the card was opened from: with it, the meal can be set to be made the day before, and its servings set by hand. */
   slot?: { id: string; day_index?: number; make_day_before?: boolean; make_on_day?: number | null; meal_id?: string | null; cook_servings?: number | null; cook_servings_meal_id?: string | null } | null
+  /** A course of a meal, opened from the plan: when it is made is kept on the course. */
+  course?: { id: string; day_index: number; make_day_before?: boolean; make_on_day?: number | null } | null
   /** The plan's first day, to name the days a meal can be made on. */
   weekStart?: string
   onOpenFull: () => void
@@ -73,7 +75,7 @@ function ScratchSteps({ recipeId, batches }: { recipeId: string; batches: number
  * recipe itself is not changed. "Open full recipe" goes to the recipe page for
  * editing. Portaled to body (L-054).
  */
-export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, portionGroups = [], slot, weekStart, onOpenFull, onClose }: RecipePeekProps) {
+export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, portionGroups = [], slot, course, weekStart, onOpenFull, onClose }: RecipePeekProps) {
   // Amounts are typed and shown for the whole cook; a swap stores them for the recipe as written
   const scale = cookScale != null && cookScale > 0 && Math.abs(cookScale - 1) >= 0.05 ? cookScale : 1
   const scaleText = `×${Math.round(scale * 10) / 10}`
@@ -280,10 +282,12 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const makeValueOf = (row: typeof slot) => row?.make_on_day != null && row.day_index != null && row.make_on_day < row.day_index - 1
     ? String(row.make_on_day)
     : row?.make_day_before ? 'before' : 'same'
-  const [makeOn, setMakeOn] = useState(makeValueOf(slot))
+  // A course has its own day to be made on; the meal it goes with keeps the slot's
+  const makeRow = course ?? slot
+  const [makeOn, setMakeOn] = useState(makeValueOf(makeRow))
   const [savingMakeOn, setSavingMakeOn] = useState(false)
   async function saveMakeOn(next: string) {
-    if (!slot) return
+    if (!makeRow) return
     const before = makeOn
     // Shown at once; put back if it could not be saved
     setMakeOn(next)
@@ -291,18 +295,24 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     const updates = next === 'same' ? { make_day_before: false, make_on_day: null }
       : next === 'before' ? { make_day_before: true, make_on_day: null }
       : { make_day_before: true, make_on_day: Number(next) }
-    const { error } = await supabase.from('meal_plan_slots').update(updates).eq('id', slot.id)
+    const { error } = course
+      ? await supabase.from('slot_sides').update(updates).eq('id', course.id)
+      : await supabase.from('meal_plan_slots').update(updates).eq('id', slot!.id)
     setSavingMakeOn(false)
     if (error) {
       setMakeOn(before)
       return
     }
-    showSaved(slot.id, updates)
+    if (course) {
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
+      return
+    }
+    showSaved(slot!.id, updates)
     queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
   }
   // The days earlier in the week it can be made on, before the day before: nearest first (Wednesday, Tuesday, Monday for Friday's)
-  const earlierDays = slot?.day_index != null && weekStart
-    ? Array.from({ length: Math.max(0, slot.day_index - 1) }, (_, back) => slot.day_index! - 2 - back).map(day => ({ day, name: planWeekday(weekStart, day) }))
+  const earlierDays = makeRow?.day_index != null && weekStart
+    ? Array.from({ length: Math.max(0, makeRow.day_index - 1) }, (_, back) => makeRow.day_index! - 2 - back).map(day => ({ day, name: planWeekday(weekStart, day) }))
     : []
 
   // A saved change shows at once: the plan's copy of the slot is updated before it is read again
@@ -734,7 +744,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               )}
             </div>
           )}
-          {slot && (
+          {makeRow && (
             <div className="mb-3 text-sm font-sans" data-testid="recipe-peek-day-before">
               <label className="flex items-center gap-2 flex-wrap">
                 <span className="text-text">Make it</span>
@@ -745,13 +755,13 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   aria-label="Day to make it"
                   className="rounded border border-text/20 bg-surface px-2 py-1 text-sm"
                 >
-                  <option value="same">{`the day it's eaten${slot.day_index != null && weekStart ? ` (${planWeekday(weekStart, slot.day_index)})` : ''}`}</option>
-                  <option value="before">{`the day before${slot.day_index != null && slot.day_index > 0 && weekStart ? ` (${planWeekday(weekStart, slot.day_index - 1)})` : ''}`}</option>
+                  <option value="same">{`the day it's eaten${makeRow.day_index != null && weekStart ? ` (${planWeekday(weekStart, makeRow.day_index)})` : ''}`}</option>
+                  <option value="before">{`the day before${makeRow.day_index != null && makeRow.day_index > 0 && weekStart ? ` (${planWeekday(weekStart, makeRow.day_index - 1)})` : ''}`}</option>
                   {earlierDays.map(({ day, name }) => <option key={day} value={String(day)}>{name}</option>)}
                 </select>
               </label>
               <span className="block text-xs text-text/50 mt-1">
-                For this meal only. On that day (the evening before, for the day before) the Today page offers to make it; that is its cook, and what it needs from the freezer is asked for in time.
+                {course ? 'For this course only.' : 'For this meal only.'} On that day (the evening before, for the day before) the Today page offers to make it; that is its cook, and what it needs from the freezer is asked for in time.
               </span>
             </div>
           )}

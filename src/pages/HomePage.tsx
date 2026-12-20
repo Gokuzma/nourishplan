@@ -10,6 +10,7 @@ import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { usePlanExtras, useUpdatePlanExtra } from '../hooks/usePlanExtras'
 import { startBy } from '../utils/startBy'
 import { isCookedSlot, isOpenSlot, slotRecipeId } from '../utils/slotStates'
+import { makeDayOf, planWeekday } from '../utils/prepAhead'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { MemberSelector } from '../components/plan/MemberSelector'
 import { DailyLogList } from '../components/log/DailyLogList'
@@ -885,8 +886,9 @@ export function HomePage() {
   // Sides cooked from a recipe: those of the day's meals, and those of tomorrow's meals marked as made the day before
   const { data: weekSides = [] } = useSlotSides(mealPlan?.id)
   const { data: nextWeekSides = [] } = useSlotSides(nextPlan?.id)
-  const sidesToCook = [...weekSides, ...nextWeekSides.map(side => ({ ...side, day_index: side.day_index + 7 }))]
-    .filter(side => !!side.recipe_id && ((side.day_index === dayIndex && !side.make_day_before) || (side.day_index === dayIndex + 1 && !!side.make_day_before)))
+  const sidesToCook = [...weekSides, ...nextWeekSides.map(side => ({ ...side, day_index: side.day_index + 7, make_on_day: side.make_on_day != null ? side.make_on_day + 7 : side.make_on_day }))]
+    // Made on its own day, the day before, or a day chosen earlier in the week
+    .filter(side => !!side.recipe_id && makeDayOf(side) === dayIndex)
     .map(side => {
       // One serving for everyone eating the meal it goes with
       const meal = aheadSlots.find(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name)
@@ -896,7 +898,7 @@ export function HomePage() {
         side,
         recipeId: side.recipe_id!,
         scale: eaters > 0 && makes > 0 ? eaters / makes : 1,
-        forMeal: `${side.slot_name.toLowerCase()}${side.day_index === dayIndex ? '' : ' tomorrow'}`,
+        forMeal: `${side.slot_name.toLowerCase()}${side.day_index === dayIndex ? '' : side.day_index === dayIndex + 1 ? ' tomorrow' : ` on ${planWeekday(weekStart, side.day_index)}`}`,
         cooked: cookedDate(side.recipe_id!, false),
       }
     })

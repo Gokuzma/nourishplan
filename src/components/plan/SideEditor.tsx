@@ -51,7 +51,7 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
     return people > 0 ? Math.round((people / makes) * 100) / 100 : null
   }
   async function setDayBefore(sideId: string, next: boolean) {
-    await supabase.from('slot_sides').update({ make_day_before: next }).eq('id', sideId)
+    await supabase.from('slot_sides').update({ make_day_before: next, make_on_day: null }).eq('id', sideId)
     queryClient.invalidateQueries({ queryKey: ['slot-sides', sideMembership?.household_id] })
   }
 

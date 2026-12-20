@@ -2745,6 +2745,7 @@ export type Database = {
           household_id: string
           id: string
           make_day_before: boolean
+          make_on_day: number | null
           not_for: string[]
           inventory_item_id: string | null
           servings_each: number | null
@@ -2768,6 +2769,7 @@ export type Database = {
           household_id: string
           id?: string
           make_day_before?: boolean
+          make_on_day?: number | null
           not_for?: string[]
           inventory_item_id?: string | null
           servings_each?: number | null
@@ -2790,6 +2792,7 @@ export type Database = {
           household_id?: string
           id?: string
           make_day_before?: boolean
+          make_on_day?: number | null
           not_for?: string[]
           inventory_item_id?: string | null
           servings_each?: number | null
