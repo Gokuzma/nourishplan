@@ -334,6 +334,14 @@ export function useClearSlot() {
 
       if (error) throw error
     },
+    // Gone from the plan at once: the server's three steps (what went with it, then the slot) take a while
+    onMutate: ({ slotId, planId }: { slotId: string; planId: string }) => {
+      queryClient.setQueryData<SlotWithMeal[]>(queryKeys.mealPlan.slots(planId), old =>
+        old?.map(slot => (slot.id === slotId ? { ...slot, meal_id: null, meals: null, is_locked: false, is_override: false, fill_source: null, fill_note: null } : slot)))
+    },
+    onError: (_error: unknown, { planId }: { slotId: string; planId: string }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+    },
     onSuccess: (_, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
       queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
