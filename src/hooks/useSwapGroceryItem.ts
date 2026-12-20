@@ -37,6 +37,22 @@ export function useSwapGroceryItem() {
           if (mealItem.item_type === 'recipe' && forRecipes.includes((mealItem.item_name ?? '').trim())) recipeIds.add(mealItem.item_id)
         }
       }
+      // A recipe added to a meal as a course, side or drink, or to a day as
+      // something else to make, is on the plan too
+      const [sidesRes, extrasRes] = await Promise.all([
+        supabase.from('slot_sides').select('recipe_id').eq('plan_id', planId).not('recipe_id', 'is', null),
+        supabase.from('plan_extras').select('recipe_id').eq('plan_id', planId).not('recipe_id', 'is', null),
+      ])
+      if (sidesRes.error) throw sidesRes.error
+      if (extrasRes.error) throw extrasRes.error
+      const addedIds = [...new Set([...(sidesRes.data ?? []), ...(extrasRes.data ?? [])].flatMap(row => (row.recipe_id ? [row.recipe_id] : [])))]
+      if (addedIds.length > 0) {
+        const { data: added, error: addedError } = await supabase.from('recipes').select('id, name').in('id', addedIds)
+        if (addedError) throw addedError
+        for (const recipe of added ?? []) {
+          if (forRecipes.includes(recipe.name.trim())) recipeIds.add(recipe.id)
+        }
+      }
       if (recipeIds.size === 0) throw new Error('The recipes for this item are not on the plan')
 
       const [linesRes, swapsRes] = await Promise.all([
