@@ -13,6 +13,8 @@ import { useDoneMarks } from '../../hooks/useDoneMarks'
 import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useQueryClient } from '@tanstack/react-query'
+import { sidePeople, usePortionShares, useSlotSides } from '../../hooks/useSlotSides'
+import { useRecipes } from '../../hooks/useRecipes'
 
 interface ThawNoticesProps {
   slots: SlotWithMeal[]
@@ -44,7 +46,31 @@ function readDone(): string[] {
   }
 }
 
-export function ThawNotices({ slots, planId, weekStart, dayIndex, isToday, scaleBySlotId }: ThawNoticesProps) {
+export function ThawNotices({ slots: planSlots, planId, weekStart, dayIndex, isToday, scaleBySlotId: planScales }: ThawNoticesProps) {
+  const { data: slotSides = [] } = useSlotSides(planId)
+  const { data: cookbook } = useRecipes()
+  const shares = usePortionShares()
+  // A course cooked from its own recipe with a meal is one more meal to thaw for: its meat
+  // and fish come out of the freezer too, for a serving for each person having it
+  const { slots, scaleBySlotId } = useMemo(() => {
+    const scales = new Map(planScales ?? [])
+    const everyone = [...shares.keys()]
+    const courses = slotSides.flatMap(side => {
+      const slot = planSlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
+      const makes = cookbook?.find(recipe => recipe.id === side.recipe_id)?.servings
+      if (!slot?.meals || !side.recipe_id || !makes || makes <= 0) return []
+      const people = everyone.length > 0 ? sidePeople(side, everyone, shares) : 1
+      const id = `${slot.id}:course:${side.id}`
+      scales.set(id, people / makes)
+      return [{
+        ...slot,
+        id,
+        make_day_before: side.make_day_before ?? false,
+        meals: { ...slot.meals, name: `${side.description}, with ${slot.meals.name}`, meal_items: [{ ...slot.meals.meal_items[0], item_type: 'recipe', item_id: side.recipe_id }] },
+      } as SlotWithMeal]
+    })
+    return { slots: [...planSlots, ...courses], scaleBySlotId: scales }
+  }, [planSlots, planScales, slotSides, cookbook, shares])
   const { data: inventory = [] } = useInventoryItems()
   const { session } = useAuth()
   const { data: membership } = useHousehold()

@@ -112,6 +112,27 @@ describe('closeDayLines', () => {
     expect(lines.every(line => line.ticked && line.group === 'Pancakes')).toBe(true)
   })
 
+  it('takes out each course of a meal by its own recipe, under the course, and none cooked through cook mode', () => {
+    const inventory = [item('beef', 'Ground Beef', 2, 'kg'), item('potato', 'Yellow Potatoes', 5, 'kg'), item('cream', 'Whipping Cream', 1, 'L')]
+    const lines = closeDayLines({
+      ...base,
+      slots: [recipeSlot('s1', 'Borscht', 'r1')],
+      ingredients: [ingredient('r1', 'ground beef', 500), ingredient('r2', 'yellow potatoes', 1000), ingredient('r3', 'whipping cream', 200)],
+      inventory,
+      courses: [
+        { slotId: 's1', recipeId: 'r2', name: 'Mashed Potatoes', scale: 0.5 },
+        { slotId: 's1', recipeId: 'r3', name: 'Trifle', scale: 1 },
+      ],
+      cookedRecipeIds: new Set(['r3']),
+    })
+    const of = (name: string) => lines.find(line => line.group === name)!
+    expect(of('Borscht').amount).toBe(0.5)
+    expect([of('Mashed Potatoes').itemName, of('Mashed Potatoes').amount, of('Mashed Potatoes').ticked]).toEqual(['Yellow Potatoes', 0.5, true])
+    expect(of('Mashed Potatoes').why[0]).toContain('a course with Borscht')
+    // Cooked through cook mode: shown with its amount, unticked, as a main dish is
+    expect([of('Trifle').amount, of('Trifle').ticked]).toEqual([0.2, false])
+  })
+
   it('takes out whole eggs for a recipe made more than once over', () => {
     const lines = closeDayLines({
       ...base,

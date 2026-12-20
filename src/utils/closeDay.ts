@@ -161,6 +161,8 @@ export interface CloseDayInput {
   /** Slices of bread for the day's sandwich meals (two each, one for a child), by slot id. */
   breadSlicesBySlotId?: Map<string, number>
   /** Food from the house added to the day's meals (fries with the nuggets), by the slot they go with. */
+  /** Courses cooked from a recipe with a meal (a second dish at a family dinner): each one's recipe, and how many times it is made. */
+  courses?: { slotId: string; recipeId: string; name: string; scale: number }[]
   sides?: { slotId: string; inventoryItemId: string; servingsEach: number; notForCount: number; /** Full servings its eaters have between them, when it goes by share (two parents and a child at 1/2: 2.5). */ people?: number }[]
 }
 
@@ -168,7 +170,7 @@ export interface CloseDayInput {
 export const CLOSE_DAY_GROUPS = { ready: 'Snacks and ready meals', beyond: 'Eaten beyond the plan', hand: 'Logged by hand', alsoUsed: 'Also used' } as const
 
 /** The list to confirm: under each meal its own ingredients in its own amounts, then the snacks, the extras and what was logged by hand. */
-export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, sides = [] }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, sides = [], courses = [] }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const keyOf = (item: CloseDayItem, group: string) => `${item.id}|${group}`
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean, group: string) => {
@@ -182,6 +184,32 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
 
   const outAlready = new Map<string, number>()
   const plannedMealIds = new Set<string>()
+
+  // A recipe cooked for a meal: its ingredients, for the amount cooked, under the meal's (or course's) heading
+  const takeRecipe = (recipeId: string, scale: number, slot: CloseDaySlot, group: string, label: string) => {
+    const alreadyOut = cookedRecipeIds.has(recipeId)
+    for (const ingredient of ingredients) {
+      if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food' || !ingredient.ingredient_name) continue
+      const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name, itemId: ingredient.inventory_item_id }, inventory)
+      if (!item) continue
+      // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
+      const cooked = scaledIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id))
+      // A count in the recipe is a count of the item (6 eggs), unless the item is kept
+      // whole and used by the piece (slices of a loaf): then it is the pieces' weight, as a share of the whole
+      const byPiece = item.unit === 'units' && item.piece_grams != null && item.piece_grams > 0
+      const amount = item.unit === 'units' && isWholeCount(ingredient) && !byPiece ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
+      // A jar with no weight and a recipe that gives grams: nothing to take out by number
+      if (amount === null) continue
+      if (alreadyOut) {
+        // Out of the inventory already: shown, unticked, but never added to what something else takes from the same item
+        outAlready.set(keyOf(item, group), (outAlready.get(keyOf(item, group)) ?? 0) + amount)
+        add(item, 0, 'already taken out when it was cooked', false, group)
+      } else {
+        add(item, amount, label, true, group)
+      }
+      if (byPiece) add(item, 0, `${Math.round((cooked.quantity_grams / Number(item.piece_grams)) * 10) / 10} pieces, ${Math.round(cooked.quantity_grams)} g`, false, group)
+    }
+  }
 
   // Food from the house added to a meal: its servings for each person having it, ticked,
   // since it was chosen for that meal by hand
@@ -234,28 +262,14 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
     const recipeId = slotRecipeId(slot)
     if (!recipeId || !isCookedSlot({ ...slot, meals: slot.meals })) continue
     const scale = cookScaleBySlotId.get(slot.id) ?? 1
-    const alreadyOut = cookedRecipeIds.has(recipeId)
-    for (const ingredient of ingredients) {
-      if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food' || !ingredient.ingredient_name) continue
-      const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name, itemId: ingredient.inventory_item_id }, inventory)
-      if (!item) continue
-      // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
-      const cooked = scaledIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id))
-      // A count in the recipe is a count of the item (6 eggs), unless the item is kept
-      // whole and used by the piece (slices of a loaf): then it is the pieces' weight, as a share of the whole
-      const byPiece = item.unit === 'units' && item.piece_grams != null && item.piece_grams > 0
-      const amount = item.unit === 'units' && isWholeCount(ingredient) && !byPiece ? cooked.display_amount! : inItemUnit(item, cooked.quantity_grams)
-      // A jar with no weight and a recipe that gives grams: nothing to take out by number
-      if (amount === null) continue
-      if (alreadyOut) {
-        // Out of the inventory already: shown, unticked, but never added to what something else takes from the same item
-        outAlready.set(keyOf(item, slot.meals.name), (outAlready.get(keyOf(item, slot.meals.name)) ?? 0) + amount)
-        add(item, 0, 'already taken out when it was cooked', false, slot.meals.name)
-      } else {
-        add(item, amount, slot.slot_name, true, slot.meals.name)
-      }
-      if (byPiece) add(item, 0, `${Math.round((cooked.quantity_grams / Number(item.piece_grams)) * 10) / 10} pieces, ${Math.round(cooked.quantity_grams)} g`, false, slot.meals.name)
-    }
+    takeRecipe(recipeId, scale, slot, slot.meals.name, slot.slot_name)
+  }
+
+  // Each course of a meal, cooked from its own recipe for the people at that meal
+  for (const course of courses) {
+    const slot = slots.find(candidate => candidate.id === course.slotId)
+    if (!slot || !(course.scale > 0)) continue
+    takeRecipe(course.recipeId, course.scale, slot, course.name, `${slot.slot_name}, a course with ${slot.meals?.name ?? 'the meal'}`)
   }
 
   // More of one ingredient eaten than the meal's share of it (extra toast): the

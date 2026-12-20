@@ -69,9 +69,18 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   const [alsoUsedIds, setAlsoUsedIds] = useState<string[]>([])
   const [alsoUsedText, setAlsoUsedText] = useState('')
 
+  // Courses cooked from a recipe with the day's meals, and the people having each
+  const courseSides = useMemo(() => slotSides.flatMap(side => {
+    const slot = daySlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
+    if (!slot || !side.recipe_id) return []
+    const people = eaterIdsBySlotId?.has(slot.id)
+      ? sidePeople(side, eaterIdsBySlotId.get(slot.id)!, shares)
+      : Math.max(1, (eatersBySlotId.get(slot.id) ?? 1) - (side.not_for?.length ?? 0))
+    return people > 0 ? [{ slotId: slot.id, recipeId: side.recipe_id, name: side.description, people }] : []
+  }), [slotSides, daySlots, eaterIdsBySlotId, eatersBySlotId, shares])
   const recipeIds = useMemo(
-    () => [...new Set(daySlots.map(slot => slotRecipeId(slot)).filter((id): id is string => !!id))].sort(),
-    [daySlots],
+    () => [...new Set([...daySlots.map(slot => slotRecipeId(slot)), ...courseSides.map(course => course.recipeId)].filter((id): id is string => !!id))].sort(),
+    [daySlots, courseSides],
   )
   const { data: ingredients = [] } = useQuery({
     queryKey: ['close-day-ingredients', recipeIds.join(',')],
@@ -170,6 +179,11 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
       recipeServings: new Map(recipeServings.map(recipe => [recipe.id, recipe.servings])),
       alreadyTaken,
       sides,
+      // A serving each, over the servings the recipe makes
+      courses: courseSides.flatMap(course => {
+        const makes = recipeServings.find(recipe => recipe.id === course.recipeId)?.servings
+        return makes && makes > 0 ? [{ slotId: course.slotId, recipeId: course.recipeId, name: course.name, scale: course.people / makes }] : []
+      }),
     })
     // Then what was added by hand, when the list does not have it yet
     const byHand = alsoUsedIds
@@ -179,7 +193,7 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
         return item ? [{ key: `${itemId}|${CLOSE_DAY_GROUPS.alsoUsed}`, group: CLOSE_DAY_GROUPS.alsoUsed as string, itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides, courseSides])
 
   const stock = useMemo(
     () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),

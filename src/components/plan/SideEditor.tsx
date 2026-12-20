@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
-import { useAddSlotSide, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
+import { sidePeople, useAddSlotSide, usePortionShares, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
 import type { RecipeSummary } from '../../types/database'
@@ -39,6 +39,15 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
   const [open, setOpen] = useState(false)
   const queryClient = useQueryClient()
   const { data: sideMembership } = useHousehold()
+  const { data: recipes } = useRecipes()
+  const shares = usePortionShares()
+  // A course cooked from a recipe: made for the people having it, a serving each
+  const cookScale = (side: SlotSide): number | null => {
+    const makes = recipes?.find(recipe => recipe.id === side.recipe_id)?.servings
+    if (!makes || makes <= 0 || eaters.length === 0) return null
+    const people = sidePeople(side, eaters.map(eater => eater.id), shares)
+    return people > 0 ? Math.round((people / makes) * 100) / 100 : null
+  }
   async function setDayBefore(sideId: string, next: boolean) {
     await supabase.from('slot_sides').update({ make_day_before: next }).eq('id', sideId)
     queryClient.invalidateQueries({ queryKey: ['slot-sides', sideMembership?.household_id] })
@@ -53,6 +62,12 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
             {side.recipe_id
               ? <Link to={`/recipes/${side.recipe_id}`} className="text-text underline">{side.description}</Link>
               : side.description}
+            {side.recipe_id && cookScale(side) != null && (
+              <>
+                {' '}×{cookScale(side)}{' '}
+                <Link to={`/cook/${side.recipe_id}?source=recipe&scale=${cookScale(side)}`} className="text-primary underline" aria-label={`Cook ${side.description}`}>Cook</Link>
+              </>
+            )}
             {' '}· {Math.round(side.calories)} kcal · P {Math.round(side.protein_g)}g a serving
             {/* A side cooked from a recipe can be made the day before its meal */}
             {side.recipe_id && (
@@ -80,7 +95,7 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
             aria-label={`Add something to go with ${mealName}`}
             className="text-primary underline text-left"
           >
-            + add to this meal
+            + add a course or side
           </button>
         </div>
       ) : (
@@ -173,6 +188,8 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         carbs_g: perServing.carbs,
         fat_g: perServing.fat,
         recipeId: recipe.id,
+        // A course goes by each person's share of a portion, as the meal does
+        byShare: true,
       })
       onDone()
     } catch {
@@ -212,7 +229,7 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         <button type="button" onClick={onDone} className="text-xs text-text/60">Cancel</button>
       </div>
       <p className="text-[11px] text-text/50">
-        One serving counts for everyone eating this meal. It is added to the grocery list the next time the list is made.
+        A course or side from a recipe: a serving for everyone eating this meal (a child their share). It is cooked from its own recipe, goes on the grocery list the next time the list is made, and Close the day takes its ingredients out of the stock.
       </p>
     </>
   )
