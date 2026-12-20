@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type InputHTMLAttributes } from 'react'
+import { useRef, useState, type CSSProperties, type InputHTMLAttributes } from 'react'
 import { searchRank } from '../utils/search'
 
 interface SuggestInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'list' | 'type'> {
@@ -12,6 +12,9 @@ interface SuggestInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
 }
 
 const MAX_SHOWN = 6
+// The list's tallest, and the phone's footer bar it must not fall behind
+const LIST_HEIGHT = 240
+const FOOTER_HEIGHT = 64
 
 /**
  * A text box that offers its own list of suggestions underneath, to tap. A
@@ -21,6 +24,19 @@ const MAX_SHOWN = 6
  */
 export function SuggestInput({ value, onValueChange, options, wrapperClassName, wrapperStyle, onFocus, onBlur, ...inputProps }: SuggestInputProps) {
   const [open, setOpen] = useState(false)
+  // Opens upward when the box is too near the bottom of the screen (or the keyboard) for the list to fit under it
+  const [above, setAbove] = useState(false)
+  const wrapper = useRef<HTMLSpanElement>(null)
+  function show() {
+    const box = wrapper.current?.getBoundingClientRect()
+    if (box) {
+      const view = window.visualViewport
+      const bottom = view ? view.offsetTop + view.height : window.innerHeight
+      const below = bottom - box.bottom - FOOTER_HEIGHT
+      setAbove(below < LIST_HEIGHT && box.top > below)
+    }
+    setOpen(true)
+  }
   const typed = value.trim().toLowerCase()
   const unique = [...new Set(options.filter(Boolean))]
   // Those that start with what was typed come first, then those holding it, then near misses
@@ -32,14 +48,14 @@ export function SuggestInput({ value, onValueChange, options, wrapperClassName, 
     .slice(0, MAX_SHOWN)
 
   return (
-    <span className={wrapperClassName} style={{ position: 'relative', display: 'block', ...wrapperStyle }}>
+    <span ref={wrapper} className={wrapperClassName} style={{ position: 'relative', display: 'block', ...wrapperStyle }}>
       <input
         {...inputProps}
         type="text"
         value={value}
         autoComplete="off"
-        onChange={event => { onValueChange(event.target.value); setOpen(true) }}
-        onFocus={event => { setOpen(true); onFocus?.(event) }}
+        onChange={event => { onValueChange(event.target.value); show() }}
+        onFocus={event => { show(); onFocus?.(event) }}
         // Closed a moment later, so a tap on a suggestion lands first
         onBlur={event => { window.setTimeout(() => setOpen(false), 150); onBlur?.(event) }}
       />
@@ -47,7 +63,9 @@ export function SuggestInput({ value, onValueChange, options, wrapperClassName, 
         <span
           role="listbox"
           data-testid="suggest-list"
-          style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 30, display: 'block', background: 'var(--paper)', border: '1px solid var(--rule-c)', borderTop: 0, maxHeight: 240, overflowY: 'auto' }}
+          data-above={above ? 'true' : undefined}
+          // Above the phone's footer bar (z 40), so no suggestion is ever behind it
+          style={{ position: 'absolute', left: 0, right: 0, ...(above ? { bottom: '100%' } : { top: '100%' }), zIndex: 45, display: 'block', background: 'var(--paper)', border: '1px solid var(--rule-c)', ...(above ? { borderBottom: 0 } : { borderTop: 0 }), maxHeight: LIST_HEIGHT, overflowY: 'auto' }}
         >
           {matches.map(option => (
             <button
