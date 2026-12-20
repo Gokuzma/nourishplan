@@ -36,7 +36,8 @@ export function useGenerateGroceryList() {
   const { data: membership } = useHousehold()
 
   return useMutation({
-    mutationFn: async () => {
+    // forWeek: the week whose list is on screen. Without it, the week of the plan that covers today.
+    mutationFn: async (forWeek?: string) => {
       const userId = session?.user.id
       if (!userId) throw new Error('Not authenticated')
       const householdId = membership?.household_id
@@ -44,7 +45,7 @@ export function useGenerateGroceryList() {
 
       // The week of the plan that covers today, whatever day it was started on
       const weekStartDay = membership?.households?.week_start_day ?? 0
-      const weekStart = await fetchPlanWeekStart(householdId, localToday(), weekStartDay)
+      const weekStart = forWeek ?? await fetchPlanWeekStart(householdId, localToday(), weekStartDay)
 
       // 1. Fetch current meal plan
       const { data: mealPlan, error: planError } = await supabase

@@ -359,7 +359,7 @@ export function GroceryPage() {
   }
 
   function handleGenerate() {
-    generateMutation.mutate()
+    generateMutation.mutate(weekStart)
   }
 
   // Before the ticked items are recorded as bought: a look at them, to say which go into the inventory.
@@ -626,7 +626,7 @@ export function GroceryPage() {
 
   function handleRegenerate() {
     setShowRegenerateConfirm(false)
-    generateMutation.mutate()
+    generateMutation.mutate(weekStart)
   }
 
   // One tap takes a row off the list. A row the plan generated is kept as
@@ -1252,7 +1252,7 @@ export function GroceryPage() {
                     — no ingredients to shop for —
                   </p>
                   <p className="serif" style={{ fontSize: 14, color: 'var(--ink-dim)', marginTop: 8 }}>
-                    Nothing to buy right now. If this week's plan has meals, tap Regenerate list to work out what they need.
+                    Nothing to buy right now. If {viewNext ? "next week's" : "this week's"} plan has meals, tap Regenerate list to work out what they need.
                   </p>
                 </div>
               )}
