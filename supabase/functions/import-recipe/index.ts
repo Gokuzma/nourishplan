@@ -445,7 +445,7 @@ serve(async (req) => {
         fat_per_100g: ing.fat_per_100g || 0,
         carbs_per_100g: ing.carbs_per_100g || 0,
         sort_order: i,
-        ...sanitizeDisplayUnit(ing),
+        ...sanitizeDisplayUnit(ing, Number(ing.quantity_grams) || undefined),
       });
     }
 

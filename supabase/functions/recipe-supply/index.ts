@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA } from "../_shared/displayUnits.ts";
+import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA, sanitizeDisplayUnit } from "../_shared/displayUnits.ts";
 import { parseJsonObjects } from "../_shared/jsonArray.ts";
 import { parseInventoryFocus } from "../_shared/planFocus.ts";
 import { featuresPerRequest, groupPantry, houseProteins, isCookedIngredient, proteinsPerRequest, shuffled } from "../_shared/pantryPick.ts";
@@ -376,8 +376,7 @@ serve(async (req) => {
           ingredient_id: crypto.randomUUID(),
           ingredient_name: ing.name,
           quantity_grams: ing.quantity_grams,
-          display_amount: ing.display_amount,
-          display_unit: ing.display_unit,
+          ...sanitizeDisplayUnit(ing, ing.quantity_grams),
           calories_per_100g: ing.calories_per_100g,
           protein_per_100g: ing.protein_per_100g,
           fat_per_100g: ing.fat_per_100g,

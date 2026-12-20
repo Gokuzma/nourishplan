@@ -133,7 +133,7 @@ serve(async (req) => {
         const o = (it ?? {}) as Record<string, unknown>;
         const row = typeof o.i === "number" ? foods[o.i] : undefined;
         if (!row || updates.has(row.id)) continue;
-        const d = sanitizeDisplayUnit(o);
+        const d = sanitizeDisplayUnit(o, Number(row.quantity_grams) || undefined);
         if (d.display_amount !== null && d.display_unit !== null) {
           updates.set(row.id, { display_amount: d.display_amount, display_unit: d.display_unit });
         }

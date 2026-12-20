@@ -165,7 +165,7 @@ serve(async (req) => {
       ingredient_id: crypto.randomUUID(),
       ingredient_name: ing.name,
       quantity_grams: ing.quantity_grams || 100,
-      ...sanitizeDisplayUnit(ing),
+      ...sanitizeDisplayUnit(ing, ing.quantity_grams || 100),
       calories_per_100g: ing.calories_per_100g || 0,
       protein_per_100g: ing.protein_per_100g || 0,
       fat_per_100g: ing.fat_per_100g || 0,
