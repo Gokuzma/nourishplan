@@ -218,8 +218,9 @@ export function useUpdateRecipe() {
     onSuccess: (_, { id, updates }) => {
       queryClient.invalidateQueries({ queryKey: ['recipes'] })
       queryClient.invalidateQueries({ queryKey: queryKeys.recipes.detail(id) })
-      // The planned meals' saved per-serving values follow the servings (migration 157)
-      if (updates.servings !== undefined) {
+      // The planned meals' saved per-serving values follow the servings (migration 157),
+      // and their names follow the recipe's name (migration 162)
+      if (updates.servings !== undefined || updates.name !== undefined) {
         queryClient.invalidateQueries({ queryKey: ['meals'] })
         queryClient.invalidateQueries({ queryKey: ['meal-plan-slots'] })
       }
