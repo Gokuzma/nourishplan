@@ -219,25 +219,29 @@ ${said}` }]
     }
   }, [])
 
-  // The household's own foods that could be the new ingredient: saved foods, and stock that carries a label
+  // The household's own foods that could be the new ingredient: what is in the house comes first (stock that
+  // carries a label, with what is still left ahead of what has run out), then saved foods, then the estimate
   function sourcesFor(change: Change): Source[] {
-    const found: Source[] = []
+    const saved: Source[] = []
     for (const food of customFoods) {
       if (sameWords(food.name, change.name)) {
-        found.push({ key: `food:${food.id}`, label: `${food.name} (your saved food)`, foodId: food.id, per100: { calories: food.calories_per_100g, protein: food.protein_per_100g, carbs: food.carbs_per_100g, fat: food.fat_per_100g } })
+        saved.push({ key: `food:${food.id}`, label: `${food.name} (your saved food)`, foodId: food.id, per100: { calories: food.calories_per_100g, protein: food.protein_per_100g, carbs: food.carbs_per_100g, fat: food.fat_per_100g } })
       }
     }
-    for (const item of inventory) {
-      if (item.removed_at !== null || !sameWords(item.food_name, change.name)) continue
-      if (!(Number(item.serving_grams) > 0) || item.serving_calories == null) continue
+    const stock: Source[] = []
+    const labelled = inventory
+      .filter(item => item.removed_at === null && sameWords(item.food_name, change.name) && Number(item.serving_grams) > 0 && item.serving_calories != null)
+      .sort((a, b) => Number(Number(b.quantity_remaining) > 0) - Number(Number(a.quantity_remaining) > 0))
+    for (const item of labelled) {
       const per = 100 / Number(item.serving_grams)
-      found.push({
+      stock.push({
         key: `stock:${item.id}`,
         label: `${item.food_name}${item.brand ? `, ${item.brand}` : ''} (from its label, in your stock)`,
         foodId: item.food_id ?? undefined,
         per100: { calories: Number(item.serving_calories) * per, protein: Number(item.serving_protein_g ?? 0) * per, carbs: Number(item.serving_carbs_g ?? 0) * per, fat: Number(item.serving_fat_g ?? 0) * per },
       })
     }
+    const found = [...stock, ...saved]
     if (change.estimate) found.push({ key: 'estimate', label: `The helper's estimate, for this recipe only (${Math.round(change.estimate.calories)} kcal per 100 g)`, per100: change.estimate })
     return found.slice(0, 6)
   }
