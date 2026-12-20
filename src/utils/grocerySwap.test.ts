@@ -21,4 +21,20 @@ describe('linesForListItem', () => {
     expect(linesForListItem({ food_id: null, food_name: 'half and half' }, lines, swaps)).toEqual([{ recipeId: 'r3', ingredientName: 'heavy cream' }])
     expect(linesForListItem({ food_id: 'f-cream', food_name: 'heavy cream' }, lines, swaps)).toEqual([])
   })
+
+  it('finds every name on a line that stands for several', () => {
+    const yogurts = [
+      { recipe_id: 'r1', ingredient_id: 'y1', ingredient_name: 'Greek yogurt' },
+      { recipe_id: 'r2', ingredient_id: 'y2', ingredient_name: 'Plain Greek Yogurt' },
+      { recipe_id: 'r2', ingredient_id: 'y4', ingredient_name: 'Vanilla Greek Yogurt' },
+      { recipe_id: 'r3', ingredient_id: 'y3', ingredient_name: 'Skyr' },
+    ]
+    const item = { food_id: 'y1', food_name: 'Greek yogurt' }
+    expect(linesForListItem(item, yogurts, [])).toEqual([
+      { recipeId: 'r1', ingredientName: 'Greek yogurt' },
+      { recipeId: 'r2', ingredientName: 'Plain Greek Yogurt' },
+    ])
+    // Combined by hand, Skyr is on the line too
+    expect(linesForListItem(item, yogurts, [], [{ name: 'Skyr', same_as: 'Greek Yogurt' }]).map(line => line.ingredientName)).toEqual(['Greek yogurt', 'Plain Greek Yogurt', 'Skyr'])
+  })
 })

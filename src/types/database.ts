@@ -1,3 +1,5 @@
+import type { CombinedFrom } from '../utils/groceryCombine'
+
 export interface Profile {
   id: string
   display_name: string | null
@@ -790,6 +792,8 @@ export interface GroceryItem {
   notes: string | null
   /** The recipes of the week it is for; null for an item added by hand. */
   for_recipes?: string[] | null
+  /** The lines added to this one by hand, as they were, so it can be split again (migration 163). */
+  combined_from?: CombinedFrom | null
   /** The item's label, filled in on The List; carried into stock when bought (migration 117). */
   brand?: string | null
   unit_size?: number | null

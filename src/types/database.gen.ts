@@ -778,6 +778,7 @@ export type Database = {
         Row: {
           brand: string | null
           category: string
+          combined_from: Json | null
           category_source: string
           checked_at: string | null
           checked_by: string | null
@@ -815,6 +816,7 @@ export type Database = {
         Insert: {
           brand?: string | null
           category?: string
+          combined_from?: Json | null
           category_source?: string
           checked_at?: string | null
           checked_by?: string | null
@@ -851,6 +853,7 @@ export type Database = {
         Update: {
           brand?: string | null
           category?: string
+          combined_from?: Json | null
           category_source?: string
           checked_at?: string | null
           checked_by?: string | null
@@ -997,6 +1000,39 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "grocery_lists_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      grocery_same_as: {
+        Row: {
+          created_at: string
+          household_id: string
+          id: string
+          name: string
+          same_as: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          household_id: string
+          id?: string
+          name: string
+          same_as: string
+        }
+        Update: {
+          created_at?: string
+          household_id?: string
+          id?: string
+          name?: string
+          same_as?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "grocery_same_as_household_id_fkey"
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"

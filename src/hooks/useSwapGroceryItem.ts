@@ -55,13 +55,16 @@ export function useSwapGroceryItem() {
       }
       if (recipeIds.size === 0) throw new Error('The recipes for this item are not on the plan')
 
-      const [linesRes, swapsRes] = await Promise.all([
+      const [linesRes, swapsRes, sameAsRes] = await Promise.all([
         supabase.from('recipe_ingredients').select('recipe_id, ingredient_id, ingredient_name').eq('ingredient_type', 'food').in('recipe_id', [...recipeIds]),
         supabase.from('plan_ingredient_swaps').select('recipe_id, ingredient_name, action, with_name').eq('plan_id', planId),
+        // Foods combined on the list by hand: the item stands for each of their names
+        supabase.from('grocery_same_as').select('name, same_as').eq('household_id', item.household_id),
       ])
       if (linesRes.error) throw linesRes.error
       if (swapsRes.error) throw swapsRes.error
-      const targets = linesForListItem(item, linesRes.data ?? [], swapsRes.data ?? [])
+      if (sameAsRes.error) throw sameAsRes.error
+      const targets = linesForListItem(item, linesRes.data ?? [], swapsRes.data ?? [], sameAsRes.data ?? [])
       if (targets.length === 0) throw new Error('This item was not found in its recipes')
 
       for (const target of targets) {
