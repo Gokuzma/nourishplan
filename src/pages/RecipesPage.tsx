@@ -66,21 +66,26 @@ export function RecipesPage() {
   const recipeIds = useMemo(() => (recipes ?? []).map(recipe => recipe.id), [recipes])
   const facts = useRecipeFacts(recipeIds)
   // Recipes with feedback from the table that nobody has dealt with yet (a low rating, or something written)
-  const { data: toFixIds = [] } = useQuery({
+  const { data: openFeedback } = useQuery({
     queryKey: ['recipe-feedback', 'open', membership?.household_id],
-    queryFn: async (): Promise<string[]> => {
+    queryFn: async (): Promise<{ toFix: string[]; deleteAsked: string[] }> => {
       const { data, error } = await supabase
         .from('recipe_ratings')
-        .select('recipe_id, rating, feedback, addressed_at' as 'recipe_id, rating')
+        .select('recipe_id, rating, feedback, delete_requested, addressed_at' as 'recipe_id, rating')
         .eq('household_id', membership!.household_id)
         .is('addressed_at' as 'recipe_id', null)
       if (error) throw error
-      const rows = (data ?? []) as unknown as { recipe_id: string; rating: number; feedback: string | null }[]
-      return [...new Set(rows.filter(row => row.feedback || row.rating <= 3).map(row => row.recipe_id))]
+      const rows = (data ?? []) as unknown as { recipe_id: string; rating: number; feedback: string | null; delete_requested: boolean }[]
+      return {
+        toFix: [...new Set(rows.filter(row => row.feedback || row.rating <= 3 || row.delete_requested).map(row => row.recipe_id))],
+        // Someone ticked "Ask for this recipe to be deleted" when rating it
+        deleteAsked: [...new Set(rows.filter(row => row.delete_requested).map(row => row.recipe_id))],
+      }
     },
     enabled: !!membership?.household_id,
   })
-  const toFix = useMemo(() => new Set(toFixIds.filter(id => (recipes ?? []).some(recipe => recipe.id === id))), [toFixIds, recipes])
+  const toFix = useMemo(() => new Set((openFeedback?.toFix ?? []).filter(id => (recipes ?? []).some(recipe => recipe.id === id))), [openFeedback, recipes])
+  const deleteAsked = useMemo(() => new Set(openFeedback?.deleteAsked ?? []), [openFeedback])
   const [fixOnly, setFixOnly] = useState(false)
   const shownRecipes = useMemo(() => {
     const shown = filterRecipes(recipes ?? [], filters, facts)
@@ -284,7 +289,8 @@ export function RecipesPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="serif text-lg" style={{ letterSpacing: '-0.01em' }}>{recipe.name}</span>
                     {recipe.freezer_friendly === true && <FreezerBadge variant="compact" />}
-                    {toFix.has(recipe.id) && <span className="mono" data-testid="recipe-has-feedback" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '1px 6px', background: 'var(--sky)', color: 'var(--on-accent-dark)' }}>Feedback to work in</span>}
+                    {deleteAsked.has(recipe.id) && <span className="mono" data-testid="recipe-delete-asked" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '1px 6px', background: 'var(--tomato)', color: '#fff' }}>Asked to delete</span>}
+                    {toFix.has(recipe.id) && !deleteAsked.has(recipe.id) && <span className="mono" data-testid="recipe-has-feedback" style={{ fontSize: 9, letterSpacing: '0.14em', textTransform: 'uppercase', padding: '1px 6px', background: 'var(--sky)', color: 'var(--on-accent-dark)' }}>Feedback to work in</span>}
                   </div>
                   {recipe.description && (
                     <p className="serif-italic" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>{recipe.description}</p>

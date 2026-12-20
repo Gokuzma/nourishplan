@@ -36,6 +36,7 @@ interface RatingRow {
   rated_at: string
   rated_by_user_id: string | null
   addressed_at: string | null
+  delete_requested: boolean
 }
 
 const MAX_RECIPE_NAME_LENGTH = 79
@@ -121,7 +122,7 @@ export function RecipeSuggestions({ recipeId, onChangeWithHelper, recipeName, se
     queryFn: async (): Promise<RatingRow[]> => {
       const { data, error: readError } = await supabase
         .from('recipe_ratings')
-        .select('id, rating, feedback, rated_at, rated_by_user_id, addressed_at' as 'id, rating, rated_at, rated_by_user_id')
+        .select('id, rating, feedback, rated_at, rated_by_user_id, addressed_at, delete_requested' as 'id, rating, rated_at, rated_by_user_id')
         .eq('recipe_id', recipeId!)
         .order('rated_at', { ascending: false })
         .limit(30)
@@ -130,7 +131,8 @@ export function RecipeSuggestions({ recipeId, onChangeWithHelper, recipeName, se
     },
     enabled: !!recipeId,
   })
-  const openFeedback = ratings.filter(row => !row.addressed_at && (row.feedback || row.rating <= 3))
+  const openFeedback = ratings.filter(row => !row.addressed_at && (row.feedback || row.rating <= 3 || row.delete_requested))
+  const deleteAsked = openFeedback.some(row => row.delete_requested)
   const written = openFeedback.filter(row => row.feedback)
   const raterName = (userId: string | null) => members.find(member => member.user_id === userId)?.profiles?.display_name ?? 'Someone'
   async function markAddressed(ids: string[]) {
@@ -241,6 +243,7 @@ export function RecipeSuggestions({ recipeId, onChangeWithHelper, recipeName, se
                 <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }}>
                   {raterName(row.rated_by_user_id)} · {row.rating} of 5 · {new Date(row.rated_at + 'T00:00:00').toLocaleDateString('en-CA', { month: 'short', day: 'numeric' })}
                 </span>
+                {row.delete_requested && <span className="block" data-testid="recipe-delete-asked" style={{ color: 'var(--tomato)', fontWeight: 600 }}>Asked for this recipe to be deleted</span>}
                 {row.feedback && <span className="block" style={{ overflowWrap: 'anywhere' }}>{row.feedback}</span>}
               </li>
             ))}
@@ -257,8 +260,13 @@ export function RecipeSuggestions({ recipeId, onChangeWithHelper, recipeName, se
                 Work this into the recipe
               </button>
             )}
-            <button onClick={() => markAddressed(openFeedback.map(row => row.id))} className="btn btn-sm">Mark as dealt with</button>
+            <button onClick={() => markAddressed(openFeedback.map(row => row.id))} className="btn btn-sm">{deleteAsked ? 'Keep the recipe' : 'Mark as dealt with'}</button>
           </div>
+          {deleteAsked && (
+            <p className="mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
+              To delete it, go to Recipes and tap the × beside its name. "Keep the recipe" clears the request.
+            </p>
+          )}
         </div>
       )}
       <div className="flex items-center gap-2 flex-wrap">
