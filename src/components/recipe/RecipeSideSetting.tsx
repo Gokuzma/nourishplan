@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SideKind, SideNeed } from '../../types/database'
+import { isDrinkOnly } from '../../utils/recipeSupply'
 
 interface RecipeSideSettingProps {
   recipeId: string
@@ -28,8 +29,8 @@ export function RecipeSideSetting({ recipeId, mealTypes, needsSide, sideKind }: 
     },
   })
 
-  // Desserts, beverages and ingredients (sauces, doughs) neither need nor are sides
-  if (!isSide && mealTypes.some(type => type === 'Dessert' || type === 'Beverage' || type === 'Ingredient')) return null
+  // Desserts, drinks and ingredients (sauces, doughs) neither need nor are sides
+  if (!isSide && (mealTypes.some(type => type === 'Dessert' || type === 'Ingredient') || isDrinkOnly(mealTypes))) return null
 
   const hint = isSide
     ? sideKind

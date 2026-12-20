@@ -581,9 +581,12 @@ serve(async (req) => {
       // Desserts, sides and beverages are not planned as meals. The household
       // adds them itself: to a meal with "+", or to a day as something else to
       // make. Ingredients (sauces, doughs) are only made for other recipes.
-      const recipes: RecipeRow[] = ((recipesResult.data ?? []) as RecipeRow[]).filter((recipe) =>
-        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side" || type === "Beverage" || type === "Ingredient")
-      );
+      // A beverage that also has a meal picked (a breakfast smoothie) is a meal.
+      const recipes: RecipeRow[] = ((recipesResult.data ?? []) as RecipeRow[]).filter((recipe) => {
+        const types = recipe.meal_types ?? [];
+        if (types.some((type) => type === "Dessert" || type === "Side" || type === "Ingredient")) return false;
+        return !types.includes("Beverage") || types.some((type) => ["Breakfast", "Lunch", "Dinner", "Snacks"].includes(type));
+      });
       const restrictions = restrictionsResult.data ?? [];
       const wontEat = wontEatResult.data ?? [];
       const scheduleSlots: ScheduleSlotRow[] = (scheduleResult.data ?? []) as ScheduleSlotRow[];

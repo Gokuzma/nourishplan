@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { RECIPE_TYPES, computeSlotSupply, isNotAMeal } from '../src/utils/recipeSupply'
+import { RECIPE_TYPES, computeSlotSupply, isDrinkOnly, isNotAMeal } from '../src/utils/recipeSupply'
 import { groupRecipesForSlot } from '../src/utils/recipePicker'
 import { sanitizeSuggestedRecipes, VALID_MEAL_TYPES } from '../supabase/functions/_shared/recipeProposals'
 
@@ -44,12 +44,23 @@ describe('the Beverage kind of recipe', () => {
 describe('beverages and the planner', () => {
   it('generate-plan drops beverages before anything is planned', () => {
     expect(read('supabase/functions/generate-plan/index.ts')).toContain(
-      '!(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side" || type === "Beverage" || type === "Ingredient")',
+      'return !types.includes("Beverage") || types.some((type) => ["Breakfast", "Lunch", "Dinner", "Snacks"].includes(type));',
     )
   })
 
-  it('plan-chat never offers a beverage as a meal', () => {
-    expect(read('supabase/functions/plan-chat/index.ts')).toContain('if ((recipe.meal_types ?? []).includes("Beverage")) continue;')
+  it('plan-chat never offers a beverage as a meal, unless a meal is picked as well', () => {
+    expect(read('supabase/functions/plan-chat/index.ts')).toContain(
+      'if (types.includes("Beverage") && !types.some((type) => ["Breakfast", "Lunch", "Dinner", "Snacks"].includes(type))) continue;',
+    )
+  })
+
+  it('a drink with a meal picked as well (a breakfast smoothie) is still a meal', () => {
+    expect(isDrinkOnly(['Beverage'])).toBe(true)
+    expect(isDrinkOnly(['Breakfast', 'Beverage'])).toBe(false)
+    expect(isNotAMeal(['Breakfast', 'Beverage'])).toBe(false)
+    expect(isNotAMeal(['Dessert', 'Snacks'])).toBe(true)
+    const supply = computeSlotSupply([{ meal_types: ['Breakfast', 'Beverage'] }])
+    expect(supply.find(row => row.slot === 'Breakfast')?.available).toBe(1)
   })
 
   it('import and "make this" accept the kind', () => {

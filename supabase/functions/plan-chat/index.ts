@@ -217,8 +217,10 @@ serve(async (req) => {
     const pregnancyAllowed = pregnancyAllowedFor(targets, today);
     const catalogue = new Map<string, { id: string; name: string; meal_types: string[]; calories: number; protein: number }>();
     for (const recipe of recipes) {
-      // A drink is never offered as a meal: the family adds one to a meal itself
-      if ((recipe.meal_types ?? []).includes("Beverage")) continue;
+      // A drink is never offered as a meal: the family adds one to a meal itself.
+      // One with a meal picked as well (a breakfast smoothie) is a meal.
+      const types = recipe.meal_types ?? [];
+      if (types.includes("Beverage") && !types.some((type) => ["Breakfast", "Lunch", "Dinner", "Snacks"].includes(type))) continue;
       const names = recipe.recipe_ingredients.map((row) => row.ingredient_name ?? "");
       if (containsBannedIngredient([recipe.name, ...names], banned)) continue;
       if (anyonePregnant && isPregnancyUnsafe(recipe.name, names, pregnancyAllowed)) continue;
