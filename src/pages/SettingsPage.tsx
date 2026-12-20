@@ -13,6 +13,7 @@ import { MarketPricesSection } from '../components/settings/MarketPricesSection'
 import { AppUpdateSection } from '../components/settings/AppUpdateSection'
 import { isOwnEntryNote, productTitle } from '../utils/savedFood'
 import { Nameplate, StoryHead, SectionHead, Rule } from '../components/editorial'
+import { PlanSnacksSwitch } from '../components/settings/PlanSnacksSwitch'
 import { setMicrosShown, useMicrosShown } from '../utils/microsPref'
 import { MyPortionsSection } from '../components/settings/MyPortionsSection'
 import { SwapRulesPanel } from '../components/inventory/SwapRulesPanel'
@@ -264,11 +265,13 @@ export function SettingsPage() {
         )}
       </section>
 
-      {/* Planning section */}
-      {membership && isAdmin && (
+      {/* Planning section: snacks for every member, auto-draft for admins */}
+      {membership && (
         <section className="mt-6">
           <SectionHead no="02" label="Planning" />
           <Rule />
+          <PlanSnacksSwitch />
+          {isAdmin && (
           <div style={{ padding: '14px 0' }}>
             <label className="eyebrow block mb-1">Auto-Draft Weekly Plan</label>
             <p className="serif-italic mb-2" style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
@@ -282,6 +285,7 @@ export function SettingsPage() {
               {autoDraftSaving ? 'Saving...' : autoDraftEnabled ? 'On' : 'Off'}
             </button>
           </div>
+          )}
         </section>
       )}
 

@@ -19,7 +19,6 @@ import { useMonotonyWarnings } from '../hooks/useMonotonyWarnings'
 import { useMissingIngredients } from '../hooks/useMissingIngredients'
 import { Nameplate, StoryHead, Folio } from '../components/editorial'
 import { PlanReminderDay } from '../components/plan/PlanReminderDay'
-import { PlanSnacksSwitch } from '../components/plan/PlanSnacksSwitch'
 import { usePlanSnacks } from '../hooks/usePlanSnacks'
 
 function addDays(dateStr: string, days: number): string {
@@ -215,7 +214,6 @@ export function PlanPage() {
           </button>
           <button type="button" onClick={handleNextWeek} aria-label="Next week">Next →</button>
         </div>
-        <PlanSnacksSwitch />
         {session?.user.id && (
           <MemberSelector
             selectedMemberId={selectedMemberId}
