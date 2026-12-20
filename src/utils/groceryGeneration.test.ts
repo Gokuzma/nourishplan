@@ -369,6 +369,16 @@ describe('subtractInventory', () => {
     expect(needToBuy).toHaveLength(1)
   })
 
+  it('goes on to the same food under a brand name when the one matched by name is not enough', () => {
+    const inventory = [
+      makeInventoryItem({ food_id: null, food_name: 'Eggs, Medium', quantity_remaining: 100, unit: 'g' }),
+      makeInventoryItem({ food_id: null, food_name: 'Gray Ridge Egg Farms Large Eggs', quantity_remaining: 3000, unit: 'g' }),
+    ]
+    const { needToBuy, alreadyHave } = subtractInventory([{ food_id: null, food_name: 'Eggs', total_grams: 750 }], inventory)
+    expect(needToBuy).toHaveLength(0)
+    expect(alreadyHave[0].covered_grams).toBe(750)
+  })
+
   it.each(['Black Pepper, ground', 'Spices, pepper, black', 'black pepper'])('takes "%s" from the spice rack\'s Ground Black Pepper', asked => {
     const { needToBuy } = subtractInventory([need(asked)], [], undefined, [{ name: 'Ground Black Pepper', on_hand: true }])
     expect(needToBuy).toHaveLength(0)

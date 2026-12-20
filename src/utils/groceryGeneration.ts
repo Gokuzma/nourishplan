@@ -474,9 +474,11 @@ export function subtractInventory(
         (isListedProductOf(ingredient.food_name, item.food_name) || isListedProductOf(ingredient.food_name, item.food_name.split(',')[0])))
     }
     // The same food under a brand name ("lemon juice" is ReaLemon Lemon Juice), as the planner matches it
-    if (stockOf(matched) === 0 && !matched.some(item => item.removed_at === null && item.quantity_remaining > 0)) {
-      const branded = inventoryItems.filter(item => item.removed_at === null && isSameProduct(ingredient.food_name, item.food_name))
-      if (branded.length > 0) matched = branded
+    // Also when what matched by name is not enough: 2 medium eggs left, and a tray of Gray Ridge Large Eggs
+    const hasUnweighed = matched.some(item => item.removed_at === null && item.quantity_remaining > 0 && itemGrams(item, gramsEach) === null)
+    if (stockOf(matched) < ingredient.total_grams && !hasUnweighed) {
+      const branded = inventoryItems.filter(item => item.removed_at === null && !matched.includes(item) && isSameProduct(ingredient.food_name, item.food_name))
+      if (branded.length > 0) matched = [...matched, ...branded]
     }
     // A jar or bag kept by count with no weight entered cannot be weighed
     // against a recipe. When the recipes ask by count too (4 cans), the counts
