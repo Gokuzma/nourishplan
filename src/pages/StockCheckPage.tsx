@@ -195,6 +195,9 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
   const [whole, setWhole] = useState(start.whole)
   const [part, setPart] = useState(start.part)
   const [amount, setAmount] = useState<string>(String(Number(item.quantity_remaining)))
+  // The amount when the check began: the share buttons stay shares of it after a save,
+  // so going back to change a row gives the same numbers as the first time
+  const [base] = useState(() => Number(item.quantity_remaining))
   // An opened package weighed instead of guessed: its weight, and the full size when not known
   const knownSize = item.unit_size != null && item.unit_size_unit !== 'ml' ? Number(item.unit_size) : null
   const [weight, setWeight] = useState('')
@@ -207,16 +210,18 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
   const openedPart = weighedPart ?? typedPart ?? part
   const quantity = counted ? countedAmount(whole, openedPart) : Number(amount)
   const changed = Number.isFinite(quantity) && quantity >= 0 && Math.abs(quantity - Number(item.quantity_remaining)) > 1e-9
+  // Looked at, and not changed again since: an edit after a save shows as not saved yet
+  const settled = state != null && !changed
 
   return (
-    <li style={{ padding: '10px 0', borderBottom: '1px solid var(--rule-soft)', opacity: state ? 0.55 : 1 }} data-testid="stock-check-row">
+    <li style={{ padding: '10px 0', borderBottom: '1px solid var(--rule-soft)', opacity: settled ? 0.55 : 1 }} data-testid="stock-check-row">
       <div className="flex items-baseline gap-2">
         <span className="flex-1 min-w-0" style={{ fontSize: 15, fontWeight: 500 }}>
           {item.food_name}
           {item.brand && <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}> · {item.brand}</span>}
         </span>
         <span className="mono" style={{ fontSize: 11, color: 'var(--ink-soft)' }}>
-          {state === 'kept' ? 'AS RECORDED ✓' : state === 'changed' ? 'SAVED ✓' : `recorded ${recorded(item)}`}
+          {settled && state === 'kept' ? 'AS RECORDED ✓' : settled && state === 'changed' ? 'SAVED ✓' : `${state === 'changed' ? 'saved' : 'recorded'} ${recorded(item)}`}
         </span>
       </div>
       {state !== 'gone' && (
@@ -287,7 +292,7 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
           ) : (
             <>
               {PARTS.map(p => (
-                <button key={p.label} type="button" className="btn btn-sm" onClick={() => { setTyped(''); setAmount(String(shareOf(item.quantity_remaining, p.value, item.unit))) }} title={`${p.label} of what was recorded`}>
+                <button key={p.label} type="button" className="btn btn-sm" onClick={() => { setTyped(''); setAmount(String(shareOf(base, p.value, item.unit))) }} title={`${p.label} of what was recorded`}>
                   {p.label}
                 </button>
               ))}
@@ -297,7 +302,7 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
                 onChange={e => {
                   setTyped(e.target.value)
                   const share = parseFraction(e.target.value)
-                  if (share != null) setAmount(String(shareOf(item.quantity_remaining, share, item.unit)))
+                  if (share != null) setAmount(String(shareOf(base, share, item.unit)))
                 }}
                 placeholder="1/16"
                 aria-label={`How much of the recorded ${item.food_name} is left, as a fraction`}
