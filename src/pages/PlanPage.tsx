@@ -19,6 +19,8 @@ import { useMonotonyWarnings } from '../hooks/useMonotonyWarnings'
 import { useMissingIngredients } from '../hooks/useMissingIngredients'
 import { Nameplate, StoryHead, Folio } from '../components/editorial'
 import { PlanReminderDay } from '../components/plan/PlanReminderDay'
+import { PlanSnacksSwitch } from '../components/plan/PlanSnacksSwitch'
+import { usePlanSnacks } from '../hooks/usePlanSnacks'
 
 function addDays(dateStr: string, days: number): string {
   const d = new Date(dateStr + 'T00:00:00Z')
@@ -181,7 +183,9 @@ export function PlanPage() {
     }
   }
 
-  const filledCount = slots.filter(s => s.meal_id != null).length
+  // A past day's snack is not counted while snacks are off: it is not shown
+  const { planSnacks, slotNames } = usePlanSnacks()
+  const filledCount = slots.filter(s => s.meal_id != null && (planSnacks || s.slot_name !== 'Snacks')).length
   const lockedCount = slots.filter(s => s.is_locked).length
 
   return (
@@ -191,7 +195,7 @@ export function PlanPage() {
         <Nameplate
           left={formatLong(weekStart)}
           title={<>The <span className="amp">Week</span></>}
-          right={`${filledCount} of 28 slots · ${lockedCount} locked`}
+          right={`${filledCount} of ${slotNames.length * 7} slots · ${lockedCount} locked`}
         />
       </div>
       {/* Story head */}
@@ -211,6 +215,7 @@ export function PlanPage() {
           </button>
           <button type="button" onClick={handleNextWeek} aria-label="Next week">Next →</button>
         </div>
+        <PlanSnacksSwitch />
         {session?.user.id && (
           <MemberSelector
             selectedMemberId={selectedMemberId}

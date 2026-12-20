@@ -655,6 +655,10 @@
   position: relative;
 }
 .plan-grid .gcell:nth-child(4n of .gcell) { border-right: 0; }
+/* No Snacks column (households.plan_snacks off): three meals across */
+.plan-grid.three-meals { grid-template-columns: 88px repeat(3, minmax(0, 1fr)); }
+.plan-grid.three-meals .gcell:nth-child(4n of .gcell) { border-right: 1px solid var(--rule-soft); }
+.plan-grid.three-meals .gcell:nth-child(3n of .gcell) { border-right: 0; }
 /* What else is being made that day: a row under the day's meals. The day's
    own cell runs down beside it, so the row reads as part of that day. */
 .plan-grid .gday.with-extras { grid-row: span 2; }

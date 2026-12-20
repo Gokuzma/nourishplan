@@ -4,6 +4,7 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { MealPlanTemplate, MealPlanTemplateSlot } from '../types/database'
+import { withoutHiddenSnacks } from '../utils/mealPlan'
 
 /**
  * Returns all meal plan templates for the current household.
@@ -93,6 +94,8 @@ export function useSaveAsTemplate() {
  */
 export function useLoadTemplate() {
   const queryClient = useQueryClient()
+  const { data: membership } = useHousehold()
+  const planSnacks = membership?.households?.plan_snacks
 
   return useMutation({
     mutationFn: async ({ templateId, planId }: { templateId: string; planId: string }): Promise<void> => {
@@ -106,8 +109,8 @@ export function useLoadTemplate() {
 
       if (!templateSlots || templateSlots.length === 0) return
 
-      // Upsert into plan slots
-      const planSlots = templateSlots.map((slot: MealPlanTemplateSlot) => ({
+      // Upsert into plan slots (no snacks while the household leaves them off the plan)
+      const planSlots = withoutHiddenSnacks(templateSlots as MealPlanTemplateSlot[], planSnacks).map((slot: MealPlanTemplateSlot) => ({
         plan_id: planId,
         day_index: slot.day_index,
         slot_name: slot.slot_name,
@@ -124,6 +127,7 @@ export function useLoadTemplate() {
         leftover_of_day: null,
         leftover_of_slot: null,
       }))
+      if (planSlots.length === 0) return
 
       const { error: upsertError } = await supabase
         .from('meal_plan_slots')
@@ -200,8 +204,8 @@ export function useRepeatLastWeek() {
       if (slotsError) throw slotsError
       if (!prevSlots || prevSlots.length === 0) return
 
-      // Upsert into current plan's slots
-      const currentSlots = prevSlots.map((slot) => ({
+      // Upsert into current plan's slots (no snacks while the household leaves them off the plan)
+      const currentSlots = withoutHiddenSnacks(prevSlots, membership?.households?.plan_snacks).map((slot) => ({
         plan_id: currentPlanId,
         day_index: slot.day_index,
         slot_name: slot.slot_name,
@@ -218,6 +222,7 @@ export function useRepeatLastWeek() {
         leftover_of_day: null,
         leftover_of_slot: null,
       }))
+      if (currentSlots.length === 0) return
 
       const { error: upsertError } = await supabase
         .from('meal_plan_slots')

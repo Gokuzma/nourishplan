@@ -1,8 +1,10 @@
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
-import { DEFAULT_SLOTS } from '../../utils/mealPlan'
+import { DEFAULT_SLOTS, type DefaultSlotName } from '../../utils/mealPlan'
 
 interface WeekListProps {
   weekStart: string
+  /** The meals listed: no Snacks when the household does not plan them. */
+  slotNames?: readonly DefaultSlotName[]
   todayDateStr: string
   slots: SlotWithMeal[]
   /** Opens that day as on the day view. */
@@ -13,7 +15,7 @@ const SHORT: Record<string, string> = { Breakfast: 'B', Lunch: 'L', Dinner: 'D',
 
 // The whole week at a glance on a phone: each day's meals by name, a day
 // opened with a tap
-export function WeekList({ weekStart, todayDateStr, slots, onOpenDay }: WeekListProps) {
+export function WeekList({ weekStart, slotNames = DEFAULT_SLOTS, todayDateStr, slots, onOpenDay }: WeekListProps) {
   return (
     <ul data-testid="plan-week-list" style={{ borderTop: '2px solid var(--rule-c)' }}>
       {Array.from({ length: 7 }, (_, dayIndex) => {
@@ -37,7 +39,7 @@ export function WeekList({ weekStart, todayDateStr, slots, onOpenDay }: WeekList
                 </span>
                 <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>›</span>
               </div>
-              {DEFAULT_SLOTS.map(slotName => {
+              {slotNames.map(slotName => {
                 const slot = daySlots.find(s => s.slot_name === slotName)
                 const name = slot?.meals?.name ?? null
                 const leftovers = slot?.leftover_of_day != null

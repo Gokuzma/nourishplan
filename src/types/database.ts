@@ -15,6 +15,8 @@ export interface Household {
   /** The hour (0-23) after which Generate leaves each of today's meals alone; null for the defaults. */
   meal_cutoff_hours?: Record<string, number> | null
   auto_draft_enabled: boolean
+  /** Snacks on the meal plan (migration 161); off hides the Snacks row and Generate leaves it empty. */
+  plan_snacks?: boolean
   created_at: string
 }
 

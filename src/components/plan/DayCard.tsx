@@ -1,7 +1,7 @@
 import { useDroppable } from '@dnd-kit/core'
 import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { calcIngredientNutrition, calcMealNutrition, calcDayNutrition } from '../../utils/nutrition'
-import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+import { DEFAULT_SLOTS, dayOfWeekFor, type DefaultSlotName } from '../../utils/mealPlan'
 import { ProgressRing } from './ProgressRing'
 import { SlotCard } from './SlotCard'
 import { slotRecipeId } from '../../utils/slotStates'
@@ -58,6 +58,8 @@ function DroppableSlot({
 interface DayCardProps {
   dayIndex: number
   weekStart: string
+  /** The meals shown: no Snacks when the household does not plan them. */
+  slotNames?: readonly DefaultSlotName[]
   slots: SlotWithMeal[]
   memberTarget: NutritionTarget | null
   currentUserId?: string
@@ -119,6 +121,7 @@ function MoveHereButton({ occupied, onClick }: { occupied: boolean; onClick: () 
 export function DayCard({
   dayIndex,
   weekStart,
+  slotNames = DEFAULT_SLOTS,
   slots,
   memberTarget,
   currentUserId,
@@ -173,7 +176,8 @@ export function DayCard({
     return result.suggestions.find(s => s.memberId === currentUserId)?.servings ?? 0
   }
 
-  const filledSlots = slots.filter(s => s.meals !== null)
+  // A meal not shown (a past day's snack, with snacks off) is not in the day's total
+  const filledSlots = slots.filter(s => s.meals !== null && (slotNames.includes(s.slot_name as DefaultSlotName) || customSlots.includes(s)))
   const dayTotal = calcDayNutrition([
     ...filledSlots.map(s => {
       const one = slotNutrition(s)
@@ -229,7 +233,7 @@ export function DayCard({
 
       {/* Slots */}
       <div className="flex flex-col gap-2">
-        {DEFAULT_SLOTS.map((slotName) => {
+        {slotNames.map((slotName) => {
           const s = slotMap.get(slotName) ?? null
           const dropKey = `${dayIndex}:${slotName}`
           return (

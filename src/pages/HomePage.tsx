@@ -6,6 +6,8 @@ import { useFoodLogs, useBulkInsertFoodLogs, useUpdateFoodLog, useDeleteFoodLog 
 import type { InsertFoodLogParams } from '../hooks/useFoodLogs'
 import { useNutritionTarget } from '../hooks/useNutritionTargets'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../hooks/useMealPlan'
+import { usePlanSnacks } from '../hooks/usePlanSnacks'
+import { withoutHiddenSnacks } from '../utils/mealPlan'
 import { useNutritionGaps } from '../hooks/useNutritionGaps'
 import { usePlanExtras, useUpdatePlanExtra } from '../hooks/usePlanExtras'
 import { startBy } from '../utils/startBy'
@@ -350,7 +352,10 @@ export function HomePage() {
   const waterLog = allLogs.find(log => log.item_type === 'water')
   const { data: target = null, isPending: targetLoading } = useNutritionTarget(householdId, selectedMemberId, selectedMemberType)
   const { data: mealPlan, isPending: planLoading } = useMealPlan(weekStart)
-  const { data: allSlots = [], isPending: slotsPending } = useMealPlanSlots(mealPlan?.id)
+  const { data: weekSlots, isPending: slotsPending } = useMealPlanSlots(mealPlan?.id)
+  // With snacks off the plan (households.plan_snacks) Today has no Snacks slot
+  const { planSnacks } = usePlanSnacks()
+  const allSlots = useMemo(() => withoutHiddenSnacks(weekSlots ?? [], planSnacks), [weekSlots, planSnacks])
   // Still being read: the page shows grey shapes where the log and the meals will be, so nothing pops in
   const planIsLoading = planLoading || (!!mealPlan?.id && slotsPending)
   const logIsLoading = logsLoading || planIsLoading
@@ -363,7 +368,8 @@ export function HomePage() {
     return date.toISOString().slice(0, 10)
   })()
   const { data: nextPlan } = useMealPlan(nextWeekStart)
-  const { data: nextWeekSlots = [] } = useMealPlanSlots(nextPlan?.id)
+  const { data: nextWeekRows } = useMealPlanSlots(nextPlan?.id)
+  const nextWeekSlots = useMemo(() => withoutHiddenSnacks(nextWeekRows ?? [], planSnacks), [nextWeekRows, planSnacks])
   const aheadSlots = useMemo(
     // Next week's days follow this week's; a day chosen to make a meal on moves with them (L-154)
     () => [...allSlots, ...nextWeekSlots.map(slot => ({ ...slot, day_index: slot.day_index + 7, make_on_day: slot.make_on_day != null ? slot.make_on_day + 7 : slot.make_on_day }))],

@@ -18,6 +18,7 @@ import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { useHouseholdMembers, useMemberProfiles } from '../../hooks/useHousehold'
+import { usePlanSnacks } from '../../hooks/usePlanSnacks'
 import { GenerationRefused, useGeneratePlan, useGenerationJob, useLatestGeneration, useTypicalGenerationSeconds } from '../../hooks/usePlanGeneration'
 import { useNutritionGaps } from '../../hooks/useNutritionGaps'
 import { useHouseholdSchedules, useScheduleExceptions } from '../../hooks/useSchedule'
@@ -360,6 +361,8 @@ export function PlanGrid({
   weeklyBudget,
   onEditBudget,
 }: PlanGridProps) {
+  // The meals shown: no Snacks row when the household does not plan snacks
+  const { slotNames } = usePlanSnacks()
   const { data: slots = [] } = useMealPlanSlots(planId)
   const { data: meals = [] } = useMeals()
   const { data: allRecipes = [], isPending: recipesLoading } = useRecipes()
@@ -1034,6 +1037,7 @@ export function PlanGrid({
         key={i}
         dayIndex={i}
         weekStart={weekStart}
+        slotNames={slotNames}
         slots={slotsByDay[i]}
         memberTarget={memberTarget}
         currentUserId={focusMemberId}
@@ -1231,6 +1235,7 @@ export function PlanGrid({
           {phoneView === 'week' ? (
             <WeekList
               weekStart={weekStart}
+              slotNames={slotNames}
               todayDateStr={todayString()}
               slots={displaySlots}
               onOpenDay={dayIndex => { setCurrentDayIndex(dayIndex); setPhoneView('day') }}
@@ -1250,7 +1255,7 @@ export function PlanGrid({
                 className="flex flex-col gap-2 p-4 bg-paper-2"
                 style={{ border: '1px solid var(--rule-soft)' }}
               >
-                {DEFAULT_SLOTS.map(slotName => {
+                {slotNames.map(slotName => {
                   const slot = displaySlots.find(s => s.day_index === currentDayIndex && s.slot_name === slotName)
                   if (slot?.is_locked && slot.meal_id) {
                     return (
@@ -1289,9 +1294,9 @@ export function PlanGrid({
         {/* DESKTOP — ruled plan grid: a row for each day, a column for each meal */}
         <div className="hidden md:block">
           {isGenerating ? (
-            <div className="plan-grid">
+            <div className={slotNames.length === 3 ? 'plan-grid three-meals' : 'plan-grid'}>
               <div className="ghead" style={{ borderRight: '2px solid var(--rule-c)' }}>&nbsp;</div>
-              {DEFAULT_SLOTS.map(slotName => (
+              {slotNames.map(slotName => (
                 <div key={`gh-${slotName}`} className="ghead">
                   <div className="lab">{slotName}</div>
                 </div>
@@ -1299,7 +1304,7 @@ export function PlanGrid({
               {Array.from({ length: 7 }, (_, di) => (
                 <Fragment key={`row-${di}`}>
                   <div className="gday">&nbsp;</div>
-                  {DEFAULT_SLOTS.map(slotName => {
+                  {slotNames.map(slotName => {
                     const slot = displaySlots.find(s => s.day_index === di && s.slot_name === slotName)
                     return (
                       <div key={`shim-${slotName}-${di}`} className="gcell" data-testid={`shimmer-cell-${di}-desktop`}>
@@ -1324,6 +1329,7 @@ export function PlanGrid({
           ) : (
             <DesktopPlanGrid
               weekStart={weekStart}
+              slotNames={slotNames}
               slotsByDay={slotsByDay}
               todayDateStr={todayString()}
               weekNumber={weekOfYear(weekStart)}

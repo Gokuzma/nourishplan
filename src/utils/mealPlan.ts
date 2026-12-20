@@ -43,6 +43,21 @@ export const TARGET_PRESETS = {
  */
 export const DEFAULT_SLOTS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] as const;
 
+export type DefaultSlotName = typeof DEFAULT_SLOTS[number];
+
+/**
+ * The meals the plan shows and fills: Snacks only when the household plans
+ * them (households.plan_snacks, migration 161). Unset counts as on.
+ */
+export function planSlotNames(planSnacks: boolean | undefined): DefaultSlotName[] {
+  return planSnacks === false ? DEFAULT_SLOTS.filter(slotName => slotName !== 'Snacks') : [...DEFAULT_SLOTS];
+}
+
+/** A week's slots without the Snacks ones while the household does not plan snacks. */
+export function withoutHiddenSnacks<T extends { slot_name: string }>(slots: T[], planSnacks: boolean | undefined): T[] {
+  return planSnacks === false ? slots.filter(slot => slot.slot_name !== 'Snacks') : slots;
+}
+
 /**
  * Build a NutritionTarget upsert payload.
  * Exactly one of userId or memberProfileId must be provided.

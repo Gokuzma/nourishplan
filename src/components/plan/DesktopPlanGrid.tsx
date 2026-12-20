@@ -1,4 +1,4 @@
-import { DEFAULT_SLOTS, dayOfWeekFor } from '../../utils/mealPlan'
+import { DEFAULT_SLOTS, dayOfWeekFor, type DefaultSlotName } from '../../utils/mealPlan'
 import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { PlanCell } from './PlanCell'
 import { isCookedSlot, slotRecipeId } from '../../utils/slotStates'
@@ -11,6 +11,8 @@ const DAY_COUNT = 7
 
 interface DesktopPlanGridProps {
   weekStart: string
+  /** The meals shown as columns: no Snacks when the household does not plan them. */
+  slotNames?: readonly DefaultSlotName[]
   slotsByDay: Record<number, SlotWithMeal[]>
   todayDateStr: string
   weekNumber: number
@@ -73,6 +75,7 @@ function dayDateStr(weekStart: string, dayIndex: number): string {
  */
 export function DesktopPlanGrid({
   weekStart,
+  slotNames = DEFAULT_SLOTS,
   slotsByDay,
   todayDateStr,
   weekNumber,
@@ -103,15 +106,15 @@ export function DesktopPlanGrid({
   onAddAlsoMaking,
 }: DesktopPlanGridProps) {
   return (
-    <div className="plan-grid">
+    <div className={slotNames.length === 3 ? 'plan-grid three-meals' : 'plan-grid'} data-testid="desktop-plan-grid">
       {/* Corner header */}
       <div className="ghead" style={{ borderRight: '2px solid var(--rule-c)' }}>
         <div className="dn">Week {weekNumber}</div>
         <div className="dd" style={{ fontSize: 14, fontStyle: 'italic' }}>{weekRange}</div>
       </div>
 
-      {/* The 4 meals across the top */}
-      {DEFAULT_SLOTS.map(slotName => (
+      {/* The meals across the top */}
+      {slotNames.map(slotName => (
         <div key={slotName} className="ghead">
           <div className="lab">{slotName}</div>
         </div>
@@ -126,6 +129,7 @@ export function DesktopPlanGrid({
           <DayRow
             key={di}
             dayIndex={di}
+            slotNames={slotNames}
             dayName={dayName}
             dateLabel={dayDateLabel(weekStart, di)}
             isToday={isToday}
@@ -163,6 +167,7 @@ export function DesktopPlanGrid({
 
 interface DayRowProps {
   dayIndex: number
+  slotNames: readonly DefaultSlotName[]
   dayName: string
   dateLabel: string
   isToday: boolean
@@ -204,6 +209,7 @@ interface DayRowProps {
 
 function DayRow({
   dayIndex,
+  slotNames,
   dayName,
   dateLabel,
   isToday,
@@ -261,7 +267,7 @@ function DayRow({
           </button>
         )}
       </div>
-      {DEFAULT_SLOTS.map(slotName => {
+      {slotNames.map(slotName => {
         const slot = slots.find(s => s.slot_name === slotName) ?? null
         return (
           <PlanCell

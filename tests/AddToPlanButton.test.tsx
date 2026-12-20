@@ -27,6 +27,11 @@ vi.mock('../src/hooks/useMealPlan', () => ({
   useAssignSlot: vi.fn(() => ({ mutateAsync: assignSlotMock, isPending: false })),
 }))
 
+let snackSlotNames = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
+vi.mock('../src/hooks/usePlanSnacks', () => ({
+  usePlanSnacks: vi.fn(() => ({ planSnacks: snackSlotNames.includes('Snacks'), slotNames: snackSlotNames })),
+}))
+
 vi.mock('../src/hooks/useMeals', () => ({
   useGetOrCreateMealForRecipe: vi.fn(() => ({ mutateAsync: mealForRecipeMock, isPending: false })),
 }))
@@ -44,6 +49,7 @@ async function openDialog() {
 describe('AddToPlanButton', () => {
   beforeEach(() => {
     plan = { id: 'plan-1' }
+    snackSlotNames = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
     mealForRecipeMock.mockClear()
     assignSlotMock.mockClear()
   })
@@ -64,6 +70,18 @@ describe('AddToPlanButton', () => {
     })
     expect(await screen.findByText(/Added to Wed lunch\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open the plan' })).toHaveAttribute('href', '/plan')
+  })
+
+  it('offers Snacks while the household plans them', async () => {
+    await openDialog()
+    expect(screen.getByRole('button', { name: 'Snacks' })).toBeInTheDocument()
+  })
+
+  it('offers no Snacks when snacks are off', async () => {
+    snackSlotNames = ['Breakfast', 'Lunch', 'Dinner']
+    await openDialog()
+    expect(screen.queryByRole('button', { name: 'Snacks' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Dinner' })).toBeInTheDocument()
   })
 
   it('does not replace a locked meal', async () => {

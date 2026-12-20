@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useAssignSlot, useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../../hooks/useMealPlan'
 import { useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { DEFAULT_SLOTS } from '../../utils/mealPlan'
+import { usePlanSnacks } from '../../hooks/usePlanSnacks'
 import { slotLabel } from '../../utils/slotStates'
 import { localToday } from '../../utils/localDate'
 
@@ -59,6 +60,8 @@ function AddToPlanDialog({ recipeId, recipeName, onClose }: { recipeId: string; 
   const { data: slots = [] } = useMealPlanSlots(plan?.id)
   const assignSlot = useAssignSlot()
   const mealForRecipe = useGetOrCreateMealForRecipe()
+  // No Snacks to add to while the household leaves snacks off the plan
+  const { slotNames } = usePlanSnacks()
   // Starts on the meal last opened on the Plan page, when there is one for this week
   const remembered = recallPlanSlot(weekStart)
   const [chosenDay, setChosenDay] = useState<number | null>(remembered?.dayIndex ?? null)
@@ -139,7 +142,7 @@ function AddToPlanDialog({ recipeId, recipeName, onClose }: { recipeId: string; 
             <div>
               <p className="text-xs text-text/60 font-sans mb-1">Meal</p>
               <div className="flex flex-wrap gap-1.5">
-                {DEFAULT_SLOTS.map(name => (
+                {slotNames.map(name => (
                   <button key={name} type="button" aria-pressed={name === slotName} onClick={() => setSlotName(name)} className={pickClass(name === slotName)}>
                     {name}
                   </button>

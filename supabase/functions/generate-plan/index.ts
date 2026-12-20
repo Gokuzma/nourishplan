@@ -4,6 +4,7 @@ import { isCurrentlyPregnant, isPregnancyUnsafe, pregnancyAllowedFor, pregnancyA
 import { fillEatSlots, readyMealServings, slotKey as fillSlotKey, stillUsable } from "../_shared/eatSlotFill.ts";
 import { isSnackItem, readyMealItemRow, readyMealSlotsFor } from "../_shared/houseFood.ts";
 import { dropLockedAssignments } from "../_shared/lockedSlots.ts";
+import { dropUnplannedMeals, slotNamesToPlan } from "../_shared/planSlots.ts";
 import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shared/shoppingList.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
@@ -553,7 +554,7 @@ serve(async (req) => {
         // one, and the extra servings to cook for the freezer on Batch meals
         adminClient
           .from("households")
-          .select("weekly_budget, batch_freezer_portions, meal_cutoff_hours")
+          .select("weekly_budget, batch_freezer_portions, meal_cutoff_hours, plan_snacks")
           .eq("id", householdId)
           .maybeSingle(),
         // The basics the household always has (salt, the spice jars): one
@@ -821,9 +822,11 @@ serve(async (req) => {
       const freezerPortionsAt = (dayIndex: number, slotName: string) =>
         scheduleStatus[`${dayIndex}_${slotName}`] === "batch" ? batchFreezerPortions : 0;
 
-      // Enumerate ALL possible slots (7 days x 4 default slots), not just existing DB rows.
+      // Enumerate ALL possible slots (7 days x the household's meals), not just existing DB rows.
       // Use CAPITALIZED names to match the frontend DEFAULT_SLOTS and existing DB rows.
-      const DEFAULT_SLOT_NAMES = ["Breakfast", "Lunch", "Dinner", "Snacks"];
+      // No Snacks when the household leaves snacks off the plan (households.plan_snacks).
+      const planSnacks = householdResult.data?.plan_snacks !== false;
+      const DEFAULT_SLOT_NAMES = slotNamesToPlan(planSnacks);
       // eaters = people eating this meal; cooks = adults free to cook then.
       // The model compares them with the whole household (rule 11).
       const householdCooks = roster.filter((member) => !member.isChild).length;
@@ -1770,6 +1773,8 @@ serve(async (req) => {
 
       // Locked slots are never the planner's to write, whatever the model returned.
       bestResult.slots = dropLockedAssignments(bestResult.slots, lockedSlots);
+      // Nor is a meal the household does not plan (Snacks, with snacks off).
+      bestResult.slots = dropUnplannedMeals(bestResult.slots, planSnacks);
 
       // A snack is a snack: a recipe filed under other meals is never put in
       // the Snacks slot, whatever the model returned. The slot is then free
@@ -2751,7 +2756,8 @@ serve(async (req) => {
 
       // Bulk write slot assignments — capitalize slot_name to match frontend DEFAULT_SLOTS
       const slotOrderMap: Record<string, number> = { "Breakfast": 0, "Lunch": 1, "Dinner": 2, "Snacks": 3 };
-      const upsertRows = bestResult.slots
+      // Written last, after every pass: still nothing for a meal the household does not plan
+      const upsertRows = dropUnplannedMeals(bestResult.slots, planSnacks)
         .filter((s) => s.recipe_id && mealIdByRecipeId[s.recipe_id])
         .map((s) => {
           // Capitalize to match existing DB rows (e.g., "breakfast" -> "Breakfast")
@@ -2780,7 +2786,7 @@ serve(async (req) => {
             leftover_of_slot: null,
           };
         });
-      for (const r of readyMealSlotRows) {
+      for (const r of dropUnplannedMeals(readyMealSlotRows, planSnacks)) {
         upsertRows.push({
           plan_id: planId,
           day_index: r.day_index,

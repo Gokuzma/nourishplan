@@ -1167,6 +1167,7 @@ export type Database = {
           id: string
           meal_cutoff_hours: Json | null
           name: string
+          plan_snacks: boolean
           week_start_day: number
           weekly_budget: number | null
         }
@@ -1179,6 +1180,7 @@ export type Database = {
           id?: string
           meal_cutoff_hours?: Json | null
           name: string
+          plan_snacks?: boolean
           week_start_day?: number
           weekly_budget?: number | null
         }
@@ -1190,6 +1192,7 @@ export type Database = {
           id?: string
           meal_cutoff_hours?: Json | null
           name?: string
+          plan_snacks?: boolean
           week_start_day?: number
           weekly_budget?: number | null
         }
