@@ -352,6 +352,35 @@ export function useDiscardInventoryItems() {
   })
 }
 
+/**
+ * Part of one stock item becomes an item of its own (the opened jar of two, put in the
+ * fridge): a copy with `part`'s changes is added, and the item itself takes `rest`.
+ */
+export function useSplitInventoryItem() {
+  const queryClient = useQueryClient()
+  const { data: membership } = useHousehold()
+
+  return useMutation({
+    mutationFn: async ({ item, part, rest }: { item: InventoryItem; part: Partial<InventoryItem>; rest: Partial<InventoryItem> }) => {
+      const { id, created_at, updated_at, ...copy } = item as InventoryItem & { created_at?: string; updated_at?: string }
+      void created_at
+      void updated_at
+      const { data, error } = await supabase
+        .from('inventory_items')
+        .insert({ ...copy, ...part } as never)
+        .select('id')
+        .single()
+      if (error) throw error
+      const { error: restError } = await supabase.from('inventory_items').update(rest as never).eq('id', id)
+      if (restError) throw restError
+      return data as { id: string }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['inventory', membership?.household_id] })
+    },
+  })
+}
+
 export function useRemoveInventoryItem() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()

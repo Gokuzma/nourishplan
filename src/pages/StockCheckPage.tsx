@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDoneMarks } from '../hooks/useDoneMarks'
 import type { InventoryItem, StorageLocation } from '../types/database'
-import { useInventoryItems, useRemoveInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
+import { useInventoryItems, useRemoveInventoryItem, useSplitInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
 import { PARTS, startingCount, countedAmount, shareOf, partFromWeight, parseFraction, stockCheckKey } from '../utils/stockCheck'
@@ -15,6 +15,10 @@ const PLACES: { value: StorageLocation; label: string }[] = [
 ]
 
 type Checked = 'kept' | 'changed' | 'gone'
+/** All of it, or only the opened one of several */
+type MoveWhich = 'all' | 'opened'
+interface Moved { item: InventoryItem; to: StorageLocation; which: MoveWhich }
+const placeLabel = (where: StorageLocation) => PLACES.find(p => p.value === where)?.label ?? where
 
 // What the stock says now: "0.9 × 370 ml (about 333 ml)", "2 units", "450 g"
 function recorded(item: InventoryItem): string {
@@ -44,6 +48,10 @@ export function StockCheckPage() {
   const [checked, setChecked] = useState<Record<string, Checked>>({})
   // Taken out during this check, so each can be put back
   const [gone, setGone] = useState<InventoryItem[]>([])
+  // Moved to another place during this check; a row that had its opened one split off starts again
+  const [moved, setMoved] = useState<Moved[]>([])
+  const [redrawn, setRedrawn] = useState<Record<string, number>>({})
+  const split = useSplitInventoryItem()
   const [adding, setAdding] = useState(false)
 
   const shown = [...items].sort((a, b) => a.food_name.localeCompare(b.food_name))
@@ -65,6 +73,41 @@ export function StockCheckPage() {
         },
       },
       { onSuccess: () => setChecked(current => ({ ...current, [item.id]: 'changed' })) },
+    )
+  }
+
+  // Somewhere else now: all of it (with the amount as counted), or only the opened one,
+  // which becomes an item of its own there while the full ones stay here
+  function move(item: InventoryItem, to: StorageLocation, which: MoveWhich, count: { quantity: number; whole: number; openedPart: number }) {
+    if (which === 'opened') {
+      split.mutate(
+        { item, part: { storage_location: to, quantity_remaining: count.openedPart, is_opened: true }, rest: { quantity_remaining: count.whole, is_opened: false } },
+        {
+          onSuccess: added => {
+            setMoved(current => [...current, { item, to, which }])
+            setChecked(current => ({ ...current, [item.id]: 'changed', [added.id]: 'changed' }))
+            setRedrawn(current => ({ ...current, [item.id]: (current[item.id] ?? 0) + 1 }))
+          },
+        },
+      )
+      return
+    }
+    const counted = Number.isFinite(count.quantity) && count.quantity > 0 ? { quantity_remaining: count.quantity } : {}
+    update.mutate(
+      { id: item.id, updates: { storage_location: to, ...counted } },
+      {
+        onSuccess: () => {
+          setMoved(current => [...current.filter(m => m.item.id !== item.id), { item, to, which }])
+          setChecked(current => ({ ...current, [item.id]: 'changed' }))
+        },
+      },
+    )
+  }
+
+  function moveBack(entry: Moved) {
+    update.mutate(
+      { id: entry.item.id, updates: { storage_location: entry.item.storage_location } },
+      { onSuccess: () => setMoved(current => current.filter(m => m !== entry)) },
     )
   }
 
@@ -129,16 +172,37 @@ export function StockCheckPage() {
       <ul className="mt-2">
         {shown.map(item => (
           <CheckRow
-            key={item.id}
+            key={`${item.id}:${redrawn[item.id] ?? 0}`}
             item={item}
+            place={place}
             state={checked[item.id]}
-            busy={update.isPending || remove.isPending}
+            busy={update.isPending || remove.isPending || split.isPending}
             onKept={() => setChecked(current => ({ ...current, [item.id]: 'kept' }))}
             onSave={(quantity, opened, packageSize) => save(item, quantity, opened, packageSize)}
             onGone={() => markGone(item)}
+            onMove={(to, which, count) => move(item, to, which, count)}
           />
         ))}
       </ul>
+
+      {moved.length > 0 && (
+        <div className="mt-6" data-testid="stock-check-moved">
+          <div className="eyebrow">Moved somewhere else</div>
+          <ul>
+            {moved.map(entry => (
+              <li key={`${entry.item.id}:${entry.to}:${entry.which}`} className="flex items-center gap-2" style={{ padding: '6px 0', borderBottom: '1px solid var(--rule-soft)', fontSize: 14 }}>
+                <span className="flex-1 min-w-0">
+                  {entry.item.food_name}
+                  <span style={{ color: 'var(--ink-soft)' }}>{entry.which === 'opened' ? ' (the opened one)' : ''} → {placeLabel(entry.to)}</span>
+                </span>
+                {entry.which === 'all' && (
+                  <button type="button" className="btn btn-sm" disabled={update.isPending} onClick={() => moveBack(entry)}>Put back</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {gone.length > 0 && (
         <div className="mt-6" data-testid="stock-check-gone">
@@ -182,14 +246,17 @@ function countedLabel(whole: number, opened: string | null): string {
 
 interface CheckRowProps {
   item: InventoryItem
+  /** The place being checked: the others are where it can move to */
+  place: StorageLocation
   state: Checked | undefined
   busy: boolean
   onKept: () => void
   onSave: (quantity: number, opened: boolean, packageSize?: number) => void
   onGone: () => void
+  onMove: (to: StorageLocation, which: MoveWhich, count: { quantity: number; whole: number; openedPart: number }) => void
 }
 
-function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) {
+function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove }: CheckRowProps) {
   const counted = item.unit === 'units'
   const start = startingCount(item.quantity_remaining)
   const [whole, setWhole] = useState(start.whole)
@@ -210,6 +277,8 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
   const openedPart = weighedPart ?? typedPart ?? part
   const quantity = counted ? countedAmount(whole, openedPart) : Number(amount)
   const changed = Number.isFinite(quantity) && quantity >= 0 && Math.abs(quantity - Number(item.quantity_remaining)) > 1e-9
+  // Full ones and an opened one: the opened one can go somewhere else on its own
+  const splitOpened = counted && whole >= 1 && openedPart > 0 && Number.isFinite(quantity)
   // Looked at, and not changed again since: an edit after a save shows as not saved yet
   const settled = state != null && !changed
 
@@ -340,6 +409,26 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
           <button type="button" className="btn btn-sm" disabled={busy} onClick={onGone} data-testid="stock-check-gone-button" style={{ color: 'var(--tomato)' }}>
             Gone
           </button>
+          <select
+            value=""
+            disabled={busy}
+            onChange={e => {
+              const [which, to] = e.target.value.split(':') as [MoveWhich, StorageLocation]
+              if (to) onMove(to, which, { quantity, whole, openedPart: counted ? openedPart : 0 })
+            }}
+            aria-label={`Move ${item.food_name} somewhere else`}
+            className="btn btn-sm"
+            style={{ marginLeft: 'auto' }}
+            data-testid="stock-check-move"
+          >
+            <option value="">Move to…</option>
+            {PLACES.filter(p => p.value !== place).map(p => (
+              <option key={`all:${p.value}`} value={`all:${p.value}`}>{splitOpened ? `All of it to ${p.label}` : p.label}</option>
+            ))}
+            {splitOpened && PLACES.filter(p => p.value !== place).map(p => (
+              <option key={`opened:${p.value}`} value={`opened:${p.value}`}>The opened one to {p.label}</option>
+            ))}
+          </select>
         </div>
       )}
     </li>
