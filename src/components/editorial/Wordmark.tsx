@@ -10,6 +10,7 @@ const MARK_HEIGHT_EM = 0.84
 
 /**
  * The app's name: "Nourishplan" in the italic serif, its N the logo's N with the leaf.
+ * Instrument Serif has one weight: no bold, or the browser thickens the letters and not the N.
  * The name is the dark sage (the light sage in dark mode).
  * The N's picture is only a shape: it is painted in the same colour as the letters,
  * so it follows the theme. Screen readers and tests get "NourishPlan" as one word.
@@ -20,7 +21,7 @@ export function Wordmark({ size }: WordmarkProps) {
       <span className="sr-only">NourishPlan</span>
       <span
         aria-hidden="true"
-        className="serif-italic font-semibold leading-[0.9] tracking-[-0.03em] text-[var(--tomato-deep)] whitespace-nowrap"
+        className="serif-italic font-normal leading-[0.9] tracking-[-0.03em] text-[var(--tomato-deep)] whitespace-nowrap"
         style={size ? { fontSize: size } : undefined}
       >
         <span
