@@ -39,7 +39,8 @@ interface Suggestion {
 }
 
 const MAX_INGREDIENTS = 60;
-const MAX_INVENTORY = 200;
+// Every food in the house: a lower cap dropped the ones with no expiry date (spices, tins, dry goods), sent last
+const MAX_INVENTORY = 600;
 const MAX_AVOID = 60;
 
 // Text typed by the household goes to the model as data: one line, no control
@@ -125,7 +126,7 @@ serve(async (req) => {
             recipe: clean(body.recipeName, 120),
             servings: Number(body.servings) || 1,
             ingredients,
-            inventory: (body.inventory ?? []).slice(0, MAX_INVENTORY).map((name) => clean(name, 60)).filter(Boolean),
+            inventory: (body.inventory ?? []).slice(0, MAX_INVENTORY).map((name) => clean(name, 80)).filter(Boolean),
             avoid: (body.avoid ?? []).slice(0, MAX_AVOID).map((name) => clean(name, 60)).filter(Boolean),
             ...(mode === "feedback" ? { feedback: (body.feedback ?? []).slice(0, 10).map((text) => clean(text, 600)).filter(Boolean) } : {}),
           }),

@@ -41,7 +41,9 @@ interface Change {
 
 const MAX_INGREDIENTS = 60;
 const MAX_MESSAGES = 20;
-const MAX_INVENTORY = 200;
+// Every food in the house: a house holds some 300 names, and a lower cap dropped the ones with no
+// expiry date (the spice rack, tins, dry goods), which are sent last
+const MAX_INVENTORY = 600;
 const MAX_STEPS = 30;
 const MAX_PLAN = 14;
 
@@ -160,7 +162,7 @@ serve(async (req) => {
     if (turns.length === 0 || turns[turns.length - 1].role !== "user") {
       return reply({ success: false, error: "The last message must be the household's" });
     }
-    const inventory = (body.inventory ?? []).slice(0, MAX_INVENTORY).map((name) => clean(name, 60)).filter(Boolean);
+    const inventory = (body.inventory ?? []).slice(0, MAX_INVENTORY).map((name) => clean(name, 80)).filter(Boolean);
     const steps = (Array.isArray(body.steps) ? body.steps : []).slice(0, MAX_STEPS).map((step) => clean(step, 500));
     // Absent when the app had not read the plan yet: then it is not known, which is not the same as not planned
     const plan = !Array.isArray(body.plan) ? undefined : body.plan.slice(0, MAX_PLAN).map((entry) => ({

@@ -38,7 +38,8 @@ interface InventoryRow {
 const DAILY_LIMIT = 40;
 const HISTORY_ROWS = 12;
 const MAX_DRAFTS = 4;
-const MAX_INVENTORY = 120;
+// Every ingredient in the house: a lower cap dropped the ones with no expiry date (spices, tins, dry goods), sorted last
+const MAX_INVENTORY = 600;
 const MAX_SAVED_NAMES = 150;
 const UNAVAILABLE = "The recipe helper could not answer just now. Try again in a moment.";
 
