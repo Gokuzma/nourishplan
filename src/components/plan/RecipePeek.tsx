@@ -118,6 +118,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   // How much of it; blank keeps the recipe's weight
   const [amountText, setAmountText] = useState('')
   const [amountUnit, setAmountUnit] = useState<SwapUnit>('each')
+  // The recipe's own amount, put in the box with one tap: it stays a weight whatever food is then picked
+  const [sameAmount, setSameAmount] = useState(false)
   // Something added this week whose amount is being changed, in the add form
   const [editingAdditionId, setEditingAdditionId] = useState<string | null>(null)
   // The ingredient being made from scratch this week: which homemade recipe, and how many batches for the cook
@@ -223,7 +225,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     ? [...countOption, ...servingOption, ...packageOption, measure]
     : [...servingOption, measure, ...countOption, ...packageOption]
   // The unit in force: the one picked, or the first offered when the pick is not on offer for this food
-  const unitInForce = unitOptions.some(option => option.value === amountUnit) ? amountUnit : unitOptions[0].value
+  const unitInForce = sameAmount ? measure.value : unitOptions.some(option => option.value === amountUnit) ? amountUnit : unitOptions[0].value
   // Grams (or ml) in one of a unit, for this food
   const gramsPerUnit = (unit: SwapUnit): number | null =>
     unit === 'each' ? pieceWeight : unit === 'serving' ? servingWeight : unit === 'package' ? packageWeight : 1
@@ -265,6 +267,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     setAdding(false)
     typeWith(held?.food_name ?? ingredientName)
     setAmountText('')
+    setSameAmount(false)
     // An amount changed before keeps the package it named
     const earlier = swapFor(recipeSwaps, recipeId, ingredientName)
     if (earlier?.with_item_id) setPickedItemId(earlier.with_item_id)
@@ -442,6 +445,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     .map(item => item.brand as string))]
   function useItAll() {
     if (inHouseGrams == null) return
+    setSameAmount(false)
     setAmountUnit(measure.value)
     setAmountText(String(Math.round(inHouseGrams)))
   }
@@ -515,6 +519,12 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     // What was typed is for the whole cook: kept as the amount for one making of the recipe
     const perRecipe = value / scale
     return { value: perRecipe, unit: unitInForce, grams: weightOfOne != null ? perRecipe * weightOfOne : null, atScale: scale }
+  }
+
+  /** Puts the weight the recipe uses of the ingredient, for the whole cook, in the amount box. */
+  function fillSameAmount(grams: number) {
+    setSameAmount(true)
+    setAmountText(String(Math.round(grams * 10) / 10))
   }
 
   function add() {
@@ -843,6 +853,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                 // Eggs and other things counted whole come out as whole numbers
                 const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale, asCooked ? breadSlices : null))
                 const name = ing.ingredient_name ?? 'Ingredient'
+                // What the whole cook uses of it by weight: an amount typed for a change is for the whole cook
+                const cookGrams = scaledIngredient(ing, scale, breadSlices).quantity_grams
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
                 const amountChanged = !!swap && swap.action === 'swap' && !swap.with_recipe_id && !!swap.with_name && sameFood(swap.with_name, name)
                 const skippedRule = swap ? undefined : ruleFor(swapRules.filter(rule => ruleSkips.some(skip => skip.recipe_id === recipeId && skip.rule_id === rule.id)), ing.ingredient_name)
@@ -920,7 +932,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                               change amount
                             </button>
                             {' · '}
-                            <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setAmountOnly(false); setScratchId(null); setAdding(false); setWithText(''); setAmountText('') }} aria-label={`Change ${name} for this week`}>
+                            <button type="button" style={linkStyle} onClick={() => { setChangingId(ing.id); setAmountOnly(false); setScratchId(null); setAdding(false); setWithText(''); setAmountText(''); setSameAmount(false) }} aria-label={`Change ${name} for this week`}>
                               use something else
                             </button>
                             {' · '}
@@ -995,19 +1007,24 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           min={0}
                           step="any"
                           value={amountText}
-                          onChange={event => setAmountText(event.target.value)}
+                          onChange={event => { setAmountText(event.target.value); setSameAmount(false) }}
                           placeholder={scale === 1 ? 'How much' : 'How much in all'}
                           aria-label={amountOnly ? `How much ${name}` : `How much to use instead of ${name}`}
                           className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
                         <select
                           value={unitInForce}
-                          onChange={event => setAmountUnit(event.target.value as SwapUnit)}
+                          onChange={event => { setAmountUnit(event.target.value as SwapUnit); setSameAmount(false) }}
                           aria-label="Unit of the amount"
                           className="bg-transparent border border-accent/30 rounded-[--radius-btn] px-1 py-1 text-sm"
                         >
                           {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
+                        {!amountOnly && cookGrams > 0 && (
+                          <button type="button" className="text-xs" style={linkStyle} onClick={() => fillSameAmount(cookGrams)} aria-label={`Use the same amount as the ${name}`} data-testid="peek-same-amount">
+                            same amount ({sizeText(cookGrams)})
+                          </button>
+                        )}
                         {amountLine}
                         <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === '' || (amountOnly && amountText.trim() === '')} onClick={() => save(ing.ingredient_name!, withText)}>{amountOnly ? 'Save amount' : 'Use this'}</button>
                         {!amountOnly && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>}
@@ -1038,6 +1055,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                         setAdding(true)
                         setChangingId(null)
                         setEditingAdditionId(addition.id)
+                        setSameAmount(false)
                         setWithText(addition.ingredient_name)
                         setAmountUnit(addition.with_unit ?? 'g')
                         setAmountText(addition.with_amount != null ? String(Math.round(cookAmount(addition)! * 100) / 100) : '')
@@ -1097,7 +1115,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                 type="button"
                 className="text-xs text-text/60 mt-2"
                 style={linkStyle}
-                onClick={() => { setAdding(true); setChangingId(null); setEditingAdditionId(null); setWithText(''); setAmountText('') }}
+                onClick={() => { setAdding(true); setChangingId(null); setEditingAdditionId(null); setWithText(''); setAmountText(''); setSameAmount(false) }}
               >
                 + add an ingredient for this week
               </button>

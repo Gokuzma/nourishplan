@@ -68,6 +68,34 @@ describe('recipe card: change only how much of an ingredient', () => {
     expect(screen.getByRole('button', { name: 'Change how much Shredded Cheese this week' })).toBeInTheDocument()
   })
 
+  it('fills in the amount the recipe uses with one tap, and keeps it a weight when a food is then picked', async () => {
+    inventory = [cheese, { id: 'moz', food_name: 'Mozzarella', quantity_remaining: 1, unit: 'units', unit_size: 340, serving_grams: 30, removed_at: null, is_leftover: false }]
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Change Shredded Cheese for this week' }))
+    expect(screen.getByTestId('peek-same-amount')).toHaveTextContent('same amount (100 g)')
+    fireEvent.click(screen.getByTestId('peek-same-amount'))
+    expect(screen.getByLabelText('How much to use instead of Shredded Cheese')).toHaveValue(100)
+    // Picking a food goes back to its own units: the amount filled in stays 100 g, not 100 packages
+    fireEvent.change(screen.getByLabelText('Use instead of Shredded Cheese'), { target: { value: 'Mozzarella' } })
+    expect(screen.getByLabelText('Unit of the amount')).toHaveValue('g')
+    fireEvent.click(screen.getByRole('button', { name: 'Use this' }))
+    expect(setSwap).toHaveBeenCalledWith(
+      expect.objectContaining({ ingredientName: 'Shredded Cheese', withName: 'Mozzarella', amount: expect.objectContaining({ value: 100, unit: 'g', grams: 100 }) }),
+      expect.anything(),
+    )
+  })
+
+  it('goes back to the unit picked once the amount is typed over', async () => {
+    inventory = [cheese, { id: 'moz', food_name: 'Mozzarella', quantity_remaining: 1, unit: 'units', unit_size: 340, serving_grams: 30, removed_at: null, is_leftover: false }]
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Change Shredded Cheese for this week' }))
+    fireEvent.change(screen.getByLabelText('Use instead of Shredded Cheese'), { target: { value: 'Mozzarella' } })
+    fireEvent.click(screen.getByTestId('peek-same-amount'))
+    expect(screen.getByLabelText('Unit of the amount')).toHaveValue('g')
+    fireEvent.change(screen.getByLabelText('How much to use instead of Shredded Cheese'), { target: { value: '2' } })
+    expect(screen.getByLabelText('Unit of the amount')).not.toHaveValue('g')
+  })
+
   it('leaves an ingredient out with one tap', async () => {
     await renderPeek()
     fireEvent.click(screen.getByRole('button', { name: 'Leave Shredded Cheese out this week' }))
