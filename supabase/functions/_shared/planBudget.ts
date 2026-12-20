@@ -1,4 +1,4 @@
-import { basicCovering, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
+import { basicCovering, bouillonKind, BROTH_PER_BOUILLON_GRAM, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
 import { closeSwapLabel, closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
 
 // What meals cost to buy: the price of the ingredients the household still
@@ -114,9 +114,7 @@ export function gramsEachByName(prices: { food_name: string; grams_per_unit?: nu
 // cannot be weighed and the basics the household always has.
 // The broth a bouillon makes ("Vegetable Bouillon (cubes)" makes vegetable broth), as a stockName
 function brothFrom(foodName: string): string | null {
-  const name = foodName.toLowerCase();
-  if (!/\bbouillon\b|\boxo\b/.test(name)) return null;
-  const kind = /vegetable|veggie/.test(name) ? "vegetable" : /beef/.test(name) ? "beef" : /chicken/.test(name) ? "chicken" : null;
+  const kind = bouillonKind(foodName);
   return kind ? stockName(`${kind} broth`) : null;
 }
 
@@ -140,7 +138,7 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
     // Bouillon makes broth: a cube or sachet makes about 45 times its weight
     const broth = brothFrom(item.food_name);
     if (broth) {
-      byName.set(broth, (byName.get(broth) ?? 0) + grams * 45);
+      byName.set(broth, (byName.get(broth) ?? 0) + grams * BROTH_PER_BOUILLON_GRAM);
       if (!names.has(broth)) names.set(broth, item.food_name.trim());
     }
   }

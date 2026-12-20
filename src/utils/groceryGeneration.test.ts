@@ -379,6 +379,59 @@ describe('subtractInventory', () => {
     expect(alreadyHave[0].covered_grams).toBe(750)
   })
 
+  it.each(['Rolled oats', 'old-fashioned oats', 'Large flake oats'])('takes "%s" from the bag of large flake oats', asked => {
+    const oats = makeInventoryItem({ food_id: null, food_name: 'Large Flake 100% Whole Grain Oats Club Size', quantity_remaining: 2090, unit: 'g' })
+    const { needToBuy } = subtractInventory([{ food_id: null, food_name: asked, total_grams: 200 }], [oats])
+    expect(needToBuy).toHaveLength(0)
+  })
+
+  it.each([
+    ['Rolled oats', 'Instant Oatmeal, Regular'],
+    ['Rolled oats', 'Quick Oats'],
+    ['Rolled oats', 'Oat Milk'],
+    ['Steel cut oats', 'Large Flake 100% Whole Grain Oats Club Size'],
+  ])('does not count "%s" as the house\'s %s', (asked, inHouse) => {
+    const { needToBuy } = subtractInventory([need(asked)], [have(inHouse)])
+    expect(needToBuy).toHaveLength(1)
+  })
+
+  describe('bouillon as broth', () => {
+    const sachets = () => makeInventoryItem({ food_id: null, food_name: 'Beef Bouillon, 25% Less Salt (OXO sachets)', quantity_remaining: 27, unit: 'g' })
+    const cubes = () => makeInventoryItem({ food_id: null, food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 44, unit: 'g' })
+
+    it('makes the broth a recipe asks for from bouillon of that kind, 45 times its weight', () => {
+      const { needToBuy, alreadyHave } = subtractInventory([{ food_id: null, food_name: 'beef broth', total_grams: 900 }], [sachets(), cubes()])
+      expect(needToBuy).toHaveLength(0)
+      expect(alreadyHave[0].covered_grams).toBe(900)
+    })
+
+    it('takes four cubes as enough for two litres, and leaves none for the next recipe', () => {
+      const asked = [
+        { food_id: null, food_name: 'Seasoned Vegetable Broth', total_grams: 2000 },
+        { food_id: null, food_name: 'vegetable stock', total_grams: 500 },
+      ]
+      const { needToBuy } = subtractInventory(asked, [cubes()])
+      expect(needToBuy.map(item => item.food_name)).toEqual(['vegetable stock'])
+    })
+
+    it('uses the broth in the house first, and bouillon for the rest', () => {
+      const carton = makeInventoryItem({ food_id: null, food_name: 'Beef Broth', quantity_remaining: 400, unit: 'g' })
+      const beef = sachets()
+      const asked = [
+        { food_id: null, food_name: 'beef broth', total_grams: 850 },
+        { food_id: null, food_name: 'Beef stock', total_grams: 1000 },
+      ]
+      const { needToBuy } = subtractInventory(asked, [carton, beef])
+      // 400 g from the carton and 450 g from 10 g of sachets; the 17 g left make 765 g of the next litre
+      expect(needToBuy).toEqual([expect.objectContaining({ food_name: 'Beef stock', quantity_grams: 235 })])
+    })
+
+    it('does not make chicken broth from beef bouillon, or bouillon from bouillon', () => {
+      const { needToBuy } = subtractInventory([need('chicken broth'), need('beef stock cubes')], [sachets()])
+      expect(needToBuy).toHaveLength(2)
+    })
+  })
+
   it.each(['Black Pepper, ground', 'Spices, pepper, black', 'black pepper'])('takes "%s" from the spice rack\'s Ground Black Pepper', asked => {
     const { needToBuy } = subtractInventory([need(asked)], [], undefined, [{ name: 'Ground Black Pepper', on_hand: true }])
     expect(needToBuy).toHaveLength(0)

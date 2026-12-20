@@ -15,8 +15,39 @@ const NAME_NOISE = new Set([
   'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw', 'granulated', 'high', 'heat',
 ])
 
+// Large flake and old-fashioned oats are rolled oats, whatever else the pack
+// says ("Large Flake 100% Whole Grain Oats Club Size"). Quick, instant and
+// steel-cut oats are their own foods, and so is anything made with oats.
+const ROLLED_OATS = /\b(large[- ]flake|old[- ]fashioned|rolled)\b.*\boats\b/i
+const NOT_PLAIN_OATS = /\b(quick|instant|minute|steel|bars?|milk|flour|bran|granola|cookies?|bread|muffins?)\b/i
+
 // A food-database heading before the food itself: "Spices, pepper, black" is black pepper
-const lessHeading = (name: string) => name.replace(/^\s*spices?\s*,\s*/i, '')
+const lessHeading = (name: string) => {
+  const food = name.replace(/^\s*spices?\s*,\s*/i, '')
+  return ROLLED_OATS.test(food) && !NOT_PLAIN_OATS.test(food) ? 'rolled oats' : food
+}
+
+/** The broths a household makes from bouillon, and keeps as bouillon. */
+export type BrothKind = 'vegetable' | 'beef' | 'chicken'
+
+/** Grams of broth a gram of bouillon makes: a cube or sachet makes about 45 times its weight. */
+export const BROTH_PER_BOUILLON_GRAM = 45
+
+const brothKindIn = (name: string): BrothKind | null =>
+  /vegetable|veggie/.test(name) ? 'vegetable' : /beef/.test(name) ? 'beef' : /chicken/.test(name) ? 'chicken' : null
+
+/** The broth a bouillon makes ("Vegetable Bouillon (cubes)" makes vegetable broth); null for any other food. */
+export function bouillonKind(foodName: string): BrothKind | null {
+  const name = foodName.toLowerCase()
+  return /\bbouillon\b|\boxo\b/.test(name) ? brothKindIn(name) : null
+}
+
+/** The broth an ingredient asks for ("beef broth", "chicken stock"); null for bouillon itself and for any other food. */
+export function brothKind(ingredientName: string): BrothKind | null {
+  const name = ingredientName.toLowerCase()
+  if (!/\b(broth|stock)\b/.test(name) || /\b(bouillon|oxo|cubes?|powder|concentrate)\b/.test(name)) return null
+  return brothKindIn(name)
+}
 
 // One of a food: "bay leaves" is a bay leaf, "berries" a berry, "tomatoes" a
 // tomato, "carrots" a carrot ("ss" stays: "swiss" is not plural)
