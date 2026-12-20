@@ -648,7 +648,8 @@ export function formatDisplayQuantity(
   isLiquid = false
 ): { display_quantity: number; display_unit: string } {
   if (quantity_grams >= 1000) {
-    const converted = Math.round((quantity_grams / 1000) * 10) / 10
+    // Rounded up, as grams are: 1,245 g to buy is 1.3 kg, never 1.2
+    const converted = Math.ceil(quantity_grams / 100 - 1e-6) / 10
     return {
       display_quantity: converted,
       display_unit: isLiquid ? 'L' : 'kg',
@@ -737,6 +738,11 @@ export function wholePacksCost(grams: number, price: Pick<FoodPrice, 'cost_per_1
   return packs * packPrice
 }
 
+/** A name without what only describes the pack: its milk fat ("2% M.F.") and "Club Size". */
+function lessPackWords(name: string): string {
+  return name.replace(/\d+(\.\d+)?\s*%\s*m\.?\s*f\.?/gi, ' ').replace(/\bclub\s+size\b/gi, ' ').replace(/\s+/g, ' ').trim()
+}
+
 export function computeItemCost(
   quantity_grams: number,
   food_id: string | null,
@@ -748,6 +754,12 @@ export function computeItemCost(
   if (!price && food_name) {
     const nameLower = food_name.toLowerCase()
     price = foodPrices.find(p => p.food_name.toLowerCase() === nameLower)
+  }
+  // The same product in the store's other wording: "President’s Choice Plain Greek
+  // Yogurt 2% M.F" is the saved "PRESIDENT'S CHOICE 2% M.F. Plain Greek Yogurt Club Size"
+  if (!price && food_name) {
+    const asked = lessPackWords(food_name)
+    price = foodPrices.find(p => p.pack_price != null && (stockName(lessPackWords(p.food_name)) === stockName(asked) || isSameProduct(asked, lessPackWords(p.food_name))))
   }
   if (price) return wholePacksCost(quantity_grams, price)
 

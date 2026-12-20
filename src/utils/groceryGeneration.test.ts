@@ -341,6 +341,18 @@ describe('recipes added to go with a meal on the grocery list', () => {
 
 // ─── subtractInventory ───────────────────────────────────────────────────────
 
+describe('computeItemCost: the same product in another wording', () => {
+  const tub = { food_id: null, food_name: "PRESIDENT'S CHOICE 2% M.F. Plain Greek Yogurt Club Size", pack_price: 7.49, pack_size: '1 kg', cost_per_100g: 0.749 } as unknown as FoodPrice
+
+  it('finds the saved tub for the list name and buys whole tubs', () => {
+    expect(computeItemCost(1245, null, [tub], 'President’s Choice Plain Greek Yogurt 2% M.F', [])).toBeCloseTo(14.98)
+  })
+
+  it('does not take a yogurt price for another food', () => {
+    expect(computeItemCost(100, null, [tub], 'Lemon', [])).toBeNull()
+  })
+})
+
 describe('subtractInventory', () => {
   // Recipes brought in from a food diary word their foods kind-last; the house words them kind-first
   const need = (food_name: string) => ({ food_id: null, food_name, total_grams: 20 })
@@ -651,9 +663,9 @@ describe('formatDisplayQuantity', () => {
     expect(result.display_unit).toBe('ml')
   })
 
-  it('rounds to 1 decimal place when converting', () => {
+  it('rounds up to 1 decimal place when converting, as grams are rounded up', () => {
     const result = formatDisplayQuantity(1234, false)
-    expect(result.display_quantity).toBe(1.2)
+    expect(result.display_quantity).toBe(1.3)
     expect(result.display_unit).toBe('kg')
   })
 })
