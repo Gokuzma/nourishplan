@@ -1066,3 +1066,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-175 The grocery list split a food it was short of into "have" and "buy" lines (2026-12-20)
 **What happened:** With 200 g of a 2 kg bag of frozen berries in the freezer and 234 g needed, the list showed "Already have 200 g" and "Buy 34 g" as two lines. Nobody buys 34 g of berries, and a food is one thing to buy; the same happened to yogurt (29 g had, 1.2 kg to buy) and beets.
 **Rule:** `subtractInventory` gives a food that is partly in the house ONE line to buy, for what is short, carrying `covered_grams` and `total_needed_grams`; the generator writes `inHouseNote()` ("200 g in the house of 234 g") on it. Only a food fully in the house goes to "Already have".
+
+## L-176 Changing a list line's amount kept the old cost, and could rewrite the saved price (2026-12-20)
+**What happened:** Stacy changed the berry line from 34 g to the 2 kg bag she has to buy; the cost stayed $0.15, the price of 34 g, because the form's cost field still held it. On a hand-added line (lemons, 1 → 2) the same Save would also have stored "2 for $1" as the lemons' saved price.
+**Rule:** In `GroceryItemEdit`, a change of the amount alone (cost, name and unit untouched) scales the line's cost with the amount and saves no price. Only a cost the person types is a new price.

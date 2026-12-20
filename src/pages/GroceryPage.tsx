@@ -1618,6 +1618,12 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
   const [unit, setUnit] = useState<string>(item.unit ?? '')
   const [category, setCategory] = useState<string>(item.category)
   const [cost, setCost] = useState<string>(item.estimated_cost != null ? String(item.estimated_cost) : '')
+  // Only how many changed (2 lemons, not 1): the cost goes up with the count, and
+  // the saved price of one stays as it is, so nothing about the product is rewritten
+  const startCost = item.estimated_cost != null ? String(item.estimated_cost) : ''
+  const newAmount = quantity.trim() === '' ? null : Number(quantity)
+  const amountOnly = item.quantity != null && item.quantity > 0 && newAmount != null && newAmount > 0 &&
+    newAmount !== item.quantity && cost === startCost && name.trim() === item.food_name && unit === (item.unit ?? '')
 
   // What this item still needs before its price can be remembered
   const stillMissing = missingForSavedFood({
@@ -1635,6 +1641,11 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
     const food_name = name.trim() || item.food_name
     const amount = quantity.trim() === '' ? null : Number(quantity)
     const amountUnit = unit.trim() === '' ? null : unit.trim()
+    if (amountOnly) {
+      const scaledCost = item.estimated_cost != null ? Math.round(item.estimated_cost * amount! / item.quantity! * 100) / 100 : null
+      onSave({ food_name, quantity: amount, unit: amountUnit, category, estimated_cost: scaledCost }, store.trim(), null, { gramsEach: each.gramsEach, eachUnit: each.eachUnit, isSale, dontSave, plainName, brand })
+      return
+    }
     onSave({
       food_name,
       quantity: amount,
@@ -1791,7 +1802,9 @@ function GroceryItemEdit({ item, onSave, onDelete, onCancel, estimateCost, known
         )}
         {item.is_manual && (
           <p style={{ fontSize: 12, fontWeight: 600, color: dontSave || isSale || stillMissing.length === 0 ? 'var(--ink)' : 'var(--tomato)' }} data-testid="saved-food-status" role="status">
-            {dontSave
+            {amountOnly
+              ? 'Only the amount changes: the cost follows it, and your saved price is left as it is.'
+              : dontSave
               ? 'One-off: it counts on this list and is not saved to your foods.'
               : isSale
               ? 'Sale price: it counts on this list, and your saved regular price is left as it is.'
