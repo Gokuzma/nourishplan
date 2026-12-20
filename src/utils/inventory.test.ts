@@ -114,6 +114,21 @@ describe('convertToGrams', () => {
 // ─── computeFifoDeductions ──────────────────────────────────────────────────
 
 describe('computeFifoDeductions', () => {
+  it('takes the cubes a broth is made from out of stock when there is no broth in the house', () => {
+    const cubes = makeItem({ id: 'cubes', food_id: null, food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 4, unit: 'units', unit_size: 11 })
+    const { deductions, missing } = computeFifoDeductions([cubes], [{ food_id: null, food_name: 'Seasoned Vegetable Broth', quantity_grams: 1000 }])
+    // Two cups a cube: a litre of broth takes two of the four cubes (22 g)
+    expect(missing).toEqual([])
+    expect(deductions).toEqual([{ item: cubes, deductAmount: 22 }])
+  })
+
+  it('takes broth from the carton when there is one, and leaves the bouillon', () => {
+    const carton = makeItem({ id: 'carton', food_id: null, food_name: 'Vegetable Broth', quantity_remaining: 900, unit: 'ml' })
+    const cubes = makeItem({ id: 'cubes', food_id: null, food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 4, unit: 'units', unit_size: 11 })
+    const { deductions } = computeFifoDeductions([carton, cubes], [{ food_id: null, food_name: 'vegetable broth', quantity_grams: 500 }])
+    expect(deductions).toEqual([{ item: carton, deductAmount: 500 }])
+  })
+
   it('deducts from oldest purchased_at first (FIFO ordering)', () => {
     const older = makeItem({ id: 'a', food_id: 'chicken-1', purchased_at: '2026-03-10', quantity_remaining: 500 })
     const newer = makeItem({ id: 'b', food_id: 'chicken-1', purchased_at: '2026-03-15', quantity_remaining: 500 })

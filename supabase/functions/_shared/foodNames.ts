@@ -30,8 +30,16 @@ const lessHeading = (name: string) => {
 /** The broths a household makes from bouillon, and keeps as bouillon. */
 export type BrothKind = 'vegetable' | 'beef' | 'chicken'
 
-/** Grams of broth a gram of bouillon makes: a cube or sachet makes about 45 times its weight. */
-export const BROTH_PER_BOUILLON_GRAM = 45
+/**
+ * Grams of broth a gram of bouillon makes with water. A pack kept by count
+ * makes what its box says: a sachet or small cube (under 7 g) makes a cup
+ * (250 ml), a large cube two. Loose powder makes 50 times its weight (a
+ * teaspoon a cup).
+ */
+export function brothPerBouillonGram(gramsEach?: number | null): number {
+  if (gramsEach != null && gramsEach > 0) return (gramsEach < 7 ? 250 : 500) / gramsEach
+  return 50
+}
 
 const brothKindIn = (name: string): BrothKind | null =>
   /vegetable|veggie/.test(name) ? 'vegetable' : /beef/.test(name) ? 'beef' : /chicken/.test(name) ? 'chicken' : null

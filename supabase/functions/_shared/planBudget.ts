@@ -1,4 +1,4 @@
-import { basicCovering, bouillonKind, BROTH_PER_BOUILLON_GRAM, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
+import { basicCovering, bouillonKind, brothPerBouillonGram, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
 import { closeSwapLabel, closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
 
 // What meals cost to buy: the price of the ingredients the household still
@@ -127,7 +127,8 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
     // Brackets only describe the pack: Frozen Bananas (peeled) are bananas
     const name = stockName(item.food_name.replace(/\(.*?\)/g, " "));
     if (name && !names.has(name) && Number(item.quantity_remaining) > 0) names.set(name, item.food_name.trim());
-    const grams = gramsOf(Number(item.quantity_remaining), item.unit, item.unit_size ?? gramsEach.get(item.food_name.trim().toLowerCase().replace(/s$/, "")));
+    const each = item.unit_size ?? gramsEach.get(item.food_name.trim().toLowerCase().replace(/s$/, ""));
+    const grams = gramsOf(Number(item.quantity_remaining), item.unit, each);
     if (grams === null) {
       if (name && Number(item.quantity_remaining) > 0 && !MEAT.test(name)) unweighed.add(name);
       continue;
@@ -135,10 +136,11 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
     if (!(grams > 0)) continue;
     if (item.food_id) byId.set(item.food_id, (byId.get(item.food_id) ?? 0) + grams);
     if (name) byName.set(name, (byName.get(name) ?? 0) + grams);
-    // Bouillon makes broth: a cube or sachet makes about 45 times its weight
+    // Bouillon makes broth: the amount it makes with water, by the cube or sachet when it is kept by count
     const broth = brothFrom(item.food_name);
     if (broth) {
-      byName.set(broth, (byName.get(broth) ?? 0) + grams * BROTH_PER_BOUILLON_GRAM);
+      const byCount = !["g", "ml", "kg", "L"].includes(item.unit);
+      byName.set(broth, (byName.get(broth) ?? 0) + grams * brothPerBouillonGram(byCount ? Number(each) : null));
       if (!names.has(broth)) names.set(broth, item.food_name.trim());
     }
   }

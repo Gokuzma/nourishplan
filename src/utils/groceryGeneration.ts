@@ -1,8 +1,8 @@
-import { getLowStockStaples, convertToGrams, itemGrams, type GramsEach } from './inventory'
+import { getLowStockStaples, convertToGrams, gramsOfOne, itemGrams, type GramsEach } from './inventory'
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
-import { basicCovering, bouillonKind, brothKind, BROTH_PER_BOUILLON_GRAM, isListedProductOf, isSameProduct, stockName } from '../../supabase/functions/_shared/foodNames'
+import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, stockName } from '../../supabase/functions/_shared/foodNames'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -501,14 +501,16 @@ export function subtractInventory(
     }
 
     // Bouillon makes broth, as the planner counts it: what the broth in the
-    // house does not cover is made from the cubes or sachets of that kind
+    // house does not cover is made from the cubes or sachets of that kind,
+    // each counted as the broth it makes with water
     const broth = brothKind(ingredient.food_name)
     if (broth && available < ingredient.total_grams) {
       for (const item of inventoryItems) {
         if (item.removed_at !== null || bouillonKind(item.food_name) !== broth) continue
         const left = remaining.get(item) ?? 0
-        const made = Math.min(left * BROTH_PER_BOUILLON_GRAM, ingredient.total_grams - available)
-        remaining.set(item, left - made / BROTH_PER_BOUILLON_GRAM)
+        const makes = brothPerBouillonGram(gramsOfOne(item, gramsEach))
+        const made = Math.min(left * makes, ingredient.total_grams - available)
+        remaining.set(item, left - made / makes)
         available += made
       }
       // Nobody measures a cube to the gram: within a tenth of the broth is enough

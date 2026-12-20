@@ -1,4 +1,5 @@
 import type { InventoryItem, InventoryUnit, StorageLocation } from '../types/database'
+import { bouillonKind, brothKind, brothPerBouillonGram } from '../../supabase/functions/_shared/foodNames'
 
 export type ExpiryUrgency = 'expired' | 'urgent' | 'warning' | 'ok' | 'none'
 
@@ -84,6 +85,12 @@ export function itemGrams(item: Pick<InventoryItem, 'quantity_remaining' | 'unit
   return each !== null ? item.quantity_remaining * each : null
 }
 
+/** The weight of one of an item kept by count, when known; null for an item kept by weight. */
+export function gramsOfOne(item: Pick<InventoryItem, 'unit' | 'food_name' | 'unit_size'>, gramsEach?: GramsEach): number | null {
+  if (convertToGrams(1, item.unit) !== null) return null
+  return itemGrams({ ...item, quantity_remaining: 1 }, gramsEach)
+}
+
 export interface FifoNeed {
   food_id: string | null
   food_name: string
@@ -133,6 +140,14 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[],
       matches = activeItems.filter(item => singular(item.food_name) === singular(need.food_name))
     }
 
+    // Broth with none in the house is made from bouillon: the cubes or sachets it takes go out of stock
+    let fromBouillon = false
+    if (matches.length === 0) {
+      const broth = brothKind(need.food_name)
+      if (broth) matches = activeItems.filter(item => bouillonKind(item.food_name) === broth)
+      fromBouillon = matches.length > 0
+    }
+
     if (matches.length === 0) {
       missing.push(need.food_name)
       continue
@@ -157,10 +172,12 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[],
         continue
       }
 
-      const deductGrams = Math.min(availableGrams, remaining)
+      // A gram of bouillon makes many of broth
+      const makes = fromBouillon ? brothPerBouillonGram(gramsOfOne(item, gramsEach)) : 1
+      const deductGrams = Math.min(availableGrams, remaining / makes)
       if (deductGrams > 0) {
         deductions.push({ item, deductAmount: deductGrams })
-        remaining -= deductGrams
+        remaining -= deductGrams * makes
       }
     }
   }

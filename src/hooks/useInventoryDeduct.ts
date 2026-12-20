@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { useInventoryItems } from './useInventory'
-import { computeFifoDeductions, gramsEachFromPrices, itemGrams } from '../utils/inventory'
+import { computeFifoDeductions, gramsEachFromPrices, gramsOfOne, itemGrams } from '../utils/inventory'
 import { useFoodPrices } from './useFoodPrices'
 import type { InventoryItem } from '../types/database'
 
@@ -41,7 +41,8 @@ export function useInventoryDeduct() {
           const newGrams = Math.max(0, currentGrams - d.deductAmount)
           if (d.item.unit === 'units') {
             // Back to a count: 100 g of egg off 30 eggs of 50 g leaves 28
-            const each = gramsEach(d.item.food_name)!
+            // The size entered on the item itself, else what a saved price says one weighs
+            const each = gramsOfOne(d.item, gramsEach)!
             return { id: d.item.id, quantity_remaining: Math.round((newGrams / each) * 10) / 10 }
           }
           // Convert back to original unit

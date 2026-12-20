@@ -396,34 +396,44 @@ describe('subtractInventory', () => {
   })
 
   describe('bouillon as broth', () => {
-    const sachets = () => makeInventoryItem({ food_id: null, food_name: 'Beef Bouillon, 25% Less Salt (OXO sachets)', quantity_remaining: 27, unit: 'g' })
-    const cubes = () => makeInventoryItem({ food_id: null, food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 44, unit: 'g' })
+    // As the house keeps them: 6 sachets of 4.5 g (a cup of broth each) and 4 cubes of 11 g (two cups each)
+    const sachets = () => makeInventoryItem({ food_id: null, food_name: 'Beef Bouillon, 25% Less Salt (OXO sachets)', quantity_remaining: 6, unit: 'units', unit_size: 4.5 })
+    const cubes = () => makeInventoryItem({ food_id: null, food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 4, unit: 'units', unit_size: 11 })
 
-    it('makes the broth a recipe asks for from bouillon of that kind, 45 times its weight', () => {
-      const { needToBuy, alreadyHave } = subtractInventory([{ food_id: null, food_name: 'beef broth', total_grams: 900 }], [sachets(), cubes()])
+    it('counts bouillon as the broth it makes with water: a sachet a cup, a cube two', () => {
+      const asked = [
+        { food_id: null, food_name: 'beef broth', total_grams: 1500 },
+        { food_id: null, food_name: 'Seasoned Vegetable Broth', total_grams: 2000 },
+      ]
+      const { needToBuy, alreadyHave } = subtractInventory(asked, [sachets(), cubes()])
       expect(needToBuy).toHaveLength(0)
-      expect(alreadyHave[0].covered_grams).toBe(900)
+      expect(alreadyHave.map(item => item.covered_grams)).toEqual([1500, 2000])
     })
 
-    it('takes four cubes as enough for two litres, and leaves none for the next recipe', () => {
+    it('leaves nothing for the next recipe once the cubes are used', () => {
       const asked = [
         { food_id: null, food_name: 'Seasoned Vegetable Broth', total_grams: 2000 },
         { food_id: null, food_name: 'vegetable stock', total_grams: 500 },
       ]
       const { needToBuy } = subtractInventory(asked, [cubes()])
-      expect(needToBuy.map(item => item.food_name)).toEqual(['vegetable stock'])
+      expect(needToBuy).toEqual([expect.objectContaining({ food_name: 'vegetable stock', quantity_grams: 500 })])
     })
 
     it('uses the broth in the house first, and bouillon for the rest', () => {
       const carton = makeInventoryItem({ food_id: null, food_name: 'Beef Broth', quantity_remaining: 400, unit: 'g' })
-      const beef = sachets()
       const asked = [
-        { food_id: null, food_name: 'beef broth', total_grams: 850 },
-        { food_id: null, food_name: 'Beef stock', total_grams: 1000 },
+        { food_id: null, food_name: 'beef broth', total_grams: 900 },
+        { food_id: null, food_name: 'Beef stock', total_grams: 1500 },
       ]
-      const { needToBuy } = subtractInventory(asked, [carton, beef])
-      // 400 g from the carton and 450 g from 10 g of sachets; the 17 g left make 765 g of the next litre
-      expect(needToBuy).toEqual([expect.objectContaining({ food_name: 'Beef stock', quantity_grams: 235 })])
+      const { needToBuy } = subtractInventory(asked, [carton, sachets()])
+      // 400 g from the carton and two sachets for the rest; the four left make a litre of the next 1.5
+      expect(needToBuy).toEqual([expect.objectContaining({ food_name: 'Beef stock', quantity_grams: 500 })])
+    })
+
+    it('takes loose bouillon powder as 50 times its weight', () => {
+      const powder = makeInventoryItem({ food_id: null, food_name: 'Chicken Bouillon Powder', quantity_remaining: 20, unit: 'g' })
+      const { needToBuy } = subtractInventory([{ food_id: null, food_name: 'chicken broth', total_grams: 1500 }], [powder])
+      expect(needToBuy).toEqual([expect.objectContaining({ quantity_grams: 500 })])
     })
 
     it('does not make chicken broth from beef bouillon, or bouillon from bouillon', () => {
