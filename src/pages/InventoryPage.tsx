@@ -17,12 +17,15 @@ import { SplitItemModal } from '../components/inventory/SplitItemModal'
 import { MyFoodsPanel } from '../components/food/MyFoodsPanel'
 import { useCustomFoods } from '../hooks/useCustomFoods'
 import { AlwaysOnHandPanel } from '../components/inventory/AlwaysOnHandPanel'
+import { SpiceRack } from '../components/inventory/SpiceRack'
 import { useAlwaysOnHand, useAddAlwaysOnHand, useSetOnHand } from '../hooks/useAlwaysOnHand'
 import { basicCovering, isBasicFor } from '../../supabase/functions/_shared/foodNames'
 import { anyMatchesSearch } from '../utils/search'
 
 // The marks an item carries, then kinds of food worked out from its name the
 // way the grocery list files it
+/** On the spice rack: a jar switched on there covers this stock item */
+const onSpiceRack = (rackNames: string[], item: InventoryItem) => rackNames.some(name => isBasicFor(name, item.food_name))
 const foodKind = (category: string) => (item: InventoryItem) => !item.eat_as_is && categorizeFoodName(item.food_name) === category
 const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => boolean }[] = [
   // Fresh in from a shop, wherever it was filed: to give each its place and details
@@ -44,9 +47,9 @@ const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => bool
 ]
 
 const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' | 'freezer' | 'home' }[] = [
-  { label: 'Pantry', value: 'pantry', icon: 'pantry' },
   { label: 'Fridge', value: 'fridge', icon: 'fridge' },
   { label: 'Freezer', value: 'freezer', icon: 'freezer' },
+  { label: 'Pantry', value: 'pantry', icon: 'pantry' },
   // Toilet paper, paper towels and the like: kept count of, never read as food
   { label: 'Household', value: 'household', icon: 'home' },
 ]
@@ -78,11 +81,15 @@ export function InventoryPage() {
   const [showReadyMeals, setShowReadyMeals] = useState(false)
   const [scanResult, setScanResult] = useState<{ product: BarcodeProduct | null; barcode: string } | null>(null)
 
-  const { data: items, isPending } = useInventoryItems(activeTab)
+  const { data: placeItems, isPending } = useInventoryItems(activeTab)
   const { data: pantryItems = [] } = useInventoryItems('pantry')
   const { data: fridgeItems = [] } = useInventoryItems('fridge')
   const { data: freezerItems = [] } = useInventoryItems('freezer')
   const { data: householdItems = [] } = useInventoryItems('household')
+  // A jar on the spice rack is always there: it shows on the rack, not in its place's list
+  const rackNames = useMemo(() => basics.filter(basic => basic.on_hand).map(basic => basic.name), [basics])
+  const items = useMemo(() => placeItems?.filter(item => !onSpiceRack(rackNames, item)), [placeItems, rackNames])
+  const [showRackEdit, setShowRackEdit] = useState(false)
   // Search looks in every place at once, by name or brand
   const [search, setSearch] = useState(() => searchParams.get('search') ?? '')
   const query = search.trim().toLowerCase()
@@ -124,12 +131,12 @@ export function InventoryPage() {
   )
 
   const counts = {
-    pantry: pantryItems.length,
-    fridge: fridgeItems.length,
-    freezer: freezerItems.length,
+    pantry: pantryItems.filter(item => !onSpiceRack(rackNames, item)).length,
+    fridge: fridgeItems.filter(item => !onSpiceRack(rackNames, item)).length,
+    freezer: freezerItems.filter(item => !onSpiceRack(rackNames, item)).length,
     household: householdItems.length,
   }
-  const total = counts.pantry + counts.fridge + counts.freezer + counts.household
+  const total = pantryItems.length + fridgeItems.length + freezerItems.length + householdItems.length
 
   // Urgent: items urgently expiring (≤3 days) or already expired, across all locations
   const urgent = useMemo(() => {
@@ -263,7 +270,38 @@ export function InventoryPage() {
       {/* TABS + Add */}
       <div className="flex items-end justify-between gap-2 flex-wrap mt-4">
         <div role="tablist" className="tabs" style={{ flex: '1 1 auto', minWidth: 0 }}>
-          {TABS.map(tab => (
+          {TABS.filter(tab => tab.value !== 'household').map(tab => (
+            <button
+              key={tab.value}
+              type="button"
+              id={`tab-${tab.value}`}
+              role="tab"
+              aria-selected={!showFoods && !showBasics && activeTab === tab.value}
+              aria-controls={`panel-${tab.value}`}
+              onClick={() => { setShowFoods(false); setShowBasics(false); setActiveTab(tab.value) }}
+              className={`t ${!showFoods && !showBasics && activeTab === tab.value ? 'active' : ''}`}
+            >
+              <Icon name={tab.icon} size={16} />
+              <span>{tab.label}</span>
+              <span className="n">{counts[tab.value]}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            id="tab-spices"
+            role="tab"
+            aria-selected={showBasics}
+            aria-controls="panel-spices"
+            onClick={() => { setShowFoods(false); setShowBasics(true) }}
+            className={`t ${showBasics ? 'active' : ''}`}
+            data-testid="always-on-hand-button"
+            title="The jars always there: mark one when it is used up"
+          >
+            <Icon name="leaf" size={16} />
+            <span>Spice rack</span>
+            <span className="n">{basics.length}</span>
+          </button>
+          {TABS.filter(tab => tab.value === 'household').map(tab => (
             <button
               key={tab.value}
               type="button"
@@ -290,16 +328,6 @@ export function InventoryPage() {
             data-testid="my-foods-button"
           >
             {showFoods ? '← Back to the stock' : `My foods (${myFoods.length})`}
-          </button>
-          <button
-            type="button"
-            onClick={() => { setShowFoods(false); setShowBasics(shown => !shown) }}
-            aria-pressed={showBasics}
-            className={`btn btn-sm ${showBasics ? 'btn-primary' : ''}`}
-            data-testid="always-on-hand-button"
-            title="The basics you always have: check them off"
-          >
-            {showBasics ? '← Back to the stock' : `Always on hand (${basics.filter(basic => basic.on_hand).length})`}
           </button>
           <button
             type="button"
@@ -359,7 +387,15 @@ export function InventoryPage() {
       </div>
 
       {showFoods && <MyFoodsPanel />}
-      {showBasics && <AlwaysOnHandPanel stock={[...pantryItems, ...fridgeItems, ...freezerItems]} />}
+      {showBasics && (
+        <div id="panel-spices" role="tabpanel" aria-labelledby="tab-spices">
+          <SpiceRack stock={[...pantryItems, ...fridgeItems, ...freezerItems]} />
+          <button type="button" className="btn btn-sm mt-4" onClick={() => setShowRackEdit(shown => !shown)} aria-expanded={showRackEdit} data-testid="spice-rack-edit">
+            {showRackEdit ? 'Done changing the rack' : 'Change the rack: running low, take a jar off, add from the stock'}
+          </button>
+          {showRackEdit && <AlwaysOnHandPanel stock={[...pantryItems, ...fridgeItems, ...freezerItems]} />}
+        </div>
+      )}
 
       <div style={{ display: showFoods || showBasics ? 'none' : undefined }}>
       {/* Section heading: column header row (eyebrows) — desktop only */}
