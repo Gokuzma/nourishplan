@@ -29,6 +29,8 @@ import type { InventoryItem, MemberScheduleSlot, MemberScheduleException } from 
 import { localToday } from '../utils/localDate'
 import { isOffTheList, MOVED_NOTE } from '../utils/missingIngredients'
 import { applyIngredientSwaps, type IngredientSwap } from '../utils/ingredientSwaps'
+import { missingStandIns } from '../utils/houseStandIns'
+import { buildStock, gramsEachByName } from '../../supabase/functions/_shared/planBudget'
 
 export function useGenerateGroceryList() {
   const queryClient = useQueryClient()
@@ -46,6 +48,30 @@ export function useGenerateGroceryList() {
       // The week of the plan that covers today, whatever day it was started on
       const weekStartDay = membership?.households?.week_start_day ?? 0
       const weekStart = forWeek ?? await fetchPlanWeekStart(householdId, localToday(), weekStartDay)
+
+      // What is in the house (read first: the stand-ins below are worked out from it)
+      const { data: inventoryItems, error: invError } = await supabase
+        .from('inventory_items')
+        .select('*')
+        .eq('household_id', householdId)
+        .is('removed_at', null)
+        .neq('storage_location', 'household') // household supplies are not food
+      if (invError) throw invError
+      // The basics always in the house: one switched on never goes on the list
+      const { data: basics, error: basicsError } = await supabase
+        .from('always_on_hand')
+        .select('name, on_hand')
+        .eq('household_id', householdId)
+      if (basicsError) throw basicsError
+
+      // Food prices (household + official reference fallback)
+      const { data: savedPrices, error: priceError } = await supabase
+        .from('food_prices')
+        .select('*')
+        .eq('household_id', householdId)
+      if (priceError) throw priceError
+      // In-person prices ahead of a delivery app's for the same food
+      const foodPrices = inStoreFirst(savedPrices ?? [])
 
       // 1. Fetch current meal plan
       const { data: mealPlan, error: planError } = await supabase
@@ -242,6 +268,51 @@ export function useGenerateGroceryList() {
           }),
           recipeIngredientsMap,
         ))
+
+        // Close stand-ins from the house (yellow onions for white onion), as the
+        // planner saves on the meals it picks: a meal put on the plan by hand
+        // gets them here, saved as this week's swaps so the recipe card agrees
+        const mealSlotCount = (slotsData ?? []).length
+        const recipeIdOf = (slotIndex: number, item: { item_type: string; item_id: string }): string | null => {
+          if (slotIndex < mealSlotCount) return item.item_type === 'recipe' ? item.item_id : null
+          if (slotIndex < mealSlotCount + extrasToBuy.length) return extrasToBuy[slotIndex - mealSlotCount].recipe_id
+          return (sidesData ?? [])[slotIndex - mealSlotCount - extrasToBuy.length]?.recipe_id ?? null
+        }
+        const standIns = missingStandIns(
+          slots.flatMap((slot, slotIndex) => slot.meal_items.flatMap(item => {
+            const recipeId = recipeIdOf(slotIndex, item)
+            return recipeId && item.recipe_ingredients ? [{ recipe_id: recipeId, scale: slot.scale ?? 1, ingredients: item.recipe_ingredients }] : []
+          })),
+          buildStock(
+            (inventoryItems ?? []).filter(item => !item.is_leftover && !item.is_ready_meal && item.eat_as_is !== true),
+            basics ?? [],
+            gramsEachByName(foodPrices),
+          ),
+          new Set((swapRows ?? []).map(swap => `${swap.recipe_id}|${swap.ingredient_name.trim().toLowerCase()}`)),
+        )
+        if (standIns.length > 0) {
+          const { error: standInError } = await supabase.from('plan_ingredient_swaps').insert(
+            standIns.map(standIn => ({ ...standIn, household_id: householdId, plan_id: mealPlan.id, action: 'swap', auto: true, created_by: userId })),
+          )
+          // The list is still made as the recipes are written if they cannot be saved
+          if (standInError) console.error('[grocery] saving the house stand-ins failed:', standInError)
+          else {
+            slots = slots.map((slot, slotIndex) => ({
+              ...slot,
+              meal_items: slot.meal_items.map(item => {
+                const own = standIns.filter(standIn => standIn.recipe_id === recipeIdOf(slotIndex, item))
+                if (own.length === 0 || !item.recipe_ingredients) return item
+                return {
+                  ...item,
+                  recipe_ingredients: applyIngredientSwaps(item.recipe_ingredients, own.map(standIn => ({
+                    ingredient_name: standIn.ingredient_name, action: 'swap' as const, with_name: standIn.with_name,
+                    with_amount: null, with_unit: null, with_grams: null, scratch_lines: null,
+                  }))),
+                }
+              }),
+            }))
+          }
+        }
       }
 
       // 3. Fetch cooked recipe IDs for this week (D-03: skip already-cooked)
@@ -256,30 +327,6 @@ export function useGenerateGroceryList() {
       const cookedRecipeIds = new Set<string>(
         (spendLogs ?? []).map(l => l.recipe_id!).filter(Boolean)
       )
-
-      // 4. Fetch inventory items
-      const { data: inventoryItems, error: invError } = await supabase
-        .from('inventory_items')
-        .select('*')
-        .eq('household_id', householdId)
-        .is('removed_at', null)
-        .neq('storage_location', 'household') // household supplies are not food
-      if (invError) throw invError
-      // The basics always in the house: one switched on never goes on the list
-      const { data: basics, error: basicsError } = await supabase
-        .from('always_on_hand')
-        .select('name, on_hand')
-        .eq('household_id', householdId)
-      if (basicsError) throw basicsError
-
-      // 5. Fetch food prices (household + official reference fallback)
-      const { data: savedPrices, error: priceError } = await supabase
-        .from('food_prices')
-        .select('*')
-        .eq('household_id', householdId)
-      if (priceError) throw priceError
-      // In-person prices ahead of a delivery app's for the same food
-      const foodPrices = inStoreFirst(savedPrices ?? [])
 
       const { data: referencePrices } = await supabase
         .from('reference_food_prices')
@@ -445,6 +492,8 @@ export function useGenerateGroceryList() {
         queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
       }
       queryClient.invalidateQueries({ queryKey: ['grocery-items'] })
+      // The stand-ins saved above show on the recipe cards
+      queryClient.invalidateQueries({ queryKey: ['ingredient-swaps'] })
     },
   })
 }
