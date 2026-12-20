@@ -5,6 +5,7 @@ import {
   ingredientSources,
   stockName,
   subtractInventory,
+  inHouseNote,
   assignCategories,
   formatDisplayQuantity,
   addRestockStaples,
@@ -487,7 +488,8 @@ describe('subtractInventory', () => {
     const { needToBuy, alreadyHave } = subtractInventory(ingredients, inventory)
 
     // The two breads give 250 g; the flour is not bread
-    expect(alreadyHave.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(250)
+    expect(alreadyHave).toHaveLength(0)
+    expect(needToBuy[0].covered_grams).toBe(250)
     expect(needToBuy.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(50)
   })
 
@@ -510,7 +512,7 @@ describe('subtractInventory', () => {
 
     // 1,100 g needed, 600 g in the house: 500 g must be bought
     expect(needToBuy.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(500)
-    expect(alreadyHave.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(600)
+    expect(needToBuy.reduce((sum, item) => sum + (item.covered_grams ?? 0), 0) + alreadyHave.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(600)
   })
 
   it('uses stock once across an id match and a name match of the same item', () => {
@@ -525,7 +527,7 @@ describe('subtractInventory', () => {
     expect(needToBuy.reduce((sum, item) => sum + item.quantity_grams, 0)).toBe(200)
   })
 
-  it('handles partial coverage: remainder goes to needToBuy, covered portion to alreadyHave', () => {
+  it('handles partial coverage as one line to buy for what is short, which knows what is in the house', () => {
     const ingredients = [{ food_id: 'rice-id', food_name: 'Rice', total_grams: 500 }]
     const inventory = [makeInventoryItem({ food_id: 'rice-id', quantity_remaining: 200, unit: 'g' })]
 
@@ -533,8 +535,26 @@ describe('subtractInventory', () => {
 
     expect(needToBuy).toHaveLength(1)
     expect(needToBuy[0].quantity_grams).toBe(300)
-    expect(alreadyHave).toHaveLength(1)
-    expect(alreadyHave[0].covered_grams).toBe(200)
+    expect(needToBuy[0].covered_grams).toBe(200)
+    expect(alreadyHave).toHaveLength(0)
+    expect(inHouseNote(needToBuy[0])).toBe('200 g in the house of 500 g')
+  })
+
+  it('does not split a bag of berries into a little to buy and a line already had', () => {
+    const ingredients = [{ food_id: null, food_name: 'Frozen Berry Blend', total_grams: 234 }]
+    const inventory = [makeInventoryItem({ food_id: null, food_name: 'Frozen Berry Blend', quantity_remaining: 0.1, unit: 'units', unit_size: 2000, unit_size_unit: 'g' })]
+
+    const { needToBuy, alreadyHave } = subtractInventory(ingredients, inventory)
+
+    expect(needToBuy).toHaveLength(1)
+    expect(alreadyHave).toHaveLength(0)
+    expect(inHouseNote(needToBuy[0])).toBe('200 g in the house of 234 g')
+  })
+
+  it('says a counted food in the house by its count', () => {
+    const note = inHouseNote({ quantity_grams: 100, covered_grams: 100, total_needed_grams: 200, shop_unit: '', shop_amount: 2 })
+    expect(note).toBe('2 in the house of 4')
+    expect(inHouseNote({ quantity_grams: 300, covered_grams: 0, total_needed_grams: 300 })).toBeNull()
   })
 
   it('falls back to case-insensitive name matching when food_id finds nothing (AI recipes)', () => {
@@ -934,7 +954,8 @@ describe('subtractInventory: what is in the house under another name or without 
     )
     expect(needToBuy).toHaveLength(1)
     expect(needToBuy[0].shop_amount).toBe(2)
-    expect(alreadyHave).toHaveLength(1)
+    expect(alreadyHave).toHaveLength(0)
+    expect(inHouseNote(needToBuy[0])).toBe('2 can (284 ml) in the house of 4 can (284 ml)')
   })
 
   it('does not take a count of meat with no weight to cover a weight of it', () => {

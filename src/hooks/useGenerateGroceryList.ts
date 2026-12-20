@@ -17,6 +17,7 @@ import {
   extraBuySlots,
   sideBuySlots,
   subtractInventory,
+  inHouseNote,
   assignCategories,
   addRestockStaples,
   estimateItemCost,
@@ -441,7 +442,7 @@ export function useGenerateGroceryList() {
           is_manual: false,
           is_staple_restock: item.is_staple_restock ?? false,
           estimated_cost: estimatedCost,
-          notes: null,
+          notes: inHouseNote(item),
           for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
           ...labelFor(item.food_name),
         }

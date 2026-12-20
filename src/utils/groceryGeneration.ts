@@ -540,21 +540,17 @@ export function subtractInventory(
         ...shopShare(ingredient.total_grams),
       })
     } else {
-      // Partial coverage
+      // Some in the house, not enough: one line to buy for what is short, which
+      // says how much is in the house. A bag of berries is not bought as 34 g
+      // beside a "have 200 g" line: the food is one thing to buy.
       const remainder = ingredient.total_grams - available
       needToBuy.push({
         food_id: ingredient.food_id,
         food_name: ingredient.food_name,
         quantity_grams: remainder,
-        ...shopShare(remainder),
-      })
-      alreadyHave.push({
-        food_id: ingredient.food_id,
-        food_name: ingredient.food_name,
-        quantity_grams: available,
         covered_grams: available,
         total_needed_grams: ingredient.total_grams,
-        ...shopShare(available),
+        ...shopShare(remainder),
       })
     }
   }
@@ -675,6 +671,24 @@ export function groceryQuantity(item: { quantity_grams: number; shop_unit?: stri
   }
   const { display_quantity, display_unit } = formatDisplayQuantity(item.quantity_grams)
   return { quantity: display_quantity, unit: display_unit }
+}
+
+/** "200 g in the house of 234 g": on a line to buy when some of it is in the house; null when none is. */
+export function inHouseNote(item: Pick<GroceryItemDraft, 'quantity_grams' | 'covered_grams' | 'total_needed_grams' | 'shop_unit' | 'shop_amount'>): string | null {
+  const covered = item.covered_grams ?? 0
+  const total = item.total_needed_grams ?? 0
+  if (covered <= 0 || total <= covered) return null
+  if (item.shop_unit != null && item.shop_amount && item.shop_amount > 0 && item.quantity_grams > 0) {
+    const perGram = item.shop_amount / item.quantity_grams
+    const unit = item.shop_unit === '' ? '' : ` ${item.shop_unit}`
+    const count = (grams: number) => Math.round(grams * perGram * 10) / 10
+    return `${count(covered)}${unit} in the house of ${count(total)}${unit}`
+  }
+  const shown = (grams: number) => {
+    const { display_quantity, display_unit } = formatDisplayQuantity(grams)
+    return `${display_quantity} ${display_unit}`
+  }
+  return `${shown(covered)} in the house of ${shown(total)}`
 }
 
 // ─── addRestockStaples ───────────────────────────────────────────────────────
