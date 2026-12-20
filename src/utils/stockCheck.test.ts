@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { splitCount, countedAmount, shareOf, partFromWeight, parseFraction } from './stockCheck'
+import { splitCount, startingCount, countedAmount, shareOf, partFromWeight, parseFraction } from './stockCheck'
 
 describe('splitCount', () => {
   it('gives the full ones and the nearest fraction left of an opened one', () => {
@@ -56,5 +56,21 @@ describe('parseFraction', () => {
     expect(parseFraction('0/4')).toBeNull()
     expect(parseFraction('')).toBeNull()
     expect(parseFraction('half')).toBeNull()
+  })
+})
+
+describe('startingCount', () => {
+  it('starts on the buttons when they show the recorded amount', () => {
+    expect(startingCount(2.5)).toEqual({ whole: 2, part: 0.5, typed: '' })
+    expect(startingCount(3)).toEqual({ whole: 3, part: 0, typed: '' })
+    expect(startingCount(1 / 3)).toEqual({ whole: 0, part: 1 / 3, typed: '' })
+  })
+
+  it('types the rest when no button is it, so the row starts as recorded', () => {
+    // 0.9 of a bottle is not a full bottle
+    expect(startingCount(0.9)).toEqual({ whole: 0, part: 0, typed: '0.9' })
+    expect(startingCount(2.4)).toEqual({ whole: 2, part: 0, typed: '0.4' })
+    const { whole, typed } = startingCount(1.9)
+    expect(countedAmount(whole, parseFraction(typed)!)).toBeCloseTo(1.9)
   })
 })

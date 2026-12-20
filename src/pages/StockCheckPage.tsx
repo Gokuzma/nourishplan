@@ -5,7 +5,7 @@ import type { InventoryItem, StorageLocation } from '../types/database'
 import { useInventoryItems, useRemoveInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
-import { PARTS, splitCount, countedAmount, shareOf, partFromWeight, parseFraction, stockCheckKey } from '../utils/stockCheck'
+import { PARTS, startingCount, countedAmount, shareOf, partFromWeight, parseFraction, stockCheckKey } from '../utils/stockCheck'
 
 const PLACES: { value: StorageLocation; label: string }[] = [
   { value: 'fridge', label: 'Fridge' },
@@ -178,7 +178,7 @@ interface CheckRowProps {
 
 function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) {
   const counted = item.unit === 'units'
-  const start = splitCount(item.quantity_remaining)
+  const start = startingCount(item.quantity_remaining)
   const [whole, setWhole] = useState(start.whole)
   const [part, setPart] = useState(start.part)
   const [amount, setAmount] = useState<string>(String(Number(item.quantity_remaining)))
@@ -189,7 +189,7 @@ function CheckRow({ item, state, busy, onKept, onSave, onGone }: CheckRowProps) 
   const packageSize = knownSize ?? (Number(sizeTyped) > 0 ? Number(sizeTyped) : null)
   const weighedPart = weight.trim() !== '' && packageSize ? partFromWeight(Number(weight), packageSize) : null
   // A fraction typed when none of the buttons fits ("1/16")
-  const [typed, setTyped] = useState('')
+  const [typed, setTyped] = useState(start.typed)
   const typedPart = parseFraction(typed)
   const openedPart = weighedPart ?? typedPart ?? part
   const quantity = counted ? countedAmount(whole, openedPart) : Number(amount)

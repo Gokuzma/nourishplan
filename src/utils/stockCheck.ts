@@ -26,6 +26,19 @@ export function splitCount(quantity: number): { whole: number; part: number } {
   return { whole, part }
 }
 
+/**
+ * Where a stock check row starts: what is recorded. A recorded amount the buttons show
+ * as it is (2½) starts on them; another (0.9 of a bottle) starts with the full ones and
+ * the rest typed as a decimal, so leaving it as it is keeps it as recorded.
+ */
+export function startingCount(quantity: number): { whole: number; part: number; typed: string } {
+  const safe = Math.max(0, Number(quantity) || 0)
+  const split = splitCount(safe)
+  if (Math.abs(countedAmount(split.whole, split.part) - safe) < 0.005) return { ...split, typed: '' }
+  const whole = Math.floor(safe)
+  return { whole, part: 0, typed: String(Math.round((safe - whole) * 1000) / 1000) }
+}
+
 /** How much of one package an opened one is, from its weight: never a whole one. */
 export function partFromWeight(weight: number, packageSize: number): number {
   if (!(weight > 0) || !(packageSize > 0)) return 0
