@@ -4,6 +4,7 @@ import React from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const setSwap = vi.fn()
+const updateAmount = vi.fn()
 let swaps: Record<string, unknown>[] = []
 const mutation = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }
 
@@ -26,7 +27,7 @@ vi.mock('../src/hooks/useIngredientSwaps', () => ({
   useSetIngredientSwap: () => ({ ...mutation, mutate: setSwap }),
   useRemoveIngredientSwap: () => mutation,
   useAddPlanIngredient: () => mutation,
-  useUpdatePlanIngredientAmount: () => mutation,
+  useUpdatePlanIngredientAmount: () => ({ ...mutation, mutate: updateAmount }),
 }))
 vi.mock('../src/hooks/useSwapRules', () => ({
   useSwapRules: () => ({ data: [] }),
@@ -94,6 +95,32 @@ describe('recipe card: change only how much of an ingredient', () => {
     expect(screen.getByLabelText('Unit of the amount')).toHaveValue('g')
     fireEvent.change(screen.getByLabelText('How much to use instead of Shredded Cheese'), { target: { value: '2' } })
     expect(screen.getByLabelText('Unit of the amount')).not.toHaveValue('g')
+  })
+
+  it('changes the amount of a swap where it stands, without taking the swap off', async () => {
+    inventory = [cheese, { id: 'moz', food_name: 'Mozzarella', quantity_remaining: 1, unit: 'units', unit_size: 340, serving_grams: 30, removed_at: null, is_leftover: false }]
+    swaps = [{ id: 's1', plan_id: 'plan-1', recipe_id: 'r1', ingredient_name: 'Shredded Cheese', action: 'swap', with_name: 'Mozzarella', with_amount: 2, with_unit: 'serving', with_grams: 60, at_scale: 1, with_recipe_id: null, with_item_id: null, auto: false, rule_id: null }]
+    updateAmount.mockClear()
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Change how much Mozzarella this week' }))
+    expect(screen.getByTestId('peek-swap-amount')).toHaveTextContent('How much Mozzarella in place of the Shredded Cheese, this week only (now 2 servings).')
+    expect(screen.getByLabelText('How much Mozzarella')).toHaveValue(2)
+    expect(screen.getByLabelText('Unit of the amount')).toHaveValue('serving')
+    fireEvent.change(screen.getByLabelText('How much Mozzarella'), { target: { value: '3' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save amount' }))
+    expect(updateAmount).toHaveBeenCalledWith({ id: 's1', amount: { value: 3, unit: 'serving', grams: 90, atScale: 1 }, itemId: null }, expect.anything())
+    expect(setSwap).not.toHaveBeenCalled()
+  })
+
+  it('sets a swap back to the amount the recipe uses with one tap', async () => {
+    inventory = [cheese, { id: 'moz', food_name: 'Mozzarella', quantity_remaining: 1, unit: 'units', unit_size: 340, serving_grams: 30, removed_at: null, is_leftover: false }]
+    swaps = [{ id: 's1', plan_id: 'plan-1', recipe_id: 'r1', ingredient_name: 'Shredded Cheese', action: 'swap', with_name: 'Mozzarella', with_amount: 2, with_unit: 'serving', with_grams: 60, at_scale: 1, with_recipe_id: null, with_item_id: null, auto: false, rule_id: null }]
+    updateAmount.mockClear()
+    await renderPeek()
+    fireEvent.click(screen.getByRole('button', { name: 'Change how much Mozzarella this week' }))
+    fireEvent.click(screen.getByTestId('peek-same-amount'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save amount' }))
+    expect(updateAmount).toHaveBeenCalledWith({ id: 's1', amount: { value: 100, unit: 'g', grams: 100, atScale: 1 }, itemId: null }, expect.anything())
   })
 
   it('leaves an ingredient out with one tap', async () => {

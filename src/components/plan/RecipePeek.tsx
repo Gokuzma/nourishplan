@@ -273,6 +273,20 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     if (earlier?.with_item_id) setPickedItemId(earlier.with_item_id)
   }
 
+  /** Opens the amount of a swap already made, as it stands: its food, its package, and the amount and unit it was given. */
+  function openSwapAmount(ingredientId: string, swap: (typeof recipeSwaps)[number]) {
+    setChangingId(ingredientId)
+    setAmountOnly(true)
+    setScratchId(null)
+    setAdding(false)
+    setWithText(swap.with_name ?? '')
+    setPickedItemId(swap.with_item_id ?? null)
+    setSameAmount(false)
+    setAmountUnit(swap.with_unit ?? 'each')
+    const amount = cookAmount(swap)
+    setAmountText(amount != null ? String(Math.round(amount * 100) / 100) : '')
+  }
+
   // The meal made the day before it is eaten: kept on its place in the plan
   const queryClient = useQueryClient()
   const addRule = useAddSwapRule()
@@ -593,6 +607,14 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     setSwap.mutate({ planId, recipeId, ingredientName, withName, amount, itemId }, { onSuccess: () => { setChangingId(null); setWithText(''); setAmountText('') } })
   }
 
+  /** A new amount for a swap already made: its food stays, and so does whether it is an always-swap or the house's own. */
+  function saveSwapAmount(swapId: string) {
+    const amount = typedAmount(withText)
+    if (!amount) return
+    const itemId = pickedItemId && inventory.some(item => item.id === pickedItemId && item.food_name.trim().toLowerCase() === withText.trim().toLowerCase()) ? pickedItemId : null
+    updateAddition.mutate({ id: swapId, amount, itemId }, { onSuccess: () => { setChangingId(null); setWithText(''); setAmountText('') } })
+  }
+
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" role="dialog" aria-label={recipe?.name ?? 'Recipe'}>
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
@@ -860,6 +882,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                 const skippedRule = swap ? undefined : ruleFor(swapRules.filter(rule => ruleSkips.some(skip => skip.recipe_id === recipeId && skip.rule_id === rule.id)), ing.ingredient_name)
                 const skip = skippedRule ? ruleSkips.find(candidate => candidate.recipe_id === recipeId && candidate.rule_id === skippedRule.id) : undefined
                 const canChange = !!planId && ing.ingredient_type === 'food' && !!ing.ingredient_name
+                // A swap for another food, whose amount can be changed where it stands
+                const otherFood = !!swap && swap.action === 'swap' && !!swap.with_name && !swap.with_recipe_id && !amountChanged
+                const swapAmount = amountOnly && otherFood
                 return (
                   <li key={ing.id} className="py-1.5 text-sm font-sans">
                     <div className="flex items-baseline justify-between gap-3">
@@ -903,6 +928,14 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                               <>
                                 {' · '}
                                 <button type="button" style={linkStyle} onClick={() => openAmount(ing.id, name)} aria-label={`Change how much ${name} this week`}>
+                                  change amount
+                                </button>
+                              </>
+                            )}
+                            {otherFood && (
+                              <>
+                                {' · '}
+                                <button type="button" style={linkStyle} onClick={() => openSwapAmount(ing.id, swap)} aria-label={`Change how much ${swap.with_name} this week`}>
                                   change amount
                                 </button>
                               </>
@@ -985,7 +1018,11 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                     )}
                     {canChange && changingId === ing.id && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                        {amountOnly ? (
+                        {swapAmount ? (
+                          <p className="basis-full text-xs text-text/60 font-sans" data-testid="peek-swap-amount">
+                            How much {swap.with_name} in place of the {name}{scale === 1 ? '' : ', in all for this cook'}, this week only{wholeCook(swap) ? ` (now ${wholeCook(swap)})` : ''}.
+                          </p>
+                        ) : amountOnly ? (
                           <p className="basis-full text-xs text-text/60 font-sans" data-testid="peek-amount-only">
                             How much {name} {scale === 1 ? 'the recipe uses' : 'in all for this cook'}, this week only (now {amount.text}{amount.grams ? ` ${amount.grams}` : ''}).
                           </p>
@@ -1009,7 +1046,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                           value={amountText}
                           onChange={event => { setAmountText(event.target.value); setSameAmount(false) }}
                           placeholder={scale === 1 ? 'How much' : 'How much in all'}
-                          aria-label={amountOnly ? `How much ${name}` : `How much to use instead of ${name}`}
+                          aria-label={swapAmount ? `How much ${swap.with_name}` : amountOnly ? `How much ${name}` : `How much to use instead of ${name}`}
                           className="w-[92px] bg-transparent border border-accent/30 rounded-[--radius-btn] px-2 py-1 text-sm"
                         />
                         <select
@@ -1020,13 +1057,13 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                         >
                           {unitOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                         </select>
-                        {!amountOnly && cookGrams > 0 && (
+                        {(!amountOnly || swapAmount) && cookGrams > 0 && (
                           <button type="button" className="text-xs" style={linkStyle} onClick={() => fillSameAmount(cookGrams)} aria-label={`Use the same amount as the ${name}`} data-testid="peek-same-amount">
                             same amount ({sizeText(cookGrams)})
                           </button>
                         )}
                         {amountLine}
-                        <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === '' || (amountOnly && amountText.trim() === '')} onClick={() => save(ing.ingredient_name!, withText)}>{amountOnly ? 'Save amount' : 'Use this'}</button>
+                        <button type="button" className="btn btn-sm" disabled={busy || withText.trim() === '' || (amountOnly && amountText.trim() === '')} onClick={() => swapAmount ? saveSwapAmount(swap.id) : save(ing.ingredient_name!, withText)}>{amountOnly ? 'Save amount' : 'Use this'}</button>
                         {!amountOnly && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(ing.ingredient_name!, null)}>Leave out</button>}
                         {homemadeRecipes.length > 0 && (
                           <button type="button" className="text-xs text-text/60" style={linkStyle} onClick={() => openScratch(ing.id, name)}>make from scratch</button>
@@ -1121,7 +1158,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               </button>
             )
           )}
-          {(setSwap.isError || removeSwap.isError || addIngredient.isError) && (
+          {(setSwap.isError || removeSwap.isError || addIngredient.isError || updateAddition.isError) && (
             <p role="alert" className="mt-2 text-xs text-red-600">That change could not be saved. Try again.</p>
           )}
           {planId && changes.length > 0 && (

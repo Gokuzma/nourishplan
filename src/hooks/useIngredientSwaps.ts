@@ -130,10 +130,21 @@ export function useUpdatePlanIngredientAmount() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (params: { id: string; amount: { value: number; unit: SwapUnit; grams: number | null; atScale?: number } }) => {
+    mutationFn: async (params: {
+      id: string
+      amount: { value: number; unit: SwapUnit; grams: number | null; atScale?: number }
+      /** For a swap: the package in the house to use; left out, the one it names stays. */
+      itemId?: string | null
+    }) => {
       const { error } = await supabase
         .from('plan_ingredient_swaps')
-        .update({ with_amount: params.amount.value, with_unit: params.amount.unit, with_grams: params.amount.grams, at_scale: params.amount.atScale ?? null })
+        .update({
+          with_amount: params.amount.value,
+          with_unit: params.amount.unit,
+          with_grams: params.amount.grams,
+          at_scale: params.amount.atScale ?? null,
+          ...(params.itemId !== undefined ? { with_item_id: params.itemId } : {}),
+        })
         .eq('id', params.id)
       if (error) throw error
     },
