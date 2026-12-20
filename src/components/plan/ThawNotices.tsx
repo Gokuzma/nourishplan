@@ -19,6 +19,8 @@ import { useRecipes } from '../../hooks/useRecipes'
 interface ThawNoticesProps {
   slots: SlotWithMeal[]
   planId: string | undefined
+  /** Next week's plan, whose meals follow this week's as days 7 to 13: its own changes and courses apply to them. */
+  nextPlanId?: string
   weekStart: string
   /** The day shown on the page, counted from the plan's first day. */
   dayIndex: number
@@ -46,8 +48,14 @@ function readDone(): string[] {
   }
 }
 
-export function ThawNotices({ slots: planSlots, planId, weekStart, dayIndex, isToday, scaleBySlotId: planScales }: ThawNoticesProps) {
-  const { data: slotSides = [] } = useSlotSides(planId)
+export function ThawNotices({ slots: planSlots, planId, nextPlanId, weekStart, dayIndex, isToday, scaleBySlotId: planScales }: ThawNoticesProps) {
+  const { data: weekSides = [] } = useSlotSides(planId)
+  const { data: nextWeekSides = [] } = useSlotSides(nextPlanId)
+  // Next week's courses sit on its days, which follow this week's as days 7 to 13
+  const slotSides = useMemo(
+    () => [...weekSides, ...nextWeekSides.map(side => ({ ...side, day_index: side.day_index + 7, make_on_day: side.make_on_day != null ? side.make_on_day + 7 : side.make_on_day }))],
+    [weekSides, nextWeekSides],
+  )
   const { data: cookbook } = useRecipes()
   const shares = usePortionShares()
   // A course cooked from its own recipe with a meal is one more meal to thaw for: its meat
@@ -76,7 +84,9 @@ export function ThawNotices({ slots: planSlots, planId, weekStart, dayIndex, isT
   const { session } = useAuth()
   const { data: membership } = useHousehold()
   const queryClient = useQueryClient()
-  const { data: swaps = [] } = useIngredientSwaps(planId)
+  const { data: weekSwaps = [] } = useIngredientSwaps(planId)
+  const { data: nextWeekSwaps = [] } = useIngredientSwaps(nextPlanId)
+  const swaps = useMemo(() => [...weekSwaps, ...nextWeekSwaps], [weekSwaps, nextWeekSwaps])
   // Notices marked done, as "<week>:<inventory item>:<day of the meal>"
   const [done, setDone] = useState<string[]>(readDone)
   const shared = useDoneMarks('thaw:')
@@ -85,15 +95,17 @@ export function ThawNotices({ slots: planSlots, planId, weekStart, dayIndex, isT
   const [moving, setMoving] = useState(false)
   const [moveError, setMoveError] = useState<string | null>(null)
 
-  const recipeIds = useMemo(
-    () => [...new Set(
-      slots
-        .filter(slot => slot.day_index >= dayIndex && slot.day_index <= dayIndex + THAW_DAYS_AHEAD)
-        .map(slot => slotRecipeId(slot))
-        .filter((id): id is string => !!id),
-    )].sort(),
-    [slots, dayIndex],
-  )
+  // Each recipe cooked in the window, once for each plan it is in: a plan's changes are its own
+  const cooks = useMemo(() => {
+    const seen = new Map<string, { planId: string; recipeId: string }>()
+    for (const slot of slots) {
+      if (slot.day_index < dayIndex || slot.day_index > dayIndex + THAW_DAYS_AHEAD) continue
+      const recipeId = slotRecipeId(slot)
+      if (recipeId) seen.set(`${slot.plan_id}:${recipeId}`, { planId: slot.plan_id, recipeId })
+    }
+    return [...seen.values()]
+  }, [slots, dayIndex])
+  const recipeIds = useMemo(() => [...new Set(cooks.map(cook => cook.recipeId))].sort(), [cooks])
   const { data: ingredients = [] } = useQuery({
     queryKey: ['thaw-ingredients', recipeIds.join(',')],
     queryFn: async (): Promise<ThawIngredient[]> => {
@@ -112,19 +124,20 @@ export function ThawNotices({ slots: planSlots, planId, weekStart, dayIndex, isT
     // Something added to the meal for the week (ground beef in the burrito bowls) comes back with no recipe
     // on it, so each is stamped with the recipe it belongs to: frozen, it needs taking out like the rest.
     // An amount typed for a whole cook is restated per making, as the notice multiplies by the cook's scale
-    const adjusted = recipeIds.flatMap(recipeId => {
-      const slot = slots.find(candidate => slotRecipeId(candidate) === recipeId)
+    // Each plan's swaps go on its own meals: next week's bacon added to the eggs is not this week's
+    const adjusted = cooks.flatMap(({ planId: cookPlanId, recipeId }) => {
+      const slot = slots.find(candidate => candidate.plan_id === cookPlanId && slotRecipeId(candidate) === recipeId)
       const scale = (slot ? scaleBySlotId?.get(slot.id) : undefined) ?? 1
       return applyIngredientSwaps(
         ingredients.filter(ingredient => ingredient.recipe_id === recipeId) as (ThawIngredient & { ingredient_type: 'food' | 'recipe'; ingredient_id: string })[],
-        swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), scale),
-      ).map(ingredient => ({ ...ingredient, recipe_id: recipeId }))
+        swapsForCook(swaps.filter(swap => swap.plan_id === cookPlanId && swap.recipe_id === recipeId), scale),
+      ).map(ingredient => ({ ...ingredient, recipe_id: recipeId, plan_id: cookPlanId }))
     })
     return thawNotices(slots, adjusted, inventory, dayIndex, weekStart, scaleBySlotId)
       .filter(notice => !done.includes(`${weekStart}:${notice.item.id}:${notice.dayIndex}`))
       // Ticked off on anyone's device: done for the household
       .filter(notice => !shared.keys.includes(`thaw:${weekStart}:${notice.item.id}:${notice.dayIndex}`))
-  }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, recipeIds, scaleBySlotId, done, shared.keys])
+  }, [slots, ingredients, swaps, inventory, dayIndex, weekStart, cooks, scaleBySlotId, done, shared.keys])
 
   function markDone(key: string, itemName: string, mealName: string) {
     // The others see it was taken out, and by whom: said once, by the first to tick it

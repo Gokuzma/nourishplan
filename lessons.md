@@ -1070,3 +1070,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-176 Changing a list line's amount kept the old cost, and could rewrite the saved price (2026-12-20)
 **What happened:** Stacy changed the berry line from 34 g to the 2 kg bag she has to buy; the cost stayed $0.15, the price of 34 g, because the form's cost field still held it. On a hand-added line (lemons, 1 → 2) the same Save would also have stored "2 for $1" as the lemons' saved price.
 **Rule:** In `GroceryItemEdit`, a change of the amount alone (cost, name and unit untouched) scales the line's cost with the amount and saves no price. Only a cost the person types is a new price.
+
+## L-177 On the last day of a week, the thaw card missed what was changed on next week's meals (2026-12-20)
+**What happened:** On Sunday, Stacy added bacon to Monday's scrambled eggs, and "Take out of the freezer" never asked for the frozen bacon. The Today page passes next week's meals to the thaw card as days 7 to 13, but the card read only this week's plan's ingredient changes and courses, so next week's "add bacon" was never seen.
+**Rule:** Anything that joins next week's slots onto this week's (thaw, prep ahead, cook lists) must also read next week's `plan_ingredient_swaps` and `slot_sides` (days +7), and apply each plan's swaps only to its own slots: the same recipe can be in both weeks with different changes. `ThawNotices` takes `nextPlanId`; ingredients and slots carry `plan_id`.

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { thawAmount, thawNotices, thawSplit } from './thaw'
+import { applyIngredientSwaps, swapsForCook } from './ingredientSwaps'
 
 const slot = (day_index: number, recipeId: string, name: string, over: object = {}) => ({
   id: `slot-${day_index}-${recipeId}`,
@@ -92,6 +93,24 @@ describe('thawNotices', () => {
   it('skips a meal that is leftovers of another', () => {
     const leftovers = [slot(1, 'r1', 'Tacos', { fill_source: 'leftover' })]
     expect(thawNotices(leftovers, ingredients, freezer, 1, '2026-11-30')).toEqual([])
+  })
+})
+
+describe('thawNotices across two plans', () => {
+  it("applies each plan's own changes to its meals: bacon added to next week's eggs needs thawing, this week's eggs do not", () => {
+    // Sunday is day 6; Monday's breakfast is next week's day 0, shown as day 7
+    const eggs = [ingredient('eggs', 'Eggs')]
+    const addBacon = { id: 's1', plan_id: 'next', recipe_id: 'eggs', ingredient_name: 'Bacon', action: 'add' as const, with_name: null, with_amount: 2.4, with_unit: 'each', with_grams: 79.2, at_scale: 1 }
+    const adjusted = ['this', 'next'].flatMap(planId =>
+      applyIngredientSwaps(eggs as never, swapsForCook(planId === 'next' ? [addBacon as never] : [], 1)).map(item => ({ ...item, ingredient_name: item.ingredient_name ?? null, recipe_id: 'eggs', plan_id: planId })))
+    const twoWeeks = [
+      slot(6, 'eggs', 'Scrambled Eggs', { id: 'sun', plan_id: 'this', slot_name: 'Breakfast' }),
+      slot(7, 'eggs', 'Scrambled Eggs', { id: 'mon', plan_id: 'next', slot_name: 'Breakfast' }),
+    ]
+    const bacon = [{ ...stock('bacon', 'Bacon', 'freezer', 3), unit: 'units' }]
+    const notices = thawNotices(twoWeeks, adjusted, bacon, 6, '2026-12-14')
+    expect(notices.map(notice => `${notice.item.food_name} for ${notice.when}`)).toEqual(['Bacon for Mon breakfast'])
+    expect(notices[0].grams).toBeCloseTo(79.2)
   })
 })
 

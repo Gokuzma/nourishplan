@@ -845,7 +845,7 @@ export function HomePage() {
 
   // What the freezer has to give up for the meals of the next two days
   const thawSection = (
-    <ThawNotices slots={aheadSlots} planId={mealPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} />
+    <ThawNotices slots={aheadSlots} planId={mealPlan?.id} nextPlanId={nextPlan?.id} weekStart={weekStart} dayIndex={dayIndex} isToday={dayOffset === 0} scaleBySlotId={aheadScales} />
   )
 
   // Taking the day's food out of the inventory: today and days gone by, not days ahead

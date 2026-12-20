@@ -8,6 +8,8 @@ import { isCookedSlot, slotLabel, slotRecipeId } from './slotStates'
 
 export interface ThawSlot {
   id?: string
+  /** The plan it is in; with ingredients that name a plan, only that plan's apply to it. */
+  plan_id?: string
   day_index: number
   slot_name: string
   meal_id: string | null
@@ -22,6 +24,8 @@ export interface ThawSlot {
 
 export interface ThawIngredient {
   recipe_id: string
+  /** The plan whose changes were made to it; none: it is the recipe as written, for any plan. */
+  plan_id?: string
   ingredient_type: string
   ingredient_id: string | null
   ingredient_name: string | null
@@ -117,6 +121,7 @@ export function thawNotices(
     const recipeId = slotRecipeId(slot)!
     for (const ingredient of ingredients) {
       if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food') continue
+      if (ingredient.plan_id && slot.plan_id && ingredient.plan_id !== slot.plan_id) continue
       const name = ingredient.ingredient_name ?? ''
       if (categorizeFoodName(name) !== 'Meat & Seafood' || /broth|stock|bouillon|soup|gravy|sauce/i.test(name)) continue
       const held = inStock.filter(item => isSameFood(ingredient, item))
