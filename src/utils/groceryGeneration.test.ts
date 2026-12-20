@@ -341,6 +341,46 @@ describe('recipes added to go with a meal on the grocery list', () => {
 // ─── subtractInventory ───────────────────────────────────────────────────────
 
 describe('subtractInventory', () => {
+  // Recipes brought in from a food diary word their foods kind-last; the house words them kind-first
+  const need = (food_name: string) => ({ food_id: null, food_name, total_grams: 20 })
+  const have = (food_name: string) => makeInventoryItem({ food_id: null, food_name, quantity_remaining: 1, unit: 'units' })
+
+  it.each([
+    ['Oil - Sesame', '100% Pure Sesame Oil'],
+    ['White Miso Paste', 'HIKARI MISO Organic Miso Paste, White'],
+    ['Organic High Heat Canola Oil', 'Canola Oil'],
+    ['Tortillas', '100% Whole Wheat Large Tortillas'],
+    ['pancake mix', 'Buttermilk Protein Pancake Mix'],
+    ['Trail Mix, Dark Chocolatey Cranberry', 'Trail Mix, Dark Chocolatey Cranberry (peanuts, almonds)'],
+  ])('counts "%s" as the house\'s %s', (asked, inHouse) => {
+    const { needToBuy, alreadyHave } = subtractInventory([need(asked)], [have(inHouse)])
+    expect(needToBuy).toHaveLength(0)
+    expect(alreadyHave).toHaveLength(1)
+  })
+
+  it.each([
+    ['Oil - Sesame', 'Extra Virgin Olive Oil'],
+    ['Oil - Sesame', 'Toasted Sesame Seeds'],
+    ['Tortillas', 'Tortilla Chips'],
+    ['White Miso Paste', 'Instant Miso Soup, Green Onion'],
+    ['ginger', 'Ground Ginger'],
+  ])('does not count "%s" as the house\'s %s', (asked, inHouse) => {
+    const { needToBuy } = subtractInventory([need(asked)], [have(inHouse)])
+    expect(needToBuy).toHaveLength(1)
+  })
+
+  it.each(['Black Pepper, ground', 'Spices, pepper, black', 'black pepper'])('takes "%s" from the spice rack\'s Ground Black Pepper', asked => {
+    const { needToBuy } = subtractInventory([need(asked)], [], undefined, [{ name: 'Ground Black Pepper', on_hand: true }])
+    expect(needToBuy).toHaveLength(0)
+  })
+
+  it('takes "Spices, ginger, ground" from the spice rack\'s Ground Ginger, and fresh ginger from nowhere', () => {
+    const basics = [{ name: 'Ground Ginger', on_hand: true }]
+    expect(subtractInventory([need('Spices, ginger, ground')], [], undefined, basics).needToBuy).toHaveLength(0)
+    expect(subtractInventory([need('fresh ginger')], [], undefined, basics).needToBuy).toHaveLength(1)
+    expect(subtractInventory([need('ground beef')], [], undefined, [{ name: 'Beef Shawarma Seasoning', on_hand: true }]).needToBuy).toHaveLength(1)
+  })
+
   it('sends item to alreadyHave when inventory fully covers need', () => {
     const ingredients = [{ food_id: 'banana-id', food_name: 'Banana', total_grams: 200 }]
     const inventory = [makeInventoryItem({ food_id: 'banana-id', quantity_remaining: 300, unit: 'g' })]

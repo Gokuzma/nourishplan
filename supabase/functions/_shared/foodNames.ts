@@ -12,8 +12,11 @@ const plainLetters = (name: string) => name.normalize('NFD').replace(/[\u0300-\u
 const NAME_NOISE = new Set([
   'fresh', 'large', 'medium', 'small', 'lean', 'extra', 'unsalted', 'salted', 'whole', 'natural', 'organic',
   'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
-  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw', 'granulated',
+  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw', 'granulated', 'high', 'heat',
 ])
+
+// A food-database heading before the food itself: "Spices, pepper, black" is black pepper
+const lessHeading = (name: string) => name.replace(/^\s*spices?\s*,\s*/i, '')
 
 // One of a food: "bay leaves" is a bay leaf, "berries" a berry, "tomatoes" a
 // tomato, "carrots" a carrot ("ss" stays: "swiss" is not plural)
@@ -53,9 +56,12 @@ function remembered<T>(cache: Map<string, T>, name: string, work: (name: string)
 }
 
 function stockNameOf(name: string): string {
-  const words = plainLetters(name).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  const words = plainLetters(lessHeading(name)).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  // "Ground" before the spice, or after it at the end: "Black Pepper, ground"
+  const groundSaysNothing = (index: number) =>
+    GROUND_SPICES.has(words[index + 1] ?? '') || (index === words.length - 1 && GROUND_SPICES.has(words[index - 1] ?? ''))
   return words
-    .filter((word, index) => (word === 'ground' ? !GROUND_SPICES.has(words[index + 1] ?? '') : !NAME_NOISE.has(word)))
+    .filter((word, index) => (word === 'ground' ? !groundSaysNothing(index) : !NAME_NOISE.has(word)))
     .map(singular)
     .sort()
     .join(' ')
@@ -67,7 +73,7 @@ function nameWords(name: string): string[] {
 }
 
 function nameWordsOf(name: string): string[] {
-  return plainLetters(name).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
+  return plainLetters(lessHeading(name)).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
     .filter(word => !NAME_NOISE.has(word))
     .map(singular)
 }
@@ -167,14 +173,28 @@ const ONE_WORD_KIND_WORDS = new Set([
  * Ground Ginger is not ginger, Peanut Butter is not butter.
  */
 export function isSameProduct(ingredientName: string, productName: string): boolean {
-  const ingredient = nameWords(ingredientName)
-  if (ingredient.length === 0) return false
-  return [productName, productName.split(',')[0]].some(name => {
-    if (!isListedProductOf(ingredientName, name)) return false
-    if (nameWords(name).join('') === ingredient.join('')) return true
-    const extra = nameWords(name).filter(word => !hasFoodWord(ingredient, word))
-    return !extra.some(word => KIND_WORDS.has(word) || (ingredient.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
+  return [ingredientName, turnedRound(ingredientName)].some(asked => {
+    if (asked === null) return false
+    const ingredient = nameWords(asked)
+    if (ingredient.length === 0) return false
+    return [productName, productName.split(',')[0], turnedRound(productName)].some(name => {
+      if (name === null || !isListedProductOf(asked, name)) return false
+      if (nameWords(name).join('') === ingredient.join('')) return true
+      const extra = nameWords(name).filter(word => !hasFoodWord(ingredient, word))
+      return !extra.some(word => KIND_WORDS.has(word) || (ingredient.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
+    })
   })
+}
+
+/**
+ * A name written food first, kind after, read the usual way round: "Oil -
+ * Sesame" is sesame oil, "Miso Paste, White" is white miso paste. Only when
+ * one or two words follow a single comma or dash; null otherwise.
+ */
+function turnedRound(name: string): string | null {
+  const parts = lessHeading(name).replace(/\(.*?\)/g, ' ').split(/\s+-\s+|\s*,\s*/).map(part => part.trim()).filter(Boolean)
+  if (parts.length !== 2 || parts[1].split(/\s+/).length > 2) return null
+  return `${parts[1]} ${parts[0]}`
 }
 
 // Words that only say how a food is cut or packed: a recipe's "sliced deli ham"

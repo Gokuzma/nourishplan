@@ -411,7 +411,7 @@ export function ingredientSources(slots: ResolvedSlot[], cookedRecipeIds: Set<st
 // Name matching lives in _shared so the planner agrees with the list
 export { stockName, isListedProductOf }
 // Foods a recipe can ask for by their plain name to mean any kind in the house
-const ANY_KIND = new Set(['bread'])
+const ANY_KIND = new Set(['bread', 'tortilla', 'mix pancake'])
 
 /**
  * Splits aggregated ingredients into needToBuy and alreadyHave lists
@@ -462,9 +462,11 @@ export function subtractInventory(
       matched = inventoryItems.filter(item => item.food_name.toLowerCase() === nameLower)
     }
     // Then the same food under another wording ("whole milk", "3.25% Homogenized Milk")
+    // Brackets only describe the pack: "Trail Mix (peanuts, almonds)" is the trail mix
     if (matched.length === 0) {
+      const lessBrackets = (name: string) => stockName(name.replace(/\(.*?\)/g, ' '))
       const plain = stockName(ingredient.food_name)
-      if (plain) matched = inventoryItems.filter(item => item.removed_at === null && stockName(item.food_name) === plain)
+      if (plain) matched = inventoryItems.filter(item => item.removed_at === null && (stockName(item.food_name) === plain || lessBrackets(item.food_name) === lessBrackets(ingredient.food_name)))
     }
     // A recipe that asks for any kind ("bread") uses whatever kind is in the house
     if (matched.length === 0 && ANY_KIND.has(stockName(ingredient.food_name))) {
