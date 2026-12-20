@@ -48,7 +48,7 @@ import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
 import { SideEditor, SideForm } from './SideEditor'
-import { useSlotSides, useRemoveSlotSide } from '../../hooks/useSlotSides'
+import { sidePeople, usePortionShares, useSlotSides, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { FreezerPortions } from './FreezerPortions'
 import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
 import { AlsoMaking } from './AlsoMaking'
@@ -648,6 +648,19 @@ export function PlanGrid({
     setPeekSlot(slot && isCookedSlot(slot) ? { id: slot.id, make_day_before: slot.make_day_before } : null)
     setPeekRecipeId(recipeId)
   }
+  const portionShares = usePortionShares()
+  // A course of a meal: its own recipe, changed for this week like the meal's, made for the people having it
+  const viewCourse = (side: SlotSide) => {
+    if (!side.recipe_id) return
+    const slot = slots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
+    const makes = allRecipes.find(recipe => recipe.id === side.recipe_id)?.servings
+    const eaterIds = slot ? (eatersBySlotId?.get(slot.id) ?? []).map(eater => eater.memberId) : []
+    const people = sidePeople(side, eaterIds, portionShares)
+    setPeekScale(makes && makes > 0 && people > 0 ? people / makes : undefined)
+    setPeekPortionSlotId(null)
+    setPeekSlot(null)
+    setPeekRecipeId(side.recipe_id)
+  }
   const [confirmScheduleOpen, setConfirmScheduleOpen] = useState(false)
   const [pickerState, setPickerState] = useState<{
     dayIndex: number
@@ -1079,6 +1092,7 @@ export function PlanGrid({
                 mealName={slot.meals?.name ?? slot.slot_name}
                 sides={daySides.filter(side => side.slot_name === slot.slot_name)}
                 eaters={(eatersBySlotId?.get(slot.id) ?? []).map(eater => ({ id: eater.memberId, name: eater.memberName }))}
+                onViewCourse={viewCourse}
               />
             ))}
             {focusMemberId && (dayAwaySlots.length > 0 || dayAway.length > 0) && (
@@ -1339,6 +1353,7 @@ export function PlanGrid({
               getSlotSides={slot => (slotSides ?? []).filter(side => side.day_index === slot.day_index && side.slot_name === slot.slot_name)}
               onAddSide={(dayIndex, slotName) => setAddingSideSlot({ dayIndex, slotName })}
               onRemoveSide={sideId => removeSide.mutate(sideId)}
+              onViewCourse={viewCourse}
               onAddAlsoMaking={setAddingExtraDay}
               renderAlsoMaking={dayIndex => {
                 const entries = (planExtras ?? []).filter(extra => extra.day_index === dayIndex)

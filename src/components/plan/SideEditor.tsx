@@ -21,6 +21,8 @@ interface SideEditorProps {
   sides: SlotSide[]
   /** Who eats the meal, to choose who has each addition. */
   eaters?: { id: string; name: string }[]
+  /** Opens a course's recipe on the plan, where it can be changed for this week. */
+  onViewCourse?: (side: SlotSide) => void
 }
 
 const MAX_RECIPES_SHOWN = 6
@@ -34,7 +36,7 @@ const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/3
  * to remove it, and a link that opens the form to add another. One serving
  * counts for everyone eating the meal.
  */
-export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters = [] }: SideEditorProps) {
+export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters = [], onViewCourse }: SideEditorProps) {
   const removeSide = useRemoveSlotSide()
   const [open, setOpen] = useState(false)
   const queryClient = useQueryClient()
@@ -59,7 +61,9 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
         <div key={side.id} className="flex items-center justify-between gap-2 text-xs text-text/70 font-sans py-1">
           <span>
             <span className="font-semibold text-text">With {slotName}:</span>{' '}
-            {side.recipe_id
+            {side.recipe_id && onViewCourse
+              ? <button type="button" onClick={() => onViewCourse(side)} className="text-text underline text-left">{side.description}</button>
+              : side.recipe_id
               ? <Link to={`/recipes/${side.recipe_id}`} className="text-text underline">{side.description}</Link>
               : side.description}
             {side.recipe_id && cookScale(side) != null && (

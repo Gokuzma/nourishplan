@@ -46,6 +46,8 @@ interface PlanCellProps {
   onView?: () => void
   /** What was added to go with this meal (a side dish, a dessert). */
   sides?: SlotSide[]
+  /** Opens a course's recipe on the plan, where it can be changed for this week. */
+  onViewCourse?: (side: SlotSide) => void
   /** Opens the form that adds something to go with this meal. */
   onAddSide?: () => void
   onRemoveSide?: (sideId: string) => void
@@ -109,6 +111,7 @@ export function PlanCell({
   onSetFreezerPortions,
   onView,
   sides,
+  onViewCourse,
   onAddSide,
   onRemoveSide,
   onDropSwap,
@@ -222,7 +225,9 @@ export function PlanCell({
                     title={`${side.description}: ${Math.round(side.calories)} kcal a serving`}
                   >
                     +{' '}
-                    {side.recipe_id
+                    {side.recipe_id && onViewCourse
+                      ? <button type="button" onClick={() => onViewCourse(side)} style={{ color: 'inherit', textDecoration: 'underline', background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left' }}>{side.description}</button>
+                      : side.recipe_id
                       ? <Link to={`/recipes/${side.recipe_id}`} style={{ color: 'inherit', textDecoration: 'underline' }}>{side.description}</Link>
                       : <SideName side={side} eaterIds={(eaters ?? []).map(eater => eater.id)} />}
                   </span>

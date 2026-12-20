@@ -43,6 +43,8 @@ interface DesktopPlanGridProps {
   /** Opens the form that adds something to go with a planned meal. */
   onAddSide?: (dayIndex: number, slotName: string) => void
   onRemoveSide?: (sideId: string) => void
+  /** Opens a course's recipe on the plan, where it can be changed for this week. */
+  onViewCourse?: (side: SlotSide) => void
   /** The day's "Also making" list, shown in a row under its meals. */
   renderAlsoMaking?: (dayIndex: number) => React.ReactNode
   /** Opens the form that adds cooking that is not a meal to a day. */
@@ -96,6 +98,7 @@ export function DesktopPlanGrid({
   getSlotSides,
   onAddSide,
   onRemoveSide,
+  onViewCourse,
   renderAlsoMaking,
   onAddAlsoMaking,
 }: DesktopPlanGridProps) {
@@ -148,6 +151,7 @@ export function DesktopPlanGrid({
             getSlotSides={getSlotSides}
             onAddSide={onAddSide}
             onRemoveSide={onRemoveSide}
+            onViewCourse={onViewCourse}
             alsoMaking={renderAlsoMaking?.(di)}
             onAddAlsoMaking={onAddAlsoMaking}
           />
@@ -191,6 +195,8 @@ interface DayRowProps {
   /** Opens the form that adds something to go with a planned meal. */
   onAddSide?: (dayIndex: number, slotName: string) => void
   onRemoveSide?: (sideId: string) => void
+  /** Opens a course's recipe on the plan, where it can be changed for this week. */
+  onViewCourse?: (side: SlotSide) => void
   /** The day's "Also making" list. */
   alsoMaking?: React.ReactNode
   onAddAlsoMaking?: (dayIndex: number) => void
@@ -223,6 +229,7 @@ function DayRow({
   getSlotSides,
   onAddSide,
   onRemoveSide,
+  onViewCourse,
   alsoMaking,
   onAddAlsoMaking,
 }: DayRowProps) {
@@ -284,6 +291,7 @@ function DayRow({
             sides={slot && slot.meals && getSlotSides ? getSlotSides(slot) : undefined}
             onAddSide={onAddSide ? () => onAddSide(dayIndex, slotName) : undefined}
             onRemoveSide={onRemoveSide}
+            onViewCourse={onViewCourse}
             onDropSwap={onDropSwap}
             onDropReplace={onDropReplace}
             onDropCancel={onDropCancel}
