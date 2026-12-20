@@ -94,37 +94,17 @@ function remembered<T>(cache: Map<string, T>, name: string, work: (name: string)
   return value
 }
 
-function stockNameOf(name: string, forShopping = false): string {
+function stockNameOf(name: string): string {
   const words = plainLetters(lessHeading(name)).toLowerCase().replace(/[^a-z0-9%. ]+/g, ' ').split(/\s+/).filter(Boolean)
   // "Ground" before the spice, or after it at the end: "Black Pepper, ground"
   const groundSaysNothing = (index: number) =>
     GROUND_SPICES.has(words[index + 1] ?? '') || (index === words.length - 1 && GROUND_SPICES.has(words[index - 1] ?? ''))
-  const boughtApart = (word: string, index: number) =>
-    forShopping && (BOUGHT_APART.has(word) || (word === 'whole' && WHOLE_KINDS.has(words[index + 1] ?? '')))
   return words
-    .filter((word, index) => (word === 'ground' ? !groundSaysNothing(index) : boughtApart(word, index) || !NAME_NOISE.has(word)))
+    .filter((word, index) => (word === 'ground' ? !groundSaysNothing(index) : !NAME_NOISE.has(word)))
     .map(singular)
     .sort()
     .join(' ')
 }
-
-// In the shop a frozen or canned food is another thing to buy than the fresh
-// one, and whole wheat or whole grain is not the white kind
-const BOUGHT_APART = new Set(['frozen', 'canned'])
-const WHOLE_KINDS = new Set(['wheat', 'grain'])
-
-/**
- * A food's name cut down to what is bought, for putting recipes' ingredients
- * on one line of the grocery list: "Greek yogurt", "Greek Yogurt Plain" and
- * "Plain Greek Yogurt" are one thing to buy. As stockName, but frozen, canned
- * and whole wheat stay in the name: stock of any kind covers a recipe, while
- * the list says which kind to buy. Any other word keeps foods apart, so
- * vanilla Greek yogurt and Greek yogurt dip have lines of their own.
- */
-export function shoppingName(name: string): string {
-  return remembered(shoppingNames, name, written => stockNameOf(written, true))
-}
-const shoppingNames = new Map<string, string>()
 
 /** A name's words in order, lower case, plurals and describing words dropped. */
 function nameWords(name: string): string[] {

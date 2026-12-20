@@ -2,7 +2,7 @@ import { getLowStockStaples, convertToGrams, gramsOfOne, itemGrams, type GramsEa
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
-import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, shoppingName, stockName } from '../../supabase/functions/_shared/foodNames'
+import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, stockName } from '../../supabase/functions/_shared/foodNames'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -107,12 +107,6 @@ export const CATEGORY_KEYWORDS: Record<string, string[]> = {
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-/** A food as a recipe names it. */
-export interface NamedFood {
-  food_id: string | null
-  food_name: string
-}
-
 export interface AggregatedIngredient {
   food_id: string | null
   food_name: string
@@ -121,14 +115,11 @@ export interface AggregatedIngredient {
   // ('' = a count, e.g. eggs; 'can (796 ml)'); null otherwise.
   shop_unit?: string | null
   shop_amount?: number
-  /** The same thing to buy as other recipes name it ("Plain Greek Yogurt" on the Greek yogurt line). */
-  also?: NamedFood[]
 }
 
 export interface GroceryItemDraft {
   food_id: string | null
   food_name: string
-  also?: NamedFood[]
   quantity_grams: number
   shop_unit?: string | null
   shop_amount?: number
@@ -281,6 +272,14 @@ export function shoppingUnitOf(ing: { display_amount?: number | null; display_un
   return SHOPPING_COUNT_UNITS.includes(head) ? ing.display_unit : null
 }
 
+/**
+ * Traverses resolved slot data and aggregates all food ingredients by food_id.
+ * - Skips slots with null meal_id
+ * - Multiplies each slot's quantities by its `scale` (default 1); a scale of 0 skips the slot
+ * - Skips recipe meal_items whose item_id is in cookedRecipeIds (already cooked this week)
+ * - Handles nested recipe references up to MAX_RECIPE_DEPTH levels
+ * - Aggregates by food_id; falls back to case-insensitive food_name when food_id is null
+ */
 // Words that only say how warm the water is: "cold water", "boiling water"
 const WATER_WORDS = new Set(['water', 'cold', 'warm', 'hot', 'boiling', 'lukewarm', 'tap', 'ice', 'iced', 'filtered', 'room', 'temperature', 'very'])
 
@@ -290,45 +289,45 @@ export function isTapWater(name: string | null | undefined): boolean {
   return words.includes('water') && words.every(word => WATER_WORDS.has(word))
 }
 
-/** A food the week's meals use, as eachFood hands it over. */
-interface PlannedFood {
-  id: string | null
-  name: string | null
-  /** Grams to buy, the slot's scale counted in. */
-  grams: number
-  /** Its buy-by-count unit and amount; null when bought by weight; undefined for a food put on the plan as it is. */
-  unit: string | null | undefined
-  amount: number
-  /** The planned recipe it is in; '' for a food put on the plan as it is. */
-  recipeName: string
-}
+export function aggregateIngredients(
+  slots: ResolvedSlot[],
+  cookedRecipeIds: Set<string>
+): AggregatedIngredient[] {
+  // Key: food_id ?? food_name.toLowerCase()
+  const map = new Map<string, AggregatedIngredient>()
 
-/**
- * Every food the week's meals need, in the order of the plan. Skips a slot
- * with no meal or a scale of 0, ready meals (already in the house), recipes
- * already cooked this week, and water from the tap. Recipes inside recipes
- * are followed up to MAX_RECIPE_DEPTH levels.
- */
-function eachFood(slots: ResolvedSlot[], cookedRecipeIds: Set<string>, visit: (food: PlannedFood) => void): void {
-  function collect(ingredients: RecipeIngredientNode[], depth: number, scale: number, recipeName: string): void {
+  function collectFromIngredients(ingredients: RecipeIngredientNode[], depth: number, scale: number): void {
     if (depth > MAX_RECIPE_DEPTH) {
       console.warn('[groceryGeneration] Max recipe nesting depth reached, stopping traversal')
       return
     }
+
     for (const ing of ingredients) {
       if (ing.ingredient_type === 'food') {
-        if (!(ing.ingredient_id || ing.ingredient_name) || isTapWater(ing.ingredient_name)) continue
+        const key = ing.ingredient_id ?? (ing.ingredient_name ?? '').toLowerCase()
+        if (!key || isTapWater(ing.ingredient_name)) continue
+        const existing = map.get(key)
         const unit = shoppingUnitOf(ing)
-        visit({
-          id: ing.ingredient_id || null,
-          name: ing.ingredient_name ?? null,
-          grams: ing.quantity_grams * scale,
-          unit,
-          amount: unit !== null ? ing.display_amount! * scale : 0,
-          recipeName,
-        })
-      } else if (ing.recipe_ingredients && ing.recipe_ingredients.length > 0) {
-        collect(ing.recipe_ingredients, depth + 1, scale, recipeName)
+        if (existing) {
+          existing.total_grams += ing.quantity_grams * scale
+          if (unit !== null && existing.shop_unit === unit) {
+            existing.shop_amount = (existing.shop_amount ?? 0) + ing.display_amount! * scale
+          } else {
+            existing.shop_unit = null
+          }
+        } else {
+          map.set(key, {
+            food_id: ing.ingredient_id || null,
+            food_name: ing.ingredient_name ?? ing.ingredient_id,
+            total_grams: ing.quantity_grams * scale,
+            shop_unit: unit,
+            shop_amount: unit !== null ? ing.display_amount! * scale : undefined,
+          })
+        }
+      } else if (ing.ingredient_type === 'recipe') {
+        if (ing.recipe_ingredients && ing.recipe_ingredients.length > 0) {
+          collectFromIngredients(ing.recipe_ingredients, depth + 1, scale)
+        }
       }
     }
   }
@@ -337,134 +336,73 @@ function eachFood(slots: ResolvedSlot[], cookedRecipeIds: Set<string>, visit: (f
     if (slot.meal_id === null) continue
     const scale = slot.scale ?? 1
     if (scale <= 0) continue
+
     for (const item of slot.meal_items) {
       if (item.item_type === 'food') {
         // Ready meals (item_id "ready:<inventory id>") are already in the house.
-        if (item.item_id?.startsWith('ready:') || !(item.item_id || item.item_name)) continue
-        visit({ id: item.item_id || null, name: item.item_name ?? null, grams: item.quantity_grams * scale, unit: undefined, amount: 0, recipeName: '' })
-      } else if (!cookedRecipeIds.has(item.item_id) && item.recipe_ingredients && item.recipe_ingredients.length > 0) {
-        collect(item.recipe_ingredients, 1, scale, (item.item_name ?? '').trim())
+        if (item.item_id?.startsWith('ready:')) continue
+        const key = item.item_id ?? (item.item_name ?? '').toLowerCase()
+        if (!key) continue
+        const existing = map.get(key)
+        if (existing) {
+          existing.total_grams += item.quantity_grams * scale
+          existing.shop_unit = null
+        } else {
+          map.set(key, {
+            food_id: item.item_id || null,
+            food_name: item.item_name ?? item.item_id,
+            total_grams: item.quantity_grams * scale,
+          })
+        }
+      } else if (item.item_type === 'recipe') {
+        if (cookedRecipeIds.has(item.item_id)) continue
+
+        if (item.recipe_ingredients && item.recipe_ingredients.length > 0) {
+          collectFromIngredients(item.recipe_ingredients, 1, scale)
+        }
       }
     }
   }
+
+  return Array.from(map.values())
 }
 
-/** Two names the household put on one line of the list by hand: `name` is bought as `same_as`. */
-export interface SameAs {
-  name: string
-  same_as: string
-}
-
-/** Which line of the grocery list each food of the week goes on. */
-export interface ListLines {
-  /** The line a food goes on: the same key for every food bought as one thing. */
-  keyOf(foodId: string | null, foodName: string | null | undefined): string
-  /** The name the household chose for that line when it combined foods by hand. */
-  nameOf(key: string): string | undefined
-}
-
-// A name as the lines know it: what is bought, or the name as written when nothing is left of it
-const lineName = (name: string) => `name:${shoppingName(name) || name.trim().toLowerCase()}`
-
-/**
- * Works out the lines of the week's list. Foods share a line when:
- * - their names are the same thing to buy (shoppingName: "Greek yogurt",
- *   "Greek Yogurt Plain" and "Plain Greek Yogurt");
- * - recipes use the same food record under different names;
- * - the household combined them by hand on the Grocery page (`sameAs`).
- * A line combined by hand carries the name that was chosen for it.
- */
-export function listLines(slots: ResolvedSlot[], cookedRecipeIds: Set<string>, sameAs: SameAs[] = []): ListLines {
-  // Lines joined to one another: each points at the next, the last at nothing
-  const joinedTo = new Map<string, string>()
-  const lineOf = (line: string): string => {
-    let last = line
-    while (joinedTo.has(last)) last = joinedTo.get(last)!
-    return last
-  }
-  const join = (a: string, b: string) => {
-    const [lineA, lineB] = [lineOf(a), lineOf(b)]
-    if (lineA !== lineB) joinedTo.set(lineA, lineB)
-  }
-
-  eachFood(slots, cookedRecipeIds, food => {
-    if (food.id && food.name?.trim()) join(`id:${food.id}`, lineName(food.name))
-  })
-  for (const pair of sameAs) join(lineName(pair.name), lineName(pair.same_as))
-
-  // The chosen name is the one no other pair sends elsewhere ("A as B" and "B as C" make the line C)
-  const sentElsewhere = new Set(sameAs.map(pair => lineName(pair.name)))
-  const chosen = new Map<string, string>()
-  for (const pair of sameAs) {
-    if (!sentElsewhere.has(lineName(pair.same_as))) chosen.set(lineOf(lineName(pair.same_as)), pair.same_as.trim())
-  }
-
-  return {
-    keyOf: (foodId, foodName) => lineOf(foodName?.trim() ? lineName(foodName) : `id:${foodId ?? ''}`),
-    nameOf: key => chosen.get(key),
-  }
+/** The key aggregateIngredients files a food under: its id, or its name in lower case. */
+export function ingredientKey(foodId: string | null, foodName: string): string {
+  return foodId ?? foodName.toLowerCase()
 }
 
 /**
- * Adds up what the week's meals need, one entry for each line of the list
- * (listLines). Each slot's quantities are multiplied by its `scale`. The
- * entry carries the first name the plan gives the food, or the name the
- * household chose when combining by hand; the other names are in `also`.
+ * The recipes each ingredient of the week is for, by ingredientKey: the names
+ * of the planned recipes (and recipes inside them) that use it, each once, in
+ * the order of the plan. Skips what aggregateIngredients skips.
  */
-export function aggregateIngredients(
-  slots: ResolvedSlot[],
-  cookedRecipeIds: Set<string>,
-  lines: ListLines = listLines(slots, cookedRecipeIds),
-): AggregatedIngredient[] {
-  const byLine = new Map<string, AggregatedIngredient>()
-  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-
-  eachFood(slots, cookedRecipeIds, food => {
-    const key = lines.keyOf(food.id, food.name)
-    const named: NamedFood = { food_id: food.id, food_name: food.name ?? food.id ?? '' }
-    const existing = byLine.get(key)
-    if (!existing) {
-      const chosenName = lines.nameOf(key)
-      byLine.set(key, {
-        food_id: food.id,
-        food_name: chosenName ?? named.food_name,
-        total_grams: food.grams,
-        ...(food.unit !== undefined ? { shop_unit: food.unit, shop_amount: food.unit !== null ? food.amount : undefined } : {}),
-        ...(chosenName && !sameName(chosenName, named.food_name) ? { also: [named] } : {}),
-      })
-      return
-    }
-    existing.total_grams += food.grams
-    if (food.unit != null && existing.shop_unit === food.unit) existing.shop_amount = (existing.shop_amount ?? 0) + food.amount
-    else existing.shop_unit = null
-    if (!existing.food_id && sameName(existing.food_name, named.food_name)) existing.food_id = named.food_id
-    if (![existing, ...(existing.also ?? [])].some(other => sameName(other.food_name, named.food_name))) {
-      existing.also = [...(existing.also ?? []), named]
-    }
-  })
-
-  return Array.from(byLine.values())
-}
-
-/**
- * The recipes each line of the week's list is for, by the line's key
- * (`lines.keyOf`): the names of the planned recipes (and recipes inside
- * them) that use it, each once, in the order of the plan. Skips what
- * aggregateIngredients skips.
- */
-export function ingredientSources(
-  slots: ResolvedSlot[],
-  cookedRecipeIds: Set<string>,
-  lines: ListLines = listLines(slots, cookedRecipeIds),
-): Map<string, string[]> {
+export function ingredientSources(slots: ResolvedSlot[], cookedRecipeIds: Set<string>): Map<string, string[]> {
   const sources = new Map<string, string[]>()
-  eachFood(slots, cookedRecipeIds, food => {
-    if (!food.recipeName) return
-    const key = lines.keyOf(food.id, food.name)
-    const names = sources.get(key) ?? []
-    if (!names.includes(food.recipeName)) names.push(food.recipeName)
-    sources.set(key, names)
-  })
+
+  function collect(ingredients: RecipeIngredientNode[], depth: number, recipeName: string): void {
+    if (depth > MAX_RECIPE_DEPTH) return
+    for (const ing of ingredients) {
+      if (ing.ingredient_type === 'food') {
+        const key = ing.ingredient_id ?? (ing.ingredient_name ?? '').toLowerCase()
+        if (!key) continue
+        const names = sources.get(key) ?? []
+        if (!names.includes(recipeName)) names.push(recipeName)
+        sources.set(key, names)
+      } else if (ing.recipe_ingredients && ing.recipe_ingredients.length > 0) {
+        collect(ing.recipe_ingredients, depth + 1, recipeName)
+      }
+    }
+  }
+
+  for (const slot of slots) {
+    if (slot.meal_id === null || (slot.scale ?? 1) <= 0) continue
+    for (const item of slot.meal_items) {
+      if (item.item_type !== 'recipe' || cookedRecipeIds.has(item.item_id)) continue
+      const recipeName = (item.item_name ?? '').trim()
+      if (recipeName && item.recipe_ingredients) collect(item.recipe_ingredients, 1, recipeName)
+    }
+  }
   return sources
 }
 
@@ -503,12 +441,10 @@ export function subtractInventory(
     items.reduce((sum, item) => sum + (remaining.get(item) ?? 0), 0)
 
   for (const ingredient of ingredients) {
-    // The line as the list will show it, and every name recipes give the food on it
-    const line = { food_id: ingredient.food_id, food_name: ingredient.food_name, ...(ingredient.also && ingredient.also.length > 0 ? { also: ingredient.also } : {}) }
-    const foods: NamedFood[] = [ingredient, ...(ingredient.also ?? [])]
     if (basicCovering(basics, ingredient.food_name)) {
       alreadyHave.push({
-        ...line,
+        food_id: ingredient.food_id,
+        food_name: ingredient.food_name,
         quantity_grams: ingredient.total_grams,
         covered_grams: ingredient.total_grams,
         total_needed_grams: ingredient.total_grams,
@@ -518,22 +454,19 @@ export function subtractInventory(
     }
     // Match by food_id first; fall back to case-insensitive name so AI-imported
     // recipe ingredients (random UUIDs, never in inventory) still see the pantry.
-    const foodIds = new Set(foods.map(food => food.food_id).filter(Boolean))
-    let matched = foodIds.size > 0
-      ? inventoryItems.filter(item => foodIds.has(item.food_id))
+    let matched = ingredient.food_id
+      ? inventoryItems.filter(item => item.food_id === ingredient.food_id)
       : []
     if (stockOf(matched) === 0) {
-      const namesLower = new Set(foods.map(food => food.food_name.toLowerCase()))
-      matched = inventoryItems.filter(item => namesLower.has(item.food_name.toLowerCase()))
+      const nameLower = ingredient.food_name.toLowerCase()
+      matched = inventoryItems.filter(item => item.food_name.toLowerCase() === nameLower)
     }
     // Then the same food under another wording ("whole milk", "3.25% Homogenized Milk")
     // Brackets only describe the pack: "Trail Mix (peanuts, almonds)" is the trail mix
     if (matched.length === 0) {
       const lessBrackets = (name: string) => stockName(name.replace(/\(.*?\)/g, ' '))
-      const worded = foods.filter(food => stockName(food.food_name))
-      const plain = new Set(worded.map(food => stockName(food.food_name)))
-      const plainLessBrackets = new Set(worded.map(food => lessBrackets(food.food_name)))
-      if (plain.size > 0) matched = inventoryItems.filter(item => item.removed_at === null && (plain.has(stockName(item.food_name)) || plainLessBrackets.has(lessBrackets(item.food_name))))
+      const plain = stockName(ingredient.food_name)
+      if (plain) matched = inventoryItems.filter(item => item.removed_at === null && (stockName(item.food_name) === plain || lessBrackets(item.food_name) === lessBrackets(ingredient.food_name)))
     }
     // A recipe that asks for any kind ("bread") uses whatever kind is in the house
     if (matched.length === 0 && ANY_KIND.has(stockName(ingredient.food_name))) {
@@ -544,7 +477,7 @@ export function subtractInventory(
     // Also when what matched by name is not enough: 2 medium eggs left, and a tray of Gray Ridge Large Eggs
     const hasUnweighed = matched.some(item => item.removed_at === null && item.quantity_remaining > 0 && itemGrams(item, gramsEach) === null)
     if (stockOf(matched) < ingredient.total_grams && !hasUnweighed) {
-      const branded = inventoryItems.filter(item => item.removed_at === null && !matched.includes(item) && foods.some(food => isSameProduct(food.food_name, item.food_name)))
+      const branded = inventoryItems.filter(item => item.removed_at === null && !matched.includes(item) && isSameProduct(ingredient.food_name, item.food_name))
       if (branded.length > 0) matched = [...matched, ...branded]
     }
     // A jar or bag kept by count with no weight entered cannot be weighed
@@ -592,13 +525,15 @@ export function subtractInventory(
 
     if (available === 0) {
       needToBuy.push({
-        ...line,
+        food_id: ingredient.food_id,
+        food_name: ingredient.food_name,
         quantity_grams: ingredient.total_grams,
         ...shopShare(ingredient.total_grams),
       })
     } else if (available >= ingredient.total_grams) {
       alreadyHave.push({
-        ...line,
+        food_id: ingredient.food_id,
+        food_name: ingredient.food_name,
         quantity_grams: ingredient.total_grams,
         covered_grams: ingredient.total_grams,
         total_needed_grams: ingredient.total_grams,
@@ -608,12 +543,14 @@ export function subtractInventory(
       // Partial coverage
       const remainder = ingredient.total_grams - available
       needToBuy.push({
-        ...line,
+        food_id: ingredient.food_id,
+        food_name: ingredient.food_name,
         quantity_grams: remainder,
         ...shopShare(remainder),
       })
       alreadyHave.push({
-        ...line,
+        food_id: ingredient.food_id,
+        food_name: ingredient.food_name,
         quantity_grams: available,
         covered_grams: available,
         total_needed_grams: ingredient.total_grams,
@@ -784,18 +721,6 @@ export function wholePacksCost(grams: number, price: Pick<FoodPrice, 'cost_per_1
   // A hair over a pack (rounding in the recipe) is still one pack
   const packs = Math.max(1, Math.ceil(grams / packGrams - 0.02))
   return packs * packPrice
-}
-
-/**
- * The name a line of the list is priced under: the first of the names recipes
- * give it (the line's own, then `also`) that the household has a saved price
- * for, so "Greek yogurt" costs what the tub saved as "Plain Greek Yogurt"
- * does. The line itself when none has one.
- */
-export function pricedAs(line: NamedFood & { also?: NamedFood[] }, foodPrices: FoodPrice[]): NamedFood {
-  const hasSavedPrice = (food: NamedFood) =>
-    foodPrices.some(price => (food.food_id !== null && price.food_id === food.food_id) || price.food_name.toLowerCase() === food.food_name.toLowerCase())
-  return [line, ...(line.also ?? [])].find(hasSavedPrice) ?? line
 }
 
 export function computeItemCost(

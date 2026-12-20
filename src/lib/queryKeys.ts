@@ -90,9 +90,6 @@ export const queryKeys = {
       ['grocery', householdId, weekStart] as const,
     items: (listId: string | undefined) =>
       ['grocery-items', listId] as const,
-    /** Foods the household combined on the list by hand, by name */
-    sameAs: (householdId: string | undefined) =>
-      ['grocery', householdId, 'same-as'] as const,
   },
   ratings: {
     list: (householdId: string | undefined) => ['ratings', householdId] as const,

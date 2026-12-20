@@ -3,8 +3,6 @@ import {
   aggregateIngredients,
   categorizeFoodName,
   ingredientSources,
-  listLines,
-  pricedAs,
   stockName,
   subtractInventory,
   assignCategories,
@@ -875,113 +873,17 @@ describe('ingredientSources', () => {
   })
 
   it('names each recipe an ingredient is for, once, and skips cooked recipes and slots that buy nothing', () => {
-    const slots = [
+    const sources = ingredientSources([
       recipeSlot('r1', 'Chili', [food('beef', 'Ground Beef'), food('beans', 'Black Beans')]),
       recipeSlot('r2', 'Tacos', [food('beef', 'Ground Beef')]),
       recipeSlot('r1', 'Chili', [food('beef', 'Ground Beef')]),
       recipeSlot('r3', 'Cooked Already', [food('rice', 'Rice')]),
       recipeSlot('r4', 'Leftovers', [food('corn', 'Corn')], 0),
-    ]
-    const lines = listLines(slots, new Set(['r3']))
-    const sources = ingredientSources(slots, new Set(['r3']), lines)
-    expect(sources.get(lines.keyOf('beef', 'Ground Beef'))).toEqual(['Chili', 'Tacos'])
-    expect(sources.get(lines.keyOf('beans', 'Black Beans'))).toEqual(['Chili'])
-    expect(sources.has(lines.keyOf('rice', 'Rice'))).toBe(false)
-    expect(sources.has(lines.keyOf('corn', 'Corn'))).toBe(false)
-  })
-})
-
-describe('one line of the list for one thing to buy', () => {
-  const food = (id: string, name: string, grams = 100) => ({ id: `${id}-row`, ingredient_type: 'food' as const, ingredient_id: id, ingredient_name: name, quantity_grams: grams })
-  const recipeSlot = (recipeId: string, name: string, ingredients: ReturnType<typeof food>[]) => ({
-    meal_id: `meal-${recipeId}`,
-    meal_items: [{ id: `item-${recipeId}`, item_type: 'recipe' as const, item_id: recipeId, item_name: name, quantity_grams: 0, recipe_ingredients: ingredients }],
-  })
-  const namesOf = (slots: ResolvedSlot[], sameAs: { name: string; same_as: string }[] = []) =>
-    aggregateIngredients(slots, new Set(), listLines(slots, new Set(), sameAs)).map(line => line.food_name)
-
-  it('puts the same food on one line when recipes word it differently', () => {
-    const slots = [
-      recipeSlot('oats', 'Overnight Oats', [food('y1', 'Greek yogurt', 400)]),
-      recipeSlot('borscht', 'Vegetarian Borscht', [food('y2', 'Greek Yogurt Plain', 379)]),
-      recipeSlot('wraps', 'Tuna Wraps', [food('y3', 'Plain Greek Yogurt', 120)]),
-    ]
-    const lines = listLines(slots, new Set())
-    const aggregated = aggregateIngredients(slots, new Set(), lines)
-    expect(aggregated).toHaveLength(1)
-    expect(aggregated[0]).toMatchObject({ food_id: 'y1', food_name: 'Greek yogurt', total_grams: 899 })
-    expect(aggregated[0].also).toEqual([
-      { food_id: 'y2', food_name: 'Greek Yogurt Plain' },
-      { food_id: 'y3', food_name: 'Plain Greek Yogurt' },
-    ])
-    expect(ingredientSources(slots, new Set(), lines).get(lines.keyOf('y1', 'Greek yogurt'))).toEqual(['Overnight Oats', 'Vegetarian Borscht', 'Tuna Wraps'])
-  })
-
-  it('keeps the count when every recipe asks by the same count', () => {
-    const eggs = (id: string, name: string, count: number) => ({ ...food(id, name, count * 50), display_amount: count, display_unit: '' })
-    const [line] = aggregateIngredients([recipeSlot('a', 'Omelette', [eggs('e1', 'large eggs', 3)]), recipeSlot('b', 'Pancakes', [eggs('e2', 'Eggs', 2)])], new Set())
-    expect(line).toMatchObject({ total_grams: 250, shop_unit: '', shop_amount: 5 })
-  })
-
-  it('keeps different foods on lines of their own', () => {
-    const apart = [
-      'Greek yogurt', 'Vanilla Greek Yogurt', 'Strawberry Flavoured Greek Yogurt', 'Greek yogurt dip', 'Yogurt Covered Raisins', 'yogurt',
-      'spinach', 'frozen spinach', 'tomatoes', 'canned tomatoes', 'flour', 'whole wheat flour', 'milk', 'almond milk', 'garlic', 'garlic powder',
-    ]
-    const slots = [recipeSlot('all', 'Everything', apart.map((name, index) => food(`id-${index}`, name)))]
-    expect(namesOf(slots)).toEqual(apart)
-  })
-
-  it('still puts one food record on one line under two names', () => {
-    const slots = [recipeSlot('a', 'Curry', [food('thigh', 'Boneless Skinless Chicken Thighs', 500)]), recipeSlot('b', 'Stew', [food('thigh', 'skinless chicken thighs', 300)])]
-    const aggregated = aggregateIngredients(slots, new Set())
-    expect(aggregated).toHaveLength(1)
-    expect(aggregated[0]).toMatchObject({ food_name: 'Boneless Skinless Chicken Thighs', total_grams: 800 })
-  })
-
-  it('keeps foods the household combined by hand on one line, under the name it chose', () => {
-    const slots = [
-      recipeSlot('a', 'Fajitas', [food('p1', 'Mixed Sweet Peppers, diced', 267)]),
-      recipeSlot('b', 'Chili', [food('p2', 'Red Bell Pepper', 40), food('o', 'Onion', 100)]),
-    ]
-    expect(namesOf(slots)).toEqual(['Mixed Sweet Peppers, diced', 'Red Bell Pepper', 'Onion'])
-    const sameAs = [{ name: 'Mixed Sweet Peppers, diced', same_as: 'Red Bell Pepper' }]
-    const lines = listLines(slots, new Set(), sameAs)
-    const aggregated = aggregateIngredients(slots, new Set(), lines)
-    expect(aggregated.map(line => line.food_name)).toEqual(['Red Bell Pepper', 'Onion'])
-    expect(aggregated[0]).toMatchObject({ total_grams: 307, also: [{ food_id: 'p1', food_name: 'Mixed Sweet Peppers, diced' }] })
-    expect(ingredientSources(slots, new Set(), lines).get(lines.keyOf('p2', 'Red Bell Pepper'))).toEqual(['Fajitas', 'Chili'])
-    // Worded another way, the name is still the one that was combined
-    expect(namesOf([recipeSlot('c', 'Soup', [food('p3', 'diced mixed sweet peppers')])], sameAs)).toEqual(['Red Bell Pepper'])
-  })
-
-  it('follows a name combined twice to the last line, and survives a pair that points back', () => {
-    const slots = [recipeSlot('a', 'Salad', [food('1', 'Romaine Hearts'), food('2', 'Lettuce'), food('3', 'Salad Greens')])]
-    expect(namesOf(slots, [{ name: 'Romaine Hearts', same_as: 'Lettuce' }, { name: 'Lettuce', same_as: 'Salad Greens' }])).toEqual(['Salad Greens'])
-    expect(namesOf(slots, [{ name: 'Romaine Hearts', same_as: 'Lettuce' }, { name: 'Lettuce', same_as: 'Romaine Hearts' }])).toHaveLength(2)
-  })
-
-  it('counts stock kept under any of the names on the line', () => {
-    const slots = [
-      recipeSlot('a', 'Fajitas', [food('p1', 'Mixed Sweet Peppers, diced', 200)]),
-      recipeSlot('b', 'Chili', [food('p2', 'Red Bell Pepper', 100)]),
-    ]
-    const lines = listLines(slots, new Set(), [{ name: 'Red Bell Pepper', same_as: 'Mixed Sweet Peppers, diced' }])
-    const { needToBuy, alreadyHave } = subtractInventory(
-      aggregateIngredients(slots, new Set(), lines),
-      [makeInventoryItem({ food_id: 'stock-pepper', food_name: 'Red Bell Pepper', quantity_remaining: 120, unit: 'g' })],
-    )
-    expect(needToBuy).toHaveLength(1)
-    expect(needToBuy[0]).toMatchObject({ food_name: 'Mixed Sweet Peppers, diced', quantity_grams: 180 })
-    expect(alreadyHave[0]).toMatchObject({ food_name: 'Mixed Sweet Peppers, diced', quantity_grams: 120 })
-  })
-
-  it('prices a line under the name the household has a saved price for', () => {
-    const price = { food_id: 'costco-yogurt', food_name: 'Plain Greek Yogurt', cost_per_100g: 0.5 } as FoodPrice
-    const line = { food_id: 'y1', food_name: 'Greek yogurt', also: [{ food_id: 'y2', food_name: 'Greek Yogurt Plain' }, { food_id: 'y3', food_name: 'plain greek yogurt' }] }
-    expect(pricedAs(line, [price])).toEqual({ food_id: 'y3', food_name: 'plain greek yogurt' })
-    expect(pricedAs(line, [])).toBe(line)
-    expect(pricedAs(line, [price, { ...price, food_name: 'Greek Yogurt' }])).toBe(line)
+    ], new Set(['r3']))
+    expect(sources.get('beef')).toEqual(['Chili', 'Tacos'])
+    expect(sources.get('beans')).toEqual(['Chili'])
+    expect(sources.has('rice')).toBe(false)
+    expect(sources.has('corn')).toBe(false)
   })
 })
 

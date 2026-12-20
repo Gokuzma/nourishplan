@@ -11,8 +11,7 @@ import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import { weekPortions, type PortionSlot } from '../utils/planPortions'
 import {
   aggregateIngredients,
-  listLines,
-  pricedAs,
+  ingredientKey,
   ingredientSources,
   slotBuyScales,
   extraBuySlots,
@@ -23,7 +22,6 @@ import {
   estimateItemCost,
   groceryQuantity,
   isListedProductOf,
-  type GroceryItemDraft,
   type RecipeIngredientNode,
   type ResolvedSlot,
 } from '../utils/groceryGeneration'
@@ -65,12 +63,6 @@ export function useGenerateGroceryList() {
         .select('name, on_hand')
         .eq('household_id', householdId)
       if (basicsError) throw basicsError
-      // Foods the household combined on the list by hand: they share a line again
-      const { data: sameAs, error: sameAsError } = await supabase
-        .from('grocery_same_as')
-        .select('name, same_as')
-        .eq('household_id', householdId)
-      if (sameAsError) throw sameAsError
 
       // Food prices (household + official reference fallback)
       const { data: savedPrices, error: priceError } = await supabase
@@ -350,24 +342,9 @@ export function useGenerateGroceryList() {
       if (prevError) throw prevError
 
       // 7. Run generation algorithm
-      // Names that are one thing to buy share a line ("Greek yogurt", "Plain Greek Yogurt")
-      const lines = listLines(slots, cookedRecipeIds, sameAs ?? [])
-      const aggregated = aggregateIngredients(slots, cookedRecipeIds, lines)
-      const recipesByLine = ingredientSources(slots, cookedRecipeIds, lines)
-      const recipesFor = (item: { food_id: string | null; food_name: string }) => recipesByLine.get(lines.keyOf(item.food_id, item.food_name))
-      const stockCheck = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[], gramsEachFromPrices(foodPrices ?? []), basics ?? [])
-      // A line of several names is shown under the one the household has a
-      // saved price for, so the name, the cost and where the price is from
-      // agree; a name chosen when combining by hand stays
-      const shownAs = (item: GroceryItemDraft): GroceryItemDraft => {
-        const priced = pricedAs(item, foodPrices)
-        if (priced === item) return item
-        if (lines.nameOf(lines.keyOf(item.food_id, item.food_name))) return { ...item, food_id: priced.food_id ?? item.food_id }
-        const others = [{ food_id: item.food_id, food_name: item.food_name }, ...(item.also ?? [])].filter(food => food !== priced)
-        return { ...item, food_id: priced.food_id, food_name: priced.food_name, also: others }
-      }
-      const needToBuy = stockCheck.needToBuy.map(shownAs)
-      const alreadyHave = stockCheck.alreadyHave.map(shownAs)
+      const aggregated = aggregateIngredients(slots, cookedRecipeIds)
+      const recipesByIngredient = ingredientSources(slots, cookedRecipeIds)
+      const { needToBuy, alreadyHave } = subtractInventory(aggregated, (inventoryItems ?? []) as unknown as InventoryItem[], gramsEachFromPrices(foodPrices ?? []), basics ?? [])
       const categorizedNeedToBuy = assignCategories(needToBuy, previousItems ?? [])
 
       // 8. Add restock staples
@@ -431,11 +408,11 @@ export function useGenerateGroceryList() {
       // A thing moved to next week's list stays off this one, so it counts as listed
       const handRows = (byHand ?? []).filter(row => !isOffTheList(row.notes) || row.notes === MOVED_NOTE)
       const recipesForHandRow = new Map<string, string[]>()
-      const notOnListYet = (item: GroceryItemDraft) => {
-        const row = handRows.find(hand => [item, ...(item.also ?? [])].some(food => isListedProductOf(food.food_name, hand.food_name)))
+      const notOnListYet = (item: { food_id: string | null; food_name: string }) => {
+        const row = handRows.find(hand => isListedProductOf(item.food_name, hand.food_name))
         if (!row) return true
         const names = recipesForHandRow.get(row.id) ?? []
-        for (const name of recipesFor(item) ?? []) if (!names.includes(name)) names.push(name)
+        for (const name of recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? []) if (!names.includes(name)) names.push(name)
         recipesForHandRow.set(row.id, names)
         return false
       }
@@ -448,9 +425,7 @@ export function useGenerateGroceryList() {
       const allNeedToBuy = [...categorizedNeedToBuy.filter(notOnListYet), ...categorizedRestock]
       const needToBuyInserts = allNeedToBuy.map(item => {
         const { quantity: display_quantity, unit: display_unit } = groceryQuantity(item)
-        // Priced under the name the household has a price for, when the line carries another
-        const priced = pricedAs(item, foodPrices)
-        const estimatedCost = estimateItemCost(item.quantity_grams, priced.food_id, foodPrices ?? [], priced.food_name, referencePrices ?? [])
+        const estimatedCost = estimateItemCost(item.quantity_grams, item.food_id, foodPrices ?? [], item.food_name, referencePrices ?? [])
         return {
           list_id: listId,
           household_id: householdId,
@@ -467,7 +442,7 @@ export function useGenerateGroceryList() {
           is_staple_restock: item.is_staple_restock ?? false,
           estimated_cost: estimatedCost,
           notes: null,
-          for_recipes: recipesFor(item) ?? null,
+          for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
           ...labelFor(item.food_name),
         }
       })
@@ -491,7 +466,7 @@ export function useGenerateGroceryList() {
           is_staple_restock: false,
           estimated_cost: null,
           notes: 'inventory-covered',
-          for_recipes: recipesFor(item) ?? null,
+          for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
           ...labelFor(item.food_name),
         }
       })

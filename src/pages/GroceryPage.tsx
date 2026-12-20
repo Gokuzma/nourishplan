@@ -13,9 +13,6 @@ import { useBulkAddInventoryItems, useInventoryItems, useUpdateInventoryItem } f
 import { useCreateSpendLog } from '../hooks/useSpendLog'
 import { useMealPlan, usePlanWeekStart } from '../hooks/useMealPlan'
 import { useSwapGroceryItem } from '../hooks/useSwapGroceryItem'
-import { CannotCombine, useCombineGroceryItems, useGrocerySameAs, useKeepApart, useSplitGroceryItem } from '../hooks/useGroceryCombine'
-import { namesOnLine } from '../utils/groceryCombine'
-import { CombineForm, CombinedFoods } from '../components/grocery/CombineLines'
 import { useMoveToNextWeek, useMoveToThisWeek } from '../hooks/useMoveToNextWeek'
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
@@ -187,15 +184,6 @@ export function GroceryPage() {
   const [swappingId, setSwappingId] = useState<string | null>(null)
   const [swapText, setSwapText] = useState('')
   const swapItem = useSwapGroceryItem()
-  // Lines combined by hand: the line others are being added to, the names
-  // remembered as one thing to buy, and what to say after a split that only
-  // shows on the next list
-  const [combiningId, setCombiningId] = useState<string | null>(null)
-  const { data: sameAs = [] } = useGrocerySameAs()
-  const combineLines = useCombineGroceryItems()
-  const splitLine = useSplitGroceryItem()
-  const keepApart = useKeepApart()
-  const [splitNotice, setSplitNotice] = useState<{ itemId: string; text: string } | null>(null)
   const moveToNextWeek = useMoveToNextWeek()
   const moveToThisWeek = useMoveToThisWeek()
   // A list item just marked as in the house: offered for the stock too, and the one being added
@@ -650,18 +638,6 @@ export function GroceryPage() {
     if (editingId === item.id) setEditingId(null)
   }
 
-  // Splits a combined line. Lines combined on this list come back at once; a
-  // line the list was generated with is split when it is next regenerated.
-  function handleSplit(item: GroceryItem) {
-    const names = namesOnLine(item, sameAs)
-    splitLine.mutate({ item }, {
-      onSuccess: ({ putBack }) => setSplitNotice(putBack ? null : {
-        itemId: item.id,
-        text: `Kept apart from now on: ${names.join(', ')} ${names.length === 1 ? 'gets a line of its own' : 'get lines of their own'} when the list is next regenerated.`,
-      }),
-    })
-  }
-
   function handleManualAdd(name: string, pack?: SavedPack) {
     addManualItem.mutate({ listId: list?.id, weekStart, name, pack })
   }
@@ -1054,8 +1030,6 @@ export function GroceryPage() {
                       {sorted.map(item => {
                         const isDone = item.is_checked
                         const isEditing = editingId === item.id
-                        // The other names bought on this line, combined by hand
-                        const combinedWith = namesOnLine(item, sameAs)
                         return (
                           <div key={`${category}|${item.id}`} style={{ borderBottom: '1px dashed var(--rule-softer)' }}>
                             <div
@@ -1087,9 +1061,6 @@ export function GroceryPage() {
                                 <div className="serif" style={{ fontSize: 16 }}>{item.food_name}</div>
                                 {item.for_recipes && item.for_recipes.length > 0 && (
                                   <div data-testid="for-recipes" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>for {item.for_recipes.join(', ')}</div>
-                                )}
-                                {combinedWith.length > 0 && (
-                                  <div data-testid="combined-with" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>with {combinedWith.join(', ')}</div>
                                 )}
                                 {item.notes && item.notes !== 'inventory-covered' && item.notes !== 'pantry-added' && (
                                   <div className="serif-italic" style={{ fontSize: 12, color: 'var(--ink-soft)', marginTop: 2 }}>— {item.notes}</div>
@@ -1164,29 +1135,6 @@ export function GroceryPage() {
                                     Use something else
                                   </button>
                                 )}
-                                {!isDone && needToBuy.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => { setCombiningId(combiningId === item.id ? null : item.id); combineLines.reset() }}
-                                    data-testid="combine-with"
-                                    className="mono"
-                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
-                                  >
-                                    Combine with…
-                                  </button>
-                                )}
-                                {!isDone && combinedWith.length > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSplit(item)}
-                                    disabled={splitLine.isPending}
-                                    data-testid="split-line"
-                                    className="mono"
-                                    style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
-                                  >
-                                    Split
-                                  </button>
-                                )}
                                 {isPlaceholder(item) && (
                                   <button
                                     type="button"
@@ -1210,22 +1158,6 @@ export function GroceryPage() {
                                     : pastLabels?.has(item.food_name.trim().toLowerCase()) ? '+ Nutrition (from stock)' : '+ Nutrition'}
                                 </button>}
                               </div>
-                            )}
-                            {combiningId === item.id && (
-                              <CombineForm
-                                item={item}
-                                others={needToBuy.filter(other => other.id !== item.id && !other.is_checked)}
-                                busy={combineLines.isPending}
-                                problem={combineLines.isError ? (combineLines.error instanceof CannotCombine ? combineLines.error.message : 'That could not be combined. Try again.') : null}
-                                onCombine={others => combineLines.mutate({ target: item, others }, { onSuccess: () => { setCombiningId(null); setSplitNotice(null) } })}
-                                onCancel={() => setCombiningId(null)}
-                              />
-                            )}
-                            {splitNotice?.itemId === item.id && (
-                              <p role="status" data-testid="split-notice" style={{ paddingLeft: 42, paddingBottom: 8, fontSize: 12, color: 'var(--ink-soft)' }}>{splitNotice.text}</p>
-                            )}
-                            {splitLine.isError && splitLine.variables?.item.id === item.id && (
-                              <p role="alert" style={{ paddingLeft: 42, paddingBottom: 8, fontSize: 12, color: 'var(--tomato)' }}>That could not be split. Try again.</p>
                             )}
                             {swappingId === item.id && mealPlan && (
                               <SwapForm
@@ -1356,9 +1288,6 @@ export function GroceryPage() {
                   ))}
                 </div>
               )}
-
-              {/* Foods combined by hand, with a way to keep each apart again */}
-              <CombinedFoods pairs={sameAs} busy={keepApart.isPending} onKeepApart={pair => keepApart.mutate({ id: pair.id })} />
 
               {/* Already have — collapsible */}
               {alreadyHave.length > 0 && (
