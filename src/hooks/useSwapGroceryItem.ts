@@ -3,37 +3,25 @@ import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { useSetIngredientSwap } from './useIngredientSwaps'
 import { queryKeys } from '../lib/queryKeys'
-import { useAuth } from './useAuth'
-import { groceryRowsToInsert, planGroceryRows } from './useGenerateGroceryList'
-import { handRowRecipesAfterSwap, linesForListItem, listAfterSwap } from '../utils/grocerySwap'
-import { isOffTheList, MOVED_NOTE } from '../utils/missingIngredients'
-import type { GroceryItem } from '../types/database'
-
-// The label columns of a list row (migration 117), for the row made in its place
-function labelColumnsOf(row: GroceryItem): Record<string, unknown> {
-  const { brand, unit_size, unit_size_unit, serving_description, serving_unit, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g, serving_fiber_g, serving_sugar_g, serving_sodium_mg, serving_micronutrients } = row
-  return { brand, unit_size, unit_size_unit, serving_description, serving_unit, serving_grams, servings_per_unit, serving_calories, serving_protein_g, serving_carbs_g, serving_fat_g, serving_fiber_g, serving_sugar_g, serving_sodium_mg, serving_micronutrients: serving_micronutrients ?? {} }
-}
+import { categorizeFoodName, estimateItemCost } from '../utils/groceryGeneration'
+import { linesForListItem } from '../utils/grocerySwap'
+import type { FoodPrice, GroceryItem, ReferenceFoodPrice } from '../types/database'
 
 /**
  * "Use something else" on a list item: the recipes it is for use the
- * replacement this week (or leave it out), and the list follows. The lines of
- * the item and of the replacement are made again from the plan as Regenerate
- * makes them (see listAfterSwap): what the house has of the replacement is
- * counted, the amount is the whole of what the recipes now need, and the cost
- * is worked out for it. Nothing else on the list changes, so ticks, removals
- * and hand-added things are kept.
+ * replacement this week (or leave it out), and the list follows. The item
+ * comes off; the replacement goes on to buy, as a little in the stock may not
+ * be enough ("We have it" moves it when it is). Nothing else on the list changes, so ticks and removals are kept.
  */
 export function useSwapGroceryItem() {
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const setSwap = useSetIngredientSwap()
   const queryClient = useQueryClient()
-  const { session } = useAuth()
 
   return useMutation({
-    mutationFn: async (params: { item: GroceryItem; planId: string; withName: string | null }) => {
-      const { item, planId } = params
+    mutationFn: async (params: { item: GroceryItem; planId: string; withName: string | null; prices?: { saved: FoodPrice[]; reference: ReferenceFoodPrice[] } }) => {
+      const { item, planId, prices } = params
       const withName = params.withName?.trim() || null
       const forRecipes = item.for_recipes ?? []
 
@@ -83,44 +71,52 @@ export function useSwapGroceryItem() {
         await setSwap.mutateAsync({ planId, recipeId: target.recipeId, ingredientName: target.ingredientName, withName })
       }
 
-      // The lines of the food taken out and of the one used instead are made
-      // again from the plan, as Regenerate makes them: netted against what is
-      // in the house, in the plan's units, and costed
-      const { data: list, error: listError } = await supabase.from('grocery_lists').select('week_start').eq('id', item.list_id).single()
-      if (listError) throw listError
-      const planned = await planGroceryRows({ householdId: item.household_id, userId: session?.user.id ?? '', weekStart: list.week_start, saveStandIns: false })
-      const { data: listRows, error: rowsError } = await supabase.from('grocery_items').select('*').eq('list_id', item.list_id)
-      if (rowsError) throw rowsError
-      const existing = (listRows ?? []) as unknown as GroceryItem[]
+      const { error: deleteError } = await supabase.from('grocery_items').delete().eq('id', item.id)
+      if (deleteError) throw deleteError
+      if (!withName) return
 
-      // A label typed on a row that is made again stays with it
-      const labelFor = (name: string) => {
-        const labelled = existing.find(row => row.serving_calories != null && row.food_name.trim().toLowerCase() === name.trim().toLowerCase())
-        return labelled ? labelColumnsOf(labelled) : { serving_micronutrients: {} }
+      // The replacement already on the list: it is for these recipes too
+      const { data: onList, error: onListError } = await supabase
+        .from('grocery_items')
+        .select('id, for_recipes, quantity, unit')
+        .eq('list_id', item.list_id)
+        .ilike('food_name', withName.replace(/[%_\\]/g, match => `\\${match}`))
+        .limit(1)
+      if (onListError) throw onListError
+      if (onList && onList.length > 0) {
+        const merged = [...new Set([...(onList[0].for_recipes ?? []), ...forRecipes])]
+        // Counted in the same unit, the amounts add up
+        const sameUnit = onList[0].unit === item.unit && onList[0].quantity != null && item.quantity != null
+        const quantity = sameUnit ? Number(onList[0].quantity) + Number(item.quantity) : onList[0].quantity
+        const { error } = await supabase.from('grocery_items').update({ for_recipes: merged, quantity }).eq('id', onList[0].id)
+        if (error) throw error
+        return
       }
-      // The item itself comes off, also when it was added by hand: the recipes no longer use it
-      const handRows = existing.filter(row => row.is_manual && row.id !== item.id && (!isOffTheList(row.notes) || row.notes === MOVED_NOTE))
-      const { inserts, recipesForHandRow } = groceryRowsToInsert(planned, { listId: item.list_id, householdId: item.household_id, handRows, labelFor })
-      const changes = listAfterSwap(
-        existing,
-        inserts,
-        [item, ...(withName ? [{ food_id: null, food_name: withName }] : [])],
-        planned.lineOf,
-      )
 
-      const { error: removeError } = await supabase.from('grocery_items').delete().in('id', [...new Set([item.id, ...changes.remove])])
-      if (removeError) throw removeError
-      if (changes.add.length > 0) {
-        const { error } = await supabase.from('grocery_items').insert(changes.add)
-        if (error) throw error
-      }
-      // A thing added by hand that these recipes now use says so, and one they no longer use stops saying so
-      for (const row of handRows) {
-        const recipes = handRowRecipesAfterSwap(row.for_recipes, recipesForHandRow.get(row.id) ?? [], forRecipes)
-        if ((row.for_recipes ?? []).join('|') === recipes.join('|')) continue
-        const { error } = await supabase.from('grocery_items').update({ for_recipes: recipes.length > 0 ? recipes : null }).eq('id', row.id)
-        if (error) throw error
-      }
+      // Priced like the list's own rows when the amount is a weight or volume
+      const toGrams: Record<string, number> = { g: 1, kg: 1000, ml: 1, L: 1000 }
+      const grams = item.quantity != null && item.unit && toGrams[item.unit] ? Number(item.quantity) * toGrams[item.unit] : null
+      const estimatedCost = grams != null && prices ? estimateItemCost(grams, null, prices.saved, withName, prices.reference) : null
+      const { error: insertError } = await supabase.from('grocery_items').insert({
+        list_id: item.list_id,
+        household_id: item.household_id,
+        food_name: withName,
+        food_id: null,
+        quantity: item.quantity,
+        unit: item.unit,
+        category: categorizeFoodName(withName),
+        category_source: 'auto',
+        is_checked: false,
+        checked_by: null,
+        checked_at: null,
+        is_manual: false,
+        is_staple_restock: false,
+        estimated_cost: estimatedCost,
+        notes: null,
+        for_recipes: forRecipes,
+        serving_micronutrients: {},
+      })
+      if (insertError) throw insertError
     },
     onSuccess: (_data, { item }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.grocery.items(item.list_id) })

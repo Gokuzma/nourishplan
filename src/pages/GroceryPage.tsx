@@ -1238,7 +1238,7 @@ export function GroceryPage() {
                                 ownFoods={ownFoodNames}
                                 busy={swapItem.isPending}
                                 failed={swapItem.isError}
-                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName }, { onSuccess: () => setSwappingId(null) })}
+                                onSave={withName => swapItem.mutate({ item, planId: mealPlan.id, withName, prices: { saved: foodPrices, reference: referencePrices } }, { onSuccess: () => setSwappingId(null) })}
                                 onCancel={() => setSwappingId(null)}
                               />
                             )}
