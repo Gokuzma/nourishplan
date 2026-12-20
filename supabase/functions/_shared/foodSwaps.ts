@@ -8,6 +8,8 @@ import { stockName } from './foodNames.ts'
 
 // Any food in a group can stand in for any other
 const CLOSE_GROUPS: string[][] = [
+  // The nearest kind first: another kidney bean before any other bean
+  ['kidney beans', 'red kidney beans', 'dark red kidney beans', 'light red kidney beans'],
   ['black beans', 'kidney beans', 'red kidney beans', 'dark red kidney beans', 'light red kidney beans', 'white kidney beans', 'pinto beans', 'white beans', 'cannellini beans', 'navy beans', 'great northern beans', 'romano beans', 'mixed beans'],
   ['vegetable oil', 'canola oil', 'sunflower oil', 'avocado oil', 'olive oil', 'light olive oil', 'cooking oil', 'oil', 'corn oil', 'grapeseed oil'],
   ['chicken broth', 'chicken stock', 'low sodium chicken broth', 'reduced sodium chicken broth'],

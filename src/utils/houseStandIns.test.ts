@@ -6,7 +6,7 @@ const food = (ingredient_name: string, quantity_grams = 100) => ({ id: ingredien
 const inHouse = (food_name: string, grams = 2000) => ({ food_id: null, food_name, quantity_remaining: grams, unit: 'g' })
 
 describe('missingStandIns', () => {
-  const stock = () => buildStock([inHouse('Yellow Onions, 3 lb Bag'), inHouse('Dark Red Kidney Beans'), inHouse('Carrots')])
+  const stock = () => buildStock([inHouse('Yellow Onions, 3 lb Bag'), inHouse('Organic Black Beans'), inHouse('Dark Red Kidney Beans'), inHouse('Carrots')])
 
   it('gives a meal the close stand-ins the house has, named as its own recipe words the ingredient', () => {
     const meals = [
