@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { useHousehold } from '../../hooks/useHousehold'
+import { useHousehold, useMemberProfiles } from '../../hooks/useHousehold'
+import { useNutritionTargets } from '../../hooks/useNutritionTargets'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { sidePeople, useAddSlotSide, usePortionShares, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { useInventoryItems } from '../../hooks/useInventory'
@@ -10,6 +11,7 @@ import { useCustomFoods } from '../../hooks/useCustomFoods'
 import type { RecipeSummary } from '../../types/database'
 import { SideWho } from './SideWho'
 import { matchesSearch } from '../../utils/search'
+import { isAlcoholicBeverage, leftOffAlcohol } from '../../utils/beverages'
 
 interface SideEditorProps {
   planId: string
@@ -27,12 +29,12 @@ interface SideEditorProps {
 
 const MAX_RECIPES_SHOWN = 6
 // Recipe types the planner does not plan as meals: what usually goes with one
-const WITH_A_MEAL_TYPES = ['Side', 'Dessert']
+const WITH_A_MEAL_TYPES = ['Side', 'Dessert', 'Beverage']
 const inputClass = 'w-full px-2 py-1.5 text-sm rounded-lg border border-accent/30 bg-transparent text-text font-sans'
 
 /**
  * What goes with a planned meal (a side dish, a salad with a ready meal, a
- * dessert), under the day's meals: the things already added, each with a way
+ * dessert, a drink), under the day's meals: the things already added, each with a way
  * to remove it, and a link that opens the form to add another. One serving
  * counts for everyone eating the meal.
  */
@@ -99,7 +101,7 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
             aria-label={`Add something to go with ${mealName}`}
             className="text-primary underline text-left"
           >
-            + add a course or side
+            + add a course, side or drink
           </button>
         </div>
       ) : (
@@ -159,13 +161,17 @@ export function SideForm({ planId, dayIndex, slotName, onDone }: SideFormProps) 
 
 /**
  * Picks a recipe by name. The recipes the planner does not plan as meals
- * (sides and desserts) are listed first, then all the others. The pick is
- * saved with one serving of the recipe's nutrition.
+ * (sides, desserts and beverages) are listed first, then all the others. The
+ * pick is saved with one serving of the recipe's nutrition. A beverage with
+ * alcohol starts left off for the children and for anyone pregnant.
  */
 function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
   const { data: recipes } = useRecipes()
   const recipeMacros = useRecipeMacros()
   const addSide = useAddSlotSide()
+  const { data: membership } = useHousehold()
+  const { data: memberProfiles } = useMemberProfiles()
+  const { data: targets } = useNutritionTargets(membership?.household_id)
   const [search, setSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -184,6 +190,15 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         setError('Could not read the nutrition of that recipe. Try again.')
         return
       }
+      // A drink with alcohol is not shared out to a child or to anyone pregnant
+      let notFor: string[] = []
+      if ((recipe.meal_types ?? []).includes('Beverage')) {
+        const { data: rows, error: readError } = await supabase.from('recipe_ingredients').select('ingredient_name').eq('recipe_id', recipe.id)
+        if (readError) throw readError
+        if (isAlcoholicBeverage(recipe, (rows ?? []).map(row => row.ingredient_name ?? ''))) {
+          notFor = leftOffAlcohol(memberProfiles ?? [], targets ?? [], new Date())
+        }
+      }
       await addSide.mutateAsync({
         planId, dayIndex, slotName,
         description: recipe.name.slice(0, 200),
@@ -194,6 +209,7 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         recipeId: recipe.id,
         // A course goes by each person's share of a portion, as the meal does
         byShare: true,
+        notFor,
       })
       onDone()
     } catch {
@@ -233,7 +249,7 @@ function RecipeFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
         <button type="button" onClick={onDone} className="text-xs text-text/60">Cancel</button>
       </div>
       <p className="text-[11px] text-text/50">
-        A course or side from a recipe: a serving for everyone eating this meal (a child their share). It is cooked from its own recipe, goes on the grocery list the next time the list is made, and Close the day takes its ingredients out of the stock.
+        A course, side or drink from a recipe: a serving for everyone eating this meal (a child their share; a drink with alcohol is left off for children and anyone pregnant, and a tap on a name changes that). It is cooked from its own recipe, goes on the grocery list the next time the list is made, and Close the day takes its ingredients out of the stock.
       </p>
     </>
   )

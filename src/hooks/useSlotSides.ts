@@ -101,6 +101,8 @@ export function useAddSlotSide() {
       servingsEach?: number
       /** Each person has their share of a portion (a child 1/2), as for a course cooked from a recipe. */
       byShare?: boolean
+      /** The people left off it from the start (a child, for a drink with alcohol). */
+      notFor?: string[]
     }) => {
       const { error } = await supabase.from('slot_sides').insert({
         household_id: householdId!,
@@ -116,6 +118,7 @@ export function useAddSlotSide() {
         inventory_item_id: params.inventoryItemId ?? null,
         servings_each: params.inventoryItemId ? params.servingsEach ?? null : null,
         by_share: params.byShare ?? false,
+        not_for: params.notFor ?? [],
         created_by: session!.user.id,
       })
       if (error) throw error

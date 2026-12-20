@@ -161,6 +161,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Add ingredients by searching the USDA and Canadian food databases, your custom foods, or your other recipes (a sauce can be an ingredient).',
       'Set each ingredient\'s quantity — per-serving nutrition updates as you go.',
       'Set the meal slots this recipe fits (Breakfast, Lunch, Dinner, Snacks) so the planner places it sensibly.',
+      'Drinks have their own kind: mark a fancy coffee or mulled wine "Beverage" and it is kept under the Beverages filter on the Recipes page. Generate never plans a drink; add one to a meal on the Plan with "+ add a course, side or drink" (or to a day with "+ make") and its ingredients go on the grocery list. A drink with alcohol starts left off for children and anyone pregnant; tap a name beside it to change that.',
       'Add notes or let the AI generate structured cooking steps for Cook Mode.',
       'Ingredients are listed in the order the steps use them, so you can gather them as you read down. Anything no step mentions goes at the end.',
       'Mark freezer-friendly recipes — batch-prep suggestions and leftover handling use it.',

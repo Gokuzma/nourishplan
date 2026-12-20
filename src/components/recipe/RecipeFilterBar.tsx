@@ -101,7 +101,7 @@ export function RecipeFilterBar({ filters, onChange, shown, total, tagCounts = [
       <div className="flex items-center gap-2 flex-wrap mt-2">
         {RECIPE_TYPES.map(slot => (
           <Chip key={slot} active={filters.mealType === slot} onClick={() => set({ mealType: filters.mealType === slot ? null : slot })}>
-            {slot}
+            {slot === 'Beverage' ? 'Beverages' : slot}
           </Chip>
         ))}
         <Chip active={filters.favouritesOnly} onClick={() => set({ favouritesOnly: !filters.favouritesOnly })}>Favourites</Chip>

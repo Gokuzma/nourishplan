@@ -52,6 +52,7 @@ describe('mealSizedServings', () => {
   it('leaves a side, a dessert or a sauce as written', () => {
     expect(mealSizedServings({ name: 'Rice Pilaf', writtenServings: 4, totalCalories: 900, mealTypes: ['Side'] }, FULL)).toBeNull()
     expect(mealSizedServings({ name: 'Brownies', writtenServings: 16, totalCalories: 3200, mealTypes: ['Dessert'] }, FULL)).toBeNull()
+    expect(mealSizedServings({ name: 'Mulled Wine', writtenServings: 6, totalCalories: 1200, mealTypes: ['Beverage'] }, FULL)).toBeNull()
     expect(mealSizedServings({ name: 'Stew', writtenServings: 4, totalCalories: 0, mealTypes: ['Dinner'] }, FULL)).toBeNull()
   })
 

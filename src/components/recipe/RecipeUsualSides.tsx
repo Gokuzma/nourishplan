@@ -5,6 +5,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
 import { useChangeRecipeSides, useRecipeSides, type NewRecipeSide, type RecipeSide } from '../../hooks/useRecipeSides'
 import { matchesSearch } from '../../utils/search'
+import { isNotAMeal } from '../../utils/recipeSupply'
 
 interface RecipeUsualSidesProps {
   recipeId: string
@@ -39,8 +40,8 @@ export function RecipeUsualSides({ recipeId, mealTypes }: RecipeUsualSidesProps)
   const busy = add.isPending || change.isPending || remove.isPending
   const failed = add.isError || change.isError || remove.isError
 
-  // A side, a dessert or a sauce is not a meal: nothing goes with it
-  if (mealTypes.some(type => type === 'Side' || type === 'Dessert' || type === 'Ingredient')) return null
+  // A side, a dessert, a drink or a sauce is not a meal: nothing goes with it
+  if (isNotAMeal(mealTypes)) return null
 
   const caloriesOf = (side: RecipeSide) => side.side_recipe_id
     ? macrosById?.get(side.side_recipe_id)?.calories ?? side.calories
@@ -138,7 +139,7 @@ function UsualSidePicker({ recipeId, taken, saving, onPick, onCancel }: UsualSid
   const takenNames = new Set(taken.map(side => side.name.toLowerCase()))
   const isSide = (types: string[] | null | undefined) => (types ?? []).includes('Side')
   const recipeChoices: Choice[] = recipes
-    .filter(recipe => recipe.id !== recipeId && !takenRecipes.has(recipe.id) && !(recipe.meal_types ?? []).some(type => type === 'Dessert' || type === 'Ingredient'))
+    .filter(recipe => recipe.id !== recipeId && !takenRecipes.has(recipe.id) && !(recipe.meal_types ?? []).some(type => type === 'Dessert' || type === 'Beverage' || type === 'Ingredient'))
     .sort((a, b) => Number(isSide(b.meal_types)) - Number(isSide(a.meal_types)))
     .map(recipe => {
       const one = macrosById?.get(recipe.id)

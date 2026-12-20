@@ -578,11 +578,11 @@ serve(async (req) => {
         ? Math.round(Number(body.weeklyBudget))
         : Math.round(Number(householdResult.data?.weekly_budget) || 0);
 
-      // Desserts and sides are not planned as meals. The household adds them
-      // itself: to a meal with "+", or to a day as something else to make.
-      // Ingredients (sauces, doughs) are only made for other recipes.
+      // Desserts, sides and beverages are not planned as meals. The household
+      // adds them itself: to a meal with "+", or to a day as something else to
+      // make. Ingredients (sauces, doughs) are only made for other recipes.
       const recipes: RecipeRow[] = ((recipesResult.data ?? []) as RecipeRow[]).filter((recipe) =>
-        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side" || type === "Ingredient")
+        !(recipe.meal_types ?? []).some((type) => type === "Dessert" || type === "Side" || type === "Beverage" || type === "Ingredient")
       );
       const restrictions = restrictionsResult.data ?? [];
       const wontEat = wontEatResult.data ?? [];

@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useRecipes, useRecipeIngredientLists } from '../hooks/useRecipes'
 import { StoryHead, Rule } from '../components/editorial'
 import { suggestSideNeed } from '../utils/sideNeeds'
+import { isNotAMeal } from '../utils/recipeSupply'
 import type { RecipeSummary, SideNeed } from '../types/database'
 
 type Choice = SideNeed | 'skip'
@@ -18,7 +19,7 @@ const CHOICES: { value: Choice; label: string }[] = [
 ]
 
 // Mains: not a side, a dessert or an ingredient (a sauce, a dough)
-const isMain = (recipe: RecipeSummary) => !(recipe.meal_types ?? []).some(type => type === 'Side' || type === 'Dessert' || type === 'Ingredient')
+const isMain = (recipe: RecipeSummary) => !isNotAMeal(recipe.meal_types)
 
 /**
  * Which meals need a side. Each main not yet decided has a guess from its

@@ -2,9 +2,12 @@ import type { Recipe } from '../types/database'
 
 export const MEAL_SLOTS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'] as const
 export type MealSlot = (typeof MEAL_SLOTS)[number]
-/** What a recipe can be for: a meal slot, or a dessert, a side or an ingredient (a sauce or dough used in other recipes), which the planner does not plan as a meal. */
-export const RECIPE_TYPES = [...MEAL_SLOTS, 'Dessert', 'Side', 'Ingredient'] as const
+/** What a recipe can be for: a meal slot, or a dessert, a side, a beverage or an ingredient (a sauce or dough used in other recipes), which the planner does not plan as a meal. */
+export const RECIPE_TYPES = [...MEAL_SLOTS, 'Dessert', 'Side', 'Beverage', 'Ingredient'] as const
 export type RecipeType = (typeof RECIPE_TYPES)[number]
+/** The kinds that are not a meal: Generate never puts one on the plan by itself. */
+export const NOT_A_MEAL_TYPES: readonly string[] = ['Dessert', 'Side', 'Beverage', 'Ingredient']
+export const isNotAMeal = (mealTypes: string[] | null | undefined) => (mealTypes ?? []).some(type => NOT_A_MEAL_TYPES.includes(type))
 
 // Minimum recipes we want available per slot so a 7-day week needn't repeat.
 // Breakfast/Lunch/Dinner cover 7 days; Snacks are lighter and tolerate repeats.

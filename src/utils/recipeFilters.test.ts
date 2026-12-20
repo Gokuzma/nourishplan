@@ -33,6 +33,18 @@ describe('filterRecipes', () => {
     expect(names(filterRecipes(recipes, { ...NO_FILTERS, mealType: 'Dinner' }, facts))).toEqual(['Anything Bowl', 'Beef Chili', 'Chicken Stir-Fry'])
   })
 
+  it('shows only the recipes marked as one for a kind that is not a meal (Beverage, Dessert, Side)', () => {
+    const withDrinks = [
+      ...recipes,
+      { id: 'w', name: 'Mulled Wine', notes: null, meal_types: ['Beverage'], freezer_friendly: false, created_at: '2026-12-01' },
+      { id: 'l', name: 'Pumpkin Spice Latte', notes: null, meal_types: ['Beverage'], freezer_friendly: false, created_at: '2026-12-02' },
+    ]
+    expect(names(filterRecipes(withDrinks, { ...NO_FILTERS, mealType: 'Beverage' }, facts))).toEqual(['Mulled Wine', 'Pumpkin Spice Latte'])
+    expect(names(filterRecipes(withDrinks, { ...NO_FILTERS, mealType: 'Dessert' }, facts))).toEqual([])
+    // A drink is not listed under a meal
+    expect(names(filterRecipes(withDrinks, { ...NO_FILTERS, mealType: 'Dinner' }, facts))).toEqual(['Anything Bowl', 'Beef Chili', 'Chicken Stir-Fry'])
+  })
+
   it('filters by freezer-friendly, favourites and high protein', () => {
     expect(names(filterRecipes(recipes, { ...NO_FILTERS, freezerOnly: true }, facts))).toEqual(['Beef Chili'])
     expect(names(filterRecipes(recipes, { ...NO_FILTERS, favouritesOnly: true }, facts))).toEqual(['Chicken Stir-Fry'])

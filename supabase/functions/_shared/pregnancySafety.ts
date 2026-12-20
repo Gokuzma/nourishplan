@@ -117,6 +117,35 @@ export function isPregnancyUnsafe(recipeName: string, ingredientNames: string[],
   return texts.some((text) => patterns.some(({ pattern }) => pattern.test(text)));
 }
 
+// Drinks and liqueurs known by a name of their own, for telling whether a
+// beverage has alcohol in it. Not part of the pregnancy rules above, which the
+// planner applies to every recipe: "port" and "martini" would trip on food.
+const ALCOHOLIC_DRINK_TERMS = [
+  "baileys", "irish cream", "kahlua", "amaretto", "schnapps", "cointreau", "triple sec", "grand marnier",
+  "aperol", "campari", "limoncello", "mezcal", "scotch", "port", "sangria", "mimosa", "margarita", "mojito",
+  "martini", "daiquiri", "negroni", "hot toddy", "irish coffee", "hard cider", "spiked", "boozy", "cocktail",
+];
+const ALCOHOL_PATTERNS = [
+  ...(PREGNANCY_CATEGORIES.find((category) => category.key === "alcohol")?.terms ?? []),
+  ...ALCOHOLIC_DRINK_TERMS,
+].map(termPattern);
+
+// A drink named as having none: "non-alcoholic wine", "alcohol-free beer", "virgin mojito".
+const NO_ALCOHOL_PATTERN = /(^|[^a-z0-9])(non[- ]?alcoholic|alcohol[- ]free|de-?alcoholi[sz]ed|zero[- ]proof|virgin)\s+[a-z]+(\s+[a-z]+)?/g;
+
+// Whether a drink has alcohol in it, from its name and its ingredients' names.
+// Used for beverages only (who is given a share of one); food cooked with wine
+// is the pregnancy rules' business, not this.
+export function containsAlcohol(recipeName: string, ingredientNames: string[]): boolean {
+  // A drink named as having none has none, whatever stands in for the wine in it
+  const name = (recipeName ?? "").normalize("NFC").toLowerCase();
+  if (/(^|[^a-z0-9])(non[- ]?alcoholic|alcohol[- ]free|virgin|mocktails?)([^a-z0-9]|$)/.test(name)) return false;
+  const texts = [recipeName, ...ingredientNames].map((t) =>
+    (t ?? "").normalize("NFC").toLowerCase().replace(SAFE_PHRASE_PATTERN, "$1 ").replace(NO_ALCOHOL_PATTERN, "$1 ")
+  );
+  return texts.some((text) => ALCOHOL_PATTERNS.some((pattern) => pattern.test(text)));
+}
+
 // Which rule a recipe trips, and on which word: for telling the household why.
 // Only the rules that can be recognised by a word are found this way; deli
 // meats, soft cheeses and raw sprouts are not.

@@ -28,8 +28,8 @@ export function RecipeSideSetting({ recipeId, mealTypes, needsSide, sideKind }: 
     },
   })
 
-  // Desserts and ingredients (sauces, doughs) neither need nor are sides
-  if (!isSide && mealTypes.some(type => type === 'Dessert' || type === 'Ingredient')) return null
+  // Desserts, beverages and ingredients (sauces, doughs) neither need nor are sides
+  if (!isSide && mealTypes.some(type => type === 'Dessert' || type === 'Beverage' || type === 'Ingredient')) return null
 
   const hint = isSide
     ? sideKind

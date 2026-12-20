@@ -31,7 +31,7 @@ serve(async (req) => {
   try {
     const { name, description, mealTypes } = await req.json();
 
-    const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert", "Side"];
+    const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert", "Side", "Beverage"];
     const cleanMealTypes = Array.isArray(mealTypes)
       ? mealTypes.filter((t: unknown): t is string => typeof t === "string" && VALID_MEAL_TYPES.includes(t))
       : [];

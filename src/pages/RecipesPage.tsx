@@ -17,6 +17,7 @@ import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
 import { NO_FILTERS, filterRecipes, tagKey, type RecipeFilters } from '../utils/recipeFilters'
 import { DIET_LABEL, recipeDiet } from '../utils/recipeDiet'
+import { isNotAMeal } from '../utils/recipeSupply'
 import { postSystemNote } from '../utils/systemNote'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -145,7 +146,7 @@ export function RecipesPage() {
 
   // Mains not yet marked with what they need on the side
   const sidesToCheck = (recipes ?? []).filter(recipe =>
-    !recipe.needs_side && !(recipe.meal_types ?? []).some(type => type === 'Side' || type === 'Dessert' || type === 'Ingredient')
+    !recipe.needs_side && !isNotAMeal(recipe.meal_types)
   ).length
 
   function canDelete(createdBy: string) {

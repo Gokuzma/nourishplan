@@ -4,9 +4,13 @@
 
 import { sanitizeDisplayUnit } from "./displayUnits.ts";
 
-// The four meal slots, and Dessert and Side: kinds of recipe the planner does not plan as a meal.
-export const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert", "Side"] as const;
+// The four meal slots, and Dessert, Side and Beverage: kinds of recipe the planner does not plan as a meal.
+export const VALID_MEAL_TYPES = ["Breakfast", "Lunch", "Dinner", "Snacks", "Dessert", "Side", "Beverage"] as const;
 export type MealSlot = (typeof VALID_MEAL_TYPES)[number];
+
+// What the model is told about the Beverage kind, after the Dessert and Side rules.
+export const BEVERAGE_RULE =
+  "Beverage is for drinks, had with a meal or on their own (lattes and other coffee drinks, teas, hot chocolate, mulled wine or cider, cocktails, mocktails, lemonade, punch); a drink gets ONLY Beverage, never a meal slot. A smoothie or a protein shake had as a breakfast or a snack is not a Beverage: it keeps its meal slot.";
 
 export interface GeneratedIngredient {
   name: string;

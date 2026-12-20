@@ -10,7 +10,7 @@ import { LARGE_MODEL, modelParams, replyText } from "../_shared/claudeModels.ts"
 import { DISPLAY_UNIT_RULES, DISPLAY_UNIT_SCHEMA } from "../_shared/displayUnits.ts";
 import { containsBannedIngredient } from "../_shared/planFocus.ts";
 import { recipeChatHistory, type RecipeChatRow } from "../_shared/recipeChat.ts";
-import { sanitizeSuggestedRecipes } from "../_shared/recipeProposals.ts";
+import { BEVERAGE_RULE, sanitizeSuggestedRecipes } from "../_shared/recipeProposals.ts";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -76,7 +76,7 @@ Earlier replies of yours in this conversation are shown with their drafts cut do
 Return ONLY a JSON object, no prose around it and no markdown fences:
 {"reply": string, "recipes": [{ "name": string, "description": "one plain sentence about the dish", "meal_types": string[], "servings": number, "instructions": "numbered steps as a single string", "ingredients": [{ "name": string, "quantity_grams": number, ${DISPLAY_UNIT_SCHEMA}, "calories_per_100g": number, "protein_per_100g": number, "fat_per_100g": number, "carbs_per_100g": number }] }]}
 "recipes" is an empty array when you are just answering.
-meal_types rules: pick from Breakfast, Lunch, Dinner, Snacks, Dessert, Side. Dessert is for sweet dishes eaten after a meal (cakes, cookies, puddings, crisps, ice cream); a dessert gets ONLY Dessert, never a meal slot. Side is for dishes served beside a main and not a meal on their own (roasted potatoes, plain rice, a simple salad, steamed vegetables, garlic bread, biscuits, cornbread); a side gets ONLY Side, never a meal slot. Most recipes get EXACTLY ONE slot; two ONLY when genuinely flexible. NEVER three. Breakfast is STRICT — only genuine breakfast foods (eggs, oatmeal, yogurt/smoothie bowls, pancakes, breakfast wraps, granola); never soups, stews, curries, chili, mains, or plain breads.
+meal_types rules: pick from Breakfast, Lunch, Dinner, Snacks, Dessert, Side, Beverage. Dessert is for sweet dishes eaten after a meal (cakes, cookies, puddings, crisps, ice cream); a dessert gets ONLY Dessert, never a meal slot. Side is for dishes served beside a main and not a meal on their own (roasted potatoes, plain rice, a simple salad, steamed vegetables, garlic bread, biscuits, cornbread); a side gets ONLY Side, never a meal slot. ${BEVERAGE_RULE} Most recipes get EXACTLY ONE slot; two ONLY when genuinely flexible. NEVER three. Breakfast is STRICT — only genuine breakfast foods (eggs, oatmeal, yogurt/smoothie bowls, pancakes, breakfast wraps, granola); never soups, stews, curries, chili, mains, or plain breads.
 Use realistic per-100g nutrition. Keep instructions concise. ${DISPLAY_UNIT_RULES}`;
 
 function respond(body: unknown): Response {

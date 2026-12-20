@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { RECIPE_TYPES } from '../../utils/recipeSupply'
+import { NOT_A_MEAL_TYPES, RECIPE_TYPES } from '../../utils/recipeSupply'
 import { useIngredientUnitBackfill } from '../../hooks/useIngredientUnitBackfill'
 import {
   useRecipe,
@@ -505,12 +505,12 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
     setLocalName(null)
   }
 
-  // A dessert, a side or an ingredient is not a meal: picking one clears the
-  // others and the meals, and picking a meal clears them.
+  // A dessert, a side, a beverage or an ingredient is not a meal: picking one
+  // clears the others and the meals, and picking a meal clears them.
   function handleToggleType(type: string) {
     if (!recipe) return
     const current = recipe.meal_types ?? []
-    const isExtra = (t: string) => t === 'Dessert' || t === 'Side' || t === 'Ingredient'
+    const isExtra = (t: string) => NOT_A_MEAL_TYPES.includes(t)
     const next = current.includes(type)
       ? current.filter(t => t !== type)
       : isExtra(type)
@@ -1027,7 +1027,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             />
           )}
 
-          {/* What the recipe is for: the meals it can be planned at, or a dessert, side or ingredient */}
+          {/* What the recipe is for: the meals it can be planned at, or a dessert, side, beverage or ingredient */}
           {recipe && (
             <div data-testid="recipe-types">
               <span className="eyebrow block mb-1">This recipe is for</span>
@@ -1056,6 +1056,8 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
               <p className="serif-italic mt-1" style={{ fontSize: 12, color: 'var(--ink-dim)' }}>
                 {(recipe.meal_types ?? []).includes('Ingredient')
                   ? 'Generate does not plan this. Add it to other recipes as an ingredient.'
+                  : (recipe.meal_types ?? []).includes('Beverage')
+                  ? 'Generate does not plan this. Add it to a meal with "+ add a course, side or drink", or to a day with "+ make". A drink with alcohol is left off for children.'
                   : (recipe.meal_types ?? []).some(type => type === 'Dessert' || type === 'Side')
                   ? 'Generate does not plan this as a meal. Add it to a meal with "+" or to a day with "+ make".'
                   : (recipe.meal_types ?? []).length === 0

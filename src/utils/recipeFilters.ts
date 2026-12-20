@@ -3,6 +3,7 @@
 import type { Diet } from '../types/database'
 import { recipeDiet } from './recipeDiet'
 import { matchesSearch } from './search'
+import { NOT_A_MEAL_TYPES } from './recipeSupply'
 
 export interface FilterableRecipe {
   id: string
@@ -20,7 +21,7 @@ export type RecipeSort = 'name' | 'newest' | 'protein' | 'calories'
 export interface RecipeFilters {
   /** Words to find in the name, the notes or the ingredients; all must match. */
   search: string
-  /** Breakfast, Lunch, Dinner or Snacks; null for any. */
+  /** A meal (Breakfast, Lunch, Dinner, Snacks) or a kind (Dessert, Side, Beverage, Ingredient); null for any. */
   mealType: string | null
   freezerOnly: boolean
   /** Rated 4 or more on average. */
@@ -66,7 +67,8 @@ export const tagKey = (tag: string) => tag.trim().toLowerCase()
 
 /**
  * The recipes that match, in the chosen order. A recipe with no meal types set
- * fits any meal, as it does in the planner.
+ * fits any meal, as it does in the planner; the kinds that are not a meal
+ * (Dessert, Side, Beverage, Ingredient) show only the recipes marked as one.
  */
 export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters: RecipeFilters, facts: RecipeFacts = {}): T[] {
   const words = filters.search.toLowerCase().split(/\s+/).filter(Boolean)
@@ -77,7 +79,9 @@ export function filterRecipes<T extends FilterableRecipe>(recipes: T[], filters:
     }
     if (filters.mealType) {
       const types = recipe.meal_types ?? []
-      if (types.length > 0 && !types.includes(filters.mealType)) return false
+      // A recipe with nothing picked fits any meal, but is not a dessert, a side or a drink
+      const fitsAnyMeal = types.length === 0 && !NOT_A_MEAL_TYPES.includes(filters.mealType)
+      if (!fitsAnyMeal && !types.includes(filters.mealType)) return false
     }
     if (filters.freezerOnly && recipe.freezer_friendly !== true) return false
     if (filters.favouritesOnly && !((facts.ratings?.get(recipe.id) ?? 0) >= FAVOURITE_RATING)) return false

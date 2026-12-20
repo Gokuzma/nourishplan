@@ -55,6 +55,11 @@ describe('swapCandidates', () => {
     expect(swapCandidates(recipes, macros, slots, target).map(r => r.id)).toEqual(['salad', 'pasta', 'tacos'])
   })
 
+  it('never offers a beverage in place of a meal', () => {
+    const withDrink = [{ id: 'wine', name: 'Mulled Wine', meal_types: ['Beverage'] }, ...recipes]
+    expect(swapCandidates(withDrink, macros, slots, target, '', 10).map(r => r.id)).not.toContain('wine')
+  })
+
   it('narrows to recipes whose name has every typed word, and puts ones with no nutrition data last', () => {
     expect(swapCandidates(recipes, macros, slots, target, 'chicken').map(r => r.id)).toEqual(['salad', 'pasta', 'mystery'])
     expect(swapCandidates(recipes, macros, slots, target, 'chicken pasta').map(r => r.id)).toEqual(['pasta'])
