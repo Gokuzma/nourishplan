@@ -31,7 +31,7 @@ const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => bool
   // Fresh in from a shop, wherever it was filed: to give each its place and details
   { label: 'Just added', matches: item => Date.now() - new Date(item.created_at).getTime() < 2 * 86400000 },
   // No label at all, or only an estimate or a barcode record: to check against the package
-  { label: 'Needs checking', matches: item => !item.is_leftover && (item.serving_calories == null || item.nutrition_source != null) },
+  { label: 'Needs checking', matches: item => !item.is_leftover && !item.leftover_from_recipe_id && (item.serving_calories == null || item.nutrition_source != null) },
   { label: 'Snacks', matches: item => item.eat_as_is === true },
   { label: 'Ready meals', matches: item => item.is_ready_meal === true },
   { label: 'Use up', matches: item => item.use_up === true },

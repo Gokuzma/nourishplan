@@ -5,7 +5,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
-import { thawAmount, thawNotices, thawSplit, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
+import { packGrams, packsFor, thawAmount, thawNotices, thawSplit, THAW_DAYS_AHEAD, type ThawIngredient } from '../../utils/thaw'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
@@ -212,18 +212,27 @@ export function ThawNotices({ slots: planSlots, planId, nextPlanId, weekStart, d
       <Rule />
       <div className="py-2">
         {notices.map(notice => {
-          const amount = thawAmount(notice.grams)
+          const stockItem = inventory.find(candidate => candidate.id === notice.item.id)
+          // Kept in packs of a known size: whole packs come out, not grams
+          const perPack = stockItem ? packGrams(stockItem) : null
+          const packs = perPack !== null && notice.grams > 0 ? Math.min(packsFor(notice.grams, perPack), Number(stockItem!.quantity_remaining)) : null
+          const amount = packs !== null ? `${packs} pack${packs === 1 ? '' : 's'}` : thawAmount(notice.grams)
           const key = `${weekStart}:${notice.item.id}:${notice.dayIndex}`
-          const stock = inventory.find(candidate => candidate.id === notice.item.id)
+          const stock = stockItem
           // A frozen pack the meal is (no weight asked for): one of them comes out
           const pack = notice.grams === 0 && stock?.unit === 'units' && Number(stock.quantity_remaining) > 1
           const split = !stock ? null : pack ? { move: 1, keep: Number(stock.quantity_remaining) - 1 } : thawSplit(stock, notice.grams)
           return (
             <div key={notice.item.id} style={{ padding: '6px 0' }}>
               <div style={{ fontSize: 14 }}>
-                Take out <strong>{amount ? `${amount} of ` : ''}{notice.item.food_name}</strong>{isToday ? ' today' : ''} for {notice.meal === notice.item.food_name ? notice.when : `${notice.meal} (${notice.when})`}
+                Take out <strong>{amount ? `${amount} of ` : ''}{notice.item.food_name}</strong>{packs !== null && perPack !== null ? ` (${thawAmount(packs * perPack)})` : ''}{isToday ? ' today' : ''} for {notice.meal === notice.item.food_name ? notice.when : `${notice.meal} (${notice.when})`}
                 {notice.moreMeals > 0 && ` and ${notice.moreMeals} more meal${notice.moreMeals === 1 ? '' : 's'}`}
-                {amount && notice.moreMeals === 0 && Math.abs(notice.scale - 1) >= 0.05 && (
+                {packs !== null && (
+                  <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
+                    The meals need about {thawAmount(notice.grams)}.
+                  </span>
+                )}
+                {amount && packs === null && notice.moreMeals === 0 && Math.abs(notice.scale - 1) >= 0.05 && (
                   <span className="block" style={{ fontSize: 12, color: 'var(--ink-soft)' }}>
                     The plan makes this recipe ×{Math.round(notice.scale * 10) / 10}: enough for everyone eating it and the leftovers planned from it.
                   </span>
@@ -241,7 +250,7 @@ export function ThawNotices({ slots: planSlots, planId, nextPlanId, weekStart, d
                     )}
                     <button type="button" className="btn btn-sm" disabled={moving}
                       onClick={() => answer(key, notice.item.id, notice.item.food_name, notice.meal, null)}>
-                      {split ? 'Move all of it' : 'Move to the fridge'}
+                      {split ? (stock?.unit === 'units' && packs !== null ? `Move all ${Number(stock.quantity_remaining)}` : 'Move all of it') : 'Move to the fridge'}
                     </button>
                     <button type="button" className="btn btn-sm" disabled={moving}
                       onClick={() => answer(key, notice.item.id, notice.item.food_name, notice.meal, 'stay')}>

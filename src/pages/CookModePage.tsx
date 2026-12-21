@@ -454,6 +454,8 @@ export function CookModePage() {
         unit: 'units',
         storage_location: 'freezer',
         is_leftover: false,
+        // Cooked from the recipe: no label to look up or check
+        leftover_from_recipe_id: leftoverContext.recipeId,
         is_ready_meal: true,
         ready_meal_slots: ['Lunch', 'Dinner'],
         servings_per_unit: 1,

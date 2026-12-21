@@ -23,6 +23,8 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
   const [expanded, setExpanded] = useState(false)
   // Household supplies are not food: no label to check, nothing to cook or use up
   const supply = item.storage_location === 'household'
+  // Made at home (leftovers, servings put in the freezer from a cook): no package, no label
+  const homeMade = !!item.is_leftover || !!item.leftover_from_recipe_id
   const [confirming, setConfirming] = useState(false)
 
   function handleRowClick() {
@@ -96,7 +98,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               {item.is_opened && (
                 <span className="text-xs text-text/50">Opened</span>
               )}
-              {(item.label_lookup === 'pending' || item.label_lookup === 'working') && !item.is_leftover && !supply ? (
+              {(item.label_lookup === 'pending' || item.label_lookup === 'working') && !homeMade && !supply ? (
                 <span
                   className="text-xs px-1.5 py-0.5 rounded-full"
                   style={{ border: '1px dashed var(--rule-c)', color: 'var(--ink-dim)' }}
@@ -105,7 +107,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
                 >
                   Looking up label…
                 </span>
-              ) : !item.is_leftover && !supply && (item.serving_calories == null || item.nutrition_source != null) && (
+              ) : !homeMade && !supply && (item.serving_calories == null || item.nutrition_source != null) && (
                 <span
                   className="text-xs px-1.5 py-0.5 rounded-full"
                   style={{ border: '1px dashed var(--rule-c)', color: 'var(--ink-dim)' }}

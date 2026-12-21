@@ -114,7 +114,25 @@ describe('thawNotices across two plans', () => {
   })
 })
 
+describe('thawNotices across two plans', () => {
+  it('counts a pack of known size in the fridge against what the meals need', () => {
+    const eggs = [{ ...ingredient('eggs', 'Bacon'), quantity_grams: 200 }]
+    const twoBreakfasts = [slot(7, 'eggs', 'Scrambled Eggs', { id: 'mon' }), slot(8, 'eggs', 'Scrambled Eggs', { id: 'tue' })]
+    const pack = { unit: 'units', unit_size: 500, unit_size_unit: 'g' }
+    const frozen = { ...stock('frozen', 'Bacon', 'freezer', 2), ...pack }
+    expect(thawNotices(twoBreakfasts, eggs, [frozen, { ...stock('fridge', 'Bacon', 'fridge', 1), ...pack }], 6, '2026-12-14')).toEqual([])
+    expect(thawNotices(twoBreakfasts, eggs, [frozen], 6, '2026-12-14').map(notice => notice.grams)).toEqual([400])
+  })
+})
+
 describe('thawSplit', () => {
+  it('moves whole packs of a known size: 400 g of bacon in 500 g packs is one pack', () => {
+    const bacon = { quantity_remaining: 3, unit: 'units', unit_size: 500, unit_size_unit: 'g' }
+    expect(thawSplit(bacon, 400)).toEqual({ move: 1, keep: 2 })
+    expect(thawSplit(bacon, 501)).toEqual({ move: 2, keep: 1 })
+    expect(thawSplit(bacon, 1400)).toBeNull()
+  })
+
   it('moves part of a bag when the meals need less than 90% of it', () => {
     expect(thawSplit({ quantity_remaining: 700, unit: 'g' }, 350)).toEqual({ move: 350, keep: 350 })
     expect(thawSplit({ quantity_remaining: 0.7, unit: 'kg' }, 350)).toEqual({ move: 0.35, keep: 0.35 })

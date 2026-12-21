@@ -1074,3 +1074,11 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-177 On the last day of a week, the thaw card missed what was changed on next week's meals (2026-12-20)
 **What happened:** On Sunday, Stacy added bacon to Monday's scrambled eggs, and "Take out of the freezer" never asked for the frozen bacon. The Today page passes next week's meals to the thaw card as days 7 to 13, but the card read only this week's plan's ingredient changes and courses, so next week's "add bacon" was never seen.
 **Rule:** Anything that joins next week's slots onto this week's (thaw, prep ahead, cook lists) must also read next week's `plan_ingredient_swaps` and `slot_sides` (days +7), and apply each plan's swaps only to its own slots: the same recipe can be in both weeks with different changes. `ThawNotices` takes `nextPlanId`; ingredients and slots carry `plan_id`.
+
+## L-178 Every food added with its label was still queued for a label lookup (2026-12-20)
+**What happened:** After Stacy split her bacon into a fridge pack and two freezer packs, both new packs showed "Looking up label…" though they carried the label. In `queue_label_lookup()` the skip test `not (serving_calories is null or nutrition_source = 'estimate')` is NULL when `nutrition_source` is null, so labelled food fell through to 'pending'. A lookup that finds a web label replaces the household's own.
+**Rule:** In SQL, compare a nullable column with `is not distinct from` / `is distinct from`, never `=`, inside `not (...)` or `or` chains (migration 165).
+
+## L-179 Freezer servings from a cook were treated as a bought ready meal (2026-12-20)
+**What happened:** "Put 3 servings in the freezer" saved the pasta with no recipe on it and an estimated label, so it was looked up online, found nothing, and sat in "Needs checking". Also, the thaw card asked for 400 g of bacon kept in 500 g packs, offering "Move 400 g" (0.8 of a pack) or all of it.
+**Rule:** Anything cooked at home carries `leftover_from_recipe_id`; the label badge and "Needs checking" skip it. Thaw amounts for items in `units` with a known `unit_size` are whole packs, rounded up (`packsFor`), and such packs in the fridge count against what the meals need.

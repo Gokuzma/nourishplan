@@ -37,8 +37,10 @@ export interface ThawStock {
   food_id: string | null
   food_name: string
   quantity_remaining: number
-  /** g or kg give its weight; any other unit leaves the weight unknown. */
+  /** g or kg give its weight, and so do units of a known size in g; any other unit leaves the weight unknown. */
   unit?: string | null
+  unit_size?: number | null
+  unit_size_unit?: string | null
   storage_location: string
   removed_at: string | null
   is_leftover?: boolean | null
@@ -84,11 +86,27 @@ function extraWords(ingredient: ThawIngredient, item: ThawStock): number {
   return item.food_name.toLowerCase().split(/[^a-z]+/).filter(word => word && !ingredientWords.has(word)).length
 }
 
-/** The weight of what is left of an item, or null when it is kept by count. */
+/** The weight of one pack of an item kept in packs of a known size, or null. */
+export function packGrams(item: { unit?: string | null; unit_size?: number | null; unit_size_unit?: string | null }): number | null {
+  if (item.unit !== 'units') return null
+  const size = Number(item.unit_size)
+  if (!(size > 0)) return null
+  if (item.unit_size_unit === 'g') return size
+  if (item.unit_size_unit === 'kg') return size * 1000
+  return null
+}
+
+/** How many whole packs hold `grams`: a pack can't be cut, so it rounds up, and at least one comes out. */
+export function packsFor(grams: number, perPack: number): number {
+  return Math.max(1, Math.ceil(grams / perPack - 1e-6))
+}
+
+/** The weight of what is left of an item, or null when it is kept by count of no known size. */
 function stockGrams(item: ThawStock): number | null {
   if (item.unit === 'g') return Number(item.quantity_remaining)
   if (item.unit === 'kg') return Number(item.quantity_remaining) * 1000
-  return null
+  const perPack = packGrams(item)
+  return perPack === null ? null : Number(item.quantity_remaining) * perPack
 }
 
 /**
@@ -172,13 +190,20 @@ export function thawNotices(
  * How much of a frozen item to move to the fridge for meals that need `grams`
  * of it: `null` moves the whole item (its weight is not known, or the meals
  * need nearly all of it, 90% or more); otherwise the amount to move and the
- * amount left in the freezer, both in the item's own unit.
+ * amount left in the freezer, both in the item's own unit. Packs of a known
+ * size move whole: 400 g of bacon in 500 g packs is one pack.
  */
 export function thawSplit(
   item: { quantity_remaining: number; unit?: string | null; unit_size?: number | null; unit_size_unit?: string | null },
   grams: number,
 ): { move: number; keep: number } | null {
   const quantity = Number(item.quantity_remaining)
+  const perPack = packGrams(item)
+  if (perPack !== null) {
+    if (!(grams > 0) || !(quantity > 0)) return null
+    const packs = packsFor(grams, perPack)
+    return packs >= quantity ? null : { move: packs, keep: Math.round((quantity - packs) * 100) / 100 }
+  }
   const perUnit = item.unit === 'g' ? 1
     : item.unit === 'kg' ? 1000
     : item.unit === 'units' && item.unit_size_unit === 'g' && Number(item.unit_size) > 0 ? Number(item.unit_size)
