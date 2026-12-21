@@ -85,6 +85,8 @@ interface DayCardProps {
   onCookSlot?: (slotId: string, mealId: string) => void
   /** Opens a planned meal's recipe. */
   onViewRecipe?: (recipeId: string) => void
+  /** Opens a course's recipe, for one made from a recipe. */
+  onViewCourse?: (side: SlotSide) => void
   onEditSchedule?: () => void
   /** Opens the form that adds cooking that is not a meal to this day. */
   onAddAlsoMaking?: () => void
@@ -144,6 +146,7 @@ export function DayCard({
   slotFreezerFriendly,
   onCookSlot,
   onViewRecipe,
+  onViewCourse,
   onEditSchedule,
   onAddAlsoMaking,
   awayTotal,
@@ -246,6 +249,7 @@ export function DayCard({
                 slot={s}
                 suggestions={slotSuggestions?.get(slotName) ?? null}
                 sides={slotSides?.filter(side => side.slot_name === slotName)}
+                onViewCourse={onViewCourse}
                 eaters={s ? eatersBySlotId?.get(s.id) : undefined}
                 currentUserId={currentUserId}
                 absentLabel={absentLabel}
@@ -292,6 +296,7 @@ export function DayCard({
                 slot={s}
                 suggestions={slotSuggestions?.get(s.slot_name) ?? null}
                 sides={slotSides?.filter(side => side.slot_name === s.slot_name)}
+                onViewCourse={onViewCourse}
                 eaters={eatersBySlotId?.get(s.id)}
                 currentUserId={currentUserId}
                 absentLabel={absentLabel}

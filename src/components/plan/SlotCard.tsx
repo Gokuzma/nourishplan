@@ -49,6 +49,8 @@ interface SlotCardProps {
   onView?: () => void
   /** What was added to go with this meal (a side, a protein shake). */
   sides?: SlotSide[]
+  /** Opens a course's recipe, for one made from a recipe. */
+  onViewCourse?: (side: SlotSide) => void
   /** Starts moving this meal: the next meal or empty slot tapped is where it goes (phones cannot drag). */
   onMove?: () => void
 }
@@ -69,7 +71,7 @@ function calcSlotNutrition(meal: (Meal & { meal_items: MealItem[] }) | null) {
   return calcMealNutrition(items)
 }
 
-function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides, onMove, eaters }: SlotCardProps & { slot: SlotWithMeal }) {
+function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, onSuggestAlternative, absentLabel, suggestions, currentUserId, memberTarget, isLocked, onToggleLock, violationCount, hasAllergyViolation, scheduleStatus, scheduleTooltip, isFreezerFriendly, onCook, onView, sides, onViewCourse, onMove, eaters }: SlotCardProps & { slot: SlotWithMeal }) {
   const [expanded, setExpanded] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [nutritionOpen, setNutritionOpen] = useState(false)
@@ -166,7 +168,9 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
           {/* What goes with the meal, and who has it */}
           {sides && sides.map(side => (
             <p key={side.id} className="text-xs text-text/70 font-sans flex items-center gap-1.5 flex-wrap" data-testid="slot-card-side">
-              <span>+ <SideName side={side} eaterIds={(suggestions?.suggestions ?? []).map(s => s.memberId)} /></span>
+              <span>+ {side.recipe_id && onViewCourse
+                ? <button type="button" onClick={e => { e.stopPropagation(); onViewCourse(side) }} className="underline text-left" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }} aria-label={`View recipe for ${side.description}`}>{side.description}</button>
+                : <SideName side={side} eaterIds={(suggestions?.suggestions ?? []).map(s => s.memberId)} />}</span>
               {suggestions && (
                 <EaterDots eaters={suggestions.suggestions
                   .filter(s => !(side.not_for ?? []).includes(s.memberId))

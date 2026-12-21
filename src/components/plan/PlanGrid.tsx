@@ -1071,6 +1071,7 @@ export function PlanGrid({
           navigate(`/cook/${mealId}?slotId=${_slotId}${scale ? `&scale=${scale.toFixed(2)}` : ''}${freezer > 0 ? `&freezer=${freezer}` : ''}`)
         }}
         onViewRecipe={viewRecipe}
+        onViewCourse={viewCourse}
         onEditSchedule={householdId ? () => setDayEditorIndex(i) : undefined}
         onAddAlsoMaking={() => setAddingExtraDay(i)}
         absentLabel={focusMemberId === currentUserId ? "You're away for this meal" : `${focusMemberName} is away for this meal`}

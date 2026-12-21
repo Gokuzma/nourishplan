@@ -92,3 +92,27 @@ describe('DayCard follows the picked person', () => {
     expect(onSuggestAlternative).toHaveBeenCalledWith('Dinner')
   })
 })
+
+describe('DayCard courses', () => {
+  it("opens a course's recipe when its name is tapped", () => {
+    const onViewCourse = vi.fn()
+    const borscht = { id: 'side-1', plan_id: 'p', day_index: 0, slot_name: 'Dinner', description: 'Vegetarian Borscht', calories: 300, protein_g: 10, carbs_g: 40, fat_g: 10, recipe_id: 'r-borscht' }
+    render(
+      <DayCard
+        dayIndex={0}
+        weekStart="2026-11-30"
+        slots={[slot('Dinner')]}
+        memberTarget={target}
+        currentUserId="adult"
+        slotSuggestions={new Map([['Dinner', portions({ adult: 1 }, 'adult')]])}
+        slotSides={[borscht] as never}
+        onViewCourse={onViewCourse}
+        onAssignSlot={vi.fn()}
+        onClearSlot={vi.fn()}
+        onSwapSlot={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'View recipe for Vegetarian Borscht' }))
+    expect(onViewCourse).toHaveBeenCalledWith(expect.objectContaining({ recipe_id: 'r-borscht' }))
+  })
+})
