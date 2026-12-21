@@ -176,6 +176,8 @@ export function GroceryPage() {
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [clearError, setClearError] = useState(false)
+  const [removingTicked, setRemovingTicked] = useState(false)
+  const [removeTickedError, setRemoveTickedError] = useState(false)
   const [pantryStatus, setPantryStatus] = useState<'idle' | 'adding' | 'done'>('idle')
   const bulkAddInventoryItems = useBulkAddInventoryItems()
   const saveHouseholdItemPrice = useSaveHouseholdItemPrice()
@@ -607,6 +609,19 @@ export function GroceryPage() {
 
   // Empties the list: every item, and the fees, tax and discount lines of old
   // orders. The next order's fees are then recorded at its own checkout.
+  // Ticked and already recorded as bought: these can go, leaving what is still to buy
+  const recordedTicked = needToBuy.filter(i => i.is_checked && i.notes === 'pantry-added')
+  async function handleRemoveTicked() {
+    if (!list || recordedTicked.length === 0) return
+    setRemovingTicked(true)
+    setRemoveTickedError(false)
+    const { error } = await supabase.from('grocery_items').delete().in('id', recordedTicked.map(i => i.id)).eq('list_id', list.id)
+    setRemovingTicked(false)
+    queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
+    queryClient.invalidateQueries({ queryKey: ['grocery-items', list.id] })
+    if (error) setRemoveTickedError(true)
+  }
+
   async function handleClearList() {
     if (!list) return
     setClearing(true)
@@ -1006,6 +1021,18 @@ export function GroceryPage() {
                   >
                     Regenerate list
                   </button>
+                  {recordedTicked.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveTicked}
+                      disabled={removingTicked || clearing || generateMutation.isPending}
+                      className="btn btn-sm"
+                      title="Takes off the ticked items already recorded as bought. Unticked items stay."
+                    >
+                      {removingTicked ? 'Removing…' : `Remove ${recordedTicked.length} ticked`}
+                    </button>
+                  )}
+                  {removeTickedError && <span role="alert" className="self-center text-xs text-red-600">Could not remove them. Try again.</span>}
                   <button
                     type="button"
                     onClick={() => { setClearError(false); setShowClearConfirm(true) }}
