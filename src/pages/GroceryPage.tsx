@@ -1127,7 +1127,6 @@ export function GroceryPage() {
                                   <button
                                     type="button"
                                     onClick={() => moveToNextWeek.mutate({ item, toWeekStart: nextWeekStart })}
-                                    disabled={moveToNextWeek.isPending}
                                     data-testid="next-week"
                                     className="mono"
                                     style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
@@ -1139,7 +1138,6 @@ export function GroceryPage() {
                                   <button
                                     type="button"
                                     onClick={() => moveToThisWeek.mutate({ item, toWeekStart: thisWeekStart })}
-                                    disabled={moveToThisWeek.isPending}
                                     data-testid="this-week"
                                     className="mono"
                                     style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}

@@ -4,6 +4,9 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { MOVED_NOTE } from '../utils/missingIngredients'
 import type { GroceryItem } from '../types/database'
+import { queryKeys } from '../lib/queryKeys'
+
+type MoveContext = { listId: string; previous: GroceryItem[] | undefined }
 
 const LABEL_COLUMNS = ['brand', 'unit_size', 'unit_size_unit', 'serving_description', 'serving_unit', 'serving_grams', 'servings_per_unit', 'serving_calories', 'serving_protein_g', 'serving_carbs_g', 'serving_fat_g', 'serving_fiber_g', 'serving_sugar_g', 'serving_sodium_mg', 'serving_micronutrients'] as const
 
@@ -58,7 +61,19 @@ export function useMoveToNextWeek() {
         .eq('id', item.id)
       if (moveError) throw moveError
     },
-    onSuccess: () => {
+    // The item leaves this week's list at once: the saving takes seconds on a phone
+    onMutate: async ({ item }): Promise<MoveContext> => {
+      const key = queryKeys.grocery.items(item.list_id)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<GroceryItem[]>(key)
+      queryClient.setQueryData<GroceryItem[]>(key, old =>
+        old?.map(row => (row.id === item.id ? { ...row, is_manual: true, is_checked: false, notes: MOVED_NOTE } : row)))
+      return { listId: item.list_id, previous }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) queryClient.setQueryData(queryKeys.grocery.items(context.listId), context.previous)
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
       queryClient.invalidateQueries({ queryKey: ['grocery-items'] })
     },
@@ -130,7 +145,18 @@ export function useMoveToThisWeek() {
       const { error: deleteError } = await supabase.from('grocery_items').delete().eq('id', item.id)
       if (deleteError) throw deleteError
     },
-    onSuccess: () => {
+    // The item leaves next week's list at once
+    onMutate: async ({ item }): Promise<MoveContext> => {
+      const key = queryKeys.grocery.items(item.list_id)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<GroceryItem[]>(key)
+      queryClient.setQueryData<GroceryItem[]>(key, old => old?.filter(row => row.id !== item.id))
+      return { listId: item.list_id, previous }
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) queryClient.setQueryData(queryKeys.grocery.items(context.listId), context.previous)
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['grocery', householdId] })
       queryClient.invalidateQueries({ queryKey: ['grocery-items'] })
     },
