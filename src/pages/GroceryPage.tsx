@@ -799,6 +799,13 @@ export function GroceryPage() {
                 </div>
               )}
 
+              {/* Last week's unticked things, at the top where they are seen when the week starts */}
+              {!viewNext && (
+                <div className="mt-3">
+                  <CarryOverItems weekStart={weekStart} listId={list?.id} />
+                </div>
+              )}
+
               {/* Bought, and in the stock with no label from the package: to put one on now */}
               {pantryStatus === 'done' && unlabelledBought.length > 0 && (
                 <div className="mt-3" data-testid="unlabelled-bought" style={{ border: '1px solid var(--rule-c)', padding: '10px 12px' }}>
@@ -1259,7 +1266,6 @@ export function GroceryPage() {
 
               {/* Manual add */}
               <div className="mt-4">
-                {!viewNext && <CarryOverItems weekStart={weekStart} listId={list?.id} />}
           <ManualAddItemInput onAdd={handleManualAdd} suggestions={savedFoodNames} />
           <ScreenshotImport listId={list?.id} weekStart={weekStart} namesOnList={items.map((i: GroceryItem) => i.food_name.trim().toLowerCase())} knownStores={knownStores} placeholders={placeholders} />
                 {list && <ListCharges listId={list.id} charges={charges} knownStores={knownStores} />}
