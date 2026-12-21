@@ -478,7 +478,20 @@ export function useToggleLock() {
         .eq('id', slotId)
       if (error) throw error
     },
-    onSuccess: (_, { planId }) => {
+    // The lock shows its new state at once: the week takes seconds to load again,
+    // and a second tap in that time used to lock the meal again
+    onMutate: async ({ slotId, isLocked, planId }) => {
+      const key = queryKeys.mealPlan.slots(planId)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<SlotWithMeal[]>(key)
+      queryClient.setQueryData<SlotWithMeal[]>(key, old =>
+        old?.map(slot => (slot.id === slotId ? { ...slot, is_locked: isLocked } : slot)))
+      return { previous }
+    },
+    onError: (_error, { planId }, context) => {
+      if (context?.previous) queryClient.setQueryData(queryKeys.mealPlan.slots(planId), context.previous)
+    },
+    onSettled: (_, _error, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
       queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
     },
@@ -502,7 +515,18 @@ export function useLockWeek() {
         .is('leftover_of_day', null)
       if (error) throw error
     },
-    onSuccess: (_, { planId }) => {
+    onMutate: async ({ planId, isLocked }) => {
+      const key = queryKeys.mealPlan.slots(planId)
+      await queryClient.cancelQueries({ queryKey: key })
+      const previous = queryClient.getQueryData<SlotWithMeal[]>(key)
+      queryClient.setQueryData<SlotWithMeal[]>(key, old =>
+        old?.map(slot => (slot.meal_id && slot.leftover_of_day == null ? { ...slot, is_locked: isLocked } : slot)))
+      return { previous }
+    },
+    onError: (_error, { planId }, context) => {
+      if (context?.previous) queryClient.setQueryData(queryKeys.mealPlan.slots(planId), context.previous)
+    },
+    onSettled: (_, _error, { planId }) => {
       queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
     },
   })
