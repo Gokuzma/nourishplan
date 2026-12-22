@@ -810,6 +810,8 @@ export interface GroceryItem {
   is_staple_restock: boolean
   estimated_cost: number | null
   notes: string | null
+  /** Moved to "Already have" by the household ("We have it"); kept when the list is made again (migration 170). */
+  marked_have?: boolean
   /** The recipes of the week it is for; null for an item added by hand. */
   for_recipes?: string[] | null
   /** The item's label, filled in on The List; carried into stock when bought (migration 117). */

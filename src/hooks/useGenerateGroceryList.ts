@@ -18,6 +18,7 @@ import {
   sideBuySlots,
   subtractInventory,
   inHouseNote,
+  keepsHaveMark,
   assignCategories,
   addRestockStaples,
   estimateItemCost,
@@ -388,6 +389,17 @@ export function useGenerateGroceryList() {
       // leaves out, and serving_micronutrients may not be null (L-100)
       const labelFor = (name: string) => keptLabels.get(name.trim().toLowerCase()) ?? { serving_micronutrients: {} }
 
+      // Lines the household moved to "Already have" with "We have it": the
+      // same food on the new list stays there (before migration 170: none)
+      const { data: markedRows, error: markedError } = await supabase
+        .from('grocery_items')
+        .select('food_id, food_name, quantity, unit')
+        .eq('list_id', listId)
+        .eq('is_manual', false)
+        .eq('marked_have', true)
+        .eq('notes', 'inventory-covered')
+      const haveMarks = (markedError ? [] : markedRows ?? []).map(row => ({ ...row, quantity: row.quantity == null ? null : Number(row.quantity) }))
+
       // Delete the items the last generation made, and anything already
       // checked off: a fresh list starts with nothing ticked
       const { error: deleteError } = await supabase
@@ -427,6 +439,7 @@ export function useGenerateGroceryList() {
       const needToBuyInserts = allNeedToBuy.map(item => {
         const { quantity: display_quantity, unit: display_unit } = groceryQuantity(item)
         const estimatedCost = estimateItemCost(item.quantity_grams, item.food_id, foodPrices ?? [], item.food_name, referencePrices ?? [])
+        const markedHave = keepsHaveMark({ food_id: item.food_id, food_name: item.food_name, quantity: display_quantity, unit: display_unit }, haveMarks)
         return {
           list_id: listId,
           household_id: householdId,
@@ -442,7 +455,8 @@ export function useGenerateGroceryList() {
           is_manual: false,
           is_staple_restock: item.is_staple_restock ?? false,
           estimated_cost: estimatedCost,
-          notes: inHouseNote(item),
+          notes: markedHave ? 'inventory-covered' : inHouseNote(item),
+          marked_have: markedHave,
           for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
           ...labelFor(item.food_name),
         }
@@ -467,6 +481,7 @@ export function useGenerateGroceryList() {
           is_staple_restock: false,
           estimated_cost: null,
           notes: 'inventory-covered',
+          marked_have: false,
           for_recipes: recipesByIngredient.get(ingredientKey(item.food_id, item.food_name)) ?? null,
           ...labelFor(item.food_name),
         }

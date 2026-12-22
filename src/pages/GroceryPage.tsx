@@ -1150,7 +1150,7 @@ export function GroceryPage() {
                                 {!isDone && !item.is_manual && (
                                   <button
                                     type="button"
-                                    onClick={() => { updateItem.mutate({ id: item.id, list_id: item.list_id, notes: 'inventory-covered' }); setHaveOffer(item.food_name) }}
+                                    onClick={() => { updateItem.mutate({ id: item.id, list_id: item.list_id, notes: 'inventory-covered', marked_have: true }); setHaveOffer(item.food_name) }}
                                     data-testid="we-have-it"
                                     className="mono"
                                     style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 11, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}
@@ -1366,7 +1366,7 @@ export function GroceryPage() {
                           </span>
                           <button
                             type="button"
-                            onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: null })}
+                            onClick={() => updateItem.mutate({ id: item.id, list_id: item.list_id, notes: null, marked_have: false })}
                             data-testid="need-it"
                             className="mono"
                             style={{ background: 'transparent', border: 0, padding: 0, cursor: 'pointer', fontSize: 10, letterSpacing: '0.02em', color: 'var(--ink-soft)', textDecoration: 'underline' }}

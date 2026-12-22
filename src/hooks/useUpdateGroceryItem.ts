@@ -13,6 +13,8 @@ export interface UpdateGroceryItemInput {
   estimated_cost?: number | null
   /** 'removed' takes a generated row off the list without forgetting it (see missingIngredients.ts). */
   notes?: string | null
+  /** "We have it": true with notes 'inventory-covered', false again with "Need it". */
+  marked_have?: boolean
   /** The item's label, with its brand and the size of one package (migration 117). */
   label?: LabelValues & { brand: string | null; unit_size: number | null; unit_size_unit: 'g' | 'ml' | null }
 }
@@ -33,6 +35,7 @@ export function useUpdateGroceryItem() {
       }
       if (updates.estimated_cost !== undefined) patch.estimated_cost = updates.estimated_cost
       if (updates.notes !== undefined) patch.notes = updates.notes
+      if (updates.marked_have !== undefined) patch.marked_have = updates.marked_have
       if (updates.label !== undefined) Object.assign(patch, updates.label)
 
       const { data, error } = await supabase

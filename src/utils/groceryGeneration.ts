@@ -674,6 +674,41 @@ export function groceryQuantity(item: { quantity_grams: number; shop_unit?: stri
   return { quantity: display_quantity, unit: display_unit }
 }
 
+/** A line of the list by what it is and how much: a "We have it" mark, or a line about to be written. */
+export interface ListedAmount {
+  food_id: string | null
+  food_name: string
+  quantity: number | null
+  unit: string | null
+}
+
+/** An amount in grams or millilitres when its unit is one of those or their thousands; otherwise as it stands. */
+function inSmallUnit(quantity: number, unit: string | null): { amount: number; unit: string } {
+  const plain = (unit ?? '').trim().toLowerCase()
+  if (plain === 'kg') return { amount: quantity * 1000, unit: 'g' }
+  if (plain === 'l') return { amount: quantity * 1000, unit: 'ml' }
+  return { amount: quantity, unit: plain }
+}
+
+/**
+ * Whether a line to buy keeps the household's "We have it" when the list is
+ * made again: the list it replaces had the same food marked, for at least as
+ * much. A week that now needs more of it than was marked lists it to buy
+ * again, since the mark was about the smaller amount.
+ */
+export function keepsHaveMark(line: ListedAmount, marks: ListedAmount[]): boolean {
+  const name = line.food_name.trim().toLowerCase()
+  return marks.some(mark => {
+    const sameFood = (line.food_id != null && line.food_id === mark.food_id) || mark.food_name.trim().toLowerCase() === name
+    if (!sameFood) return false
+    if (line.quantity == null || mark.quantity == null) return line.quantity == null && mark.quantity == null
+    const needed = inSmallUnit(line.quantity, line.unit)
+    const had = inSmallUnit(mark.quantity, mark.unit)
+    // A rounding step apart is the same amount
+    return needed.unit === had.unit && needed.amount <= had.amount * 1.01
+  })
+}
+
 /** "200 g in the house of 234 g": on a line to buy when some of it is in the house; null when none is. */
 export function inHouseNote(item: Pick<GroceryItemDraft, 'quantity_grams' | 'covered_grams' | 'total_needed_grams' | 'shop_unit' | 'shop_amount'>): string | null {
   const covered = item.covered_grams ?? 0

@@ -805,6 +805,7 @@ export type Database = {
           is_manual: boolean
           is_staple_restock: boolean
           list_id: string
+          marked_have: boolean
           notes: string | null
           quantity: number | null
           serving_calories: number | null
@@ -843,6 +844,7 @@ export type Database = {
           is_manual?: boolean
           is_staple_restock?: boolean
           list_id: string
+          marked_have?: boolean
           notes?: string | null
           quantity?: number | null
           serving_calories?: number | null
@@ -880,6 +882,7 @@ export type Database = {
           is_manual?: boolean
           is_staple_restock?: boolean
           list_id?: string
+          marked_have?: boolean
           notes?: string | null
           quantity?: number | null
           serving_calories?: number | null
