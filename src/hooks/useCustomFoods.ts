@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
+import { allRows } from '../lib/allRows'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
@@ -32,15 +33,16 @@ export function useCustomFoods() {
   return useQuery({
     queryKey: queryKeys.customFoods.list(householdId),
     queryFn: async (): Promise<CustomFood[]> => {
-      const { data, error } = await supabase
+      // Every recipe's ingredients are saved here too, so the list is longer than one request gives
+      const rows = await allRows((from, to) => supabase
         .from('custom_foods')
         .select('*')
         .eq('household_id', householdId!)
         .is('deleted_at', null)
         .order('name')
-
-      if (error) throw error
-      return (data ?? []) as unknown as CustomFood[]
+        .order('id')
+        .range(from, to))
+      return rows as unknown as CustomFood[]
     },
     enabled: !!householdId,
   })
