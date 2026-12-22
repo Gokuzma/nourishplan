@@ -7,10 +7,11 @@ import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../../hook
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { PortionStepper } from '../log/PortionStepper'
-import { convertQuantity, nutritionOfUnit, unitsForFood, type PortionUnit } from '../../utils/portionUnits'
+import { convertQuantity, unitsForFood, type PortionUnit } from '../../utils/portionUnits'
+import { MILKS, MILK_NAMES, nutritionWithMilk, withMilk } from '../../utils/drinkMilk'
 import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
-import type { NormalizedFoodResult, CustomFood, InventoryItem, FoodLog } from '../../types/database'
+import type { NormalizedFoodResult, CustomFood, InventoryItem, FoodLog, MilkName } from '../../types/database'
 import { ModalCloseButton } from '../ModalCloseButton'
 import { anyMatchesSearch } from '../../utils/search'
 import { findSavedFoods, savedChains } from '../../lib/savedFoods'
@@ -91,6 +92,7 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
     brand: food.brand ?? undefined,
     liquid: !!food.is_liquid,
     servingOnly: !!food.by_serving,
+    milk: food.milk ?? undefined,
     source: 'custom',
     calories: food.calories_per_100g,
     protein: food.protein_per_100g,
@@ -208,7 +210,7 @@ interface ResultRowProps {
   isExpanded: boolean
   onRowClick: () => void
   onViewDetails: (food: NormalizedFoodResult) => void
-  onLog?: (food: NormalizedFoodResult, quantity: number, unit: PortionUnit) => Promise<void>
+  onLog?: (food: NormalizedFoodResult, quantity: number, unit: PortionUnit, milk?: MilkName | null) => Promise<void>
   isLogging?: boolean
   logError?: boolean
   verification?: VerificationResult
@@ -236,7 +238,8 @@ function ResultRow({
   const [selectedUnit, setSelectedUnit] = useState<PortionUnit>(units[0])
   // What the chosen amount comes to, as it is typed
   const amount = quantity * selectedUnit.grams
-  const each = nutritionOfUnit(food, selectedUnit)
+  const [milk, setMilk] = useState<MilkName | null>(food.milk?.base ?? null)
+  const each = nutritionWithMilk(food, selectedUnit, milk)
   const of = (perUnit: number) => Math.round(perUnit * quantity * 10) / 10
   const [showVerifTooltip, setShowVerifTooltip] = useState(false)
 
@@ -332,14 +335,29 @@ function ResultRow({
             selectedUnit={selectedUnit}
             onUnitChange={unit => { setQuantity(convertQuantity(quantity, selectedUnit, unit)); setSelectedUnit(unit) }}
           />
+          {food.milk && (
+            <label className="flex items-center gap-2 text-sm text-text/60">
+              Milk
+              <select
+                value={milk ?? food.milk.base}
+                onChange={e => setMilk(e.target.value as MilkName)}
+                className="flex-1 min-w-0 rounded-[--radius-btn] border border-accent/30 bg-surface px-2 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                {[food.milk.base, ...MILK_NAMES.filter(name => name !== food.milk?.base)].map(name => (
+                  <option key={name} value={name}>{MILKS[name].label}{name === food.milk?.base ? ' (standard)' : ''}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <p className="text-xs text-text/60" data-testid="log-amount-nutrition">
             {food.servingOnly ? '' : `${Math.round(amount)} ${food.liquid ? 'ml' : 'g'} · `}<span className="font-semibold text-text">{Math.round(each.calories * quantity)} kcal</span> · P {of(each.protein)} g · C {of(each.carbs)} g · F {of(each.fat)} g
+            {food.milk && milk !== food.milk.base && <span className="block text-text/50">An estimate: {food.brand ?? 'the chain'} gives figures for {MILKS[food.milk.base].label} only</span>}
           </p>
           {logError && (
             <p className="text-xs text-red-400">Could not save. Try again.</p>
           )}
           <button
-            onClick={() => onLog?.(food, quantity, selectedUnit)}
+            onClick={() => onLog?.(food, quantity, selectedUnit, milk)}
             disabled={isLogging}
             className="w-full rounded-[--radius-btn] bg-primary text-surface py-2 text-sm font-semibold disabled:opacity-50 hover:opacity-90 transition-opacity"
           >
@@ -368,7 +386,7 @@ function SearchTab({
   onExpandToggle: (id: string) => void
   onSelect?: (food: NormalizedFoodResult) => void
   onViewDetails: (food: NormalizedFoodResult) => void
-  onLog: (food: NormalizedFoodResult, quantity: number, unit: PortionUnit) => Promise<void>
+  onLog: (food: NormalizedFoodResult, quantity: number, unit: PortionUnit, milk?: MilkName | null) => Promise<void>
   loggingId: string | null
   logErrorId: string | null
 }) {
@@ -497,10 +515,11 @@ export function FoodSearchOverlay({
     setLogErrorId(null)
   }
 
-  async function handleLog(food: NormalizedFoodResult, quantity: number, unit: PortionUnit) {
+  async function handleLog(food: NormalizedFoodResult, quantity: number, unit: PortionUnit, milk: MilkName | null = null) {
     if (!logDate || !memberId || !memberType) return
 
-    const each = nutritionOfUnit(food, unit)
+    const each = nutritionWithMilk(food, unit, milk)
+    const name = withMilk(food, milk)
 
     const itemType = food.source === 'custom' ? 'food' : food.source
 
@@ -515,7 +534,7 @@ export function FoodSearchOverlay({
         meal_id: null,
         item_type: itemType,
         item_id: food.id,
-        item_name: food.name,
+        item_name: name,
         item_brand: food.brand ?? null,
         servings_logged: quantity,
         calories_per_serving: each.calories,
@@ -532,7 +551,7 @@ export function FoodSearchOverlay({
       setExpandedId(null)
       // Visible confirmation — without it users can't tell the log saved and
       // may log the same food twice.
-      setLoggedName(loggedFor(food.name))
+      setLoggedName(loggedFor(name))
       if (loggedTimerRef.current) clearTimeout(loggedTimerRef.current)
       loggedTimerRef.current = setTimeout(() => setLoggedName(null), 2500)
     } catch {

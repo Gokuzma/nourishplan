@@ -6,12 +6,13 @@ const latte = {
   id: 'f1', name: 'Latte', brand: 'Starbucks', kind: 'menu', is_liquid: true, serving_description: 'Grande', serving_grams: 473,
   calories_per_100g: 40, protein_per_100g: 2.6, fat_per_100g: 1.5, carbs_per_100g: 4, fiber_per_100g: null, sugar_per_100g: null, sodium_per_100g: null,
   micronutrients: {}, portions: [], created_by: 'u',
+  milk: { base: '2%', ml: { Grande: 330, Tall: 250 } },
   sizes: [{ description: 'Venti', grams: 591, calories: 250, protein: 16, fat: 9, carbs: 24, sugar: 22 }, { description: 'Tall', grams: 354, calories: 150, protein: 10, fat: 6, carbs: 15 }],
 }
-const flour = { ...latte, id: 'f2', name: 'flour', brand: null, kind: 'ingredient', serving_description: null, serving_grams: 100, sizes: [] }
+const flour = { ...latte, milk: null, id: 'f2', name: 'flour', brand: null, kind: 'ingredient', serving_description: null, serving_grams: 100, sizes: [] }
 // Its maker gives no cup size: one serving stands in for 100
 const doubleDouble = {
-  ...latte, id: 'f3', name: 'Iced Capp', brand: 'Tim Hortons', by_serving: true, serving_description: 'Medium', serving_grams: 100, calories_per_100g: 330, protein_per_100g: 3,
+  ...latte, milk: null, id: 'f3', name: 'Iced Capp', brand: 'Tim Hortons', by_serving: true, serving_description: 'Medium', serving_grams: 100, calories_per_100g: 330, protein_per_100g: 3,
   sizes: [{ description: 'Small', grams: 100, calories: 260, protein: 2, fat: 11, carbs: 37 }, { description: 'Large', grams: 100, calories: 430, protein: 4, fat: 19, carbs: 62 }],
 }
 const donut = { ...doubleDouble, id: 'f4', name: 'Boston Cream Donut', is_liquid: false, serving_description: null, calories_per_100g: 240, sizes: [] }
@@ -54,6 +55,28 @@ describe('a food with sizes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Latte', serving_unit: 'Venti', servings_logged: 1, calories_per_serving: 250, serving_grams: 591, micronutrients: { sugar: 22 } }))
+  })
+
+  it('logs a drink with another milk, for the size picked, and says it is an estimate', async () => {
+    open()
+    type('starbucks')
+    fireEvent.click(screen.getByText('Latte'))
+    fireEvent.change(screen.getByLabelText('Select unit'), { target: { value: 'Tall' } })
+    expect(screen.getByTestId('log-amount-nutrition')).not.toHaveTextContent('estimate')
+    fireEvent.change(screen.getByLabelText('Milk'), { target: { value: 'almond' } })
+    // 150 kcal, less 250 ml of 2% at 52 and more of almond at 24 per 100
+    expect(screen.getByTestId('log-amount-nutrition')).toHaveTextContent('80 kcal · P 2.8 g · C 8.3 g · F 4.5 g')
+    expect(screen.getByTestId('log-amount-nutrition')).toHaveTextContent('An estimate: Starbucks gives figures for 2% milk only')
+    fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
+    await waitFor(() => expect(insert).toHaveBeenCalled())
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_id: 'f1', item_name: 'Latte (almond milk)', serving_unit: 'Tall', calories_per_serving: 80 }))
+  })
+
+  it('has no milk to pick on a food without one', () => {
+    open()
+    type('tims capp')
+    fireEvent.click(screen.getByText('Iced Capp'))
+    expect(screen.queryByLabelText('Milk')).toBeNull()
   })
 
   it('logs a size with no known weight by its name, and shows no made-up amount', async () => {

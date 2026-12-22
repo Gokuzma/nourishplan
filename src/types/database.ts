@@ -77,9 +77,19 @@ export interface CustomFood {
   weight_estimated?: boolean
   /** Its other sizes, beside the usual serving above. */
   sizes?: FoodSize[]
+  /** A chain's drink: the milk its standard recipe uses, and about how much. */
+  milk?: DrinkMilk | null
   deleted_at: string | null
   created_at: string
   updated_at: string
+}
+
+export type MilkName = '2%' | 'skim' | 'whole' | 'lactose-free' | 'oat' | 'almond' | 'soy' | 'coconut'
+
+export interface DrinkMilk {
+  base: MilkName
+  /** Estimated millilitres by the name of the size; under '' for a drink in one size. */
+  ml: Record<string, number>
 }
 
 /** One size of a food (Tall, Large), with the nutrition of one of it. */
@@ -536,6 +546,8 @@ export interface NormalizedFoodResult {
   liquid?: boolean
   /** Known only by the serving (a ready meal kept by count, a chain's Medium): logged in servings or sizes, never by weight. */
   servingOnly?: boolean
+  /** A chain's drink that can be logged with another milk. */
+  milk?: DrinkMilk
   brand?: string | null
   /** What the house knows of it, a line each: how much is left and where, what a serving and a piece weigh, where the nutrition came from. */
   about?: string[]

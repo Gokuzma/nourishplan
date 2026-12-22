@@ -396,6 +396,7 @@ export type Database = {
           is_liquid: boolean
           kind: string
           micronutrients: NonNullable<Json>
+          milk: Json | null
           name: string
           portions: NonNullable<Json>
           protein_per_100g: number
@@ -423,6 +424,7 @@ export type Database = {
           is_liquid?: boolean
           kind?: string
           micronutrients?: NonNullable<Json>
+          milk?: Json | null
           name: string
           portions?: NonNullable<Json>
           protein_per_100g: number
@@ -449,6 +451,7 @@ export type Database = {
           is_liquid?: boolean
           kind?: string
           micronutrients?: NonNullable<Json>
+          milk?: Json | null
           name?: string
           portions?: NonNullable<Json>
           protein_per_100g?: number
