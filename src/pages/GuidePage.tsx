@@ -573,10 +573,6 @@ export function GuidePage() {
               </div>
             ))}
           </div>
-          <p className="mt-4 text-xs" style={{ color: 'var(--ink-soft)' }}>
-            Nutrition data for some restaurant items:{' '}
-            <a href="https://healthyfastfood.org" target="_blank" rel="noopener noreferrer" className="underline">HealthyFastFood</a>
-          </p>
         </div>
       </div>
     </div>
