@@ -90,6 +90,7 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
     name: food.name,
     brand: food.brand ?? undefined,
     liquid: !!food.is_liquid,
+    servingOnly: !!food.by_serving,
     source: 'custom',
     calories: food.calories_per_100g,
     protein: food.protein_per_100g,
@@ -110,8 +111,8 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
       ...(food.portions ?? []).filter(p => p.description !== 'serving').map(p => ({ description: p.description, grams: p.grams })),
     ],
     about: [
-      `A serving is ${Math.round(food.serving_grams * 10) / 10} ${food.is_liquid ? 'ml' : 'g'}${food.serving_description ? ` (${food.serving_description})` : ''}`,
-      'Nutrition as you entered it',
+      ...(food.by_serving ? [] : [`A serving is ${Math.round(food.serving_grams * 10) / 10} ${food.is_liquid ? 'ml' : 'g'}${food.serving_description ? ` (${food.serving_description})` : ''}`]),
+      food.kind === 'menu' ? `Nutrition from ${food.brand ?? 'the chain'}, for the standard recipe` : 'Nutrition as you entered it',
     ],
   }
 }
@@ -194,8 +195,12 @@ async function verifyFoodResults(
   return results
 }
 
-const buildUnits = (food: NormalizedFoodResult): PortionUnit[] =>
-  food.servingOnly ? [{ description: 'serving', grams: 100, label: 'serving' }] : unitsForFood(food.portions, !!food.liquid)
+const buildUnits = (food: NormalizedFoodResult): PortionUnit[] => {
+  if (!food.servingOnly) return unitsForFood(food.portions, !!food.liquid)
+  // No weight known: its sizes by name, or just the serving
+  const sizes = (food.portions ?? []).filter(portion => portion.size)
+  return sizes.length > 0 ? sizes.map(portion => ({ ...portion, label: portion.description })) : [{ description: 'serving', grams: 100, label: 'serving' }]
+}
 
 interface ResultRowProps {
   food: NormalizedFoodResult

@@ -9,7 +9,13 @@ const latte = {
   sizes: [{ description: 'Venti', grams: 591, calories: 250, protein: 16, fat: 9, carbs: 24, sugar: 22 }, { description: 'Tall', grams: 354, calories: 150, protein: 10, fat: 6, carbs: 15 }],
 }
 const flour = { ...latte, id: 'f2', name: 'flour', brand: null, kind: 'ingredient', serving_description: null, serving_grams: 100, sizes: [] }
-const foods = { data: [latte, flour], isPending: false }
+// Its maker gives no cup size: one serving stands in for 100
+const doubleDouble = {
+  ...latte, id: 'f3', name: 'Iced Capp', brand: 'Tim Hortons', by_serving: true, serving_description: 'Medium', serving_grams: 100, calories_per_100g: 330, protein_per_100g: 3,
+  sizes: [{ description: 'Small', grams: 100, calories: 260, protein: 2, fat: 11, carbs: 37 }, { description: 'Large', grams: 100, calories: 430, protein: 4, fat: 19, carbs: 62 }],
+}
+const donut = { ...doubleDouble, id: 'f4', name: 'Boston Cream Donut', is_liquid: false, serving_description: null, calories_per_100g: 240, sizes: [] }
+const foods = { data: [latte, flour, doubleDouble, donut], isPending: false }
 const noResults = { data: [], isLoading: false, error: null }
 const noStock = { data: [] }
 vi.mock('../src/hooks/useFoodSearch', () => ({ useFoodSearch: () => noResults }))
@@ -47,6 +53,31 @@ describe('a food with sizes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Latte', serving_unit: 'Venti', servings_logged: 1, calories_per_serving: 250, serving_grams: 591, micronutrients: { sugar: 22 } }))
+  })
+
+  it('logs a size with no known weight by its name, and shows no made-up amount', async () => {
+    open()
+    type('tims capp')
+    expect(screen.getByTestId('menu-foods')).toHaveTextContent('330 kcal · Medium')
+    expect(screen.getByTestId('menu-foods')).not.toHaveTextContent('100 ml')
+    fireEvent.click(screen.getByText('Iced Capp'))
+    const units = screen.getByLabelText('Select unit') as HTMLSelectElement
+    expect([...units.options].map(option => option.textContent)).toEqual(['Medium', 'Small', 'Large'])
+    fireEvent.change(units, { target: { value: 'Large' } })
+    expect(screen.getByTestId('log-amount-nutrition')).toHaveTextContent('430 kcal')
+    fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
+    await waitFor(() => expect(insert).toHaveBeenCalled())
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Iced Capp', serving_unit: 'Large', servings_logged: 1, calories_per_serving: 430, serving_grams: null }))
+  })
+
+  it('logs a donut by the serving', async () => {
+    open()
+    type('tims donut')
+    fireEvent.click(screen.getByText('Boston Cream Donut'))
+    expect(screen.getByTestId('log-amount-nutrition')).toHaveTextContent('240 kcal')
+    fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
+    await waitFor(() => expect(insert).toHaveBeenCalled())
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ serving_unit: 'serving', calories_per_serving: 240, serving_grams: null }))
   })
 
   it('folds the recipe ingredients away on My Foods until asked for', () => {

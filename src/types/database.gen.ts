@@ -383,6 +383,7 @@ export type Database = {
       custom_foods: {
         Row: {
           brand: string | null
+          by_serving: boolean
           calories_per_100g: number
           carbs_per_100g: number
           created_at: string
@@ -408,6 +409,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           brand?: string | null
+          by_serving?: boolean
           calories_per_100g: number
           carbs_per_100g: number
           created_at?: string
@@ -432,6 +434,7 @@ export type Database = {
         }
         Update: {
           brand?: string | null
+          by_serving?: boolean
           calories_per_100g?: number
           carbs_per_100g?: number
           created_at?: string

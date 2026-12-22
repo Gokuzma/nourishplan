@@ -82,7 +82,7 @@ export function MyFoodsPanel() {
                       {food.name}{food.brand ? <span style={{ color: 'var(--ink-dim)' }}> · {food.brand}</span> : null}
                     </p>
                     <p className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)', marginTop: 2 }}>
-                      {food.serving_description ? `${food.serving_description} · ` : ''}{round(food.serving_grams)} {unit} a serving · {Math.round(perServing(food.calories_per_100g))} kcal · P {perServing(food.protein_per_100g)} · F {perServing(food.fat_per_100g)} · C {perServing(food.carbs_per_100g)}
+                      {food.by_serving ? food.serving_description ?? 'A serving' : `${food.serving_description ? `${food.serving_description} · ` : ''}${round(food.serving_grams)} ${unit} a serving`} · {Math.round(perServing(food.calories_per_100g))} kcal · P {perServing(food.protein_per_100g)} · F {perServing(food.fat_per_100g)} · C {perServing(food.carbs_per_100g)}
                     </p>
                     {!!food.sizes?.length && (
                       <p className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)', marginTop: 2 }}>

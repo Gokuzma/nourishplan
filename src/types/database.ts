@@ -71,6 +71,8 @@ export interface CustomFood {
   portions: { description: string; grams: number }[]
   /** The household's own, saved by the app with a recipe, or on a chain's menu. */
   kind?: 'own' | 'ingredient' | 'menu'
+  /** No weight or volume given: serving_grams is a stand-in of 100, never shown, and it is logged by the serving or the size. */
+  by_serving?: boolean
   /** Its other sizes, beside the usual serving above. */
   sizes?: FoodSize[]
   deleted_at: string | null
@@ -530,7 +532,7 @@ export interface NormalizedFoodResult {
   portions?: { description: string; grams: number; size?: FoodSize | true }[]
   /** Measured by volume (milk, juice): its amounts read in ml, not g. */
   liquid?: boolean
-  /** Known only by the serving (a ready meal kept by count): logged in servings, never by weight. */
+  /** Known only by the serving (a ready meal kept by count, a chain's Medium): logged in servings or sizes, never by weight. */
   servingOnly?: boolean
   brand?: string | null
   /** What the house knows of it, a line each: how much is left and where, what a serving and a piece weigh, where the nutrition came from. */

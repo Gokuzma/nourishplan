@@ -34,6 +34,8 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
   // Set by "Save and log" just before the form is sent, so the one save path serves both buttons
   const logAfterSave = useRef(false)
   const isEdit = !!food
+  // No weight given by its maker: its figures are for one serving, and no amount is asked for
+  const byServing = !!food?.by_serving
   const createFood = useCreateCustomFood()
   const updateFood = useUpdateCustomFood()
 
@@ -88,7 +90,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
       put(read.name, setName)
       put(read.brand, setBrand)
       put(read.serving_description, setServingDescription)
-      put(read.serving_size, setServingGrams)
+      if (!byServing) put(read.serving_size, setServingGrams)
       if (read.serving_unit === 'ml' || read.serving_unit === 'g') setIsLiquid(read.serving_unit === 'ml')
       setBasis('serving')
       put(read.calories, setCalories)
@@ -148,7 +150,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
     }
 
     // A row left wholly empty is dropped; one half filled in is asked about
-    const typedSizes = sizes.filter(size => size.description.trim() || Object.keys(SIZE_FIELDS).some(key => size[key as keyof typeof SIZE_FIELDS].trim()))
+    const typedSizes = sizes.filter(size => size.description.trim() || Object.keys(SIZE_FIELDS).some(key => !(byServing && key === 'grams') && size[key as keyof typeof SIZE_FIELDS].trim()))
     const savedSizes: FoodSize[] = []
     const usual = servingDescription.trim()
     for (const size of typedSizes) {
@@ -241,7 +243,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
             placeholder="e.g. 2 cookies"
           />
         </div>
-        <div>
+        {!byServing && <div>
           <label className={labelClass}>Serving size *</label>
           <div className="flex gap-2">
             <input
@@ -264,12 +266,12 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
               <option value="ml">ml</option>
             </select>
           </div>
-        </div>
+        </div>}
       </div>
 
       <div className="flex items-center gap-2 flex-wrap -mb-2">
         <span className="text-xs text-text/50 font-medium uppercase tracking-wide">Nutrition per</span>
-        <select
+        {byServing ? <span className="text-sm text-text">{servingDescription.trim() || 'serving'}</span> : <select
           value={basis}
           onChange={e => setBasis(e.target.value as '100' | 'serving')}
           aria-label="What the nutrition below is for"
@@ -277,7 +279,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
         >
           <option value="100">100 {unit}</option>
           <option value="serving">one serving, as on the label</option>
-        </select>
+        </select>}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -339,8 +341,8 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
               <input type="text" value={size.description} onChange={e => changeSize(index, 'description', e.target.value)} className={inputClass} placeholder="Size, e.g. Large" aria-label={`Size ${index + 1} name`} maxLength={40} />
               <button type="button" onClick={() => setSizes(current => current.filter((_, at) => at !== index))} className="shrink-0 text-text/40 hover:text-red-500 p-2" aria-label={`Remove ${size.description || `size ${index + 1}`}`}>×</button>
             </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {(Object.keys(SIZE_FIELDS) as (keyof typeof SIZE_FIELDS)[]).map(key => (
+            <div className={`grid gap-1.5 ${byServing ? 'grid-cols-4' : 'grid-cols-5'}`}>
+              {(Object.keys(SIZE_FIELDS) as (keyof typeof SIZE_FIELDS)[]).filter(key => !byServing || key !== 'grams').map(key => (
                 <label key={key} className="text-xs text-text/60 min-w-0">
                   {key === 'grams' ? unit : SIZE_FIELDS[key]}
                   <input type="number" value={size[key]} onChange={e => changeSize(index, key, e.target.value)} className="w-full rounded-[--radius-card] border border-accent/30 bg-surface px-1.5 py-1.5 text-sm text-text" aria-label={`Size ${index + 1} ${SIZE_FIELDS[key].toLowerCase()}`} min="0" step="0.1" />
@@ -349,7 +351,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
             </div>
           </div>
         ))}
-        <button type="button" onClick={() => setSizes(current => [...current, { description: '', grams: '', calories: '', protein: '', fat: '', carbs: '' }])} className="text-left text-sm text-primary/80 hover:text-primary font-medium">
+        <button type="button" onClick={() => setSizes(current => [...current, { description: '', grams: byServing ? '100' : '', calories: '', protein: '', fat: '', carbs: '' }])} className="text-left text-sm text-primary/80 hover:text-primary font-medium">
           + Add another size
         </button>
         {sizes.length > 0 && <p className="text-xs text-text/50">Each size has the nutrition of one of it. The figures above are for {servingDescription.trim() || 'the usual size, named under Serving description'}.</p>}
@@ -400,7 +402,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
       {(() => {
         const size = numericField(servingGrams)
         const typedCalories = numericField(calories)
-        if (typedCalories === null || size === null || size <= 0) return null
+        if (byServing || typedCalories === null || size === null || size <= 0) return null
         const toServing = basis === 'serving' ? 1 : size / 100
         const to100 = basis === 'serving' ? 100 / size : 1
         const line = (factor: number) => [
