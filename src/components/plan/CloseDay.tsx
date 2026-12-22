@@ -5,10 +5,12 @@ import { useAuth } from '../../hooks/useAuth'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
-import { sidePeople, usePortionShares, useSlotSides } from '../../hooks/useSlotSides'
+import { sidePeople, usePortionShares, useSlotSides, type SlotSide } from '../../hooks/useSlotSides'
+import { cookedAlong, cookedWith } from '../../utils/sidesTogether'
+import { planDate, planWeekday } from '../../utils/prepAhead'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
 import { slotRecipeId } from '../../utils/slotStates'
-import { CLOSE_DAY_GROUPS, closeDayLines, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
+import { CLOSE_DAY_GROUPS, closeDayLines, servingsInItemUnit, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
@@ -19,6 +21,9 @@ interface CloseDayProps {
   /** The day shown on the page (YYYY-MM-DD) and its meals. */
   date: string
   daySlots: SlotWithMeal[]
+  /** The whole week's meals: a side can be cooked with an earlier day's, or for a later one's too. */
+  weekSlots?: SlotWithMeal[]
+  weekStart?: string
   planId: string | undefined
   /** How many people eat each slot, and how many times its recipe is cooked. */
   eatersBySlotId: Map<string, number>
@@ -41,7 +46,7 @@ interface Choice {
  * ingredients of the meals cooked, food logged by hand) for the household to
  * check, change and confirm. Only then is the inventory changed.
  */
-export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, eaterIdsBySlotId }: CloseDayProps) {
+export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, eaterIdsBySlotId }: CloseDayProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -51,15 +56,51 @@ export function CloseDay({ date, daySlots, planId, eatersBySlotId, cookScaleBySl
   const { data: slotSides = [] } = useSlotSides(planId)
   const shares = usePortionShares()
   // Food from the house added to the day's meals, by the slot it goes with
-  const sides = useMemo(() => slotSides.flatMap(side => {
-    const slot = daySlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
-    return slot && side.inventory_item_id && side.servings_each
-      ? [{
-          slotId: slot.id, inventoryItemId: side.inventory_item_id, servingsEach: Number(side.servings_each), notForCount: side.not_for?.length ?? 0,
-          people: side.by_share && eaterIdsBySlotId?.has(slot.id) ? sidePeople(side, eaterIdsBySlotId.get(slot.id)!, shares) : undefined,
-        }]
-      : []
-  }), [slotSides, daySlots, eaterIdsBySlotId, shares])
+  const sidesToday = slotSides.filter(side => daySlots.some(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name))
+  // Today's leftovers of a side cooked on an earlier day: what that day's closing took says whether they came out with it
+  const cookDays = [...new Set(sidesToday.flatMap(side => { const source = cookedWith(side, slotSides); return source ? [source.day_index] : [] }))]
+  const cookDates = weekStart ? cookDays.map(day => planDate(weekStart, day)).sort() : []
+  const { data: cookDayClosings = [] } = useQuery({
+    queryKey: ['day-closings', householdId, 'cooked-on', cookDates.join(',')],
+    queryFn: async (): Promise<{ day: string; taken: Record<string, number> }[]> => {
+      const { data, error } = await supabase.from('day_closings').select('day, taken').eq('household_id', householdId!).in('day', cookDates)
+      if (error) throw error
+      return (data ?? []).map(row => ({ day: row.day, taken: (row.taken ?? {}) as Record<string, number> }))
+    },
+    enabled: !!householdId && cookDates.length > 0,
+  })
+  const sides = useMemo(() => {
+    const slotOf = (side: SlotSide) => weekSlots.find(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name)
+    const peopleAt = (side: SlotSide) => {
+      const ids = eaterIdsBySlotId?.get(slotOf(side)?.id ?? '')
+      return ids ? sidePeople(side, ids, shares) : undefined
+    }
+    return slotSides.flatMap(side => {
+      const slot = daySlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
+      if (!slot || !side.inventory_item_id || !side.servings_each) return []
+      const own = {
+        slotId: slot.id, inventoryItemId: side.inventory_item_id, servingsEach: Number(side.servings_each), notForCount: side.not_for?.length ?? 0,
+        people: side.by_share ? peopleAt(side) : undefined,
+      }
+      const source = cookedWith(side, slotSides)
+      if (source && weekStart) {
+        // Leftovers: out of the inventory with the day they were cooked on. When that day was closed
+        // before the two were put together, only its own came out, so these still have to
+        const item = inventory.find(candidate => candidate.id === side.inventory_item_id)
+        const closed = cookDayClosings.filter(closing => closing.day === planDate(weekStart, source.day_index))
+        const took = closed.reduce((sum, closing) => sum + Number(closing.taken[side.inventory_item_id!] ?? 0), 0)
+        const sourceAlone = item ? servingsInItemUnit(item, Number(source.servings_each) * (peopleAt(source) ?? 1)) : null
+        const cameOut = closed.length === 0 || sourceAlone === null || took > sourceAlone * 1.05
+        return [{ ...own, outAlready: cameOut, forMeal: `${slot.slot_name}, leftovers cooked ${planWeekday(weekStart, source.day_index)}` }]
+      }
+      // Cooked in the same go for later meals: that comes out today too
+      const along = cookedAlong(side, slotSides).flatMap(later => (later.servings_each ? [{
+        slotId: slot.id, inventoryItemId: side.inventory_item_id!, servingsEach: Number(later.servings_each), notForCount: later.not_for?.length ?? 0,
+        people: peopleAt(later), forMeal: weekStart ? `cooked for ${planWeekday(weekStart, later.day_index)} ${later.slot_name.toLowerCase()} too` : 'cooked for a later meal too',
+      }] : []))
+      return [own, ...along]
+    })
+  }, [slotSides, daySlots, weekSlots, weekStart, eaterIdsBySlotId, shares, inventory, cookDayClosings])
   const [open, setOpen] = useState(false)
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [saving, setSaving] = useState(false)

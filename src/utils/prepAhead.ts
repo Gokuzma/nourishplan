@@ -44,6 +44,13 @@ export function makeDayOf(slot: { day_index: number; make_day_before?: boolean; 
   return slot.day_index - (slot.make_day_before ? 1 : 0)
 }
 
+/** "2026-12-22": the date of a day of the plan. */
+export function planDate(weekStart: string, dayIndex: number): string {
+  const date = new Date(weekStart + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + dayIndex)
+  return date.toISOString().slice(0, 10)
+}
+
 /** "Monday": the weekday of a day of the plan. */
 export function planWeekday(weekStart: string, dayIndex: number): string {
   const date = new Date(weekStart + 'T00:00:00Z')

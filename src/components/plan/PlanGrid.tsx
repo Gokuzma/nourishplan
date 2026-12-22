@@ -49,6 +49,7 @@ import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
 import { SideEditor, SideForm } from './SideEditor'
+import { WeekSidesContext } from './weekSides'
 import { sidePeople, usePortionShares, useSlotSides, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { FreezerPortions } from './FreezerPortions'
 import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
@@ -1129,8 +1130,10 @@ export function PlanGrid({
     )
   })
 
+  const eaterIdsBySlotId = new Map([...(eatersBySlotId ?? [])].map(([slotId, eaters]) => [slotId, eaters.map(eater => eater.memberId)] as const))
+
   return (
-    <>
+    <WeekSidesContext.Provider value={{ planId, weekStart, slots, eaterIdsBySlotId }}>
       {/* Generation controls */}
       <div className="flex flex-col gap-2 mb-4">
         <div className="flex items-center gap-3 flex-wrap">
@@ -1613,6 +1616,6 @@ export function PlanGrid({
           onClose={() => setDayEditorIndex(null)}
         />
       )}
-    </>
+    </WeekSidesContext.Provider>
   )
 }

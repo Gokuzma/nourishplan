@@ -46,6 +46,7 @@ import { PrepAhead } from '../components/plan/PrepAhead'
 import { RecipePeek } from '../components/plan/RecipePeek'
 import { HouseFoodNutritionCard } from '../components/plan/HouseFoodNutrition'
 import { SideName } from '../components/plan/SideAmount'
+import { WeekSidesContext } from '../components/plan/weekSides'
 import { useSlotSkips, useSkipSlot, useRestoreSlot } from '../hooks/useSlotSkips'
 import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
@@ -855,6 +856,8 @@ export function HomePage() {
     <CloseDay
       date={selectedDate}
       daySlots={daySlots}
+      weekSlots={allSlots}
+      weekStart={weekStart}
       planId={mealPlan?.id}
       eatersBySlotId={eaterCounts}
       eaterIdsBySlotId={eaterIdsBySlotId}
@@ -1175,6 +1178,7 @@ export function HomePage() {
   const calPct = target?.calories ? Math.round((totals.calories / target.calories) * 100) : null
 
   return (
+    <WeekSidesContext.Provider value={{ planId: mealPlan?.id, weekStart, slots: allSlots, eaterIdsBySlotId }}>
     <div className="paper px-4 md:px-8 pt-4 md:pt-6 pb-24 md:pb-8 font-sans">
       {/* Nameplate — full on desktop, compact on mobile */}
       <div className="hidden md:block">
@@ -1719,5 +1723,6 @@ export function HomePage() {
         </div>
       )}
     </div>
+    </WeekSidesContext.Provider>
   )
 }

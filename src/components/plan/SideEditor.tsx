@@ -10,6 +10,7 @@ import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
 import type { RecipeSummary } from '../../types/database'
 import { SideWho } from './SideWho'
+import { SideName } from './SideAmount'
 import { matchesSearch } from '../../utils/search'
 import { isAlcoholicBeverage, leftOffAlcohol } from '../../utils/beverages'
 
@@ -67,7 +68,7 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
               ? <button type="button" onClick={() => onViewCourse(side)} className="text-text underline text-left">{side.description}</button>
               : side.recipe_id
               ? <Link to={`/recipes/${side.recipe_id}`} className="text-text underline">{side.description}</Link>
-              : side.description}
+              : <SideName side={side} eaterIds={eaters.map(eater => eater.id)} />}
             {side.recipe_id && cookScale(side) != null && (
               <>
                 {' '}×{cookScale(side)}{' '}

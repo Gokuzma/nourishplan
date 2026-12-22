@@ -72,6 +72,21 @@ describe('closeDayLines', () => {
     expect(lines.find(line => line.itemId === 'fries')).toMatchObject({ amount: 0.3, ticked: true })
   })
 
+  it('takes out a side cooked for tomorrow too in one line, and lists tomorrow’s leftovers unticked', () => {
+    const inventory = [item('perogies', 'Perogies', 2, 'kg', { serving_grams: 100 })]
+    const side = { slotId: 's1', inventoryItemId: 'perogies', servingsEach: 1, notForCount: 0, people: 3 }
+    const tonight = closeDayLines({
+      ...base, slots: [readySlot('s1', 'Dinner', 'Borscht', 'none')], inventory,
+      sides: [side, { ...side, people: 2, forMeal: 'cooked for Wednesday dinner too' }],
+    })
+    expect(tonight.filter(line => line.itemId === 'perogies')).toMatchObject([{ amount: 0.5, ticked: true, why: ['Dinner, with Borscht: 3 servings', 'cooked for Wednesday dinner too: 2 servings'] }])
+    const tomorrow = closeDayLines({
+      ...base, slots: [readySlot('s1', 'Dinner', 'Borscht', 'none')], inventory,
+      sides: [{ ...side, forMeal: 'Dinner, leftovers cooked Tuesday', outAlready: true }],
+    })
+    expect(tomorrow.find(line => line.itemId === 'perogies')).toMatchObject({ ticked: false })
+  })
+
   it('takes a side that goes by share for the shares of the people having it', () => {
     // Two parents and a child at a half: 2.5 servings of 85 g
     const lines = closeDayLines({
