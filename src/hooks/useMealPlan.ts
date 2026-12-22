@@ -146,6 +146,7 @@ async function applyWeekSwaps(planId: string, slots: SlotWithMeal[]): Promise<Sl
       allRows((from, to) => supabase
         .from('custom_foods')
         .select('name, calories_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g')
+        .neq('kind', 'menu')
         .is('deleted_at', null)
         .order('name')
         .order('id')

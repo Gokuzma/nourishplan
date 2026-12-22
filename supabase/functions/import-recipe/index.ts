@@ -410,6 +410,7 @@ serve(async (req) => {
         .select("id")
         .eq("household_id", membership.household_id)
         .ilike("name", name)
+        .neq("kind", "menu")
         .is("deleted_at", null)
         .limit(1)
         .maybeSingle();
@@ -426,6 +427,8 @@ serve(async (req) => {
           household_id: membership.household_id,
           created_by: user.id,
           name,
+          // Listed below the household's own foods
+          kind: "ingredient",
           serving_grams: 100,
           calories_per_100g: ing.calories_per_100g || 0,
           protein_per_100g: ing.protein_per_100g || 0,

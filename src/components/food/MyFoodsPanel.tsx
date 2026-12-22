@@ -6,7 +6,7 @@ import { useCustomFoods, useDeleteCustomFood } from '../../hooks/useCustomFoods'
 import { CustomFoodForm } from './CustomFoodForm'
 import { ModalCloseButton } from '../ModalCloseButton'
 import type { CustomFood } from '../../types/database'
-import { anyMatchesSearch } from '../../utils/search'
+import { findSavedFoods, savedChains } from '../../lib/savedFoods'
 
 const round = (value: number) => Math.round(value * 10) / 10
 
@@ -28,9 +28,12 @@ export function MyFoodsPanel() {
   const isAdmin = membership?.role === 'admin'
   const canChange = (food: CustomFood) => isAdmin || food.created_by === session?.user.id
   const term = search.trim().toLowerCase()
-  const shown = foods
-    .filter(food => !term || anyMatchesSearch([food.name, food.brand], term))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  const found = findSavedFoods(foods, term)
+  const chains = savedChains(foods)
+  // What recipes brought in, a thousand of them: listed when asked for, or found by typing
+  const [showIngredients, setShowIngredients] = useState(false)
+  const ingredientsListed = term !== '' || showIngredients
+  const shown = [...found.yours, ...found.menu, ...(ingredientsListed ? found.ingredients : [])]
 
   const modal = (title: string, onClose: () => void, food?: CustomFood) => createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
@@ -67,11 +70,12 @@ export function MyFoodsPanel() {
         </p>
       ) : (
         <ul className="mt-2">
-          {shown.map(food => {
+          {shown.map((food, index) => {
             const unit = food.is_liquid ? 'ml' : 'g'
             const perServing = (per100: number) => round((per100 * food.serving_grams) / 100)
             return (
               <li key={food.id} style={{ padding: '10px 0', borderBottom: '1px dashed var(--rule-soft)' }}>
+                {food.kind === 'ingredient' && shown[index - 1]?.kind !== 'ingredient' && <p className="eyebrow" style={{ marginBottom: 8 }}>Ingredients from your recipes</p>}
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="serif" style={{ fontSize: 16 }}>
@@ -80,6 +84,11 @@ export function MyFoodsPanel() {
                     <p className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)', marginTop: 2 }}>
                       {food.serving_description ? `${food.serving_description} · ` : ''}{round(food.serving_grams)} {unit} a serving · {Math.round(perServing(food.calories_per_100g))} kcal · P {perServing(food.protein_per_100g)} · F {perServing(food.fat_per_100g)} · C {perServing(food.carbs_per_100g)}
                     </p>
+                    {!!food.sizes?.length && (
+                      <p className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)', marginTop: 2 }}>
+                        Also {[...food.sizes].sort((a, b) => a.grams - b.grams).map(size => `${size.description} ${Math.round(size.calories)} kcal`).join(' · ')}
+                      </p>
+                    )}
                   </div>
                   {canChange(food) && removing !== food.id && (
                     <div className="flex shrink-0">
@@ -108,6 +117,13 @@ export function MyFoodsPanel() {
             )
           })}
         </ul>
+      )}
+
+      {!isPending && !ingredientsListed && found.ingredients.length > 0 && (
+        <button type="button" className="btn btn-sm mt-3" onClick={() => setShowIngredients(true)}>Show {found.ingredients.length} ingredients from your recipes</button>
+      )}
+      {!term && chains.length > 0 && (
+        <p style={{ fontSize: 12, color: 'var(--ink-dim)', marginTop: 10 }}>Type {chains.join(' or ')} above to see the menu.</p>
       )}
 
       {adding && modal('Add Custom Food', () => setAdding(false))}

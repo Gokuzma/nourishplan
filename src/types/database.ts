@@ -69,9 +69,27 @@ export interface CustomFood {
   sodium_per_100g: number | null
   micronutrients: Record<string, number>
   portions: { description: string; grams: number }[]
+  /** The household's own, saved by the app with a recipe, or on a chain's menu. */
+  kind?: 'own' | 'ingredient' | 'menu'
+  /** Its other sizes, beside the usual serving above. */
+  sizes?: FoodSize[]
   deleted_at: string | null
   created_at: string
   updated_at: string
+}
+
+/** One size of a food (Tall, Large), with the nutrition of one of it. */
+export interface FoodSize {
+  description: string
+  /** Grams in it; millilitres for a liquid. */
+  grams: number
+  calories: number
+  protein: number
+  fat: number
+  carbs: number
+  fiber?: number | null
+  sugar?: number | null
+  sodium?: number | null
 }
 
 export interface RecipeStep {
@@ -509,7 +527,7 @@ export interface NormalizedFoodResult {
   sugar?: number
   sodium?: number
   micronutrients?: Record<string, number>
-  portions?: { description: string; grams: number }[]
+  portions?: { description: string; grams: number; size?: FoodSize | true }[]
   /** Measured by volume (milk, juice): its amounts read in ml, not g. */
   liquid?: boolean
   /** Known only by the serving (a ready meal kept by count): logged in servings, never by weight. */

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { prepareReceiptImage } from '../../utils/receiptImage'
 import { useCreateCustomFood, useUpdateCustomFood } from '../../hooks/useCustomFoods'
-import type { CustomFood } from '../../types/database'
+import type { CustomFood, FoodSize } from '../../types/database'
 import { MICRO_FIELDS } from '../../utils/microFields'
 
 interface CustomFoodFormProps {
@@ -17,6 +17,18 @@ function numericField(value: string): number | null {
   const n = parseFloat(value)
   return isNaN(n) ? null : n
 }
+
+interface SizeText {
+  /** The size as saved, whose other figures (fibre, sugar, sodium) stay. */
+  kept?: FoodSize
+  description: string
+  grams: string
+  calories: string
+  protein: string
+  fat: string
+  carbs: string
+}
+const SIZE_FIELDS = { grams: 'Amount', calories: 'kcal', protein: 'Protein', fat: 'Fat', carbs: 'Carbs' } as const
 
 export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomFoodFormProps) {
   // Set by "Save and log" just before the form is sent, so the one save path serves both buttons
@@ -48,6 +60,12 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
     )
   })
   const [showMicros, setShowMicros] = useState(false)
+  // The other sizes it comes in, each with the nutrition of one of it
+  const [sizes, setSizes] = useState<SizeText[]>(() => (food?.sizes ?? []).map(size => ({
+    kept: size, description: size.description, grams: String(size.grams), calories: String(size.calories), protein: String(size.protein), fat: String(size.fat), carbs: String(size.carbs),
+  })))
+  const changeSize = (index: number, key: keyof typeof SIZE_FIELDS | 'description', value: string) =>
+    setSizes(current => current.map((size, at) => (at === index ? { ...size, [key]: value } : size)))
   const [error, setError] = useState<string | null>(null)
 
   // A picture of the food's nutrition facts (a label, a restaurant's page) read into the boxes below,
@@ -129,7 +147,23 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
       if (val !== null) micronutrients[field.key] = val
     }
 
+    // A row left wholly empty is dropped; one half filled in is asked about
+    const typedSizes = sizes.filter(size => size.description.trim() || Object.keys(SIZE_FIELDS).some(key => size[key as keyof typeof SIZE_FIELDS].trim()))
+    const savedSizes: FoodSize[] = []
+    const usual = servingDescription.trim()
+    for (const size of typedSizes) {
+      const label = size.description.trim()
+      const figures = { grams: numericField(size.grams), calories: numericField(size.calories), protein: numericField(size.protein), fat: numericField(size.fat), carbs: numericField(size.carbs) }
+      if (!label || !(figures.grams! > 0) || Object.values(figures).some(value => value === null || value < 0)) { setError(`Fill in the whole row for ${label || 'each size'}, or remove it.`); return }
+      if ([usual, ...savedSizes.map(saved => saved.description)].some(other => other.toLowerCase() === label.toLowerCase())) { setError(`There are two sizes called ${label}.`); return }
+      savedSizes.push({ ...size.kept, description: label, ...(figures as Record<keyof typeof figures, number>) })
+    }
+    if (savedSizes.length > 0 && !usual) { setError('Name the usual size under Serving description, such as Medium.'); return }
+
     const payload = {
+      // An ingredient a recipe brought in becomes the household's own once it is given a brand or a serving
+      ...(food?.kind === 'ingredient' && (brand.trim() || usual) ? { kind: 'own' as const } : {}),
+      sizes: savedSizes,
       name: name.trim(),
       brand: brand.trim() || null,
       serving_description: servingDescription.trim() || null,
@@ -295,6 +329,30 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
             step="0.1"
           />
         </div>
+      </div>
+
+      {/* Other sizes: one food, not an entry a size */}
+      <div className="flex flex-col gap-3" data-testid="food-sizes">
+        {sizes.map((size, index) => (
+          <div key={index} className="flex flex-col gap-2 border-l-2 border-secondary/50 pl-3">
+            <div className="flex items-center gap-2">
+              <input type="text" value={size.description} onChange={e => changeSize(index, 'description', e.target.value)} className={inputClass} placeholder="Size, e.g. Large" aria-label={`Size ${index + 1} name`} maxLength={40} />
+              <button type="button" onClick={() => setSizes(current => current.filter((_, at) => at !== index))} className="shrink-0 text-text/40 hover:text-red-500 p-2" aria-label={`Remove ${size.description || `size ${index + 1}`}`}>×</button>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {(Object.keys(SIZE_FIELDS) as (keyof typeof SIZE_FIELDS)[]).map(key => (
+                <label key={key} className="text-xs text-text/60 min-w-0">
+                  {key === 'grams' ? unit : SIZE_FIELDS[key]}
+                  <input type="number" value={size[key]} onChange={e => changeSize(index, key, e.target.value)} className="w-full rounded-[--radius-card] border border-accent/30 bg-surface px-1.5 py-1.5 text-sm text-text" aria-label={`Size ${index + 1} ${SIZE_FIELDS[key].toLowerCase()}`} min="0" step="0.1" />
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+        <button type="button" onClick={() => setSizes(current => [...current, { description: '', grams: '', calories: '', protein: '', fat: '', carbs: '' }])} className="text-left text-sm text-primary/80 hover:text-primary font-medium">
+          + Add another size
+        </button>
+        {sizes.length > 0 && <p className="text-xs text-text/50">Each size has the nutrition of one of it. The figures above are for {servingDescription.trim() || 'the usual size, named under Serving description'}.</p>}
       </div>
 
       {/* Expandable micronutrients */}

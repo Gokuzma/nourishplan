@@ -393,12 +393,14 @@ export type Database = {
           household_id: string
           id: string
           is_liquid: boolean
+          kind: string
           micronutrients: NonNullable<Json>
           name: string
           portions: NonNullable<Json>
           protein_per_100g: number
           serving_description: string | null
           serving_grams: number
+          sizes: NonNullable<Json>
           sodium_per_100g: number | null
           sugar_per_100g: number | null
           updated_at: string
@@ -416,12 +418,14 @@ export type Database = {
           household_id: string
           id?: string
           is_liquid?: boolean
+          kind?: string
           micronutrients?: NonNullable<Json>
           name: string
           portions?: NonNullable<Json>
           protein_per_100g: number
           serving_description?: string | null
           serving_grams: number
+          sizes?: NonNullable<Json>
           sodium_per_100g?: number | null
           sugar_per_100g?: number | null
           updated_at?: string
@@ -438,12 +442,14 @@ export type Database = {
           household_id?: string
           id?: string
           is_liquid?: boolean
+          kind?: string
           micronutrients?: NonNullable<Json>
           name?: string
           portions?: NonNullable<Json>
           protein_per_100g?: number
           serving_description?: string | null
           serving_grams?: number
+          sizes?: NonNullable<Json>
           sodium_per_100g?: number | null
           sugar_per_100g?: number | null
           updated_at?: string

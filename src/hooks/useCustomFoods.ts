@@ -4,7 +4,7 @@ import { allRows } from '../lib/allRows'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
-import type { CustomFood } from '../types/database'
+import type { CustomFood, FoodSize } from '../types/database'
 
 interface CreateCustomFoodInput {
   name: string
@@ -20,6 +20,8 @@ interface CreateCustomFoodInput {
   sugar_per_100g?: number | null
   sodium_per_100g?: number | null
   micronutrients?: Record<string, number>
+  kind?: CustomFood['kind']
+  sizes?: FoodSize[]
 }
 
 /**

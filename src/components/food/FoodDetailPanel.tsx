@@ -73,11 +73,23 @@ export function FoodDetailPanel({ food, onClose, onAdd }: FoodDetailPanelProps) 
         {/* A serving, for a food of the household's own */}
         {serving && (
           <div className="p-4 pb-0">
-            <p className="text-xs text-text/50 mb-3 font-medium uppercase tracking-wide">Nutrition per serving{food.servingOnly ? '' : ` (${Math.round(serving.grams * 10) / 10} ${food.liquid ? 'ml' : 'g'})`}</p>
+            <p className="text-xs text-text/50 mb-3 font-medium uppercase tracking-wide">Nutrition per {serving.size ? serving.description : 'serving'}{food.servingOnly ? '' : ` (${Math.round(serving.grams * 10) / 10} ${food.liquid ? 'ml' : 'g'})`}</p>
             <NutrientRow label="Calories" value={Math.round(food.calories * serving.grams / 100)} unit=" kcal" bold />
             <NutrientRow label="Protein" value={Math.round(food.protein * serving.grams / 10) / 10} bold />
             <NutrientRow label="Fat" value={Math.round(food.fat * serving.grams / 10) / 10} bold />
             <NutrientRow label="Carbohydrates" value={Math.round(food.carbs * serving.grams / 10) / 10} bold />
+          </div>
+        )}
+
+        {/* The other sizes it comes in */}
+        {food.portions?.some(portion => portion.size && portion.size !== true) && (
+          <div className="p-4 pb-0" data-testid="food-detail-sizes">
+            <p className="text-xs text-text/50 mb-2 font-medium uppercase tracking-wide">Other sizes</p>
+            {food.portions.map(portion => (portion.size && portion.size !== true ? (
+              <p key={portion.description} className="text-sm text-text/70 py-1 border-b border-secondary/40 last:border-0">
+                <span className="text-text">{portion.description}</span> ({Math.round(portion.grams)} {food.liquid ? 'ml' : 'g'}) · {Math.round(portion.size.calories)} kcal · P {portion.size.protein} · C {portion.size.carbs} · F {portion.size.fat}
+              </p>
+            ) : null))}
           </div>
         )}
 

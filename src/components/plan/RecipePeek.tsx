@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { useRecipe, useRecipeIngredients, useRecipes } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
+import { homeFoods } from '../../lib/savedFoods'
 import { useUpdatePlanIngredientAmount, useAddPlanIngredient, useIngredientSwaps, useRemoveIngredientSwap, useSetIngredientSwap } from '../../hooks/useIngredientSwaps'
 import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwaps'
 import { planWeekday } from '../../utils/prepAhead'
@@ -99,7 +100,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const { data: ingredients = [], isPending: ingredientsLoading } = useRecipeIngredients(recipeId)
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const { data: inventory = [] } = useInventoryItems()
-  const { data: customFoods = [] } = useCustomFoods()
+  const { data: savedFoods = [] } = useCustomFoods()
+  const customFoods = homeFoods(savedFoods)
   const setSwap = useSetIngredientSwap()
   const removeSwap = useRemoveIngredientSwap()
   const addIngredient = useAddPlanIngredient()

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
+import { homeFoods } from '../../lib/savedFoods'
 import { useChangeRecipeSides, useRecipeSides, type NewRecipeSide, type RecipeSide } from '../../hooks/useRecipeSides'
 import { matchesSearch } from '../../utils/search'
 import { isNotAMeal } from '../../utils/recipeSupply'
@@ -131,7 +132,8 @@ function UsualSidePicker({ recipeId, taken, saving, onPick, onCancel }: UsualSid
   const { data: recipes = [] } = useRecipes()
   const { data: macrosById } = useRecipeMacros()
   const { data: inventory = [] } = useInventoryItems()
-  const { data: customFoods = [] } = useCustomFoods()
+  const { data: savedFoods = [] } = useCustomFoods()
+  const customFoods = homeFoods(savedFoods)
   const [search, setSearch] = useState('')
   const [error, setError] = useState<string | null>(null)
 

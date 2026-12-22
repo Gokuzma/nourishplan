@@ -6,6 +6,7 @@ import { queryKeys } from '../../lib/queryKeys'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
+import { homeFoods } from '../../lib/savedFoods'
 import type { RecipeIngredient, RecipeStep } from '../../types/database'
 import { useMealPlan, useMealPlanSlots, usePlanWeekStart } from '../../hooks/useMealPlan'
 import { useNutritionGaps } from '../../hooks/useNutritionGaps'
@@ -124,7 +125,8 @@ export function RecipeEditHelper({ recipeId, recipeName, servings, ingredients, 
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
   const { data: inventory = [] } = useInventoryItems()
-  const { data: customFoods = [] } = useCustomFoods()
+  const { data: savedFoods = [] } = useCustomFoods()
+  const customFoods = homeFoods(savedFoods)
   const [turns, setTurns] = useState<Turn[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)

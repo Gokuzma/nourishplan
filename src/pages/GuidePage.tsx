@@ -183,7 +183,8 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Tap a result to see nutrition details and add it.',
       'Before you type, the search shows Recent: the foods the person you are logging for had lately, then what the rest of the family had, each with the amount logged last time. Tap + to log the same again; typing narrows the list. To log a different amount, edit the entry in the log afterwards.',
       'Ate somewhere else (a restaurant, a friend\'s)? Tick "Ate out" at the top of the search before logging, or on the entry\'s edit window afterwards. Close the day then takes nothing out of the inventory for it, even when its name matches something in the house.',
-      'For branded or homemade items, switch to "My Foods" and tap "Add Custom Food" — name, serving size, and macros.',
+      'For branded or homemade items, switch to "My Foods" and tap "Add Custom Food" — name, serving size, and macros. A food that comes in sizes is one entry: name the usual size, then "Add another size" for each of the others.',
+      'My Foods lists your own foods first. The ingredients your recipes brought in come after them, and a restaurant\'s menu shows once you type its name ("tims bagel").',
     ],
     tips: [
       'Tip: Custom foods are shared with your whole household, so everyone can build recipes with them.',

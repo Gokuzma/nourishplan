@@ -327,7 +327,7 @@ export function InventoryPage() {
             className={`btn btn-sm ${showFoods ? 'btn-primary' : ''}`}
             data-testid="my-foods-button"
           >
-            {showFoods ? '← Back to the stock' : `My foods (${myFoods.length})`}
+            {showFoods ? '← Back to the stock' : `My foods (${myFoods.filter(food => food.kind !== 'menu' && food.kind !== 'ingredient').length})`}
           </button>
           <button
             type="button"

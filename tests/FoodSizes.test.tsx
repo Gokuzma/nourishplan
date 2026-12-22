@@ -1,0 +1,59 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+
+const insert = vi.fn().mockResolvedValue({})
+const latte = {
+  id: 'f1', name: 'Latte', brand: 'Starbucks', kind: 'menu', is_liquid: true, serving_description: 'Grande', serving_grams: 473,
+  calories_per_100g: 40, protein_per_100g: 2.6, fat_per_100g: 1.5, carbs_per_100g: 4, fiber_per_100g: null, sugar_per_100g: null, sodium_per_100g: null,
+  micronutrients: {}, portions: [], created_by: 'u',
+  sizes: [{ description: 'Venti', grams: 591, calories: 250, protein: 16, fat: 9, carbs: 24, sugar: 22 }, { description: 'Tall', grams: 354, calories: 150, protein: 10, fat: 6, carbs: 15 }],
+}
+const flour = { ...latte, id: 'f2', name: 'flour', brand: null, kind: 'ingredient', serving_description: null, serving_grams: 100, sizes: [] }
+const foods = { data: [latte, flour], isPending: false }
+const noResults = { data: [], isLoading: false, error: null }
+const noStock = { data: [] }
+vi.mock('../src/hooks/useFoodSearch', () => ({ useFoodSearch: () => noResults }))
+vi.mock('../src/hooks/useCustomFoods', () => ({ useCustomFoods: () => foods, useDeleteCustomFood: () => ({ mutateAsync: vi.fn() }) }))
+vi.mock('../src/hooks/useInventory', () => ({ useInventoryItems: () => noStock }))
+vi.mock('../src/hooks/useFoodLogs', () => ({ useInsertFoodLog: () => ({ mutateAsync: insert }), useRecentFoods: () => noStock }))
+vi.mock('../src/hooks/useHousehold', () => ({ useHousehold: () => ({ data: { household_id: 'h1', role: 'admin' } }), useHouseholdMembers: () => noStock, useMemberProfiles: () => noStock }))
+vi.mock('../src/hooks/useAuth', () => ({ useAuth: () => ({ session: { user: { id: 'u' } } }) }))
+vi.mock('../src/lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn().mockResolvedValue({ data: null }) } } }))
+
+import { FoodSearchOverlay } from '../src/components/food/FoodSearchOverlay'
+
+const open = () => render(<FoodSearchOverlay mode="log" logDate="2026-12-22" memberId="u" memberType="user" onClose={() => {}} />)
+const type = (value: string) => fireEvent.change(screen.getByPlaceholderText('Search foods…'), { target: { value } })
+
+describe('a food with sizes', () => {
+  beforeEach(() => insert.mockClear())
+
+  it('stays out of the search until the chain is named', () => {
+    open()
+    type('latte')
+    expect(screen.queryByTestId('menu-foods')).toBeNull()
+    type('starbucks latte')
+    expect(screen.getByTestId('menu-foods')).toHaveTextContent('also Tall, Venti')
+  })
+
+  it('logs one Venti with its own nutrition, not a Grande scaled up', async () => {
+    open()
+    type('starbucks')
+    fireEvent.click(screen.getByText('Latte'))
+    expect(screen.getByTestId('log-amount-nutrition')).toHaveTextContent('189 kcal')
+    fireEvent.change(screen.getByLabelText('Select unit'), { target: { value: 'Venti' } })
+    expect(screen.getByLabelText('Manual serving input')).toHaveValue(1)
+    expect(screen.getByTestId('log-amount-nutrition')).toHaveTextContent('591 ml · 250 kcal · P 16 g')
+    fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
+    await waitFor(() => expect(insert).toHaveBeenCalled())
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ item_name: 'Latte', serving_unit: 'Venti', servings_logged: 1, calories_per_serving: 250, serving_grams: 591, micronutrients: { sugar: 22 } }))
+  })
+
+  it('folds the recipe ingredients away on My Foods until asked for', () => {
+    open()
+    fireEvent.click(screen.getByText('My Foods'))
+    expect(screen.queryByText('flour')).toBeNull()
+    fireEvent.click(screen.getByText('Show 1 ingredients from your recipes'))
+    expect(screen.getByText('flour')).toBeTruthy()
+  })
+})

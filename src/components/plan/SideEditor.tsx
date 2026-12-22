@@ -8,6 +8,7 @@ import { useRecipes, useRecipeMacros } from '../../hooks/useRecipes'
 import { sidePeople, useAddSlotSide, usePortionShares, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useCustomFoods } from '../../hooks/useCustomFoods'
+import { homeFoods } from '../../lib/savedFoods'
 import type { RecipeSummary } from '../../types/database'
 import { SideWho } from './SideWho'
 import { SideName } from './SideAmount'
@@ -275,7 +276,8 @@ interface FoodChoice {
  */
 function FoodFields({ planId, dayIndex, slotName, onDone }: SideFormProps) {
   const { data: inventory = [] } = useInventoryItems()
-  const { data: customFoods = [] } = useCustomFoods()
+  const { data: savedFoods = [] } = useCustomFoods()
+  const customFoods = homeFoods(savedFoods)
   const addSide = useAddSlotSide()
   const [search, setSearch] = useState('')
   const [chosen, setChosen] = useState<FoodChoice | null>(null)

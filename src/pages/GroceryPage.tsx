@@ -20,6 +20,7 @@ import { useWeeklySpend } from '../hooks/useWeeklySpend'
 import { ReceiptReader } from '../components/grocery/ReceiptReader'
 import { matchReceipt, type ReceiptLine } from '../utils/receiptMatch'
 import { useCustomFoods } from '../hooks/useCustomFoods'
+import { homeFoods } from '../lib/savedFoods'
 import { useFoodPrices, useReferencePrices, useSaveHouseholdItemPrice, useSavePurchasedFoodPrice } from '../hooks/useFoodPrices'
 import { SIZE_UNITS, isCountUnit, isOwnEntryNote, missingForSavedFood, productTitle, savedFoodPrice, sizeOfOne, type SizeUnit } from '../utils/savedFood'
 
@@ -203,7 +204,8 @@ export function GroceryPage() {
   )
   const { data: foodPrices = [] } = useFoodPrices()
   // The house's own foods, offered when using something else
-  const { data: customFoods = [] } = useCustomFoods()
+  const { data: savedFoods } = useCustomFoods()
+  const customFoods = useMemo(() => homeFoods(savedFoods ?? []), [savedFoods])
   const ownFoodNames = useMemo(() => customFoods.map(food => food.name), [customFoods])
   // Products bought before, by the name their store price is saved under
   const boughtProductNames = useMemo(() => [...new Set(foodPrices.filter(price => price.store).map(price => price.food_name))], [foodPrices])

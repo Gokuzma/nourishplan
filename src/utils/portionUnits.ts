@@ -3,6 +3,8 @@
 // of the same kind is plain arithmetic. Weight and volume do not mix: that
 // would need the food's density.
 
+import type { FoodSize, NormalizedFoodResult } from '../types/database'
+
 export interface PortionUnit {
   /** Stored on the log entry: "serving", "tbsp", "g". */
   description: string
@@ -10,6 +12,8 @@ export interface PortionUnit {
   grams: number
   /** What the picker shows, when it says more than the description. */
   label?: string
+  /** One of the sizes the food comes in: with its own nutrition, or true for the usual one, which the food's figures are for. */
+  size?: FoodSize | true
 }
 
 const WEIGHT_UNITS: PortionUnit[] = [
@@ -34,12 +38,12 @@ const OLDER_WEIGHT_NAMES: Record<string, number> = { grams: 1, '100g serving': 1
 const sizeText = (amount: number, liquid: boolean) => `${Math.round(amount * 10) / 10} ${liquid ? 'ml' : 'g'}`
 
 /** The food's own servings first, then every weight unit, or every volume unit for a liquid. */
-export function unitsForFood(portions: { description: string; grams: number }[] | undefined, liquid: boolean): PortionUnit[] {
+export function unitsForFood(portions: { description: string; grams: number; size?: FoodSize | true }[] | undefined, liquid: boolean): PortionUnit[] {
   const standard = liquid ? VOLUME_UNITS : WEIGHT_UNITS
   const own: PortionUnit[] = (portions ?? [])
     .filter(portion => portion.description && portion.description !== 'Quantity not specified' && portion.grams > 0)
     .filter(portion => !standard.some(unit => unit.description === portion.description))
-    .map(portion => ({ description: portion.description, grams: portion.grams, label: `${portion.description} (${sizeText(portion.grams, liquid)})` }))
+    .map(portion => ({ description: portion.description, grams: portion.grams, label: `${portion.description} (${sizeText(portion.grams, liquid)})`, ...(portion.size ? { size: portion.size } : {}) }))
   if (own.length === 0) own.push({ description: liquid ? '100 ml' : '100g serving', grams: 100, label: liquid ? '100 ml' : '100 g' })
   return [...own, ...standard]
 }
@@ -59,8 +63,28 @@ export function unitsForLog(log: { serving_unit: string | null; serving_grams?: 
   return unitsForFood([{ description: name || 'serving', grams }], liquid).filter(unit => unit.description !== '100g serving' && unit.description !== '100 ml' || unit.description === name)
 }
 
-/** The same amount of food, counted in another unit. */
+/** The nutrition of one of a unit: a size's own figures, else worked out from the food's per 100. */
+export function nutritionOfUnit(food: NormalizedFoodResult, unit: PortionUnit): { calories: number; protein: number; fat: number; carbs: number; micronutrients: Record<string, number> } {
+  const share = unit.grams / 100
+  const size = unit.size && unit.size !== true ? unit.size : null
+  const micronutrients = Object.fromEntries(Object.entries(food.micronutrients ?? {}).map(([key, value]) => [key, share * value]))
+  // Fibre, sugar and sodium are kept with the rest of the label's nutrients
+  for (const key of ['fiber', 'sugar', 'sodium'] as const) {
+    const value = size?.[key] ?? (food[key] != null ? share * food[key] : null)
+    if (value != null) micronutrients[key] = value
+  }
+  return {
+    calories: size ? size.calories : share * food.calories,
+    protein: size ? size.protein : share * food.protein,
+    fat: size ? size.fat : share * food.fat,
+    carbs: size ? size.carbs : share * food.carbs,
+    micronutrients,
+  }
+}
+
+/** The same amount of food, counted in another unit. One Tall changed to a Grande is one Grande. */
 export function convertQuantity(quantity: number, from: PortionUnit, to: PortionUnit): number {
+  if (from.size && to.size) return quantity
   const converted = (quantity * from.grams) / to.grams
   return Math.round(converted * 100) / 100 || 0.01
 }

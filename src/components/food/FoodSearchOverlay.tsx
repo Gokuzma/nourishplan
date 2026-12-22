@@ -7,12 +7,13 @@ import { useHousehold, useHouseholdMembers, useMemberProfiles } from '../../hook
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { PortionStepper } from '../log/PortionStepper'
-import { convertQuantity, unitsForFood, type PortionUnit } from '../../utils/portionUnits'
+import { convertQuantity, nutritionOfUnit, unitsForFood, type PortionUnit } from '../../utils/portionUnits'
 import { FoodDetailPanel } from './FoodDetailPanel'
 import { CustomFoodForm } from './CustomFoodForm'
 import type { NormalizedFoodResult, CustomFood, InventoryItem, FoodLog } from '../../types/database'
 import { ModalCloseButton } from '../ModalCloseButton'
 import { anyMatchesSearch } from '../../utils/search'
+import { findSavedFoods, savedChains } from '../../lib/savedFoods'
 
 interface FoodSearchOverlayProps {
   mode: 'log' | 'select'
@@ -100,8 +101,12 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
     micronutrients: food.micronutrients,
     // Its own serving comes first (a 473 ml latte is logged as one latte, not by the 100 ml):
     // the figures shown and the amount logged start from it
+    // With sizes, the usual one goes by its name and the others follow, smallest first
     portions: [
-      ...(food.serving_grams > 0 ? [{ description: 'serving', grams: food.serving_grams }] : []),
+      ...(food.serving_grams > 0
+        ? [food.sizes?.length ? { description: food.serving_description?.trim() || 'Usual size', grams: food.serving_grams, size: true as const } : { description: 'serving', grams: food.serving_grams }]
+        : []),
+      ...[...(food.sizes ?? [])].sort((a, b) => a.grams - b.grams).map(size => ({ description: size.description, grams: size.grams, size })),
       ...(food.portions ?? []).filter(p => p.description !== 'serving').map(p => ({ description: p.description, grams: p.grams })),
     ],
     about: [
@@ -121,9 +126,11 @@ function MacroText({ food }: { food: NormalizedFoodResult }) {
     return (
       <span className="text-xs text-text/50 shrink-0 ml-2 text-right" data-testid="per-serving">
         <span className="font-medium text-text/70">{Math.round(food.calories * share)}</span>
-        <span> kcal a {serving.description}{food.servingOnly ? '' : ` (${Math.round(serving.grams)} ${unit})`}</span>
+        <span> kcal {serving.size ? '·' : 'a'} {serving.description}{food.servingOnly ? '' : ` (${Math.round(serving.grams)} ${unit})`}</span>
         <span className="hidden sm:inline"> · P {(food.protein * share).toFixed(1)}g · C {(food.carbs * share).toFixed(1)}g · F {(food.fat * share).toFixed(1)}g</span>
-        {!food.servingOnly && <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 {unit}</span>}
+        {serving.size
+          ? <span className="block text-text/40">also {food.portions!.filter(portion => portion.size && portion !== serving).map(portion => portion.description).join(', ')}</span>
+          : !food.servingOnly && <span className="block text-text/40">{Math.round(food.calories)} kcal per 100 {unit}</span>}
       </span>
     )
   }
@@ -224,7 +231,8 @@ function ResultRow({
   const [selectedUnit, setSelectedUnit] = useState<PortionUnit>(units[0])
   // What the chosen amount comes to, as it is typed
   const amount = quantity * selectedUnit.grams
-  const of = (per100: number) => Math.round((per100 * amount) / 10) / 10
+  const each = nutritionOfUnit(food, selectedUnit)
+  const of = (perUnit: number) => Math.round(perUnit * quantity * 10) / 10
   const [showVerifTooltip, setShowVerifTooltip] = useState(false)
 
   return (
@@ -320,7 +328,7 @@ function ResultRow({
             onUnitChange={unit => { setQuantity(convertQuantity(quantity, selectedUnit, unit)); setSelectedUnit(unit) }}
           />
           <p className="text-xs text-text/60" data-testid="log-amount-nutrition">
-            {food.servingOnly ? '' : `${Math.round(amount)} ${food.liquid ? 'ml' : 'g'} · `}<span className="font-semibold text-text">{Math.round((food.calories * amount) / 100)} kcal</span> · P {of(food.protein)} g · C {of(food.carbs)} g · F {of(food.fat)} g
+            {food.servingOnly ? '' : `${Math.round(amount)} ${food.liquid ? 'ml' : 'g'} · `}<span className="font-semibold text-text">{Math.round(each.calories * quantity)} kcal</span> · P {of(each.protein)} g · C {of(each.carbs)} g · F {of(each.fat)} g
           </p>
           {logError && (
             <p className="text-xs text-red-400">Could not save. Try again.</p>
@@ -430,6 +438,8 @@ export function FoodSearchOverlay({
   const [showAddForm, setShowAddForm] = useState(false)
   const [editingFood, setEditingFood] = useState<CustomFood | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  // The ingredients recipes brought in, a thousand of them: listed when asked for, or found by typing
+  const [showIngredients, setShowIngredients] = useState(false)
   // Eaten away from the house: what is logged from here takes nothing from the inventory
   const [ateOut, setAteOut] = useState(false)
   // Who it is logged for: the log that is open, and anyone else tapped (maple syrup for everyone)
@@ -485,10 +495,7 @@ export function FoodSearchOverlay({
   async function handleLog(food: NormalizedFoodResult, quantity: number, unit: PortionUnit) {
     if (!logDate || !memberId || !memberType) return
 
-    const caloriesPerServing = (unit.grams / 100) * food.calories
-    const proteinPerServing = (unit.grams / 100) * food.protein
-    const fatPerServing = (unit.grams / 100) * food.fat
-    const carbsPerServing = (unit.grams / 100) * food.carbs
+    const each = nutritionOfUnit(food, unit)
 
     const itemType = food.source === 'custom' ? 'food' : food.source
 
@@ -506,16 +513,11 @@ export function FoodSearchOverlay({
         item_name: food.name,
         item_brand: food.brand ?? null,
         servings_logged: quantity,
-        calories_per_serving: caloriesPerServing,
-        protein_per_serving: proteinPerServing,
-        fat_per_serving: fatPerServing,
-        carbs_per_serving: carbsPerServing,
-        // Fibre, sugar and sodium are kept with the rest of the label's nutrients
-        micronutrients: Object.fromEntries(
-          Object.entries({ ...(food.micronutrients ?? {}), ...(food.fiber != null ? { fiber: food.fiber } : {}), ...(food.sugar != null ? { sugar: food.sugar } : {}), ...(food.sodium != null ? { sodium: food.sodium } : {}) }).map(
-            ([key, val]) => [key, (unit.grams / 100) * val]
-          )
-        ),
+        calories_per_serving: each.calories,
+        protein_per_serving: each.protein,
+        fat_per_serving: each.fat,
+        carbs_per_serving: each.carbs,
+        micronutrients: each.micronutrients,
         serving_unit: unit.description,
         serving_grams: food.servingOnly ? null : unit.grams,
         serving_is_liquid: !!food.liquid,
@@ -581,9 +583,10 @@ export function FoodSearchOverlay({
     }
   }
 
-  const filteredCustomFoods = (customFoods ?? []).filter(f =>
-    !query || anyMatchesSearch([f.name, f.brand], query)
-  )
+  // A chain's menu is listed once the chain is named, and what recipes brought in after the household's own
+  const found = findSavedFoods(customFoods ?? [], query)
+  const chains = savedChains(customFoods ?? [])
+  const foundCount = found.yours.length + found.menu.length + found.ingredients.length
   // Foods in the house that have a serving's nutrition saved, one of each name
   const inventoryFoods = (inventoryItems ?? [])
     .filter(item => !item.is_leftover && item.serving_calories != null)
@@ -619,6 +622,42 @@ export function FoodSearchOverlay({
     </div>
   )
 
+  // One of the saved foods, with its edit and delete buttons
+  const customRow = (food: CustomFood) => {
+    const normalized = customFoodToNormalized(food)
+    return (
+      <div key={food.id}>
+        <ResultRow
+          food={normalized}
+          mode={mode}
+          isExpanded={expandedId === food.id}
+          onRowClick={() => {
+            if (mode === 'select') {
+              onSelect?.(normalized)
+              onClose()
+            } else {
+              handleRowToggle(food.id)
+            }
+          }}
+          onViewDetails={setDetailFood}
+          onLog={handleLog}
+          isLogging={loggingId === food.id}
+          logError={logErrorId === food.id}
+          canEdit={canEditFood(food)}
+          onEdit={() => setEditingFood(food)}
+          onDelete={() => setDeleteConfirm(food.id)}
+        />
+        {deleteConfirm === food.id && (
+          <div className="flex items-center gap-2 text-xs px-3 py-1.5 bg-surface rounded-b-[--radius-card] border border-t-0 border-secondary -mt-1">
+            <span className="text-text/60 flex-1">Delete {food.name.slice(0, 30)}?</span>
+            <button onClick={() => handleDeleteCustomFood(food.id)} className="text-red-500 font-semibold min-h-[44px] px-2">Yes, delete</button>
+            <button onClick={() => setDeleteConfirm(null)} className="text-primary min-h-[44px] px-2">Keep it</button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
   // "1.5 servings (45 g) · 180 kcal": the amount logged last time
   const recentAmount = (row: FoodLog) => {
     const count = Math.round(row.servings_logged * 100) / 100
@@ -626,7 +665,7 @@ export function FoodSearchOverlay({
     // "15 g", not "15 × g (15 g)"; "2 servings"; "0.5 oz (14 g)"
     const byWeight = /^(g|ml)$/i.test(unit)
     const named = unit === 'serving' && count !== 1 ? 'servings' : unit
-    const grams = !byWeight && row.serving_grams ? ` (${Math.round(row.serving_grams * row.servings_logged)} g)` : ''
+    const grams = !byWeight && row.serving_grams ? ` (${Math.round(row.serving_grams * row.servings_logged)} ${row.serving_is_liquid ? 'ml' : 'g'})` : ''
     // A unit with its own number ("1 cup"): once it is that, else "2 × 1 cup"
     const amount = /^\d/.test(named) ? (count === 1 ? named : `${count} × ${named}`) : `${count} ${named}`
     return `${amount}${grams} · ${Math.round(row.calories_per_serving * row.servings_logged)} kcal`
@@ -761,6 +800,12 @@ export function FoodSearchOverlay({
       {/* Scrollable results */}
       <div className="flex-1 overflow-y-auto px-4 py-2 flex flex-col gap-2">
         {activeTab === 'search' && recentSection}
+        {activeTab === 'search' && query.length >= 2 && found.menu.length > 0 && (
+          <div className="flex flex-col gap-2" data-testid="menu-foods">
+            <p className="text-xs text-text/50 font-sans pt-2">On the menu</p>
+            {[...found.yours, ...found.menu].map(customRow)}
+          </div>
+        )}
         {activeTab === 'search' && query.length >= 2 && inventorySection}
         {activeTab === 'search' && (
           <SearchTab
@@ -791,47 +836,26 @@ export function FoodSearchOverlay({
 
             {customLoading ? (
               <LoadingSkeleton />
-            ) : filteredCustomFoods.length === 0 ? inventoryFoods.length > 0 ? null : (
+            ) : foundCount === 0 ? inventoryFoods.length > 0 ? null : (
               <div className="text-center py-8">
                 <p className="text-sm font-medium text-text/70">No custom foods yet</p>
                 <p className="text-xs text-text/50 mt-1">Add your own foods with custom nutrition data.</p>
               </div>
             ) : (
               <div className="flex flex-col gap-2">
-                {filteredCustomFoods.map(food => {
-                  const normalized = customFoodToNormalized(food)
-                  return (
-                    <div key={food.id}>
-                      <ResultRow
-                        food={normalized}
-                        mode={mode}
-                        isExpanded={expandedId === food.id}
-                        onRowClick={() => {
-                          if (mode === 'select') {
-                            onSelect?.(normalized)
-                            onClose()
-                          } else {
-                            handleRowToggle(food.id)
-                          }
-                        }}
-                        onViewDetails={setDetailFood}
-                        onLog={handleLog}
-                        isLogging={loggingId === food.id}
-                        logError={logErrorId === food.id}
-                        canEdit={canEditFood(food)}
-                        onEdit={() => setEditingFood(food)}
-                        onDelete={() => setDeleteConfirm(food.id)}
-                      />
-                      {deleteConfirm === food.id && (
-                        <div className="flex items-center gap-2 text-xs px-3 py-1.5 bg-surface rounded-b-[--radius-card] border border-t-0 border-secondary -mt-1">
-                          <span className="text-text/60 flex-1">Delete {food.name.slice(0, 30)}?</span>
-                          <button onClick={() => handleDeleteCustomFood(food.id)} className="text-red-500 font-semibold min-h-[44px] px-2">Yes, delete</button>
-                          <button onClick={() => setDeleteConfirm(null)} className="text-primary min-h-[44px] px-2">Keep it</button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
+                {found.yours.map(customRow)}
+                {found.menu.length > 0 && <p className="text-xs text-text/50 font-sans pt-2">On the menu</p>}
+                {found.menu.map(customRow)}
+                {found.ingredients.length > 0 && (query.trim() || showIngredients) && <p className="text-xs text-text/50 font-sans pt-2">Ingredients from your recipes</p>}
+                {(query.trim() || showIngredients) && found.ingredients.map(customRow)}
+                {found.ingredients.length > 0 && !query.trim() && !showIngredients && (
+                  <button type="button" onClick={() => setShowIngredients(true)} className="text-sm text-primary min-h-[44px]">
+                    Show {found.ingredients.length} ingredients from your recipes
+                  </button>
+                )}
+                {!query.trim() && chains.length > 0 && (
+                  <p className="text-xs text-text/50 text-center pb-2">Type {chains.join(' or ')} to see the menu.</p>
+                )}
               </div>
             )}
           </div>
