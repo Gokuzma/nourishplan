@@ -15,7 +15,8 @@ const doubleDouble = {
   sizes: [{ description: 'Small', grams: 100, calories: 260, protein: 2, fat: 11, carbs: 37 }, { description: 'Large', grams: 100, calories: 430, protein: 4, fat: 19, carbs: 62 }],
 }
 const donut = { ...doubleDouble, id: 'f4', name: 'Boston Cream Donut', is_liquid: false, serving_description: null, calories_per_100g: 240, sizes: [] }
-const foods = { data: [latte, flour, doubleDouble, donut], isPending: false }
+const muffin = { ...donut, id: 'f5', name: 'Bran Muffin', by_serving: false, weight_estimated: true, serving_grams: 115 }
+const foods = { data: [latte, flour, doubleDouble, donut, muffin], isPending: false }
 const noResults = { data: [], isLoading: false, error: null }
 const noStock = { data: [] }
 vi.mock('../src/hooks/useFoodSearch', () => ({ useFoodSearch: () => noResults }))
@@ -78,6 +79,13 @@ describe('a food with sizes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Log Food' }))
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ serving_unit: 'serving', calories_per_serving: 240, serving_grams: null }))
+  })
+
+  it('says when a weight is an estimate', () => {
+    open()
+    type('tims muffin')
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByTestId('food-detail-about')).toHaveTextContent('A serving is about 115 g. The weight is an estimate')
   })
 
   it('folds the recipe ingredients away on My Foods until asked for', () => {

@@ -405,6 +405,7 @@ export type Database = {
           sodium_per_100g: number | null
           sugar_per_100g: number | null
           updated_at: string
+          weight_estimated: boolean
         }
         ComputedFields: never
         Insert: {
@@ -431,6 +432,7 @@ export type Database = {
           sodium_per_100g?: number | null
           sugar_per_100g?: number | null
           updated_at?: string
+          weight_estimated?: boolean
         }
         Update: {
           brand?: string | null
@@ -456,6 +458,7 @@ export type Database = {
           sodium_per_100g?: number | null
           sugar_per_100g?: number | null
           updated_at?: string
+          weight_estimated?: boolean
         }
         Relationships: [
           {

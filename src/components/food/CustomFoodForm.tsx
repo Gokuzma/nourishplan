@@ -170,6 +170,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
       brand: brand.trim() || null,
       serving_description: servingDescription.trim() || null,
       serving_grams: sg,
+      ...(food?.weight_estimated && sg !== food.serving_grams ? { weight_estimated: false } : {}),
       is_liquid: isLiquid,
       calories_per_100g: per100(cal)!,
       protein_per_100g: per100(prot)!,

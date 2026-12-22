@@ -73,6 +73,8 @@ export interface CustomFood {
   kind?: 'own' | 'ingredient' | 'menu'
   /** No weight or volume given: serving_grams is a stand-in of 100, never shown, and it is logged by the serving or the size. */
   by_serving?: boolean
+  /** serving_grams and the sizes' grams are estimates; the nutrition of one is not. */
+  weight_estimated?: boolean
   /** Its other sizes, beside the usual serving above. */
   sizes?: FoodSize[]
   deleted_at: string | null

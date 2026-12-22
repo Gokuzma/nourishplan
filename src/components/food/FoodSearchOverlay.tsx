@@ -111,7 +111,7 @@ function customFoodToNormalized(food: CustomFood): NormalizedFoodResult {
       ...(food.portions ?? []).filter(p => p.description !== 'serving').map(p => ({ description: p.description, grams: p.grams })),
     ],
     about: [
-      ...(food.by_serving ? [] : [`A serving is ${Math.round(food.serving_grams * 10) / 10} ${food.is_liquid ? 'ml' : 'g'}${food.serving_description ? ` (${food.serving_description})` : ''}`]),
+      ...(food.by_serving ? [] : [`A serving is ${food.weight_estimated ? 'about ' : ''}${Math.round(food.serving_grams * 10) / 10} ${food.is_liquid ? 'ml' : 'g'}${food.serving_description ? ` (${food.serving_description})` : ''}${food.weight_estimated ? '. The weight is an estimate' : ''}`]),
       food.kind === 'menu' ? `Nutrition from ${food.brand ?? 'the chain'}, for the standard recipe` : 'Nutrition as you entered it',
     ],
   }

@@ -22,6 +22,7 @@ interface CreateCustomFoodInput {
   micronutrients?: Record<string, number>
   kind?: CustomFood['kind']
   sizes?: FoodSize[]
+  weight_estimated?: boolean
 }
 
 /**
