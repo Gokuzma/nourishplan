@@ -226,3 +226,27 @@ describe('PlanGrid meal picker: slots held by hand', () => {
     expect(screen.queryByTestId('suggest-alternatives')).toBeNull()
   })
 })
+
+describe('PlanGrid meal picker: a save that is slow or fails', () => {
+  beforeEach(() => {
+    holdSlotMock.mockReset().mockResolvedValue(undefined)
+  })
+
+  async function openPickerAndHold() {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Decide on the day/ }))
+  }
+
+  it('says it is saving, then says so when it could not be saved, and can be tapped again', async () => {
+    let fail: (error: Error) => void = () => {}
+    holdSlotMock.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
+    await openPickerAndHold()
+    expect(await screen.findByText('Saving…')).toBeInTheDocument()
+    fail(new Error('canceling statement due to statement timeout'))
+    expect(await screen.findByText(/could not be saved/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Decide on the day/ }))
+    await waitFor(() => expect(screen.queryByText(/Choose a Meal/)).not.toBeInTheDocument())
+    expect(holdSlotMock).toHaveBeenCalledTimes(2)
+  })
+})

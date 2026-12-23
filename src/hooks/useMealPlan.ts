@@ -9,6 +9,7 @@ import { plannerLeftoversOf, type SlotDisplay } from '../utils/slotStates'
 import { swappedServing, type Per100 } from '../utils/ingredientSwaps'
 import { getWeekStart } from '../utils/mealPlan'
 import { localToday } from '../utils/localDate'
+import { RETRY_SAVE } from '../utils/retrySave'
 
 export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
   meals: (Meal & { meal_items: MealItem[] }) | null
@@ -228,6 +229,7 @@ export function useAssignSlot() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    ...RETRY_SAVE,
     mutationFn: async ({
       planId,
       dayIndex,
@@ -323,6 +325,7 @@ export function useClearSlot() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    ...RETRY_SAVE,
     mutationFn: async ({
       slotId,
       planId,
@@ -371,6 +374,7 @@ export function useHoldSlot() {
   const queryClient = useQueryClient()
 
   return useMutation({
+    ...RETRY_SAVE,
     mutationFn: async ({
       planId,
       dayIndex,

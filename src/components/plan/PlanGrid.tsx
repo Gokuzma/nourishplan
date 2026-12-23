@@ -118,6 +118,10 @@ interface RecipePickerProps {
   onLeftover: (source: LeftoverSource) => void
   /** When changing a planned meal: a few close recipes to pick from, shown on asking. */
   alternatives?: { mealName: string; content: ReactNode }
+  /** What was tapped is being saved: nothing else can be picked until it is. */
+  saving?: boolean
+  /** The last choice could not be saved. */
+  saveFailed?: boolean
   onClose: () => void
 }
 
@@ -145,7 +149,7 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, alternatives, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, alternatives, saving = false, saveFailed = false, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [showAlternatives, setShowAlternatives] = useState(false)
@@ -198,7 +202,11 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
             className="w-full px-3 py-2 text-sm rounded-lg border border-accent/20 bg-transparent text-text font-sans"
           />
         </div>
-        <div className="overflow-y-auto flex-1 p-3 space-y-1">
+        {saving && <p role="status" className="px-6 pt-3 text-sm text-text/70 font-sans">Saving…</p>}
+        {saveFailed && !saving && (
+          <p role="alert" className="px-6 pt-3 text-sm text-red-600 font-sans">That could not be saved. Tap it again in a moment.</p>
+        )}
+        <div className={`overflow-y-auto flex-1 p-3 space-y-1 ${saving ? 'opacity-50 pointer-events-none' : ''}`} aria-busy={saving}>
           {query.trim() === '' && (
             <div className="pb-2 mb-1 border-b border-accent/20 space-y-1" data-testid="slot-holds">
               {alternatives && (
@@ -726,7 +734,21 @@ export function PlanGrid({
     ? slots.find(slot => slot.day_index === pickerState.dayIndex && slot.slot_name === 'Snacks') ?? null
     : undefined
 
+  // Saving what was tapped in the picker: it says so, and says when it could not
+  const [pickerSave, setPickerSave] = useState<'idle' | 'saving' | 'failed'>('idle')
+  async function saveChoice(save: () => Promise<void>) {
+    if (pickerSave === 'saving') return
+    setPickerSave('saving')
+    try {
+      await save()
+      setPickerSave('idle')
+    } catch {
+      setPickerSave('failed')
+    }
+  }
+
   function openPicker(dayIndex: number, slotName: string, isSwap: boolean) {
+    setPickerSave(state => (state === 'saving' ? state : 'idle'))
     setPickerState({ dayIndex, slotName, isSwap })
   }
 
@@ -1459,16 +1481,18 @@ export function PlanGrid({
           recipesLoading={recipesLoading}
           slotName={pickerState.slotName}
           macrosById={recipeMacros}
-          onSelect={handleRecipeSelect}
+          onSelect={recipeId => void saveChoice(() => handleRecipeSelect(recipeId))}
           houseFoods={pickerHouseFoods}
-          onSelectHouseFood={handleHouseFoodSelect}
+          onSelectHouseFood={itemId => void saveChoice(() => handleHouseFoodSelect(itemId))}
           onCreate={handleCreateTypedMeal}
-          onHoldOpen={() => handleHold({ kind: 'open' })}
+          onHoldOpen={() => void saveChoice(() => handleHold({ kind: 'open' }))}
+          saving={pickerSave === 'saving'}
+          saveFailed={pickerSave === 'failed'}
           leftoverOptions={leftoverSources(slots, pickerState.dayIndex, pickerState.slotName).map(source => ({
             ...source,
             label: slotLabel(weekStart, source.dayIndex, source.slotName),
           }))}
-          onLeftover={handleLeftover}
+          onLeftover={source => void saveChoice(() => handleLeftover(source))}
           alternatives={pickerAlternativeSlot?.meal_id ? {
             mealName: pickerAlternativeSlot.meals?.name ?? pickerState.slotName,
             content: (
