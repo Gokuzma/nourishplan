@@ -4,7 +4,7 @@
 // by hand. Each line is one inventory item with an amount in that item's own
 // unit; nothing is changed until the list is confirmed.
 
-import { stockName } from './groceryGeneration'
+import { houseItemsFor } from './houseItem'
 import { isCookedSlot, slotRecipeId } from './slotStates'
 import { isWholeCount, scaledIngredient } from './cookScale'
 import { unitsForLog } from './portionUnits'
@@ -102,13 +102,12 @@ function itemFor(food: { id: string | null; name: string; itemId?: string | null
   const picked = food.itemId ? held.find(item => item.id === food.itemId) : undefined
   if (picked) return picked
   const name = food.name.trim().toLowerCase()
-  const plain = stockName(food.name)
   const matches =
     (food.id ? held.filter(item => item.food_id === food.id) : []).length > 0
       ? held.filter(item => item.food_id === food.id)
       : held.filter(item => item.food_name.trim().toLowerCase() === name).length > 0
         ? held.filter(item => item.food_name.trim().toLowerCase() === name)
-        : plain ? held.filter(item => stockName(item.food_name) === plain) : []
+        : houseItemsFor(food.name, held)
   if (matches.length === 0) return null
   return [...matches].sort((a, b) => (a.purchased_at ?? '').localeCompare(b.purchased_at ?? ''))[0]
 }

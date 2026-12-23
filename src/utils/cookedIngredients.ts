@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { applyIngredientSwaps, swapsForCook, type IngredientSwap } from './ingredientSwaps'
 import { scaledIngredient } from './cookScale'
-import { stockName } from './groceryGeneration'
+import { houseItemsFor } from './houseItem'
 import type { InventoryItem, RecipeIngredient } from '../types/database'
 import type { DeductionResult } from '../hooks/useInventoryDeduct'
 
@@ -31,8 +31,7 @@ export function ingredientsAsCooked(input: {
       const name = ingredient.ingredient_name ?? ''
       const exact = held.some(item => (ingredient.ingredient_id && item.food_id === ingredient.ingredient_id) || item.food_name.trim().toLowerCase() === name.trim().toLowerCase())
       if (exact) return ingredient
-      const plain = stockName(name)
-      const other = plain ? held.find(item => stockName(item.food_name) === plain) : undefined
+      const other = houseItemsFor(name, held)[0]
       return other ? { ...ingredient, ingredient_name: other.food_name } : ingredient
     })
     .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times, breadSlices).quantity_grams / times })) as RecipeIngredient[]
