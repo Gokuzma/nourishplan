@@ -405,7 +405,7 @@ export function PlanGrid({
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
-  const { gaps, members: memberPortions, eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember } = useNutritionGaps(planId, weekStart)
+  const { gaps, lightMeals = [], members: memberPortions, eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember } = useNutritionGaps(planId, weekStart)
 
   const swapSuggestions = useMemo(() => {
     if (gaps.length === 0 || !slots.length || !meals.length) return []
@@ -1449,9 +1449,9 @@ export function PlanGrid({
       </DndContext>
 
       {/* Nutrition gap card — after generation */}
-      {latestGeneration && (gaps.length > 0 || (memberPortions?.length ?? 0) > 0) && (
+      {(lightMeals.length > 0 || (latestGeneration && (gaps.length > 0 || (memberPortions?.length ?? 0) > 0))) && (
         <div className="mt-4">
-          <NutritionGapCard gaps={gaps} members={memberPortions} openMeals={openMealCount} swapSuggestions={swapSuggestions} onApplySwap={handleApplySwap} />
+          <NutritionGapCard gaps={gaps} lightMeals={lightMeals} weekStart={weekStart} members={memberPortions} openMeals={openMealCount} swapSuggestions={swapSuggestions} onApplySwap={handleApplySwap} />
         </div>
       )}
 

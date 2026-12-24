@@ -42,6 +42,7 @@ import { RecipeFreezerToggle } from './RecipeFreezerToggle'
 import { RecipePrepAheadToggle } from './RecipePrepAheadToggle'
 import { RecipeSideSetting } from './RecipeSideSetting'
 import { RecipeUsualSides } from './RecipeUsualSides'
+import { eatenGrams } from '../../../supabase/functions/_shared/recipeServings'
 import { MealSizedServings } from './MealSizedServings'
 import { RecipeDietSetting } from './RecipeDietSetting'
 import { RecipeTagsSetting } from './RecipeTagsSetting'
@@ -953,6 +954,7 @@ export function RecipeBuilder({ recipeId }: RecipeBuilderProps) {
             <MealSizedServings
               recipe={recipe}
               totalCalories={(ingredients ?? []).reduce((sum, ingredient) => sum + (ingredient.calories_per_100g ?? 0) * (ingredient.quantity_grams / 100), 0)}
+              totalGrams={eatenGrams(recipe.name, ingredients ?? [])}
             />
           )}
 

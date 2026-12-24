@@ -4,7 +4,7 @@
 // written with is kept. A new recipe has no usual sides yet, so it is sized as
 // a meal on its own. Does nothing for a household still fitted to targets.
 
-import { fullPortionCalories, mealSizedServings } from "./recipeServings.ts";
+import { eatenGrams, fullPortionCalories, mealSizedServings } from "./recipeServings.ts";
 
 interface Client {
   // deno-lint-ignore no-explicit-any
@@ -21,14 +21,15 @@ export async function sizeRecipeByMeal(client: Client, recipeId: string, househo
     if (full === null) return;
     const { data: recipe } = await client
       .from("recipes")
-      .select("name, servings, written_servings, meal_types, recipe_ingredients(quantity_grams, calories_per_100g)")
+      .select("name, servings, written_servings, meal_types, recipe_ingredients(ingredient_name, quantity_grams, calories_per_100g)")
       .eq("id", recipeId)
       .single();
     if (!recipe) return;
     const written = Number(recipe.written_servings ?? recipe.servings);
-    const totalCalories = ((recipe.recipe_ingredients ?? []) as { quantity_grams: number; calories_per_100g: number | null }[])
+    const ingredients = (recipe.recipe_ingredients ?? []) as { ingredient_name: string | null; quantity_grams: number; calories_per_100g: number | null }[];
+    const totalCalories = ingredients
       .reduce((sum, ingredient) => sum + (Number(ingredient.calories_per_100g) || 0) * (Number(ingredient.quantity_grams) / 100), 0);
-    const sized = mealSizedServings({ name: recipe.name, writtenServings: written, totalCalories, mealTypes: recipe.meal_types }, full);
+    const sized = mealSizedServings({ name: recipe.name, writtenServings: written, totalCalories, totalGrams: eatenGrams(recipe.name, ingredients), mealTypes: recipe.meal_types }, full);
     if (sized === null) return;
     await client.from("recipes").update({ servings: sized, written_servings: written }).eq("id", recipeId);
   } catch (error) {

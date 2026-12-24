@@ -6,6 +6,7 @@ import {
   type MemberWeek,
   type PortionMember,
 } from '../../supabase/functions/_shared/planPortions'
+import { slotShare } from '../../supabase/functions/_shared/planPortions'
 import { fullPortionCalories } from '../../supabase/functions/_shared/recipeServings'
 import { houseServings, houseWanted, type HouseItem } from '../../supabase/functions/_shared/houseServings'
 import { mealEaterIds, type ResolvedSlot } from '../../supabase/functions/_shared/slotSchedule'
@@ -98,7 +99,21 @@ export interface SidePortion {
   byShare?: boolean
 }
 
+/** A main meal giving a full portion less than this share of what the meal should is light: a side or a snack is worth adding. */
+export const LIGHT_MEAL = 0.7
+
+export interface LightMeal {
+  /** The meal, by its place in the slots given. */
+  slotIndex: number
+  /** What a full portion of it gives, with its sides. */
+  calories: number
+  /** What the meal should give a full portion. */
+  wanted: number
+}
+
 export interface WeekPortions {
+  /** Main meals still to come that are light on their own at a normal portion. Empty unless everyone is served a set share. */
+  lightMeals: LightMeal[]
   /** Each household member's portion and how the planned meals meet their targets. */
   week: Map<string, MemberWeek>
   /** The people eating each slot's meal, in the order of the slots given. */
@@ -279,5 +294,19 @@ export function weekPortions(
       members,
     )
   }
-  return { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing: familyServing(week) }
+  // Portions are normal ones, not stretched to the calories: name the meals that leave a gap
+  const lightMeals: LightMeal[] = fullCalories === null ? [] : slots.flatMap((slot, slotIndex) => {
+    if (!slot.meals || slot.slot_name === 'Snacks' || settledDays.has(slot.day_index) || !(perServingBySlot[slotIndex].calories > 0)) return []
+    const eater = eaterIdsBySlot[slotIndex].map(id => members.find(member => member.id === id)).filter(member => !!member?.fraction).sort((a, b) => b!.fraction! - a!.fraction!)[0]
+    if (!eater) return []
+    const share = eater.fraction!
+    const own = perServingBySlot[slotIndex].calories * (eaterServingsBySlot[slotIndex].get(eater.id) ?? share)
+    const withSides = sides
+      .filter(side => side.day_index === slot.day_index && side.slot_name === slot.slot_name && !(side.notFor ?? []).includes(eater.id))
+      .reduce((sum, side) => sum + side.perServing.calories * (side.byShare ? share : 1), own)
+    const calories = Math.round(withSides / share)
+    const wanted = Math.round(fullCalories * slotShare(slot.slot_name))
+    return calories < wanted * LIGHT_MEAL ? [{ slotIndex, calories, wanted }] : []
+  })
+  return { lightMeals, week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing: familyServing(week) }
 }

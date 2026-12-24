@@ -31,6 +31,15 @@ export interface MemberPortion extends MemberWeek {
   familyServing: number | null
 }
 
+/** A main meal still to come that is light at a normal portion, by name. */
+export interface NamedLightMeal {
+  dayIndex: number
+  slotName: string
+  mealName: string
+  calories: number
+  wanted: number
+}
+
 /** The date `days` after a YYYY-MM-DD date, by the calendar. */
 function shiftDay(iso: string, days: number): string {
   const date = new Date(iso + 'T00:00:00')
@@ -41,6 +50,7 @@ function shiftDay(iso: string, days: number): string {
 const NO_GAPS: WeeklyGap[] = []
 const NO_MEMBERS: MemberPortion[] = []
 const NO_EATERS = new Map<string, MemberPortion[]>()
+const NO_LIGHT: NamedLightMeal[] = []
 const NO_AWAY = new Map<string, { dayIndex: number; slotName: string }[]>()
 const NO_SCALES = new Map<string, number>()
 const NO_TARGETS = new Map<string, SlotTarget[]>()
@@ -85,7 +95,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
-      return { gaps: NO_GAPS, familyServing: null, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, plannedCookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY }
+      return { gaps: NO_GAPS, lightMeals: NO_LIGHT, familyServing: null, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, plannedCookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY }
     }
 
     const roster = [
@@ -123,7 +133,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       })
     }
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
-    const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing } = weekPortions(
+    const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing, lightMeals: light } = weekPortions(
       slots, table, weekStart, roster.map(r => r.id), targets,
       awayPortions(awayMeals),
       (slotSides ?? []).map(side => ({
@@ -213,7 +223,11 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       }
     }
 
-    return { gaps, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
+    const lightMeals: NamedLightMeal[] = light
+      .map(meal => ({ dayIndex: slots[meal.slotIndex].day_index, slotName: slots[meal.slotIndex].slot_name, mealName: slots[meal.slotIndex].meals?.name ?? '', calories: meal.calories, wanted: meal.wanted }))
+      .sort((a, b) => a.dayIndex - b.dayIndex || DEFAULT_SLOTS.indexOf(a.slotName as typeof DEFAULT_SLOTS[number]) - DEFAULT_SLOTS.indexOf(b.slotName as typeof DEFAULT_SLOTS[number]))
+
+    return { gaps, lightMeals, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
   }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory, closedDays, earlierWeekStart, earlierSlots, earlierAway, earlierExceptions])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }

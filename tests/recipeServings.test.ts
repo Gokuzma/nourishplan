@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fullPortionCalories, mealSizedServings, piecesPerServing, servingCalories } from '../supabase/functions/_shared/recipeServings'
+import { eatenGrams, fullPortionCalories, mealSizedServings, piecesPerServing, servingCalories } from '../supabase/functions/_shared/recipeServings'
 import { houseItemId, weekPortions, type PortionSlot } from '../src/utils/planPortions'
 import { sidePeople } from '../src/hooks/useSlotSides'
 import { usualSideCalories } from '../src/hooks/useRecipeSides'
@@ -47,6 +47,40 @@ describe('mealSizedServings', () => {
 
   it('never sizes the main under half the meal, whatever goes with it', () => {
     expect(servingCalories(['Dinner'], 600, FULL)).toBeCloseTo(357, 0)
+  })
+
+  it('never makes a serving more than a normal portion', () => {
+    // Vegetable borscht: 2759 g and only 970 kcal. By calories it was 1.5 servings of 1.8 kg each
+    const borscht = { name: 'Vegetarian Borscht', writtenServings: 4, totalCalories: 970, mealTypes: ['Lunch', 'Dinner'] }
+    expect(mealSizedServings(borscht, FULL)).toBe(1.5)
+    expect(mealSizedServings({ ...borscht, totalGrams: 2759 }, FULL)).toBe(4)
+    // Never more servings than it was written to make
+    expect(mealSizedServings({ ...borscht, writtenServings: 3, totalGrams: 2759 }, FULL)).toBe(3)
+    // A dish that is a normal portion is still sized by the meal
+    expect(mealSizedServings({ name: 'Pasta with Tomato Sauce', writtenServings: 4, totalCalories: 2160, totalGrams: 1500, mealTypes: ['Dinner'] }, FULL)).toBe(3)
+  })
+
+  it('never stretches a serving in pieces, or a burger or wrap, to reach the calories', () => {
+    // 12 cabbage rolls, 1780 kcal: by calories 5 each, now 3
+    expect(mealSizedServings({ name: 'Keto Cabbage Rolls', writtenServings: 12, totalCalories: 1780, totalGrams: 1719, mealTypes: ['Dinner'] }, FULL)).toBe(4)
+    // 12 cauliflower muffins, 1165 kcal: by calories 5 each, now 2
+    expect(mealSizedServings({ name: 'Cauliflower Breakfast Muffins', writtenServings: 12, totalCalories: 1165, totalGrams: 1209, mealTypes: ['Breakfast'] }, FULL)).toBe(6)
+    // Crackers are too small to count out
+    expect(mealSizedServings({ name: 'Homemade Cracker', writtenServings: 100, totalCalories: 1880, totalGrams: 440, mealTypes: ['Snacks'] }, FULL)).toBeCloseTo(9.09, 1)
+    expect(mealSizedServings({ name: 'The Perfect Burger', writtenServings: 4, totalCalories: 1045, totalGrams: 553, mealTypes: ['Dinner'] }, FULL)).toBe(4)
+    expect(mealSizedServings({ name: 'Tuna Salad Wraps with Lemon Dressing', writtenServings: 3, totalCalories: 1028, totalGrams: 730, mealTypes: ['Lunch'] }, FULL)).toBe(3)
+    expect(mealSizedServings({ name: 'Ham and Cheese Quesadilla', writtenServings: 2, totalCalories: 914, totalGrams: 330, mealTypes: ['Lunch'] }, FULL)).toBe(2)
+  })
+
+  it('weighs what is eaten: a soup with its water, but not pasta water or frying oil', () => {
+    const water = { ingredient_name: 'Water', quantity_grams: 2840 }
+    const beets = { ingredient_name: 'Beets', quantity_grams: 400 }
+    expect(eatenGrams("Doris' Borscht", [water, beets])).toBe(3240)
+    expect(eatenGrams('Miso Udon Noodle Soup', [water, beets])).toBe(3240)
+    expect(eatenGrams('Cacio e Pepe', [water, beets])).toBe(400)
+    expect(eatenGrams('Butter Chicken with Rice', [{ ingredient_name: 'Water (for cooking rice)', quantity_grams: 400 }, beets])).toBe(400)
+    expect(eatenGrams('Fresh Spring Rolls', [{ ingredient_name: 'wild Canadian cold water shrimp', quantity_grams: 200 }])).toBe(200)
+    expect(eatenGrams('Fried Cod', [{ ingredient_name: 'Vegetable oil (canola)', quantity_grams: 1920 }, { ingredient_name: 'Olive Oil', quantity_grams: 30 }, beets])).toBe(430)
   })
 
   it('leaves a side, a dessert or a sauce as written', () => {
@@ -101,6 +135,16 @@ describe('weekPortions with set shares', () => {
     expect(result.eaterServingsBySlot[0].get('alex')).toBeCloseTo(0.94, 6)
     // 1.88 servings of 310 against a 714 dinner
     expect(result.week.get('mom')!.percent.calories).toBeCloseTo((1.88 * 310) / 714, 4)
+  })
+
+  it('names a meal that is light on its own, until a side makes it up or its day is over', () => {
+    const borscht = slot('Dinner', [item(243)])
+    const lunch = slot('Lunch', [item(600)])
+    const light = (sides: Parameters<typeof weekPortions>[6] = [], settled = new Set<number>()) =>
+      weekPortions([lunch, borscht], new Map(), '2026-12-14', roster, targets, [], sides, new Map(), settled).lightMeals
+    expect(light()).toEqual([{ slotIndex: 1, calories: 243, wanted: 714 }])
+    expect(light([{ day_index: 0, slot_name: 'Dinner', perServing: { calories: 380, protein: 5, fat: 1, carbs: 60 }, byShare: true }])).toEqual([])
+    expect(light([], new Set([0]))).toEqual([])
   })
 
   it('gives one of its servings each of a thing eaten one at a time', () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { WeeklyGap } from '../../utils/nutritionGaps'
-import type { MemberPortion } from '../../hooks/useNutritionGaps'
+import type { MemberPortion, NamedLightMeal } from '../../hooks/useNutritionGaps'
 
 export interface SwapSuggestion {
   memberId: string
@@ -18,10 +18,20 @@ interface NutritionGapCardProps {
   gaps: WeeklyGap[]
   /** Each member's portion for the week; listed under the gaps. */
   members?: MemberPortion[]
+  /** Main meals still to come that are light at a normal portion: a side or a snack makes up the rest. */
+  lightMeals?: NamedLightMeal[]
+  /** The first day of the week, for the days' names. */
+  weekStart?: string
   /** Meals left open to decide on the day: they are not counted for or against anyone. */
   openMeals?: number
   swapSuggestions?: SwapSuggestion[]
   onApplySwap?: (swap: SwapSuggestion) => void
+}
+
+function dayName(weekStart: string, dayIndex: number): string {
+  const date = new Date(weekStart + 'T00:00:00')
+  date.setDate(date.getDate() + dayIndex)
+  return date.toLocaleDateString('en-CA', { weekday: 'long' })
 }
 
 function balanceText(member: MemberPortion): string {
@@ -32,10 +42,10 @@ function balanceText(member: MemberPortion): string {
   return parts.length > 0 ? `${parts.join(' · ')} of target` : ''
 }
 
-export function NutritionGapCard({ gaps, members = [], openMeals = 0, swapSuggestions = [], onApplySwap }: NutritionGapCardProps) {
+export function NutritionGapCard({ gaps, members = [], lightMeals = [], weekStart, openMeals = 0, swapSuggestions = [], onApplySwap }: NutritionGapCardProps) {
   const [expanded, setExpanded] = useState(false)
 
-  if (gaps.length === 0 && members.length === 0) return null
+  if (gaps.length === 0 && members.length === 0 && lightMeals.length === 0) return null
 
   const memberCount = new Set(gaps.map(g => g.memberId)).size
   const memberLabel = `${memberCount} member${memberCount !== 1 ? 's' : ''}`
@@ -48,7 +58,7 @@ export function NutritionGapCard({ gaps, members = [], openMeals = 0, swapSugges
         aria-expanded={expanded}
       >
         <div className="flex items-center gap-2">
-          {gaps.length > 0 && (
+          {(gaps.length > 0 || lightMeals.length > 0) && (
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-amber-500 shrink-0">
               <path d="M8 2L1 14h14L8 2z" />
               <path d="M8 6v4" strokeLinecap="round" />
@@ -56,7 +66,7 @@ export function NutritionGapCard({ gaps, members = [], openMeals = 0, swapSugges
             </svg>
           )}
           <span className="text-sm font-semibold text-text">
-            {gaps.length > 0 ? `${memberLabel} below nutrition target this week` : 'Portions for this week'}
+            {gaps.length > 0 ? `${memberLabel} below nutrition target this week` : lightMeals.length > 0 ? `${lightMeals.length} light meal${lightMeals.length === 1 ? '' : 's'} this week` : 'Portions for this week'}
           </span>
         </div>
         <svg
@@ -105,10 +115,24 @@ export function NutritionGapCard({ gaps, members = [], openMeals = 0, swapSugges
             )
           })}
 
-          {members.length > 0 && (
-            <div className={`flex flex-col gap-1.5 ${gaps.length > 0 ? 'pt-2 border-t border-accent/20' : ''}`} data-testid="member-portions">
+          {lightMeals.length > 0 && (
+            <div className="flex flex-col gap-1" data-testid="light-meals">
               <p className="text-xs text-text/50 font-sans">
-                Each person's portion is sized to their calorie target. The grocery list buys for these portions.
+                Light at a normal portion. Add a side on the meal’s card, or a snack that day.
+              </p>
+              {lightMeals.map(meal => (
+                <div key={`${meal.dayIndex}-${meal.slotName}`} className="flex items-baseline justify-between gap-2">
+                  <span className="text-sm text-text font-sans">{weekStart ? `${dayName(weekStart, meal.dayIndex)} ` : ''}{meal.slotName.toLowerCase()}: {meal.mealName}</span>
+                  <span className="text-xs text-amber-500 font-semibold font-sans whitespace-nowrap">{meal.calories} of {meal.wanted} kcal</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {members.length > 0 && (
+            <div className={`flex flex-col gap-1.5 ${gaps.length > 0 || lightMeals.length > 0 ? 'pt-2 border-t border-accent/20' : ''}`} data-testid="member-portions">
+              <p className="text-xs text-text/50 font-sans">
+                Everyone gets a normal portion of each meal, or their share of one. The grocery list buys for these portions.
                 {openMeals > 0 && ` ${openMeals} meal${openMeals === 1 ? ' is' : 's are'} left open to decide on the day and not counted here.`}
               </p>
               {members.map(member => (
