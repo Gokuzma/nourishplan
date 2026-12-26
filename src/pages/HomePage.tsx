@@ -643,8 +643,10 @@ export function HomePage() {
   }
 
   // A sandwich meal's bread: two slices each, one for a child, over everyone the cook feeds
-  const breadSlicesOf = (slot: (typeof allSlots)[number]) =>
-    sandwichSlices(slot.meals?.name, cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart).groups.flatMap(group => group.people))
+  const breadSlicesOf = (slot: (typeof allSlots)[number]) => {
+    const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart)
+    return sandwichSlices(slot.meals?.name, groups.flatMap(group => group.people), { scale: aheadScales.get(cooked.id), plannedScale: aheadPlannedScales.get(cooked.id) })
+  }
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
   // A meal that eats the leftovers of an earlier one: nothing to cook. The day its batch was cooked, when that is on record
   const leftoversOf = (slot: (typeof allSlots)[number]) => {

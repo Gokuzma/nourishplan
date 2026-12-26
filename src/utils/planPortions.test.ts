@@ -84,6 +84,23 @@ describe('weekPortions', () => {
     expect(changed.servingsBySlot[sundayDinner]).toBeCloseTo(2.25)
   })
 
+  it('leaves the portions normal when more is made by hand for guests, and makes them smaller when less is made', () => {
+    const slots = fullWeek()
+    const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')
+    const portionsAt = (cook_servings: number | null) => {
+      slots[sundayDinner] = { ...slots[sundayDinner], meal_id: 'grilled-cheese', cook_servings, cook_servings_meal_id: 'grilled-cheese' }
+      return weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets).eaterServingsBySlot[sundayDinner]
+    }
+    const planned = portionsAt(null)
+    const guests = portionsAt(6)
+    const less = portionsAt(1.125)
+    expect(planned.size).toBeGreaterThan(0)
+    for (const [id, servings] of planned) {
+      expect(guests.get(id)).toBeCloseTo(servings)
+      expect(less.get(id)).toBeCloseTo(servings / 2)
+    }
+  })
+
   it('keeps what is made as planned when a person is given their own servings at a meal', () => {
     const slots = fullWeek()
     const sundayDinner = slots.findIndex(s => s.day_index === 0 && s.slot_name === 'Dinner')

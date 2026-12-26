@@ -146,7 +146,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   // Everything the cook makes, in servings: the recipe as written, times how often the plan makes it
   const madeServings = servings * (cookScale != null && cookScale > 0 ? cookScale : 1)
   // A sandwich: two slices of bread each, one for a child, for everyone the cook feeds
-  const breadSlices = sandwichSlices(recipe?.name, portionGroups.flatMap(group => group.people))
+  const breadSlices = sandwichSlices(recipe?.name, portionGroups.flatMap(group => group.people), { scale: cookScale, plannedScale: plannedCookScale })
   const spokenFor = portionGroups.reduce((sum, group) => sum + group.people.reduce((groupSum, person) => groupSum + person.servings, 0), 0)
   const spareShare = Math.round((1 - spokenFor / madeServings) * 100)
   // A recipe made as pieces (protein balls, muffins) is shared out in pieces: a serving is one
@@ -762,13 +762,13 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               {personError && <p className="text-xs font-sans mt-1" style={{ color: 'var(--tomato)' }}>{personError}</p>}
               <p className="text-xs text-text/50 font-sans mt-1">
                 {spareShare >= 5 && (servedAsPieces
-                  ? `${pieceCount(madeServings - spokenFor, servedAsPieces, piecesEach)} spare (extra or freezer portions). `
-                  : `About ${spareShare}% is spare (extra or freezer portions). `)}
+                  ? `${pieceCount(madeServings - spokenFor, servedAsPieces, piecesEach)} spare (guests, extra or freezer portions). `
+                  : `About ${spareShare}% is spare (guests, extra or freezer portions). `)}
                 Shares come from each person's targets. Picking a share for one person changes the others' to make up the rest; typing an exact number of servings changes only that person, and anything left over stays spare. What you make and the grocery list stay the same.
               </p>
               {breadSlices != null && (
                 <p className="text-xs text-text/50 font-sans mt-1" data-testid="recipe-peek-sandwich">
-                  Bread for sandwiches: 2 slices each, 1 for a child (cut in half): {breadSlices} in all.
+                  Bread for sandwiches: 2 slices each, 1 for a child (cut in half){spareShare >= 5 ? ', and the spare ones' : ''}: {breadSlices} in all.
                 </p>
               )}
               {rounded.length > 0 && (

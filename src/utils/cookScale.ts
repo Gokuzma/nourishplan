@@ -29,10 +29,14 @@ export function roundsWhole(ingredient: Pick<ScalableIngredient, 'display_amount
 /**
  * A sandwich takes two slices of bread, and a child's one slice cut in half:
  * the slices for everyone a sandwich recipe feeds. Null for any other recipe.
+ * When the servings to make are set by hand (6 for guests, where the plan has
+ * 2½), the bread goes up or down with them, as every other ingredient does.
  */
-export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean }[]): number | null {
+export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean }[], cook?: { scale?: number | null; plannedScale?: number | null }): number | null {
   if (!recipeName || !SANDWICH.test(recipeName) || eaters.length === 0) return null
-  return eaters.reduce((slices, eater) => slices + (eater.isChild ? 1 : 2), 0)
+  const slices = eaters.reduce((sum, eater) => sum + (eater.isChild ? 1 : 2), 0)
+  const times = Number(cook?.scale) > 0 && Number(cook?.plannedScale) > 0 ? Number(cook!.scale) / Number(cook!.plannedScale) : 1
+  return Math.max(1, Math.round(slices * times))
 }
 
 /** The bread of a sandwich: counted in slices (or plainly counted, once swapped for the house's loaf). */

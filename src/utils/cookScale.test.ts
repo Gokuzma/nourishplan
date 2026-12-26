@@ -33,6 +33,14 @@ describe('sandwichSlices', () => {
     expect(sandwichSlices('Scrambled Eggs with Toast', table)).toBeNull()
   })
 
+  it('follows the servings set by hand: 6 for guests where the plan has 2½ is 12 slices', () => {
+    const table = [{ isChild: false }, { isChild: false }, { isChild: true }]
+    expect(sandwichSlices('Quick and Easy Grilled Cheese', table, { scale: 6, plannedScale: 2.5 })).toBe(12)
+    expect(sandwichSlices('Quick and Easy Grilled Cheese', table, { scale: 1, plannedScale: 2.5 })).toBe(2)
+    expect(sandwichSlices('Quick and Easy Grilled Cheese', table, { scale: 2.5, plannedScale: 2.5 })).toBe(5)
+    expect(sandwichSlices('Quick and Easy Grilled Cheese', table, {})).toBe(5)
+  })
+
   it('sets the bread of a sandwich to that many slices, whatever the scale, and leaves the rest', () => {
     const bread = { ingredient_name: 'White bread', quantity_grams: 90, display_amount: 2, display_unit: 'slice' }
     expect(scaledIngredient(bread, 1.4, 5)).toMatchObject({ display_amount: 5, quantity_grams: 225 })

@@ -264,7 +264,9 @@ export function weekPortions(
   const memberServingsBySlot = slots.map(memberServingsSet)
   // Servings to make set by hand on the meal's card are what is made (and bought for)
   const servingsBySlot = slots.map((slot, index) => plannedServingsBySlot[index] > 0 ? cookServingsSet(slot) ?? plannedServingsBySlot[index] : plannedServingsBySlot[index])
-  // When the whole amount is set by hand (2 packs for everyone), people's portions share it
+  // When the whole amount of a food from the house is set by hand (2 packs for everyone), people's
+  // portions share it. A recipe made bigger by hand (6 servings, for guests) leaves the family's
+  // portions as they are and the rest is spare; made smaller, everyone gets less
   const eaterServingsBySlot = slots.map((slot, index) => {
     const handSet = memberServingsBySlot[index]
     const house = houseBySlot[index]
@@ -274,7 +276,7 @@ export function weekPortions(
       return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? shared.get(id) ?? 1]))
     }
     const planned = plannedServingsBySlot[index]
-    const factor = planned > 0 && cookServingsSet(slot) !== null ? servingsBySlot[index] / planned : 1
+    const factor = planned > 0 && cookServingsSet(slot) !== null ? Math.min(1, servingsBySlot[index] / planned) : 1
     return new Map(eaterIdsBySlot[index].map(id => [id, handSet.get(id) ?? (week.get(id)?.servings ?? 1) * factor]))
   })
   // With set shares nobody's portion is fitted to the plan, so the week is measured on what each
