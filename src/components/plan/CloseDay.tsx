@@ -16,6 +16,7 @@ import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { postSystemNote } from '../../utils/systemNote'
 import { SuggestInput } from '../SuggestInput'
 import { matchesSearch } from '../../utils/search'
+import { useWeekSides } from './weekSides'
 
 interface CloseDayProps {
   /** The day shown on the page (YYYY-MM-DD) and its meals. */
@@ -55,6 +56,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const { data: slotSides = [] } = useSlotSides(planId)
   const shares = usePortionShares()
+  const guestsBySlotId = useWeekSides()?.guestsBySlotId
   // Food from the house added to the day's meals, by the slot it goes with
   const sidesToday = slotSides.filter(side => daySlots.some(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name))
   // Today's leftovers of a side cooked on an earlier day: what that day's closing took says whether they came out with it
@@ -211,6 +213,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
     const worked = closeDayLines({
       slots: daySlots,
       eatersBySlotId,
+      guestServingsBySlotId: new Map([...(guestsBySlotId ?? [])].map(([slotId, guests]) => [slotId, guests.servings] as const)),
       cookScaleBySlotId,
       breadSlicesBySlotId,
       ingredients: adjusted,
@@ -234,7 +237,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
         return item ? [{ key: `${itemId}|${CLOSE_DAY_GROUPS.alsoUsed}`, group: CLOSE_DAY_GROUPS.alsoUsed as string, itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides, courseSides])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, guestsBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides, courseSides])
 
   const stock = useMemo(
     () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),

@@ -27,6 +27,11 @@ describe('ScheduleConfirmModal', () => {
     expect(screen.getAllByText('Everyone home, cooking as usual')).toHaveLength(6)
   })
 
+  it('says which meals have guests', () => {
+    render(<ScheduleConfirmModal weekStart="2026-11-29" weeklyBudget={220} tooltipsByDay={tooltipsByDay} guestsByMeal={new Map([['6:Lunch', { adults: 3, children: 1 }]])} onEditDay={vi.fn()} onGenerate={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getByText('Sat, Dec 5').closest('li')!.textContent).toContain('Lunch — Guests: 3 adults, 1 child.')
+  })
+
   it('opens the day editor for the chosen day, and generates only when confirmed', () => {
     const handlers = renderModal()
     fireEvent.click(screen.getByLabelText('Change schedule for Wed, Dec 2'))

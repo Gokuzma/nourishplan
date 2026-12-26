@@ -47,6 +47,8 @@ import { RecipePeek } from '../components/plan/RecipePeek'
 import { HouseFoodNutritionCard } from '../components/plan/HouseFoodNutrition'
 import { SideName } from '../components/plan/SideAmount'
 import { WeekSidesContext } from '../components/plan/weekSides'
+import { GuestTag } from '../components/plan/GuestTag'
+import { guestCount, guestIds } from '../utils/guests'
 import { useSlotSkips, useSkipSlot, useRestoreSlot } from '../hooks/useSlotSkips'
 import { CloseDay } from '../components/plan/CloseDay'
 import { MarkCooked } from '../components/plan/MarkCooked'
@@ -412,7 +414,7 @@ export function HomePage() {
   const restoreSlot = useRestoreSlot()
   const skipsOf = (slotId: string) => slotSkips.filter(skip => skip.slot_id === slotId && (skip.member_id === null || skip.member_id === selectedMemberId))
   // Who eats each planned meal, by schedules, meals out and servings set to 0 (as on the Plan page)
-  const { cookScaleBySlotId, plannedCookScaleBySlotId, eatersBySlotId } = useNutritionGaps(mealPlan?.id, weekStart)
+  const { cookScaleBySlotId, plannedCookScaleBySlotId, eatersBySlotId, guestsBySlotId, guestsByMeal } = useNutritionGaps(mealPlan?.id, weekStart)
   // Meals this journal is not down for go straight to "Not eaten", until brought back here
   const [broughtBackSlotIds, setBroughtBackSlotIds] = useState<string[]>([])
   const notDownFor = (slotId: string) => {
@@ -504,7 +506,9 @@ export function HomePage() {
     .flatMap(slot => mealSides
       .filter(side => side.plan_id === slot.plan_id && side.day_index === slot.day_index && side.slot_name === slot.slot_name && !(side.not_for ?? []).includes(selectedMemberId))
       .filter(side => !logs.some(log => log.item_type === 'side' && log.slot_name === side.slot_name && log.item_name === side.description)))
-  const { cookScaleBySlotId: nextWeekScales, plannedCookScaleBySlotId: nextWeekPlannedScales } = useNutritionGaps(nextPlan?.id, nextWeekStart)
+  const { cookScaleBySlotId: nextWeekScales, plannedCookScaleBySlotId: nextWeekPlannedScales, guestsBySlotId: nextWeekGuests } = useNutritionGaps(nextPlan?.id, nextWeekStart)
+  // The guests at this week's meals and next week's
+  const aheadGuests = useMemo(() => new Map([...(guestsBySlotId ?? []), ...(nextWeekGuests ?? [])]), [guestsBySlotId, nextWeekGuests])
   // How much of each recipe is cooked, for this week's meals and next week's
   const aheadScales = useMemo(() => new Map([...cookScaleBySlotId, ...nextWeekScales]), [cookScaleBySlotId, nextWeekScales])
   // The same as the plan works it out, before servings set by hand on a meal's card
@@ -521,7 +525,7 @@ export function HomePage() {
   const peekMealSlot = peekMealSlotId ? aheadSlots.find(slot => slot.id === peekMealSlotId) : undefined
   const houseFoodSlot = houseFoodSlotId ? allSlots.find(slot => slot.id === houseFoodSlotId) : undefined
   const houseFoodSlotItem = houseFoodSlot?.meals?.meal_items.find(item => item.item_id?.startsWith('ready:'))
-  const peekBreakdown = peekMealSlot ? cookBreakdown(peekMealSlot, aheadSlots, eatersBySlotId, weekStart) : null
+  const peekBreakdown = peekMealSlot ? cookBreakdown(peekMealSlot, aheadSlots, eatersBySlotId, weekStart, aheadGuests) : null
   const peekCooked = peekBreakdown?.cooked
   const peekPortions: PortionGroup[] = peekBreakdown?.groups ?? []
   const peekSlot = peekCooked && isCookedSlot(peekCooked) ? peekCooked : null
@@ -611,13 +615,13 @@ export function HomePage() {
     const eaters = eatersBySlotId.get(slot.id) ?? []
     const scale = cookScaleBySlotId.get(slot.id)
     // A ready meal: servings set by hand for the whole meal, or everyone's added up
-    const servingsInAll = cookServingsSet(slot) ?? eaters.reduce((sum, eater) => sum + eater.servings, 0)
+    const servingsInAll = cookServingsSet(slot) ?? eaters.reduce((sum, eater) => sum + eater.servings, aheadGuests.get(slot.id)?.servings ?? 0)
     const amount = scale != null
       ? (Math.abs(scale - 1) < 0.05 ? 'Make the recipe once' : `Make the recipe ×${Math.round(scale * 10) / 10}`)
       : eaters.length > 0
         ? `${Math.round(servingsInAll * 10) / 10} servings in all`
         : null
-    if (eaters.length === 0 && !amount) return null
+    if (eaters.length === 0 && !amount && !aheadGuests.has(slot.id)) return null
     // A food from the house (frozen waffles): each person's servings, tapped to change them on its card
     const houseFood = !slotRecipeId(slot) && !!slot.meals?.meal_items.some(item => item.item_id?.startsWith('ready:'))
     const each = eaters.map(eater => `${eater.memberName} ${Math.round(eater.servings * 100) / 100}`).join(' · ')
@@ -625,6 +629,7 @@ export function HomePage() {
       <>
         <div className="flex items-center gap-2 flex-wrap" data-testid="who-and-how-much" style={{ marginTop: 6 }}>
           <EaterDots eaters={eaters.map(eater => ({ id: eater.memberId, name: eater.memberName }))} />
+          <GuestTag dayIndex={slot.day_index} slotName={slot.slot_name} style={{ fontSize: 12, color: 'var(--ink-soft)' }} />
           {amount && <span className="mono" style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-dim)' }}>{amount}</span>}
         </div>
         {houseFood && eaters.length > 0 && (
@@ -644,7 +649,7 @@ export function HomePage() {
 
   // A sandwich meal's bread: two slices each, one for a child, over everyone the cook feeds
   const breadSlicesOf = (slot: (typeof allSlots)[number]) => {
-    const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart)
+    const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart, aheadGuests)
     return sandwichSlices(slot.meals?.name, groups.flatMap(group => group.people), { scale: aheadScales.get(cooked.id), plannedScale: aheadPlannedScales.get(cooked.id) })
   }
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
@@ -852,8 +857,8 @@ export function HomePage() {
   )
 
   // Taking the day's food out of the inventory: today and days gone by, not days ahead
-  const eaterCounts = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, eaters.length] as const))
-  const eaterIdsBySlotId = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, eaters.map(eater => eater.memberId)] as const))
+  const eaterCounts = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, eaters.length + guestCount(aheadGuests.get(slotId))] as const))
+  const eaterIdsBySlotId = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, [...eaters.map(eater => eater.memberId), ...guestIds(aheadGuests.get(slotId))]] as [string, string[]]))
   const closeDaySection = dayOffset <= 0 && (
     <CloseDay
       date={selectedDate}
@@ -903,7 +908,7 @@ export function HomePage() {
     .map(side => {
       // One serving for everyone eating the meal it goes with
       const meal = aheadSlots.find(slot => slot.day_index === side.day_index && slot.slot_name === side.slot_name)
-      const eaters = meal ? (eatersBySlotId.get(meal.id) ?? []).filter(eater => !(side.not_for ?? []).includes(eater.memberId)).length : 0
+      const eaters = meal ? (eatersBySlotId.get(meal.id) ?? []).filter(eater => !(side.not_for ?? []).includes(eater.memberId)).length + guestCount(aheadGuests.get(meal.id)) : 0
       const makes = allRecipes.find(recipe => recipe.id === side.recipe_id)?.servings ?? 0
       return {
         side,
@@ -1180,7 +1185,7 @@ export function HomePage() {
   const calPct = target?.calories ? Math.round((totals.calories / target.calories) * 100) : null
 
   return (
-    <WeekSidesContext.Provider value={{ planId: mealPlan?.id, weekStart, slots: allSlots, eaterIdsBySlotId }}>
+    <WeekSidesContext.Provider value={{ planId: mealPlan?.id, weekStart, slots: allSlots, eaterIdsBySlotId, guestsBySlotId: aheadGuests, guestsByMeal }}>
     <div className="paper px-4 md:px-8 pt-4 md:pt-6 pb-24 md:pb-8 font-sans">
       {/* Nameplate — full on desktop, compact on mobile */}
       <div className="hidden md:block">

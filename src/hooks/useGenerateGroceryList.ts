@@ -7,6 +7,7 @@ import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { fetchPlanWeekStart } from './useMealPlan'
 import { applyExceptions } from '../utils/schedule'
+import { guestIds, guestKey, guestsByMeal } from '../utils/guests'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
 import { weekPortions, type PortionSlot } from '../utils/planPortions'
 import {
@@ -169,6 +170,9 @@ export function useGenerateGroceryList() {
           supabase.from('nutrition_targets').select('user_id, member_profile_id, calories, protein_g, carbs_g, fat_g, portion_same_as, portion_fraction').eq('household_id', householdId),
           supabase.from('recipes').select('id, servings, name').in('id', Array.from(recipeIds)),
         ])
+        const guestsRes = await supabase.from('meal_guests').select('day_of_week, slot_name, adults, children').eq('household_id', householdId).eq('week_start', weekStart)
+        if (guestsRes.error) throw guestsRes.error
+        const guests = guestsByMeal(guestsRes.data ?? [], weekStart)
         const tableError = scheduleRes.error ?? exceptionsRes.error ?? membersRes.error ?? profilesRes.error ?? targetsRes.error ?? servingsRes.error
         if (tableError) throw tableError
         const awayRes = await supabase
@@ -216,6 +220,10 @@ export function useGenerateGroceryList() {
             notFor: (side.not_for ?? []) as string[],
             byShare: side.by_share,
           })),
+          undefined,
+          undefined,
+          // Guests are cooked and bought for as well
+          guests,
         )
         const scales = slotBuyScales(
           (slotsData ?? []).map((slot, index) => {
@@ -263,7 +271,7 @@ export function useGenerateGroceryList() {
             return {
               id: side.id,
               recipe_id: side.recipe_id!,
-              eaters: index < 0 ? 0 : sidePeople({ by_share: side.by_share, not_for: (side.not_for ?? []) as string[] }, portions.eaterIdsBySlot[index], sharesById),
+              eaters: index < 0 ? 0 : sidePeople({ by_share: side.by_share, not_for: (side.not_for ?? []) as string[] }, [...portions.eaterIdsBySlot[index], ...guestIds(guests.get(guestKey(side.day_index, side.slot_name)))], sharesById),
               recipeServings: servingsByRecipeId.get(side.recipe_id!) ?? null,
               name: nameByRecipeId.get(side.recipe_id!),
             }

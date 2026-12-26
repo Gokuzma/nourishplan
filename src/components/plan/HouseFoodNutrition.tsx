@@ -8,6 +8,8 @@ import { linkStyle, servingsInHouse } from '../../utils/houseFood'
 import { isSharedHouseItem } from '../../utils/planPortions'
 import { shareMark } from '../../utils/portionShares'
 import { memberServingsSet } from '../../utils/planPortions'
+import { guestsText } from '../../utils/guests'
+import { useWeekSides } from './weekSides'
 
 interface HouseFoodNutritionProps {
   /** The meal's one item: a food from the house, its values per serving. */
@@ -31,13 +33,15 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings, eate
   const source = (inventoryItems ?? []).find(inventoryItem => inventoryItem.id === inventoryId)
   // Shared out of (a box, a can, a leftover pack): each person's share of what is used, "⅖"
   const shared = !!source && isSharedHouseItem(source)
-  const eatersTotal = (eaters ?? []).reduce((sum, eater) => sum + eater.servings, 0)
+  // People from outside the household having it too: their servings are part of what is used
+  const guests = useWeekSides()?.guestsBySlotId?.get(slot?.id ?? '')
+  const eatersTotal = (eaters ?? []).reduce((sum, eater) => sum + eater.servings, guests?.servings ?? 0)
   const liquid = source?.unit === 'ml' || source?.unit === 'L' || source?.unit_size_unit === 'ml'
   const servingSize = source?.serving_grams != null ? `${Math.round(source.serving_grams)} ${liquid ? 'ml' : 'g'}` : null
 
   // The servings used at this meal, set by hand like a recipe's servings: Close the day takes out that much
   const servingsSet = slot && Number(slot.cook_servings) > 0 && !!slot.meal_id && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null
-  const planned = Math.round((eaters ? eaters.reduce((sum, eater) => sum + eater.servings, 0) : plannedServings ?? 0) * 100) / 100
+  const planned = Math.round((eaters ? eatersTotal : plannedServings ?? 0) * 100) / 100
   const using = servingsSet ?? planned
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
@@ -145,6 +149,12 @@ export function HouseFoodNutritionCard({ item, name, slot, plannedServings, eate
               )}
             </div>
           ))}
+          {guests && (
+            <div data-testid="house-food-guests" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+              <span style={{ minWidth: 70 }}>Guests: {guestsText(guests)}</span>
+              <span className="tnum">{shared && eatersTotal > 0 && `${shareMark(guests.servings / eatersTotal)} · `}{servingsWord(Math.round(guests.servings * 100) / 100)}</span>
+            </div>
+          )}
           {sharesSet && (
             <div style={{ color: 'var(--ink-soft)', marginTop: 2 }}>
               <button type="button" style={linkStyle} disabled={saving} onClick={resetPeople}>back to the plan's portions</button>

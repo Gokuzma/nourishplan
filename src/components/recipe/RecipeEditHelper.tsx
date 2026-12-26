@@ -1,3 +1,4 @@
+import { guestCount, guestsText } from '../../utils/guests'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -81,13 +82,17 @@ function usePlanFor(recipeId: string) {
       const date = new Date(start + 'T00:00:00Z')
       date.setUTCDate(date.getUTCDate() + slot.day_index)
       const eaters = gaps.eatersBySlotId.get(slot.id) ?? []
+      const guests = gaps.guestsBySlotId?.get(slot.id)
       return {
         day: date.toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' }),
         meal: slot.slot_name,
-        eaters: eaters.length,
-        servings: Math.round(eaters.reduce((sum, eater) => sum + eater.servings, 0) * 10) / 10,
+        eaters: eaters.length + guestCount(guests),
+        servings: Math.round(eaters.reduce((sum, eater) => sum + eater.servings, guests?.servings ?? 0) * 10) / 10,
         makeTimes: gaps.cookScaleBySlotId.has(slot.id) ? Math.round(gaps.cookScaleBySlotId.get(slot.id)! * 100) / 100 : null,
-        portions: eaters.map(eater => ({ name: eater.memberName, servings: Math.round(eater.servings * 10) / 10 })),
+        portions: [
+          ...eaters.map(eater => ({ name: eater.memberName, servings: Math.round(eater.servings * 10) / 10 })),
+          ...(guests ? [{ name: `Guests (${guestsText(guests)})`, servings: Math.round(guests.servings * 10) / 10 }] : []),
+        ],
       }
     })
   // Not known until both weeks are read: a message sent sooner goes without it

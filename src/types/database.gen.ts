@@ -1399,6 +1399,48 @@ export type Database = {
           },
         ]
       }
+      meal_guests: {
+        Row: {
+          adults: number
+          children: number
+          created_at: string
+          day_of_week: number
+          household_id: string
+          id: string
+          slot_name: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          adults?: number
+          children?: number
+          created_at?: string
+          day_of_week: number
+          household_id: string
+          id?: string
+          slot_name: string
+          week_start: string
+        }
+        Update: {
+          adults?: number
+          children?: number
+          created_at?: string
+          day_of_week?: number
+          household_id?: string
+          id?: string
+          slot_name?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meal_guests_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meal_items: {
         Row: {
           calories_per_100g: number

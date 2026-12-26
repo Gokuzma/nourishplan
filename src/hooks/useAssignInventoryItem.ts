@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold, useHouseholdMembers, useMemberProfiles } from './useHousehold'
 import { useHouseholdSchedules, useScheduleExceptions } from './useSchedule'
+import { guestCount, type MealGuestRow } from '../utils/guests'
 import { queryKeys } from '../lib/queryKeys'
 import { applyExceptions } from '../utils/schedule'
 import { dayOfWeekFor } from '../utils/mealPlan'
@@ -112,7 +113,16 @@ export function useAssignInventoryItem(weekStart: string) {
       // Schedule rows say "Snack"; the plan grid says "Snacks" (L-008)
       const resolved = resolveWeek(applyExceptions(slotRows, exceptionRows), roster)
         .get(`${dayOfWeekFor(weekStart, dayIndex)}:${slotName === 'Snacks' ? 'Snack' : slotName}`)
-      const people = Math.max(1, resolved ? mealEaters(resolved) : roster.length)
+      // Guests eat it too
+      const { data: guestRow } = await supabase
+        .from('meal_guests')
+        .select('day_of_week, slot_name, adults, children')
+        .eq('household_id', householdId)
+        .eq('week_start', weekStart)
+        .eq('day_of_week', dayOfWeekFor(weekStart, dayIndex))
+        .eq('slot_name', slotName === 'Snacks' ? 'Snack' : slotName)
+        .maybeSingle()
+      const people = Math.max(1, (resolved ? mealEaters(resolved) : roster.length) + guestCount(guestRow as MealGuestRow | null))
       const servings = readyMealServings(Number(item.quantity_remaining), item.unit, item.serving_grams, item.servings_per_unit, item.unit_size ?? null)
 
       const mealId = await mealForInventoryItem(item, householdId, userId)

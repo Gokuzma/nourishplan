@@ -1,3 +1,4 @@
+import type { MealGuests } from './guests'
 import { SANDWICH } from '../../supabase/functions/_shared/recipeServings'
 
 // An ingredient's amount for the number of times the plan makes its recipe.
@@ -32,9 +33,9 @@ export function roundsWhole(ingredient: Pick<ScalableIngredient, 'display_amount
  * When the servings to make are set by hand (6 for guests, where the plan has
  * 2½), the bread goes up or down with them, as every other ingredient does.
  */
-export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean }[], cook?: { scale?: number | null; plannedScale?: number | null }): number | null {
+export function sandwichSlices(recipeName: string | null | undefined, eaters: { isChild?: boolean; guests?: MealGuests }[], cook?: { scale?: number | null; plannedScale?: number | null }): number | null {
   if (!recipeName || !SANDWICH.test(recipeName) || eaters.length === 0) return null
-  const slices = eaters.reduce((sum, eater) => sum + (eater.isChild ? 1 : 2), 0)
+  const slices = eaters.reduce((sum, eater) => sum + (eater.guests ? eater.guests.adults * 2 + eater.guests.children : eater.isChild ? 1 : 2), 0)
   const times = Number(cook?.scale) > 0 && Number(cook?.plannedScale) > 0 ? Number(cook!.scale) / Number(cook!.plannedScale) : 1
   return Math.max(1, Math.round(slices * times))
 }

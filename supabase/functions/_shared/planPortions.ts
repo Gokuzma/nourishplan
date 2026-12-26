@@ -4,6 +4,8 @@
 // their calorie target. The Plan page, the grocery list and the planner's cost
 // estimate all use these functions, so they agree.
 
+import { guestServing } from "./guests.ts";
+
 export interface Macros {
   calories: number;
   protein: number;
@@ -164,10 +166,10 @@ export function familyServing(week: Map<string, MemberWeek>): number | null {
 
 // Recipe servings to cook for a meal: the portions of the people eating it,
 // plus extra portions (leftovers, packed meals) at the household's average
-// portion. Someone not in `week` eats one serving.
+// portion. A guest eats a guest's serving; anyone else not in `week` eats one.
 export function servingsToCook(eaterIds: string[], extraPortions: number, week: Map<string, MemberWeek>): number {
   let servings = 0;
-  for (const id of eaterIds) servings += week.get(id)?.servings ?? 1;
+  for (const id of eaterIds) servings += week.get(id)?.servings ?? guestServing(id) ?? 1;
   if (extraPortions > 0) {
     let total = 0;
     for (const member of week.values()) total += member.servings;

@@ -285,3 +285,58 @@ describe('weekPortions with food from the house', () => {
     expect(dinnerTotal(result, slots, 3)).toBeCloseTo(2.35)
   })
 })
+
+describe('weekPortions with guests', () => {
+  const plan = (slots: PortionSlot[], guests: Map<string, { adults: number; children: number }>, house = new Map()) =>
+    weekPortions(slots, resolveWeek([], roster), '2026-11-29', rosterIds, targets, [], [], house, new Set(), guests)
+  const at = (slots: PortionSlot[], day: number, name: string) => slots.findIndex(slot => slot.day_index === day && slot.slot_name === name)
+
+  it('cooks for the guests and leaves the family\'s portions alone', () => {
+    const slots = fullWeek()
+    const lunch = at(slots, 2, 'Lunch')
+    const without = plan(slots, new Map())
+    const result = plan(slots, new Map([['2:Lunch', { adults: 3, children: 1 }]]))
+    expect(result.servingsBySlot[lunch]).toBeCloseTo(without.servingsBySlot[lunch] + 3.5)
+    expect(result.guestServingsBySlot[lunch]).toBeCloseTo(3.5)
+    expect(result.week).toEqual(without.week)
+    expect(result.eaterIdsBySlot).toEqual(without.eaterIdsBySlot)
+    expect(result.eaterServingsBySlot[lunch]).toEqual(without.eaterServingsBySlot[lunch])
+    // Every other meal is as it was
+    expect(result.servingsBySlot.filter((_, index) => index !== lunch)).toEqual(without.servingsBySlot.filter((_, index) => index !== lunch))
+  })
+
+  it('cooks for guests at a leftovers meal when the meal is cooked', () => {
+    const linked = fullWeek()
+    const dinner = at(linked, 0, 'Dinner')
+    const lunch = at(linked, 1, 'Lunch')
+    linked[lunch] = { ...linked[lunch], leftover_of_day: 0, leftover_of_slot: 'Dinner', meals: recipeMeal(SLOT_KCAL.Dinner) }
+    const guests = new Map([['1:Lunch', { adults: 2, children: 0 }]])
+    expect(plan(linked, guests).servingsBySlot[dinner]).toBeCloseTo(plan(linked, new Map()).servingsBySlot[dinner] + 2)
+    expect(plan(linked, guests).servingsBySlot[lunch]).toBe(0)
+
+    // The planner's own leftovers: same meal, no link
+    const planned = fullWeek()
+    planned[dinner] = { ...planned[dinner], meal_id: 'm', extra_portions: 2 }
+    planned[lunch] = { ...planned[lunch], meal_id: 'm', fill_source: 'leftover', meals: recipeMeal(SLOT_KCAL.Dinner) }
+    expect(plan(planned, guests).servingsBySlot[dinner]).toBeCloseTo(plan(planned, new Map()).servingsBySlot[dinner] + 2)
+  })
+
+  it('keeps an amount set by hand as the total', () => {
+    const slots = fullWeek()
+    const lunch = at(slots, 2, 'Lunch')
+    slots[lunch] = { ...slots[lunch], meal_id: 'm', cook_servings: 6, cook_servings_meal_id: 'm' }
+    expect(plan(slots, new Map([['2:Lunch', { adults: 3, children: 0 }]])).servingsBySlot[lunch]).toBe(6)
+  })
+
+  it('takes more boxes from the house for them', () => {
+    const slots = fullWeek()
+    const dinner = at(slots, 1, 'Dinner')
+    slots[dinner] = { ...slots[dinner], meals: { meal_items: [{ item_id: 'ready:kd', quantity_grams: 100, calories_per_100g: 310, protein_per_100g: 9, fat_per_100g: 3, carbs_per_100g: 60 }] } }
+    const house = new Map([['kd', { unit: 'units', servings_per_unit: 2, servings_left: 40 }]])
+    const total = (result: ReturnType<typeof plan>) => [...result.eaterServingsBySlot[dinner].values()].reduce((sum, value) => sum + value, result.guestServingsBySlot[dinner])
+    const alone = plan(slots, new Map(), house)
+    const company = plan(slots, new Map([['1:Dinner', { adults: 4, children: 0 }]]), house)
+    expect(total(company)).toBeGreaterThan(total(alone) + 2)
+    expect(company.guestServingsBySlot[dinner]).toBeGreaterThan(0)
+  })
+})

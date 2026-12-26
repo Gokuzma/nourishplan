@@ -246,6 +246,7 @@ export function DayCard({
               )}
               <SlotCard
                 slotName={slotName}
+                dayIndex={dayIndex}
                 slot={s}
                 suggestions={slotSuggestions?.get(slotName) ?? null}
                 sides={slotSides?.filter(side => side.slot_name === slotName)}

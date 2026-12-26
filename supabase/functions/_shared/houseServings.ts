@@ -2,6 +2,7 @@
 // strips, a leftover pack) a meal takes, in round amounts and never more than
 // the house holds. Shared by the app's plan and the planner, so both count a
 // ready meal the same way.
+import { guestServing } from "./guests.ts";
 import { slotShare } from "./planPortions.ts";
 
 /** A food from the house, as far as portions need it: how it is counted. */
@@ -40,7 +41,7 @@ export function houseWanted(
   fullCalories: number | null,
 ): Map<string, number> {
   if (fullCalories === null || !isSharedHouseItem(item) || !(caloriesPerServing > 0)) return portions;
-  return new Map(eaterIds.map((id) => [id, ((shares.get(id) ?? 1) * slotShare(slotName) * fullCalories) / caloriesPerServing]));
+  return new Map(eaterIds.map((id) => [id, ((shares.get(id) ?? guestServing(id) ?? 1) * slotShare(slotName) * fullCalories) / caloriesPerServing]));
 }
 
 /**
@@ -61,7 +62,8 @@ export function houseServings(
   left: number | null = null,
 ): Map<string, number> {
   const perUnit = item.unit === "units" ? (Number(item.servings_per_unit) > 0 ? Number(item.servings_per_unit) : 1) : null;
-  const shareOf = (id: string) => shares.get(id) ?? portions.get(id) ?? 1;
+  const portionOf = (id: string) => portions.get(id) ?? guestServing(id) ?? 1;
+  const shareOf = (id: string) => shares.get(id) ?? portionOf(id);
   const shareSum = eaterIds.reduce((sum, id) => sum + shareOf(id), 0);
   if (eaterIds.length === 0 || shareSum <= 0) return new Map();
   const byShare = (amount: number) => new Map(eaterIds.map((id) => [id, (amount * shareOf(id)) / shareSum] as [string, number]));
@@ -73,19 +75,19 @@ export function houseServings(
     // One at a time: whole ones each, at least one
     const pieces = total !== null ? Math.round(total / perUnit) : null;
     const each = new Map(eaterIds.map((id) => {
-      const exact = pieces !== null ? (pieces * shareOf(id)) / shareSum : (portions.get(id) ?? 1) / perUnit;
+      const exact = pieces !== null ? (pieces * shareOf(id)) / shareSum : portionOf(id) / perUnit;
       return [id, Math.max(1, Math.round(exact)) * perUnit] as [string, number];
     }));
     return fits(each) ? each : byShare(most!);
   }
   // Shared out of: a whole number of containers (or whole servings, for food by weight)
-  const wanted = eaterIds.reduce((sum, id) => sum + (portions.get(id) ?? 1), 0);
+  const wanted = eaterIds.reduce((sum, id) => sum + portionOf(id), 0);
   const step = perUnit ?? 1;
   const whole = Math.max(1, Math.round(wanted / step)) * step;
   // A big bag (15 servings of chicken strips for a lunch that wants 7) is not finished at one
   // meal: when whole containers miss the meal by more than a third, each takes round servings
   if (total === null && perUnit !== null && !item.is_leftover && Math.abs(whole - wanted) > wanted / 3) {
-    const each = new Map(eaterIds.map((id) => [id, Math.max(0.5, Math.round((portions.get(id) ?? 1) * 2) / 2)] as [string, number]));
+    const each = new Map(eaterIds.map((id) => [id, Math.max(0.5, Math.round(portionOf(id) * 2) / 2)] as [string, number]));
     if (fits(each)) return each;
     // Less than that in the bag: each person's share of it, down to the half serving
     const halves = new Map(eaterIds.map((id) => [id, Math.floor(((most! * shareOf(id)) / shareSum) * 2 + 1e-6) / 2] as [string, number]));

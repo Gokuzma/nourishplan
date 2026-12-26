@@ -22,6 +22,9 @@ export interface PlanSlotInput {
   eaters: number;
   // Members eating this meal away from home who take a portion with them.
   packed?: number;
+  // People from outside the household among the eaters: a meal with company is
+  // not made of leftovers.
+  guests?: number;
 }
 
 export interface ReadyMealInput {
@@ -228,7 +231,7 @@ export function fillEatSlots(
     if (!readyMade) continue;
 
     const people = Math.max(1, slot.eaters + packed);
-    const source = findSource(slot, people);
+    const source = slot.guests ? undefined : findSource(slot, people);
     if (source) {
       takeFromSource(source, people, packed > 0);
       fills.set(key, { fill_source: "leftover", fill_note: leftoverNote(source), recipe_id: source.recipe_id, ready_meal_id: null });

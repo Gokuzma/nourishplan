@@ -15,6 +15,7 @@ import { isOpenSlot, leftoverLink } from '../../utils/slotStates'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
 import { SideWho } from './SideWho'
 import { SideName } from './SideAmount'
+import { GuestTag } from './GuestTag'
 import type { SlotSide } from '../../hooks/useSlotSides'
 import type { ScheduleStatus } from '../../types/database'
 
@@ -274,6 +275,7 @@ export function PlanCell({
                 : `${portion.name}: away for this meal`}
             </div>
           )}
+          <GuestTag dayIndex={dayIndex} slotName={slotName} className="slot-meta" style={{ display: 'block', fontWeight: 600 }} />
           {(fillLabels.length > 0 || (scheduleStatus && scheduleStatus !== 'prep')) && (
             <div className="slot-tags">
               {fillLabels.map(l => (
@@ -348,6 +350,7 @@ export function PlanCell({
           <div className="slot-meta tnum" title={heldOpen ? openDetail : undefined}>
             {heldOpen ? openAim : `${slot?.fill_note ?? ''} · not planned yet`}
           </div>
+          <GuestTag dayIndex={dayIndex} slotName={slotName} className="slot-meta" style={{ display: 'block', fontWeight: 600 }} />
           <div className="slot-tags">
             <Chip kind="butter" ariaLabel="Kept when the plan is generated" title="Kept when the plan is generated">{heldOpen ? 'OPEN' : 'LEFTOVERS'}</Chip>
           </div>
@@ -374,6 +377,7 @@ export function PlanCell({
           >
             add
           </button>
+          <GuestTag dayIndex={dayIndex} slotName={slotName} className="slot-meta" style={{ display: 'block', fontWeight: 600 }} />
           {scheduleStatus && scheduleStatus !== 'prep' && (
             <div className="slot-tags" style={{ marginTop: 4 }}>
               <ScheduleChip status={scheduleStatus} tooltip={scheduleTooltip} />

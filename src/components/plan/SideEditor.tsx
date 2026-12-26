@@ -12,6 +12,7 @@ import { homeFoods } from '../../lib/savedFoods'
 import type { RecipeSummary } from '../../types/database'
 import { SideWho } from './SideWho'
 import { SideName } from './SideAmount'
+import { atTheMeal, useWeekSides } from './weekSides'
 import { matchesSearch } from '../../utils/search'
 import { isAlcoholicBeverage, leftOffAlcohol } from '../../utils/beverages'
 
@@ -47,11 +48,12 @@ export function SideEditor({ planId, dayIndex, slotName, mealName, sides, eaters
   const { data: sideMembership } = useHousehold()
   const { data: recipes } = useRecipes()
   const shares = usePortionShares()
+  const week = useWeekSides()
   // A course cooked from a recipe: made for the people having it, a serving each
   const cookScale = (side: SlotSide): number | null => {
     const makes = recipes?.find(recipe => recipe.id === side.recipe_id)?.servings
     if (!makes || makes <= 0 || eaters.length === 0) return null
-    const people = sidePeople(side, eaters.map(eater => eater.id), shares)
+    const people = sidePeople(side, atTheMeal(week, side, eaters.map(eater => eater.id)), shares)
     return people > 0 ? Math.round((people / makes) * 100) / 100 : null
   }
   async function setDayBefore(sideId: string, next: boolean) {

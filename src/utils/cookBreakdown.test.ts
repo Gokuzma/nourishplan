@@ -31,3 +31,14 @@ describe('cookBreakdown', () => {
     expect(cookBreakdown(planned, slots, eaters, '2026-11-30').cooked.id).toBe('cook')
   })
 })
+
+describe('cookBreakdown with guests', () => {
+  it('lists the guests as one entry at their own meal', () => {
+    const cook = slot('cook', 0, 'Dinner')
+    const linked = slot('linked', 1, 'Lunch', { leftover_of_day: 0, leftover_of_slot: 'Dinner' })
+    const { groups } = cookBreakdown(cook, [cook, linked], eaters, '2026-11-30', new Map([['cook', { adults: 3, children: 1, servings: 3.5 }]]))
+    expect(groups[0].people.at(-1)).toMatchObject({ name: 'Guests: 3 adults, 1 child', servings: 3.5 })
+    expect(groups[0].people).toHaveLength(3)
+    expect(groups[1].people).toHaveLength(1)
+  })
+})

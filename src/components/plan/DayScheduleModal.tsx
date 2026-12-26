@@ -8,6 +8,8 @@ import {
   useSaveDayScheduleExceptions,
 } from '../../hooks/useSchedule'
 import type { DayExceptionEntry } from '../../hooks/useSchedule'
+import { useMealGuests, useSaveDayGuests } from '../../hooks/useMealGuests'
+import { guestCount, guestsText, type MealGuests } from '../../utils/guests'
 import { SLOT_NAMES, STATUS_LABELS, STATUS_ORDER } from '../../utils/schedule'
 
 const CHILD_STATUSES: ScheduleStatus[] = ['prep', 'away']
@@ -31,6 +33,9 @@ interface EditableMember {
   isChild?: boolean
 }
 
+const NOBODY: MealGuests = { adults: 0, children: 0 }
+const MOST_GUESTS = 50
+
 function dayTitle(weekStart: string, dayIndex: number): string {
   const d = new Date(weekStart + 'T00:00:00Z')
   d.setUTCDate(d.getUTCDate() + dayIndex)
@@ -43,6 +48,7 @@ function dayTitle(weekStart: string, dayIndex: number): string {
  * weekly pattern merged with this week's exceptions. Saving stores only
  * the statuses that differ from the base pattern as week-specific
  * exceptions — the recurring schedule (Household page) is never touched.
+ * Under the family, each meal has a "+ guests" link for people coming to it.
  * Portaled to body (L-054).
  */
 export function DayScheduleModal({
@@ -58,6 +64,8 @@ export function DayScheduleModal({
   const { data: baseRows = [] } = useHouseholdSchedules(householdId)
   const { data: exceptionRows = [] } = useScheduleExceptions(householdId, weekStart)
   const saveDay = useSaveDayScheduleExceptions()
+  const { data: guestRows = [], isSuccess: guestsRead } = useMealGuests(householdId, weekStart)
+  const saveGuests = useSaveDayGuests()
 
   const dayOfWeek = dayOfWeekFor(weekStart, dayIndex)
   const isAdmin = membership?.role === 'admin'
@@ -112,7 +120,30 @@ export function DayScheduleModal({
     })
   }
 
+  // Guests at each meal of this day: only the meals changed here are drafted
+  const [guestDraft, setGuestDraft] = useState<Map<string, MealGuests>>(new Map())
+  const [guestsOpen, setGuestsOpen] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const savedGuests = (slotName: string): MealGuests =>
+    guestRows.find(row => row.day_of_week === dayOfWeek && row.slot_name === slotName) ?? NOBODY
+  const guestsAt = (slotName: string) => guestDraft.get(slotName) ?? savedGuests(slotName)
+  function changeGuests(slotName: string, kind: keyof MealGuests, by: number) {
+    const now = guestsAt(slotName)
+    const next = { adults: now.adults, children: now.children, [kind]: Math.min(MOST_GUESTS, Math.max(0, now[kind] + by)) }
+    setGuestDraft(prev => new Map(prev).set(slotName, next))
+  }
+
   async function handleSave() {
+    setFailed(false)
+    try {
+      await saveAll()
+      onClose()
+    } catch {
+      setFailed(true)
+    }
+  }
+
+  async function saveAll() {
     const editableMembers = members.filter(m => m.editable)
     const entries: DayExceptionEntry[] = []
     for (const member of editableMembers) {
@@ -132,7 +163,11 @@ export function DayScheduleModal({
       members: editableMembers.map(m => ({ memberId: m.id, memberType: m.type })),
       entries,
     })
-    onClose()
+    const changes = new Map([...guestDraft].filter(([slotName, guests]) => {
+      const saved = savedGuests(slotName)
+      return guests.adults !== saved.adults || guests.children !== saved.children
+    }))
+    if (changes.size > 0) await saveGuests.mutateAsync({ householdId, weekStart, dayOfWeek, changes })
   }
 
   return createPortal(
@@ -193,9 +228,67 @@ export function DayScheduleModal({
           </div>
         ))}
 
+        {/* People from outside the household, meal by meal */}
+        <div className="grid grid-cols-[1fr_repeat(4,minmax(0,72px))] gap-1 items-center py-1" data-testid="guest-row">
+          <div />
+          {SLOT_NAMES.map(slotName => {
+            const count = guestCount(guestsAt(slotName))
+            return (
+              <button
+                key={slotName}
+                type="button"
+                disabled={!guestsRead}
+                onClick={() => setGuestsOpen(open => (open === slotName ? null : slotName))}
+                aria-expanded={guestsOpen === slotName}
+                aria-label={count > 0 ? `${slotName} guests: ${guestsText(guestsAt(slotName))}. Change` : `Add guests to ${slotName}`}
+                className={`min-h-[32px] text-[11px] leading-tight underline decoration-dotted underline-offset-2 disabled:opacity-40 ${count > 0 ? 'font-semibold text-primary' : 'text-text/50 hover:text-primary'}`}
+              >
+                {count > 0 ? `+${count} guest${count === 1 ? '' : 's'}` : '+ guests'}
+              </button>
+            )
+          })}
+        </div>
+        {guestsOpen && (
+          <div className="mt-1 mb-2 rounded-lg border border-accent/30 px-3 py-2" data-testid="guest-editor">
+            <p className="text-sm font-semibold text-text">Guests at {guestsOpen === 'Snack' ? 'snacks' : guestsOpen.toLowerCase()}</p>
+            {([['adults', 'Adults'], ['children', 'Children']] as const).map(([kind, label]) => (
+              <div key={kind} className="flex items-center justify-between gap-3 py-1">
+                <span className="text-sm text-text">{label}</span>
+                <span className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => changeGuests(guestsOpen, kind, -1)}
+                    disabled={guestsAt(guestsOpen)[kind] === 0}
+                    aria-label={`One fewer: ${label.toLowerCase()}`}
+                    className="w-9 h-9 rounded-full border border-secondary text-text disabled:opacity-30"
+                  >
+                    −
+                  </button>
+                  <span className="w-6 text-center text-sm font-semibold tabular-nums" data-testid={`guest-${kind}`}>{guestsAt(guestsOpen)[kind]}</span>
+                  <button
+                    type="button"
+                    onClick={() => changeGuests(guestsOpen, kind, 1)}
+                    disabled={guestsAt(guestsOpen)[kind] >= MOST_GUESTS}
+                    aria-label={`One more: ${label.toLowerCase()}`}
+                    className="w-9 h-9 rounded-full border border-secondary text-text disabled:opacity-30"
+                  >
+                    +
+                  </button>
+                </span>
+              </div>
+            ))}
+            <p className="text-xs text-text/50">
+              An adult is one serving and a child half. The meal and what goes with it are made for them too.
+              If this week&apos;s grocery list is already made, regenerate it.
+            </p>
+          </div>
+        )}
+
         <p className="text-xs text-text/50 mt-2">
           Highlighted cells differ from the usual schedule for this day.
         </p>
+
+        {failed && <p role="alert" className="text-sm mt-2" style={{ color: 'var(--tomato)' }}>That could not be saved. Try again.</p>}
 
         <div className="flex justify-end gap-2 mt-4">
           <button
@@ -206,10 +299,10 @@ export function DayScheduleModal({
           </button>
           <button
             onClick={handleSave}
-            disabled={saveDay.isPending}
+            disabled={saveDay.isPending || saveGuests.isPending}
             className="rounded-[--radius-btn] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-50 transition-colors"
           >
-            {saveDay.isPending ? 'Saving…' : 'Save day'}
+            {saveDay.isPending || saveGuests.isPending ? 'Saving…' : 'Save day'}
           </button>
         </div>
       </div>

@@ -168,14 +168,14 @@ export function CookModePage() {
     enabled: !!cookPlanId && !!slotId,
   })
   const { data: planSlots = [] } = useMealPlanSlots(slotId ? cookPlanId : undefined)
-  const { eatersBySlotId } = useNutritionGaps(slotId ? cookPlanId : undefined, cookWeekStart ?? undefined)
+  const { eatersBySlotId, guestsBySlotId } = useNutritionGaps(slotId ? cookPlanId : undefined, cookWeekStart ?? undefined)
   // Meals of other days made in the same cook (overnight oats for two mornings)
   const alsoSlotIds = (searchParams.get('also') ?? '').split(',').filter(Boolean)
   const portionGroups: PortionGroup[] = cookWeekStart
     ? [slotId, ...alsoSlotIds]
         .map(id => planSlots.find(slot => slot.id === id))
         .filter((slot): slot is (typeof planSlots)[number] => !!slot)
-        .flatMap(slot => cookBreakdown(slot, planSlots, eatersBySlotId, cookWeekStart).groups
+        .flatMap(slot => cookBreakdown(slot, planSlots, eatersBySlotId, cookWeekStart, guestsBySlotId).groups
           .map((group, index) => (alsoSlotIds.length > 0 && index === 0 ? { ...group, heading: `For ${group.label}` } : group)))
     : []
   const { data: weekSwaps = [] } = useIngredientSwaps(planId ?? slotPlanId ?? undefined)

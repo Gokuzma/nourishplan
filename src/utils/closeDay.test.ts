@@ -273,3 +273,18 @@ describe('closeDayLines', () => {
     expect(lines[0].amount).toBe(2)
   })
 })
+
+describe('closeDayLines with guests', () => {
+  it('takes out what the guests ate as well as what the family logged', () => {
+    const lines = (guests?: Map<string, number>) => closeDayLines({
+      ...base,
+      slots: [readySlot('s1', 'Dinner', 'Chicken Nuggets', 'nuggets')],
+      eatersBySlotId: new Map([['s1', 5]]),
+      guestServingsBySlotId: guests,
+      inventory: [item('nuggets', 'Chicken Nuggets', 2, 'kg', { serving_grams: 100 })],
+      logs: [{ slot_name: 'Dinner', meal_id: 'meal-s1', item_type: 'meal', item_id: 'meal-s1', item_name: 'Chicken Nuggets', servings_logged: 2 }] as never,
+    })
+    const alone = lines()[0].amount
+    expect(lines(new Map([['s1', 2]]))[0].amount).toBeCloseTo(alone + 0.2)
+  })
+})

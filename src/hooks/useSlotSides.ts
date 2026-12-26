@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
+import { guestServing } from '../utils/guests'
 import { useNutritionTargets } from './useNutritionTargets'
 
 export interface SlotSide {
@@ -37,11 +38,12 @@ export interface SlotSide {
 /**
  * How many full servings of a side its eaters have between them: a side that
  * goes by share counts each person's share of a full portion (two parents and
- * a child at 1/2 make 2.5), any other counts the people.
+ * a child at 1/2 make 2.5), any other counts the people. Guests among the ids
+ * (guestIds) are counted the same way.
  */
 export function sidePeople(side: Pick<SlotSide, 'by_share' | 'not_for'>, eaterIds: string[], shares: Map<string, number>): number {
   const having = eaterIds.filter(id => !(side.not_for ?? []).includes(id))
-  return side.by_share ? having.reduce((sum, id) => sum + (shares.get(id) ?? 1), 0) : having.length
+  return side.by_share ? having.reduce((sum, id) => sum + (shares.get(id) ?? guestServing(id) ?? 1), 0) : having.length
 }
 
 /** Each person's share of a full portion (a parent 1, a child 1/2) by member id, for those with one set. */

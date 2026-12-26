@@ -50,6 +50,7 @@ import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
 import { SideEditor, SideForm } from './SideEditor'
 import { WeekSidesContext } from './weekSides'
+import { guestIds } from '../../utils/guests'
 import { sidePeople, usePortionShares, useSlotSides, useRemoveSlotSide, type SlotSide } from '../../hooks/useSlotSides'
 import { FreezerPortions } from './FreezerPortions'
 import { useSetSlotFreezerPortions } from '../../hooks/useSlotFreezerPortions'
@@ -405,7 +406,7 @@ export function PlanGrid({
   const { data: latestGeneration } = useLatestGeneration(planId, generatePlan.isPending)
   const pregnancySafety = (latestGeneration?.constraint_snapshot as { pregnancySafety?: { active?: boolean; checked?: boolean } } | null | undefined)?.pregnancySafety
   const pregnancyUnchecked = !!pregnancySafety?.active && !pregnancySafety.checked
-  const { gaps, lightMeals = [], members: memberPortions, eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember } = useNutritionGaps(planId, weekStart)
+  const { gaps, lightMeals = [], members: memberPortions, eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember, guestsBySlotId, guestsByMeal } = useNutritionGaps(planId, weekStart)
 
   const swapSuggestions = useMemo(() => {
     if (gaps.length === 0 || !slots.length || !meals.length) return []
@@ -647,7 +648,7 @@ export function PlanGrid({
   // The slot whose portions the card shows, worked out afresh so a change made on the card shows at once
   const [peekPortionSlotId, setPeekPortionSlotId] = useState<string | null>(null)
   const peekPortionSlot = peekPortionSlotId ? slots.find(slot => slot.id === peekPortionSlotId) : undefined
-  const peekPortions: PortionGroup[] = peekPortionSlot && eatersBySlotId ? cookBreakdown(peekPortionSlot, slots, eatersBySlotId, weekStart).groups : []
+  const peekPortions: PortionGroup[] = peekPortionSlot && eatersBySlotId ? cookBreakdown(peekPortionSlot, slots, eatersBySlotId, weekStart, guestsBySlotId).groups : []
   const [peekSlot, setPeekSlot] = useState<{ id: string; make_day_before?: boolean } | null>(null)
   // A course opened from the plan: its make day is kept on it
   const [peekCourseId, setPeekCourseId] = useState<string | null>(null)
@@ -669,7 +670,7 @@ export function PlanGrid({
     if (!side.recipe_id) return
     const slot = slots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
     const makes = allRecipes.find(recipe => recipe.id === side.recipe_id)?.servings
-    const eaterIds = slot ? (eatersBySlotId?.get(slot.id) ?? []).map(eater => eater.memberId) : []
+    const eaterIds = slot ? [...(eatersBySlotId?.get(slot.id) ?? []).map(eater => eater.memberId), ...guestIds(guestsBySlotId?.get(slot.id))] : []
     const people = sidePeople(side, eaterIds, portionShares)
     setPeekScale(makes && makes > 0 && people > 0 ? people / makes : undefined)
     setPeekPortionSlotId(null)
@@ -1152,10 +1153,10 @@ export function PlanGrid({
     )
   })
 
-  const eaterIdsBySlotId = new Map([...(eatersBySlotId ?? [])].map(([slotId, eaters]) => [slotId, eaters.map(eater => eater.memberId)] as const))
+  const eaterIdsBySlotId = new Map([...(eatersBySlotId ?? [])].map(([slotId, eaters]) => [slotId, [...eaters.map(eater => eater.memberId), ...guestIds(guestsBySlotId?.get(slotId))]] as [string, string[]]))
 
   return (
-    <WeekSidesContext.Provider value={{ planId, weekStart, slots, eaterIdsBySlotId }}>
+    <WeekSidesContext.Provider value={{ planId, weekStart, slots, eaterIdsBySlotId, guestsBySlotId, guestsByMeal }}>
       {/* Generation controls */}
       <div className="flex flex-col gap-2 mb-4">
         <div className="flex items-center gap-3 flex-wrap">
@@ -1619,6 +1620,7 @@ export function PlanGrid({
           weekStart={weekStart}
           weeklyBudget={weeklyBudget}
           tooltipsByDay={slotTooltipsByDay}
+          guestsByMeal={guestsByMeal}
           onEditDay={setDayEditorIndex}
           onGenerate={async options => {
             setConfirmScheduleOpen(false)

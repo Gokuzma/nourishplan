@@ -15,6 +15,8 @@ import { useHousehold } from '../../hooks/useHousehold'
 import { useQueryClient } from '@tanstack/react-query'
 import { sidePeople, usePortionShares, useSlotSides } from '../../hooks/useSlotSides'
 import { useRecipes } from '../../hooks/useRecipes'
+import { guestIds } from '../../utils/guests'
+import { useWeekSides } from './weekSides'
 
 interface ThawNoticesProps {
   slots: SlotWithMeal[]
@@ -58,6 +60,7 @@ export function ThawNotices({ slots: planSlots, planId, nextPlanId, weekStart, d
   )
   const { data: cookbook } = useRecipes()
   const shares = usePortionShares()
+  const guestsBySlotId = useWeekSides()?.guestsBySlotId
   // A course cooked from its own recipe with a meal is one more meal to thaw for: its meat
   // and fish come out of the freezer too, for a serving for each person having it
   const { slots, scaleBySlotId } = useMemo(() => {
@@ -67,7 +70,7 @@ export function ThawNotices({ slots: planSlots, planId, nextPlanId, weekStart, d
       const slot = planSlots.find(candidate => candidate.day_index === side.day_index && candidate.slot_name === side.slot_name)
       const makes = cookbook?.find(recipe => recipe.id === side.recipe_id)?.servings
       if (!slot?.meals || !side.recipe_id || !makes || makes <= 0) return []
-      const people = everyone.length > 0 ? sidePeople(side, everyone, shares) : 1
+      const people = everyone.length > 0 ? sidePeople(side, [...everyone, ...guestIds(guestsBySlotId?.get(slot.id))], shares) : 1
       const id = `${slot.id}:course:${side.id}`
       scales.set(id, people / makes)
       return [{
@@ -79,7 +82,7 @@ export function ThawNotices({ slots: planSlots, planId, nextPlanId, weekStart, d
       } as SlotWithMeal]
     })
     return { slots: [...planSlots, ...courses], scaleBySlotId: scales }
-  }, [planSlots, planScales, slotSides, cookbook, shares])
+  }, [planSlots, planScales, slotSides, cookbook, shares, guestsBySlotId])
   const { data: inventory = [] } = useInventoryItems()
   const { session } = useAuth()
   const { data: membership } = useHousehold()

@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react'
 import type { MemberPortion } from '../../hooks/useNutritionGaps'
 import { HouseFoodNutritionCard } from './HouseFoodNutrition'
 import { SideName } from './SideAmount'
+import { GuestTag } from './GuestTag'
 import { familyServings } from '../../utils/portionShares'
 import { slotFillLabels } from '../../utils/slotFill'
 import { useDraggable } from '@dnd-kit/core'
@@ -24,6 +25,8 @@ export type SlotWithMeal = MealPlanSlot & SlotDisplay & {
 
 interface SlotCardProps {
   slotName: string
+  /** The day of the plan week, for what is set on an empty meal (its guests). */
+  dayIndex?: number
   /** Who is down to have the meal and how many servings each (a food from the house shows and changes them). */
   eaters?: MemberPortion[]
   slot: SlotWithMeal | null
@@ -158,6 +161,7 @@ function OccupiedSlotCard({ slotName, slot, onAssign, onClear, onSwap, onLog, on
               </span>
             ) : null}
           </p>
+          <GuestTag dayIndex={slot.day_index} slotName={slotName} className="block text-xs font-semibold text-text/70 font-sans" />
           {slotFillLabels(slot).length > 0 && (
             <p className="text-xs text-text/70 font-sans" data-testid="slot-fill-labels">
               {slotFillLabels(slot).map(l => (
@@ -375,6 +379,7 @@ function HeldSlotCard({ slotName, slot, onAssign, onClear, currentUserId }: Pick
             <span className="text-text/50">{slotName} · </span>
             {open ? 'Decide on the day' : `Leftovers${from ? ` · ${from}` : ''}`}
           </p>
+          <GuestTag dayIndex={slot.day_index} slotName={slotName} className="block text-xs font-semibold text-text/70 font-sans" />
           {open ? (
             <>
               <p className="text-xs text-text/60 font-sans">
@@ -431,7 +436,7 @@ function HeldSlotCard({ slotName, slot, onAssign, onClear, currentUserId }: Pick
  * expandable section to see all household members' suggestions.
  */
 export function SlotCard(props: SlotCardProps) {
-  const { slotName, slot, onAssign, scheduleStatus, scheduleTooltip } = props
+  const { slotName, slot, onAssign, scheduleStatus, scheduleTooltip, dayIndex } = props
 
   if (slot && !slot.meal_id && !slot.meals && (isOpenSlot(slot) || leftoverLink(slot))) {
     return <HeldSlotCard slotName={slotName} slot={slot} onAssign={onAssign} onClear={props.onClear} currentUserId={props.currentUserId} />
@@ -461,6 +466,7 @@ export function SlotCard(props: SlotCardProps) {
               )}
             />
           )}
+          {dayIndex != null && <GuestTag dayIndex={dayIndex} slotName={slotName} className="ml-2 text-xs font-semibold text-text/70" />}
         </span>
         <button
           onClick={onAssign}

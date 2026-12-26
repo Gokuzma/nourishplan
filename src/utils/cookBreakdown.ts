@@ -1,3 +1,4 @@
+import { guestsText, type MealGuests, type SlotGuests } from './guests'
 import { leftoverLink, plannerLeftoversOf, slotLabel, type StateSlot } from './slotStates'
 
 type BreakdownSlot = StateSlot & { id: string; slot_order: number }
@@ -10,7 +11,8 @@ export interface PortionGroup {
   mealId?: string | null
   /** Said in place of "Cooked for…" / "Leftovers to pack for…": a second meal prepped in the same go. */
   heading?: string
-  people: { name: string; servings: number; isChild?: boolean; memberId?: string; plannedServings?: number; familyServing?: number | null }[]
+  /** The household's people, then the meal's guests as one entry. */
+  people: { name: string; servings: number; isChild?: boolean; memberId?: string; plannedServings?: number; familyServing?: number | null; guests?: MealGuests }[]
 }
 
 const position = (slot: Pick<StateSlot, 'day_index' | 'slot_name'>) => `${slot.day_index}:${slot.slot_name}`
@@ -26,6 +28,9 @@ function leftoversOf<T extends BreakdownSlot>(slots: T[], cooked: T): T[] {
     .sort((a, b) => a.day_index - b.day_index || a.slot_order - b.slot_order)
 }
 
+const guestPeople = (guests: SlotGuests | undefined): PortionGroup['people'] =>
+  guests ? [{ name: `Guests: ${guestsText(guests)}`, servings: guests.servings, guests }] : []
+
 /**
  * Who one cook feeds: the meal it is cooked at first, then each meal that
  * eats its leftovers, with every person's servings. Asked for a leftovers
@@ -36,6 +41,7 @@ export function cookBreakdown<T extends BreakdownSlot>(
   slots: T[],
   eatersBySlotId: Map<string, { memberName: string; servings: number; isChild?: boolean; memberId?: string; plannedServings?: number; familyServing?: number | null }[]>,
   weekStart: string,
+  guestsBySlotId: Map<string, SlotGuests> = new Map(),
 ): { cooked: T; groups: PortionGroup[] } {
   const link = leftoverLink(slot)
   const cooked =
@@ -47,7 +53,7 @@ export function cookBreakdown<T extends BreakdownSlot>(
       label: slotLabel(weekStart, meal.day_index, meal.slot_name),
       slotId: meal.id,
       mealId: meal.meal_id,
-      people: (eatersBySlotId.get(meal.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings, isChild: eater.isChild, memberId: eater.memberId, plannedServings: eater.plannedServings, familyServing: eater.familyServing })),
+      people: [...(eatersBySlotId.get(meal.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings, isChild: eater.isChild, memberId: eater.memberId, plannedServings: eater.plannedServings, familyServing: eater.familyServing })), ...guestPeople(guestsBySlotId.get(meal.id))],
     }))
     .filter(group => group.people.length > 0)
   return { cooked, groups }

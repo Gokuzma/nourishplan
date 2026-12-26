@@ -10,9 +10,11 @@ import { useMealPlan, useMealPlanSlots } from './useMealPlan'
 import { useNutritionTargets } from './useNutritionTargets'
 import { useLatestGeneration } from './usePlanGeneration'
 import { useHouseholdSchedules, useScheduleExceptions } from './useSchedule'
+import { useMealGuests } from './useMealGuests'
 import { useRecipes } from './useRecipes'
 import { useInventoryItems } from './useInventory'
 import { applyExceptions } from '../utils/schedule'
+import { guestKey, guestsByMeal as guestsByMealOf, type MealGuests, type SlotGuests } from '../utils/guests'
 import { houseItemId, weekPortions } from '../utils/planPortions'
 import { DEFAULT_SLOTS, dayOfWeekFor } from '../utils/mealPlan'
 import { resolveWeek } from '../../supabase/functions/_shared/slotSchedule'
@@ -54,6 +56,8 @@ const NO_LIGHT: NamedLightMeal[] = []
 const NO_AWAY = new Map<string, { dayIndex: number; slotName: string }[]>()
 const NO_SCALES = new Map<string, number>()
 const NO_TARGETS = new Map<string, SlotTarget[]>()
+const NO_GUESTS = new Map<string, SlotGuests>()
+const NO_GUEST_MEALS = new Map<string, MealGuests>()
 
 /**
  * Each member's portion for the planned week (recipe servings of every meal,
@@ -81,6 +85,8 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
   const { data: earlierPlan } = useMealPlan(earlierWeekStart)
   const { data: earlierSlots } = useMealPlanSlots(earlierPlan?.id)
   const { data: earlierAway } = useAwayMeals(earlierPlan?.id)
+  const { data: guestRows } = useMealGuests(householdId, weekStart ?? '')
+  const { data: earlierGuestRows } = useMealGuests(householdId, earlierWeekStart)
   const { data: earlierExceptions } = useScheduleExceptions(householdId, earlierWeekStart)
   // Days closed already (this week and the one before): their food is out of the inventory, so they no longer draw on it
   const { data: closedDays } = useQuery({
@@ -95,7 +101,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
 
   const portions = useMemo(() => {
     if (!slots || !targets || !members || !profiles || !weekStart) {
-      return { gaps: NO_GAPS, lightMeals: NO_LIGHT, familyServing: null, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, plannedCookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY }
+      return { gaps: NO_GAPS, lightMeals: NO_LIGHT, familyServing: null, members: NO_MEMBERS, eatersBySlotId: NO_EATERS, cookScaleBySlotId: NO_SCALES, plannedCookScaleBySlotId: NO_SCALES, targetsBySlotId: NO_TARGETS, awaySlotsByMember: NO_AWAY, guestsBySlotId: NO_GUESTS, guestsByMeal: NO_GUEST_MEALS }
     }
 
     const roster = [
@@ -123,17 +129,18 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       const earlierSettled = settledIn(earlierWeekStart)
       const earlier = weekPortions(
         earlierSlots, resolveWeek(applyExceptions(scheduleSlots ?? [], earlierExceptions ?? []), roster), earlierWeekStart, roster.map(r => r.id), targets,
-        awayPortions(earlierAway), [], houseItems, earlierSettled,
+        awayPortions(earlierAway), [], houseItems, earlierSettled, guestsByMealOf(earlierGuestRows ?? [], earlierWeekStart),
       )
       earlierSlots.forEach((slot, index) => {
         const item = houseItems.get(houseItemId(slot) ?? '')
         if (!item || earlierSettled.has(slot.day_index) || item.servings_left == null) return
-        const taken = [...earlier.eaterServingsBySlot[index].values()].reduce((sum, servings) => sum + servings, 0)
+        const taken = [...earlier.eaterServingsBySlot[index].values()].reduce((sum, servings) => sum + servings, earlier.guestServingsBySlot[index])
         item.servings_left = Math.max(0, item.servings_left - taken)
       })
     }
     const table = resolveWeek(applyExceptions(scheduleSlots ?? [], scheduleExceptions ?? []), roster)
-    const { week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing, lightMeals: light } = weekPortions(
+    const guestsByMeal = guestsByMealOf(guestRows ?? [], weekStart)
+    const { guestServingsBySlot, week, eaterIdsBySlot, servingsBySlot, plannedServingsBySlot, memberServingsBySlot, eaterServingsBySlot, familyServing, lightMeals: light } = weekPortions(
       slots, table, weekStart, roster.map(r => r.id), targets,
       awayPortions(awayMeals),
       (slotSides ?? []).map(side => ({
@@ -145,6 +152,7 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       })),
       houseItems,
       settledDays,
+      guestsByMeal,
     )
 
     const memberPortions: MemberPortion[] = roster.map(r => ({
@@ -181,7 +189,10 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
     // A meal left open has no recipe to size: show what it should give each
     // person eating it instead (the slot's share of their daily targets).
     const targetsBySlotId = new Map<string, SlotTarget[]>()
+    const guestsBySlotId = new Map<string, SlotGuests>()
     slots.forEach((slot, index) => {
+      const guests = guestsByMeal.get(guestKey(slot.day_index, slot.slot_name))
+      if (guests && slot.meals) guestsBySlotId.set(slot.id, { ...guests, servings: guestServingsBySlot[index] })
       if (isOpenSlot(slot)) {
         targetsBySlotId.set(slot.id, eaterIdsBySlot[index].flatMap(id => {
           const target = targets.find(t => t.user_id === id || t.member_profile_id === id)
@@ -227,8 +238,8 @@ export function useNutritionGaps(planId: string | undefined, weekStart?: string)
       .map(meal => ({ dayIndex: slots[meal.slotIndex].day_index, slotName: slots[meal.slotIndex].slot_name, mealName: slots[meal.slotIndex].meals?.name ?? '', calories: meal.calories, wanted: meal.wanted }))
       .sort((a, b) => a.dayIndex - b.dayIndex || DEFAULT_SLOTS.indexOf(a.slotName as typeof DEFAULT_SLOTS[number]) - DEFAULT_SLOTS.indexOf(b.slotName as typeof DEFAULT_SLOTS[number]))
 
-    return { gaps, lightMeals, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember }
-  }, [slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory, closedDays, earlierWeekStart, earlierSlots, earlierAway, earlierExceptions])
+    return { gaps, lightMeals, familyServing, members: memberPortions.filter(m => m.percent.calories !== null), eatersBySlotId, cookScaleBySlotId, plannedCookScaleBySlotId, targetsBySlotId, awaySlotsByMember, guestsBySlotId, guestsByMeal }
+  }, [guestRows, earlierGuestRows, slots, targets, members, profiles, scheduleSlots, scheduleExceptions, recipes, weekStart, awayMeals, slotSides, inventory, closedDays, earlierWeekStart, earlierSlots, earlierAway, earlierExceptions])
 
   return { ...portions, hasGeneration: !!latestGen, latestGeneration: latestGen }
 }

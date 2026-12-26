@@ -48,3 +48,10 @@ describe('sandwichSlices', () => {
     expect(scaledIngredient(tomato, 1.4, 5).display_amount).toBe(1)
   })
 })
+
+describe('sandwichSlices with guests', () => {
+  it('counts two slices for each adult and one for each child', () => {
+    const table = [{ isChild: false }, { isChild: false }, { isChild: true }, { guests: { adults: 3, children: 1 } }]
+    expect(sandwichSlices('Quick and Easy Grilled Cheese', table)).toBe(12)
+  })
+})

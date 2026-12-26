@@ -144,6 +144,8 @@ export interface CloseDayInput {
   slots: CloseDaySlot[]
   /** How many people eat each slot, by slot id. */
   eatersBySlotId: Map<string, number>
+  /** The servings each slot's guests have between them, by slot id: eaten, and in nobody's log. */
+  guestServingsBySlotId?: Map<string, number>
   /** How many times each slot's recipe is cooked, by slot id. */
   cookScaleBySlotId: Map<string, number>
   /** The ingredients of the day's recipes, with this week's swaps made. */
@@ -177,7 +179,7 @@ export function servingsInItemUnit(item: CloseDayItem, servings: number): number
 }
 
 /** The list to confirm: under each meal its own ingredients in its own amounts, then the snacks, the extras and what was logged by hand. */
-export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, sides = [], courses = [] }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, guestServingsBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, sides = [], courses = [] }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const keyOf = (item: CloseDayItem, group: string) => `${item.id}|${group}`
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean, group: string) => {
@@ -245,7 +247,7 @@ export function closeDayLines({ slots, eatersBySlotId, cookScaleBySlotId, ingred
         const logged = logs.filter(log => log.meal_id === slot.meal_id)
         // An amount set on the meal's card is what is used, logged or not
         const set = Number(slot.cook_servings) > 0 && slot.cook_servings_meal_id === slot.meal_id ? Number(slot.cook_servings) : null
-        const servings = set ?? (logged.length > 0 ? logged.reduce((sum, log) => sum + (log.servings_logged > 0 ? log.servings_logged : 1), 0) : eaters)
+        const servings = set ?? (logged.length > 0 ? logged.reduce((sum, log) => sum + (log.servings_logged > 0 ? log.servings_logged : 1), guestServingsBySlotId?.get(slot.id) ?? 0) : eaters)
         const perUnit = item.servings_per_unit != null && item.servings_per_unit > 0 ? Number(item.servings_per_unit) : 1
         const amount = item.unit === 'units'
           ? servings / perUnit

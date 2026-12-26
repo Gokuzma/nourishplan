@@ -221,3 +221,12 @@ describe('fillEatSlots with ready meals sized by what people eat', () => {
     expect(r.readyMealServingsUsed.get('inv-kd')).toBeCloseTo(9.4)
   })
 })
+
+describe('fillEatSlots with guests', () => {
+  it('does not give guests leftovers of an earlier meal', () => {
+    const cooked = slot(0, 'Dinner', 'prep', 'r-chili', 6)
+    const lunch = slot(1, 'Lunch', 'consume', 'r-soup', 5)
+    expect(fillEatSlots([cooked, lunch], [], DAYS, safe).fills.get('1|Lunch')?.fill_source).toBe('leftover')
+    expect(fillEatSlots([cooked, { ...lunch, guests: 2 }], [], DAYS, safe).fills.get('1|Lunch')?.fill_source).not.toBe('leftover')
+  })
+})

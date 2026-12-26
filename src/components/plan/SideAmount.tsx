@@ -9,7 +9,7 @@ import { cookedAlong, cookedWith, earlierChoice, togetherChoices } from '../../u
 import { planWeekday } from '../../utils/prepAhead'
 import { useHousehold } from '../../hooks/useHousehold'
 import { useAuth } from '../../hooks/useAuth'
-import { useWeekSides } from './weekSides'
+import { atTheMeal, useWeekSides } from './weekSides'
 
 interface SideAmountProps {
   side: SlotSide
@@ -28,8 +28,7 @@ function useCookedTogether(side: SlotSide, eaterIds: string[]) {
   const shares = usePortionShares()
   const { data: sides = [] } = useSlotSides(week?.planId === side.plan_id ? side.plan_id : undefined)
   const servingsOf = (of: SlotSide) => {
-    const slot = week?.slots.find(candidate => candidate.day_index === of.day_index && candidate.slot_name === of.slot_name)
-    const ids = of.id === side.id ? eaterIds : (slot && week?.eaterIdsBySlotId.get(slot.id)) ?? eaterIds
+    const ids = of.id === side.id ? eaterIds : atTheMeal(week, of, eaterIds)
     return Number(of.servings_each) * Math.max(1, sidePeople(of, ids, shares))
   }
   const along = cookedAlong(side, sides)
@@ -57,8 +56,9 @@ export function SideName({ side, eaterIds }: { side: SlotSide; /** Who eats the 
 }
 
 /** A side from the house's food: its name opens how much of it the meal uses. */
-function HouseSideName({ side, eaterIds, open, setOpen }: { side: SlotSide; eaterIds: string[]; open: boolean; setOpen: (open: boolean) => void }) {
+function HouseSideName({ side, eaterIds: familyIds, open, setOpen }: { side: SlotSide; eaterIds: string[]; open: boolean; setOpen: (open: boolean) => void }) {
   const shares = usePortionShares()
+  const eaterIds = atTheMeal(useWeekSides(), side, familyIds)
   // The servings its eaters have between them: their shares when it goes by share, else a count of them
   const people = sidePeople(side, eaterIds, shares)
   const { source, along, inAll, dayName } = useCookedTogether(side, eaterIds)

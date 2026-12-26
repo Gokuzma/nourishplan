@@ -122,6 +122,11 @@ export const queryKeys = {
     exceptionsForWeek: (householdId: string | undefined, weekStart: string) =>
       ['schedule-exceptions', householdId, 'week', weekStart] as const,
   },
+  mealGuests: {
+    all: (householdId: string | undefined) => ['meal-guests', householdId] as const,
+    forWeek: (householdId: string | undefined, weekStart: string) =>
+      ['meal-guests', householdId, weekStart] as const,
+  },
   aiTags: {
     forRecipe: (recipeId: string | undefined) => ['ai-tags', recipeId] as const,
   },

@@ -6,6 +6,7 @@ import { InventoryFocusSlider } from './InventoryFocusSlider'
 import { NoAmountCheck } from './NoAmountCheck'
 import type { InventoryFocus } from '../../../supabase/functions/_shared/planFocus'
 import { ModalCloseButton } from '../ModalCloseButton'
+import { guestCount, guestKey, guestsText, type MealGuests } from '../../utils/guests'
 
 export interface GenerateOptions {
   inventoryFocus: InventoryFocus
@@ -24,6 +25,8 @@ interface ScheduleConfirmModalProps {
   weeklyBudget?: number | null
   /** Per day-of-week, per slot: who is doing something other than cooking at home. */
   tooltipsByDay?: Map<number, Map<string, string>>
+  /** This week's guests, by guestKey. */
+  guestsByMeal?: Map<string, MealGuests>
   onEditDay: (dayIndex: number) => void
   onGenerate: (options: GenerateOptions) => void
   onClose: () => void
@@ -61,6 +64,7 @@ export function ScheduleConfirmModal({
   weekStart,
   weeklyBudget,
   tooltipsByDay,
+  guestsByMeal,
   onEditDay,
   onGenerate,
   onClose,
@@ -83,14 +87,15 @@ export function ScheduleConfirmModal({
         <StockCheckFirst weekStart={weekStart}>
         <h3 className="text-base font-bold text-primary mb-1">Is this week&apos;s schedule right?</h3>
         <p className="text-sm text-text/60 mb-4">
-          The plan is built around who is eating where. Change any day that is different this week;
-          the usual weekly schedule on the Household page stays as is.
+          The plan is built around who is eating where. Change any day that is different this week,
+          or add guests to a meal; the usual weekly schedule on the Household page stays as is.
         </p>
 
         <ul className="flex flex-col divide-y divide-accent/20">
           {Array.from({ length: 7 }, (_, dayIndex) => {
             const dayTooltips = tooltipsByDay?.get(dayOfWeekFor(weekStart, dayIndex))
-            const notes = DEFAULT_SLOTS.filter(slotName => dayTooltips?.get(slotName))
+            const guestsAt = (slotName: string) => guestsByMeal?.get(guestKey(dayIndex, slotName))
+            const notes = DEFAULT_SLOTS.filter(slotName => dayTooltips?.get(slotName) || guestCount(guestsAt(slotName)) > 0)
             return (
               <li key={dayIndex} className="flex items-start justify-between gap-3 py-2">
                 <div className="min-w-0">
@@ -100,7 +105,7 @@ export function ScheduleConfirmModal({
                   ) : (
                     notes.map(slotName => (
                       <p key={slotName} className="text-xs text-text/70">
-                        <span className="font-semibold">{slotName}</span> — {dayTooltips!.get(slotName)}
+                        <span className="font-semibold">{slotName}</span> — {[dayTooltips?.get(slotName), guestCount(guestsAt(slotName)) > 0 ? `Guests: ${guestsText(guestsAt(slotName)!)}.` : ''].filter(Boolean).join(' ')}
                       </p>
                     ))
                   )}
