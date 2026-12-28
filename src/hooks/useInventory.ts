@@ -381,15 +381,43 @@ export function useSplitInventoryItem() {
   })
 }
 
+/** What was said to be gone in the stock check since a moment, on any phone. */
+export function useGoneInCheck(since: string) {
+  const { data: membership } = useHousehold()
+  const householdId = membership?.household_id
+  return useQuery({
+    queryKey: queryKeys.inventory.goneInCheck(householdId),
+    queryFn: async (): Promise<InventoryItem[]> => {
+      const { data, error } = await supabase
+        .from('inventory_items')
+        .select('*')
+        .eq('household_id', householdId!)
+        .eq('removed_reason', 'used')
+        .gte('removed_at', since)
+        .gte('checked_at', since)
+      if (error) throw error
+      // Looked at first and eaten later is not gone in the check
+      return ((data ?? []) as unknown as InventoryItem[]).filter(item => item.checked_at === item.removed_at)
+    },
+    enabled: !!householdId,
+  })
+}
+
 export function useRemoveInventoryItem() {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
 
   return useMutation({
-    mutationFn: async ({ id, reason }: { id: string; reason: RemovalReason }) => {
+    mutationFn: async ({ id, reason, inCheck }: {
+      id: string
+      reason: RemovalReason
+      /** Said to be gone during the stock check: the check can still show it after a reload */
+      inCheck?: boolean
+    }) => {
+      const now = new Date().toISOString()
       const { error } = await supabase
         .from('inventory_items')
-        .update({ removed_at: new Date().toISOString(), removed_reason: reason })
+        .update({ removed_at: now, removed_reason: reason, ...(inCheck ? { checked_at: now } : {}) })
         .eq('id', id)
       if (error) throw error
     },

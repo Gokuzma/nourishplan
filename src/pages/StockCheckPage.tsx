@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useDoneMarks } from '../hooks/useDoneMarks'
 import type { InventoryItem, StorageLocation } from '../types/database'
-import { useInventoryItems, useRemoveInventoryItem, useSplitInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
+import { useGoneInCheck, useInventoryItems, useRemoveInventoryItem, useSplitInventoryItem, useUpdateInventoryItem } from '../hooks/useInventory'
 import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemModal'
 import { StoryHead } from '../components/editorial'
 import { SpiceRack } from '../components/inventory/SpiceRack'
@@ -26,7 +26,10 @@ const PLACES: { value: Place; label: string }[] = [
 ]
 const STOCK_PLACES = PLACES.filter((p): p is { value: StorageLocation; label: string } => p.value !== 'spices')
 
-type Checked = 'kept' | 'changed' | 'gone'
+type Checked = 'kept' | 'changed' | 'gone' | 'before'
+/** Something looked at this long ago still counts: a check can be left and carried on */
+const CHECK_LASTS_MS = 24 * 60 * 60 * 1000
+const nowIso = () => new Date().toISOString()
 /** All of it, or only the opened one of several */
 type MoveWhich = 'all' | 'opened'
 interface Moved { item: InventoryItem; to: Place; which: MoveWhich }
@@ -61,9 +64,15 @@ export function StockCheckPage() {
   const goTo = (where: Place) => setParams(forWeek ? { where, for: forWeek } : { where })
   const update = useUpdateInventoryItem()
   const remove = useRemoveInventoryItem()
+  // Marks made on a row (looked at, use up): on their own, so they don't hold up the other buttons
+  const mark = useUpdateInventoryItem()
+  const [since] = useState(() => new Date(Date.now() - CHECK_LASTS_MS).toISOString())
   const [checked, setChecked] = useState<Record<string, Checked>>({})
   // Taken out during this check, so each can be put back
-  const [gone, setGone] = useState<InventoryItem[]>([])
+  const [goneNow, setGone] = useState<InventoryItem[]>([])
+  const [returned, setReturned] = useState<string[]>([])
+  const { data: goneBefore = [] } = useGoneInCheck(since)
+  const gone = [...goneNow, ...goneBefore.filter(g => !returned.includes(g.id) && !goneNow.some(n => n.id === g.id))]
   // Moved to another place during this check; a row that had its opened one split off starts again
   const [moved, setMoved] = useState<Moved[]>([])
   const [redrawn, setRedrawn] = useState<Record<string, number>>({})
@@ -86,9 +95,20 @@ export function StockCheckPage() {
   const rackHere = items.filter(isOnRack).length
   // What is gone keeps its row, where it was tapped, to be put on the list or put back
   const goneHere = gone.filter(g => !onRack && g.storage_location === place && !items.some(item => item.id === g.id))
-  const goneElsewhere = gone.filter(g => !goneHere.includes(g))
+  const goneElsewhere = gone.filter(g => onRack || g.storage_location !== place)
   const shown = [...items.filter(item => !isOnRack(item)), ...goneHere].sort((a, b) => a.food_name.localeCompare(b.food_name))
-  const left = shown.filter(item => !checked[item.id]).length
+  // Looked at since this check was opened, or earlier in the same check (before a reload, on another phone)
+  const stateOf = (item: InventoryItem): Checked | undefined => checked[item.id]
+    ?? (goneHere.includes(item) ? 'gone' : item.checked_at && Date.parse(item.checked_at) >= Date.parse(since) ? 'before' : undefined)
+  const left = shown.filter(item => !stateOf(item)).length
+
+  function keep(item: InventoryItem) {
+    setChecked(current => ({ ...current, [item.id]: 'kept' }))
+    mark.mutate(
+      { id: item.id, updates: { checked_at: nowIso() } },
+      { onError: () => setChecked(({ [item.id]: _, ...rest }) => rest) },
+    )
+  }
 
   function save(item: InventoryItem, quantity: number, opened: boolean, packageSize?: number) {
     if (quantity <= 0) {
@@ -100,6 +120,7 @@ export function StockCheckPage() {
         id: item.id,
         updates: {
           quantity_remaining: quantity,
+          checked_at: nowIso(),
           ...(opened ? { is_opened: true } : {}),
           // The size of a full package, typed to weigh the opened one: kept for next time
           ...(packageSize ? { unit_size: packageSize, unit_size_unit: 'g' as const } : {}),
@@ -114,7 +135,7 @@ export function StockCheckPage() {
   function move(item: InventoryItem, to: StorageLocation, which: MoveWhich, count: { quantity: number; whole: number; openedPart: number }) {
     if (which === 'opened') {
       split.mutate(
-        { item, part: { storage_location: to, quantity_remaining: count.openedPart, is_opened: true }, rest: { quantity_remaining: count.whole, is_opened: false } },
+        { item, part: { storage_location: to, quantity_remaining: count.openedPart, is_opened: true, checked_at: nowIso() }, rest: { quantity_remaining: count.whole, is_opened: false, checked_at: nowIso() } },
         {
           onSuccess: added => {
             setMoved(current => [...current, { item, to, which }])
@@ -127,7 +148,7 @@ export function StockCheckPage() {
     }
     const counted = Number.isFinite(count.quantity) && count.quantity > 0 ? { quantity_remaining: count.quantity } : {}
     update.mutate(
-      { id: item.id, updates: { storage_location: to, ...counted } },
+      { id: item.id, updates: { storage_location: to, checked_at: nowIso(), ...counted } },
       {
         onSuccess: () => {
           setMoved(current => [...current.filter(m => m.item.id !== item.id), { item, to, which }])
@@ -154,7 +175,7 @@ export function StockCheckPage() {
 
   function markGone(item: InventoryItem) {
     remove.mutate(
-      { id: item.id, reason: 'used' },
+      { id: item.id, reason: 'used', inCheck: true },
       {
         onSuccess: () => {
           setGone(current => [...current.filter(g => g.id !== item.id), item])
@@ -199,10 +220,11 @@ export function StockCheckPage() {
 
   function putBack(item: InventoryItem) {
     update.mutate(
-      { id: item.id, updates: { removed_at: null, removed_reason: null } },
+      { id: item.id, updates: { removed_at: null, removed_reason: null, checked_at: null } },
       {
         onSuccess: () => {
           setGone(current => current.filter(g => g.id !== item.id))
+          setReturned(current => [...current, item.id])
           const row = listed[item.id]
           if (row) {
             takeOffList.mutate(row)
@@ -269,9 +291,11 @@ export function StockCheckPage() {
             key={`${item.id}:${redrawn[item.id] ?? 0}`}
             item={item}
             place={place}
-            state={checked[item.id]}
+            state={stateOf(item)}
             busy={update.isPending || remove.isPending || split.isPending}
-            onKept={() => setChecked(current => ({ ...current, [item.id]: 'kept' }))}
+            onKept={() => keep(item)}
+            onUseUp={() => mark.mutate({ id: item.id, updates: { use_up: !item.use_up } })}
+            useUpBusy={mark.isPending}
             onSave={(quantity, opened, packageSize) => save(item, quantity, opened, packageSize)}
             onGone={() => markGone(item)}
             onMove={(to, which, count) => move(item, to, which, count)}
@@ -347,13 +371,16 @@ interface CheckRowProps {
   state: Checked | undefined
   busy: boolean
   onKept: () => void
+  /** To be used up soon: the planner favours recipes with it */
+  onUseUp: () => void
+  useUpBusy: boolean
   onSave: (quantity: number, opened: boolean, packageSize?: number) => void
   onGone: () => void
   onMove: (to: StorageLocation, which: MoveWhich, count: { quantity: number; whole: number; openedPart: number }) => void
   onToRack: () => void
 }
 
-function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove, onToRack }: CheckRowProps) {
+function CheckRow({ item, place, state, busy, onKept, onUseUp, useUpBusy, onSave, onGone, onMove, onToRack }: CheckRowProps) {
   const counted = item.unit === 'units'
   const start = startingCount(item.quantity_remaining)
   const [whole, setWhole] = useState(start.whole)
@@ -387,7 +414,7 @@ function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove, on
           {item.brand && <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}> · {item.brand}</span>}
         </span>
         <span className="mono" style={{ fontSize: 11, color: 'var(--ink-soft)' }}>
-          {settled && state === 'kept' ? 'AS RECORDED ✓' : settled && state === 'changed' ? 'SAVED ✓' : `${state === 'changed' ? 'saved' : 'recorded'} ${recorded(item)}`}
+          {settled && state === 'before' ? 'LOOKED AT ✓' : settled && state === 'kept' ? 'AS RECORDED ✓' : settled && state === 'changed' ? 'SAVED ✓' : `${state === 'changed' ? 'saved' : 'recorded'} ${recorded(item)}`}
         </span>
       </div>
       {state !== 'gone' && (
@@ -506,6 +533,11 @@ function CheckRow({ item, place, state, busy, onKept, onSave, onGone, onMove, on
           <button type="button" className="btn btn-sm" disabled={busy} onClick={onGone} data-testid="stock-check-gone-button" style={{ color: 'var(--tomato)' }}>
             Gone
           </button>
+          {item.storage_location !== 'household' && (
+            <button type="button" className={`btn btn-sm ${item.use_up ? 'btn-primary' : ''}`} disabled={useUpBusy} aria-pressed={!!item.use_up} onClick={onUseUp} aria-label={`Use up ${item.food_name} soon`} title="The planner picks recipes that use it first" data-testid="stock-check-use-up">
+              {item.use_up ? 'Use up ✓' : 'Use up'}
+            </button>
+          )}
           <select
             value=""
             disabled={busy}

@@ -18,8 +18,13 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
   return registration.installing || registration.waiting ? 'updating' : 'current'
 }
 
+// A new version reloads the page, which would throw away an amount being typed
+// in the stock check: there it waits until the app is next opened elsewhere
+const BUSY_PAGES = ['/inventory/check']
+
 export function checkForUpdateOnReturn(): void {
   document.addEventListener('visibilitychange', () => {
+    if (BUSY_PAGES.includes(window.location.pathname)) return
     if (document.visibilityState === 'visible') void checkForUpdate()
   })
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-const { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock, takeOff, groceries } = vi.hoisted(() => {
+const { goneBefore, store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock, takeOff, groceries } = vi.hoisted(() => {
   const store = { items: [] as Record<string, unknown>[] }
   const mutate = vi.fn((...call: unknown[]) => {
     const [args, options] = call as [{ id: string; updates: Record<string, unknown> }, { onSuccess?: () => void } | undefined]
@@ -17,13 +17,15 @@ const { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeS
   const addToList = vi.fn()
   const removeStock = vi.fn()
   const takeOff = vi.fn()
+  const goneBefore = { items: [] as Record<string, unknown>[] }
   const groceries = { items: [] as { id: string; food_name: string; is_checked: boolean }[] }
-  return { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock, takeOff, groceries }
+  return { goneBefore, store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock, takeOff, groceries }
 })
 vi.mock('../src/hooks/useInventory', () => ({
   useInventoryItems: () => ({ data: store.items, isLoading: false }),
   useUpdateInventoryItem: () => ({ mutate, isPending: false }),
   useRemoveInventoryItem: () => ({ mutate: removeStock, isPending: false }),
+  useGoneInCheck: () => ({ data: goneBefore.items }),
   useSplitInventoryItem: () => ({ mutate: splitMutate, isPending: false }),
 }))
 vi.mock('../src/hooks/useDoneMarks', () => ({ useDoneMarks: () => ({ keys: [], markDone: vi.fn(), loaded: true }) }))
@@ -88,7 +90,7 @@ describe('StockCheckPage: moving something to another place', () => {
     store.items = [item({ food_name: 'Salsa', storage_location: 'pantry', quantity_remaining: 1 })]
     renderIt('pantry')
     fireEvent.change(screen.getByTestId('stock-check-move'), { target: { value: 'all:fridge' } })
-    expect(mutate.mock.calls[0][0]).toEqual({ id: 'a', updates: { storage_location: 'fridge', quantity_remaining: 1 } })
+    expect(mutate.mock.calls[0][0]).toEqual({ id: 'a', updates: { storage_location: 'fridge', quantity_remaining: 1, checked_at: expect.any(String) } })
     expect(screen.getByTestId('stock-check-moved').textContent).toContain('Salsa → Fridge')
   })
 
@@ -98,8 +100,8 @@ describe('StockCheckPage: moving something to another place', () => {
     expect(screen.getByRole('option', { name: 'The opened one to Fridge' })).toBeTruthy()
     fireEvent.change(screen.getByTestId('stock-check-move'), { target: { value: 'opened:fridge' } })
     const { part, rest } = splitMutate.mock.calls[0][0]
-    expect(part).toEqual({ storage_location: 'fridge', quantity_remaining: 0.95, is_opened: true })
-    expect(rest).toEqual({ quantity_remaining: 1, is_opened: false })
+    expect(part).toEqual({ storage_location: 'fridge', quantity_remaining: 0.95, is_opened: true, checked_at: expect.any(String) })
+    expect(rest).toEqual({ quantity_remaining: 1, is_opened: false, checked_at: expect.any(String) })
   })
 
   it('offers no opened-one move when there is only one', () => {
@@ -192,5 +194,41 @@ describe('StockCheckPage: something that is gone', () => {
     fireEvent.click(screen.getByTestId('stock-check-gone-button'))
     expect(screen.getByText('ON THE LIST ✓')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /to the grocery list/ })).toBeNull()
+  })
+})
+
+describe('StockCheckPage: carrying on after the app reloaded', () => {
+  beforeEach(() => { mutate.mockReset(); rack.jars = []; groceries.items = []; goneBefore.items = [] })
+
+  it('keeps what was looked at, and what was gone, from earlier in the check', () => {
+    store.items = [
+      item({ checked_at: new Date(Date.now() - 3_600_000).toISOString() }),
+      item({ id: 'b', food_name: 'Milk', checked_at: new Date(Date.now() - 7 * 86_400_000).toISOString() }),
+    ]
+    goneBefore.items = [item({ id: 'c', food_name: 'Bacon' })]
+    renderIt()
+    expect(screen.getByTestId('stock-check-progress').textContent).toContain('1 of 3 still to look at')
+    expect(screen.getByText('LOOKED AT ✓')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Add Bacon to the grocery list' })).toBeTruthy()
+    goneBefore.items = []
+  })
+
+  it('saves that something is as recorded', () => {
+    store.items = [item({})]
+    renderIt()
+    fireEvent.click(screen.getByTestId('stock-check-kept'))
+    expect(mutate.mock.calls[0][0]).toEqual({ id: 'a', updates: { checked_at: expect.any(String) } })
+    expect(screen.getByText('AS RECORDED ✓')).toBeTruthy()
+  })
+
+  it('marks something to use up, and not household supplies', () => {
+    store.items = [item({})]
+    const view = renderIt()
+    fireEvent.click(screen.getByRole('button', { name: 'Use up Jam soon' }))
+    expect(mutate.mock.calls[0][0]).toEqual({ id: 'a', updates: { use_up: true } })
+    view.unmount()
+    store.items = [item({ storage_location: 'household' })]
+    renderIt('household')
+    expect(screen.queryByTestId('stock-check-use-up')).toBeNull()
   })
 })

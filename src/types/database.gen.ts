@@ -1296,6 +1296,7 @@ export type Database = {
           unit_size: number | null
           unit_size_unit: string | null
           updated_at: string
+          checked_at: string | null
           use_up: boolean
         }
         ComputedFields: never
@@ -1342,6 +1343,7 @@ export type Database = {
           unit_size?: number | null
           unit_size_unit?: string | null
           updated_at?: string
+          checked_at?: string | null
           use_up?: boolean
         }
         Update: {
@@ -1387,6 +1389,7 @@ export type Database = {
           unit_size?: number | null
           unit_size_unit?: string | null
           updated_at?: string
+          checked_at?: string | null
           use_up?: boolean
         }
         Relationships: [

@@ -755,6 +755,8 @@ export interface InventoryItem {
   purchase_price: number | null
   removed_at: string | null
   removed_reason: RemovalReason | null
+  /** When it was last looked at in the stock check */
+  checked_at?: string | null
   /** Marked by the household to be used up: the planner favours recipes that use it. */
   use_up?: boolean
   /** Eaten as it is (a snack): the planner does not cook with it. */
