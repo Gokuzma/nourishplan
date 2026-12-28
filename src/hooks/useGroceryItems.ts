@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { queryKeys } from '../lib/queryKeys'
+import { useLiveRows } from './useLiveRows'
 import type { GroceryItem } from '../types/database'
 
 /**
@@ -11,8 +11,6 @@ import type { GroceryItem } from '../types/database'
  * change log several times a second for as long as the page is open.
  */
 export function useGroceryItems(listId: string | undefined, { live = true }: { live?: boolean } = {}) {
-  const queryClient = useQueryClient()
-
   const query = useQuery({
     queryKey: queryKeys.grocery.items(listId),
     queryFn: async (): Promise<GroceryItem[]> => {
@@ -28,27 +26,13 @@ export function useGroceryItems(listId: string | undefined, { live = true }: { l
     enabled: !!listId,
   })
 
-  useEffect(() => {
-    if (!listId || !live) return
-    const channel = supabase
-      .channel(`grocery-items-${listId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'grocery_items',
-          filter: `list_id=eq.${listId}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: queryKeys.grocery.items(listId) })
-        }
-      )
-      .subscribe()
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [listId, live, queryClient])
+  useLiveRows({
+    channel: `grocery-items-${listId}`,
+    table: 'grocery_items',
+    filter: `list_id=eq.${listId}`,
+    queryKey: queryKeys.grocery.items(listId),
+    enabled: !!listId && live,
+  })
 
   return query
 }

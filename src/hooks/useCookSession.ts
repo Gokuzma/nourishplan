@@ -1,9 +1,9 @@
-import { useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
+import { useLiveRows } from './useLiveRows'
 import type { CookSession, CookSessionStepState, RecipeStep } from '../types/database'
 import type { Json } from '../types/database.gen'
 
@@ -11,7 +11,6 @@ import type { Json } from '../types/database.gen'
 // useCookSession — fetch + realtime subscribe for a single row
 // ============================================================
 export function useCookSession(sessionId: string | undefined) {
-  const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
 
@@ -29,27 +28,14 @@ export function useCookSession(sessionId: string | undefined) {
     enabled: !!sessionId && !!householdId,
   })
 
-  // Realtime subscription — reuses the useGroceryItems pattern VERBATIM (D-24)
-  useEffect(() => {
-    if (!sessionId) return
-    const channel = supabase.channel(`cook-session-${sessionId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'cook_sessions',
-          filter: `id=eq.${sessionId}`,
-        },
-        () => {
-          queryClient.invalidateQueries({ queryKey: queryKeys.cookSession.detail(sessionId) })
-        }
-      )
-      .subscribe()
-    return () => {
-      supabase.removeChannel(channel)
-    }
-  }, [sessionId, queryClient])
+  // Changes made in cook mode on another device
+  useLiveRows({
+    channel: `cook-session-${sessionId}`,
+    table: 'cook_sessions',
+    filter: `id=eq.${sessionId}`,
+    queryKey: queryKeys.cookSession.detail(sessionId),
+    enabled: !!sessionId,
+  })
 
   return query
 }
