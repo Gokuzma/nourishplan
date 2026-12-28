@@ -229,18 +229,36 @@ interface Claim {
   left: Stock;
   short: { name: string; grams: number }[];
   swaps: StockSwap[];
-  // Bigger swaps the house could make for what is still short: offered, not made
+  // Bigger swaps the house could make for what is still short: offered, not
+  // made. Slow to work out, so only when asked for
   suggested: { from: string; to: string[]; recipeIds: string[] }[];
 }
 
-function claimStock(meals: CostedMeal[], stock: Stock): Claim {
+// The planner costs a week hundreds of times over while it looks for swaps, and
+// is cut off by the server when that takes too long: whether an ingredient is
+// ever short (water, a basic always in the house) is worked out once per name.
+const neverShortCache = new WeakMap<Basic[], Map<string, boolean>>();
+function neverShort(basics: Basic[], label: string): boolean {
+  let cache = neverShortCache.get(basics);
+  if (!cache) {
+    cache = new Map();
+    neverShortCache.set(basics, cache);
+  }
+  const known = cache.get(label);
+  if (known !== undefined) return known;
+  const never = isFreeIngredient(label) || isOptionalIngredient(label) || !!basicCovering(basics, label);
+  cache.set(label, never);
+  return never;
+}
+
+function claimStock(meals: CostedMeal[], stock: Stock, withSuggested = false): Claim {
   const needs = new Map<string, { id: string | null; name: string; label: string; grams: number; costPer100g: number | null; recipeIds: Set<string> }>();
   for (const meal of meals) {
     if (!(meal.scale > 0)) continue;
     for (const ing of meal.ingredients) {
       const label = (ing.ingredient_name ?? "").trim();
       // Water and the basics always in the house are never short
-      if (isFreeIngredient(label) || isOptionalIngredient(label) || basicCovering(stock.basics, label)) continue;
+      if (neverShort(stock.basics, label)) continue;
       const name = stockName(label);
       const key = name || ing.ingredient_id || "";
       if (!key) continue;
@@ -294,7 +312,7 @@ function claimStock(meals: CostedMeal[], stock: Stock): Claim {
     }
   }
   const suggested: Claim["suggested"] = [];
-  for (const need of stillShort) {
+  for (const need of withSuggested ? stillShort : []) {
     if (!need.label) continue;
     const to = suggestedFrom(stock, need.label, (key) => stock.unweighed.has(key) || (leftByName.get(key) ?? 0) >= need.grams);
     if (to.length > 0) suggested.push({ from: need.label, to, recipeIds: [...need.recipeIds] });
@@ -305,7 +323,7 @@ function claimStock(meals: CostedMeal[], stock: Stock): Claim {
 // The close swaps the house makes for the given meals, and the bigger swaps it
 // could make for what is still short.
 export function swapsOf(meals: CostedMeal[], stock: Stock): { swaps: StockSwap[]; suggested: Claim["suggested"] } {
-  const claim = claimStock(meals, stock);
+  const claim = claimStock(meals, stock, true);
   return { swaps: claim.swaps, suggested: claim.suggested };
 }
 

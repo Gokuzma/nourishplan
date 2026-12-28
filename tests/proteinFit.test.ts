@@ -77,4 +77,23 @@ describe('fitToProtein', () => {
     const result = fitToProtein({ ...base, shortfallOf: () => 0.5, maxUsesPerRecipe: Infinity, slots, maxSwaps: 2 })
     expect(result.swaps.length).toBeLessThanOrEqual(2)
   })
+
+  it('costs a week only for a swap it would make', () => {
+    let costings = 0
+    const fit = fitToProtein({
+      ...base,
+      slots: [dinner('0', 'pasta'), dinner('1', 'pasta')],
+      costOf: m => { costings++; return costOf(m) },
+      maxCost: 100,
+    })
+    expect(fit.shortfall).toBe(0)
+    // The richest is tried first in each round; the poorer ones are never costed
+    expect(costings).toBeLessThanOrEqual(fit.swaps.length * 2)
+  })
+
+  it('stops with what it has when it is out of time', () => {
+    const fit = fitToProtein({ ...base, slots: [dinner('0', 'pasta')], outOfTime: () => true })
+    expect(fit.swaps).toEqual([])
+    expect(fit.recipeIdByKey.get('0')).toBe('pasta')
+  })
 })

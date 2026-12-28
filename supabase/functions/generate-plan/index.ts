@@ -9,6 +9,7 @@ import { listedItemsUsed, plannableListName, recipesUsingListed } from "../_shar
 import { guestCount, guestIds, guestKey, guestsByMeal as guestsByMealOf, guestServing, isGuestId } from "../_shared/guests.ts";
 import { mealEaterIds, mealEaters, resolveWeek, type ResolvedSlot } from "../_shared/slotSchedule.ts";
 import { applyInventoryFocus, containsBannedIngredient, parseInventoryFocus, recipesMatchingIdeas, sanitizeWeekIdeas } from "../_shared/planFocus.ts";
+import { jsonObjectsIn } from "../_shared/jsonObjects.ts";
 import { basicsUsedBy, buildStock, buyCost, fallbackCostPer100g, gramsEachByName, guessedBuyCost, shortOf, stockAfter, swapsOf, typicalCostPer100g, type CostedMeal, type PricedIngredient } from "../_shared/planBudget.ts";
 import { ruleFor, type SwapRule } from "../_shared/foodSwaps.ts";
 import { stockName, usesStockItem } from "../_shared/foodNames.ts";
@@ -1667,10 +1668,12 @@ serve(async (req) => {
             }),
           });
           if (reviewResponse.ok) {
-            const reviewMatch = replyText(await reviewResponse.json()).match(/\{[\s\S]*\}/);
-            if (reviewMatch) {
-              const review = JSON.parse(reviewMatch[0]) as { unsafe?: { id?: unknown; reason?: unknown }[] };
-              for (const flag of Array.isArray(review.unsafe) ? review.unsafe : []) {
+            // The model may explain itself after the list, or give a second,
+            // corrected one: a recipe named in any of them is left out
+            const reviews = (jsonObjectsIn(replyText(await reviewResponse.json())) as { unsafe?: { id?: unknown; reason?: unknown }[] }[])
+              .filter((review) => Array.isArray(review.unsafe));
+            if (reviews.length > 0) {
+              for (const flag of reviews.flatMap((review) => review.unsafe ?? [])) {
                 if (typeof flag.id !== "string" || !chosenIds.has(flag.id)) continue;
                 pregnancyUnsafeIds.add(flag.id);
                 console.log(`[generate-plan] pregnancy review flagged ${flag.id}: ${String(flag.reason ?? "").slice(0, 160)}`);
@@ -2411,6 +2414,14 @@ serve(async (req) => {
       // The model does not reliably keep the week inside the budget, so swap in
       // cheaper meals one at a time (biggest saving first) until the week fits.
       // Runs after every other bestResult.slots mutation and before the real fill.
+      // The platform ends a run that computes for more than about 2 seconds in
+      // all ("CPU Time exceeded"), with nothing saved. Each search below keeps
+      // the swaps it has found when its share of that is up.
+      const FIT_LIMIT_MS = 300;
+      const stopAfter = (ms: number) => {
+        const end = Date.now() + ms;
+        return () => Date.now() > end;
+      };
       let budgetSwapCount = 0;
       let thriftSwapCount = 0;
       let thriftSaved = 0;
@@ -2454,6 +2465,7 @@ serve(async (req) => {
           poolFor: swapPoolFor,
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
           standaloneCost: (id) => standaloneBuyCost.get(id) ?? 0,
+          outOfTime: stopAfter(FIT_LIMIT_MS),
         });
         for (const swap of fit.swaps) {
           for (const s of bestResult.slots) {
@@ -2490,6 +2502,7 @@ serve(async (req) => {
           poolFor: swapPoolFor,
           proteinDensity,
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
+          outOfTime: stopAfter(FIT_LIMIT_MS),
           ...(weeklyBudget > 0
             ? { costOf: (recipeIdByKey: Map<string, string | null>) => buyCost(weekMealsFor(recipeIdByKey), stock), maxCost: Math.max(mealBudget, startCost) }
             : {}),
@@ -2535,6 +2548,7 @@ serve(async (req) => {
           standaloneCost: (id) => standaloneBuyCost.get(id) ?? 0,
           maxSwaps: THRIFT_MAX_SWAPS,
           minSaving: THRIFT_MIN_SAVING,
+          outOfTime: stopAfter(FIT_LIMIT_MS),
         });
         for (const swap of thrift.swaps) {
           for (const s of bestResult.slots) {
@@ -2573,6 +2587,7 @@ serve(async (req) => {
           poolFor: swapPoolFor,
           maxUsesPerRecipe: smallCatalog ? Infinity : 2,
           minSaving: 0,
+          outOfTime: stopAfter(FIT_LIMIT_MS),
         });
         for (const swap of fit.swaps) {
           for (const s of bestResult.slots) {

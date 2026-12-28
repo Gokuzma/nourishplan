@@ -25,6 +25,8 @@ export interface ProteinFitOptions {
   maxCost?: number;
   maxSwaps?: number;
   candidatesPerSlot?: number;
+  // Stops the search with the swaps made so far: the server ends a run that computes too long.
+  outOfTime?: () => boolean;
 }
 
 export interface ProteinFitResult {
@@ -50,6 +52,7 @@ export function fitToProtein(opts: ProteinFitOptions): ProteinFitResult {
 
     let best: { key: string; from: string; to: string; shortfall: number } | null = null;
     for (const slot of opts.slots) {
+      if (opts.outOfTime?.()) break;
       const from = current.get(slot.key) ?? null;
       if (!slot.swappable || !from) continue;
       const fromDensity = opts.proteinDensity(from);
@@ -61,10 +64,11 @@ export function fitToProtein(opts: ProteinFitOptions): ProteinFitResult {
       for (const candidate of candidates) {
         current.set(slot.key, candidate.id);
         const trial = opts.shortfallOf(current);
-        const affordable = !opts.costOf || opts.maxCost === undefined || opts.costOf(current) <= opts.maxCost;
+        // Costing the week is the slow part: only for a swap that would be taken
+        const better = shortfall - trial > MIN_GAIN && (best === null || trial < best.shortfall);
+        const affordable = better && (!opts.costOf || opts.maxCost === undefined || opts.costOf(current) <= opts.maxCost);
         current.set(slot.key, from);
-        if (!affordable) continue;
-        if (best === null || trial < best.shortfall) best = { key: slot.key, from, to: candidate.id, shortfall: trial };
+        if (affordable) best = { key: slot.key, from, to: candidate.id, shortfall: trial };
       }
     }
 

@@ -34,6 +34,8 @@ export interface BudgetFitOptions {
   standaloneCost?: (recipeId: string) => number;
   // The least a swap must save to be worth making (default: any saving).
   minSaving?: number;
+  // Stops the search with the swaps made so far: the server ends a run that computes too long.
+  outOfTime?: () => boolean;
 }
 
 export interface BudgetFitResult {
@@ -60,6 +62,7 @@ export function fitToBudget(opts: BudgetFitOptions): BudgetFitResult {
 
     let best: { key: string; from: string; to: string; cost: number } | null = null;
     for (const slot of opts.slots) {
+      if (opts.outOfTime?.()) break;
       const from = current.get(slot.key) ?? null;
       if (!slot.swappable || !from) continue;
       let candidates = opts.poolFor(slot.slot_name).filter((id) => id !== from && (uses.get(id) ?? 0) < opts.maxUsesPerRecipe);
