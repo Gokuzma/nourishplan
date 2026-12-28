@@ -140,7 +140,7 @@ export function buildStock(items: StockItem[], basics: Basic[] = [], gramsEach: 
     const broth = brothFrom(item.food_name);
     if (broth) {
       const byCount = !["g", "ml", "kg", "L"].includes(item.unit);
-      byName.set(broth, (byName.get(broth) ?? 0) + grams * brothPerBouillonGram(byCount ? Number(each) : null));
+      byName.set(broth, (byName.get(broth) ?? 0) + grams * brothPerBouillonGram(byCount ? Number(each) : null, item.food_name));
       if (!names.has(broth)) names.set(broth, item.food_name.trim());
     }
   }

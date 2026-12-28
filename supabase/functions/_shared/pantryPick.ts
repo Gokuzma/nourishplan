@@ -23,7 +23,8 @@ const STALE_AFTER_DAYS = 4
 const PACKING = /\b(in (light |heavy )?syrup|in (its own )?juice|in water|in oil|no (salt|sugar) added|reduced sodium|less salt|sugar[- ]free|unsalted|unsweetened)\b/gi
 // A flavour word on one of these is the flavour of a food ("apple cinnamon rice cakes")
 const FLAVOURED_FOOD = /\b(bars?|cakes?|cookies?|cereal|crackers?|chips|granola|yogh?o?urt|bread|cheese|ice cream|milk|tomatoes|peaches|cherries|fruit)\b/i
-const ALSO_FLAVOURING = /\b(dip|dill weed|sauerkraut)\b/i
+// Chicken base is a jar of paste for broth, not chicken
+const ALSO_FLAVOURING = /\b(dip|dill weed|sauerkraut|(?:chicken|beef|vegetable) base)\b/i
 
 export function isFlavouring(name: string): boolean {
   const plain = name.replace(PACKING, ' ')

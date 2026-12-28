@@ -173,7 +173,7 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[],
       }
 
       // A gram of bouillon makes many of broth
-      const makes = fromBouillon ? brothPerBouillonGram(gramsOfOne(item, gramsEach)) : 1
+      const makes = fromBouillon ? brothPerBouillonGram(gramsOfOne(item, gramsEach), item.food_name) : 1
       const deductGrams = Math.min(availableGrams, remaining / makes)
       if (deductGrams > 0) {
         deductions.push({ item, deductAmount: deductGrams })

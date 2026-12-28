@@ -449,6 +449,22 @@ describe('subtractInventory', () => {
       expect(needToBuy).toEqual([expect.objectContaining({ quantity_grams: 500 })])
     })
 
+    // As the house keeps it: half of a 597 g jar of paste, 6 g a cup
+    const base = (quantity = 0.5) => makeInventoryItem({ food_id: null, food_name: 'Organic Roasted Chicken Base, Reduced Sodium', quantity_remaining: quantity, unit: 'units', unit_size: 597 })
+
+    it('makes chicken broth from a jar of chicken base, a cup from 6 g', () => {
+      expect(subtractInventory([{ food_id: null, food_name: 'low sodium chicken broth', total_grams: 2000 }], [base()]).needToBuy).toHaveLength(0)
+      // A twentieth of the jar is 29.85 g, about five cups
+      const { needToBuy } = subtractInventory([{ food_id: null, food_name: 'chicken stock', total_grams: 2000 }], [base(0.05)])
+      expect(needToBuy[0].quantity_grams).toBeCloseTo(2000 - 29.85 * 250 / 6, 0)
+      expect(subtractInventory([need('beef broth'), need('chicken breast')], [base()]).needToBuy).toHaveLength(2)
+    })
+
+    it('counts a jar of bouillon powder by its weight, not as one cube', () => {
+      const jar = makeInventoryItem({ food_id: null, food_name: 'Chicken Bouillon Powder', quantity_remaining: 1, unit: 'units', unit_size: 200 })
+      expect(subtractInventory([{ food_id: null, food_name: 'chicken broth', total_grams: 3000 }], [jar]).needToBuy).toHaveLength(0)
+    })
+
     it('does not make chicken broth from beef bouillon, or bouillon from bouillon', () => {
       const { needToBuy } = subtractInventory([need('chicken broth'), need('beef stock cubes')], [sachets()])
       expect(needToBuy).toHaveLength(2)

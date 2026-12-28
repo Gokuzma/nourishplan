@@ -122,6 +122,14 @@ describe('computeFifoDeductions', () => {
     expect(deductions).toEqual([{ item: cubes, deductAmount: 22 }])
   })
 
+  it('takes the spoonfuls a broth is made from out of a jar of soup base', () => {
+    const jar = makeItem({ id: 'jar', food_id: null, food_name: 'Organic Roasted Chicken Base, Reduced Sodium', quantity_remaining: 0.5, unit: 'units', unit_size: 597 })
+    const { deductions } = computeFifoDeductions([jar], [{ food_id: null, food_name: 'chicken broth', quantity_grams: 1000 }])
+    // Four cups at 6 g each
+    expect(deductions[0].item.id).toBe('jar')
+    expect(deductions[0].deductAmount).toBeCloseTo(24, 5)
+  })
+
   it('takes broth from the carton when there is one, and leaves the bouillon', () => {
     const carton = makeItem({ id: 'carton', food_id: null, food_name: 'Vegetable Broth', quantity_remaining: 900, unit: 'ml' })
     const cubes = makeItem({ id: 'cubes', food_id: null, food_name: 'Vegetable Bouillon (cubes)', quantity_remaining: 4, unit: 'units', unit_size: 11 })

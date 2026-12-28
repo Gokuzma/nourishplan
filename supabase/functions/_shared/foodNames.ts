@@ -30,24 +30,29 @@ const lessHeading = (name: string) => {
 /** The broths a household makes from bouillon, and keeps as bouillon. */
 export type BrothKind = 'vegetable' | 'beef' | 'chicken'
 
+// A jar of soup base ("Organic Roasted Chicken Base"), a paste stirred into water
+const isSoupBase = (foodName: string) => /\b(?:chicken|beef|vegetable) base\s*$/i.test(foodName.split(/[,(]/)[0])
+
 /**
  * Grams of broth a gram of bouillon makes with water. A pack kept by count
  * makes what its box says: a sachet or small cube (under 7 g) makes a cup
  * (250 ml), a large cube two. Loose powder makes 50 times its weight (a
- * teaspoon a cup).
+ * teaspoon a cup), and so does a jar of it (over 30 g: no cube is that big).
+ * Soup base is heavier: 6 g a cup.
  */
-export function brothPerBouillonGram(gramsEach?: number | null): number {
-  if (gramsEach != null && gramsEach > 0) return (gramsEach < 7 ? 250 : 500) / gramsEach
+export function brothPerBouillonGram(gramsEach?: number | null, foodName = ''): number {
+  if (isSoupBase(foodName)) return 250 / 6
+  if (gramsEach != null && gramsEach > 0 && gramsEach <= 30) return (gramsEach < 7 ? 250 : 500) / gramsEach
   return 50
 }
 
 const brothKindIn = (name: string): BrothKind | null =>
   /vegetable|veggie/.test(name) ? 'vegetable' : /beef/.test(name) ? 'beef' : /chicken/.test(name) ? 'chicken' : null
 
-/** The broth a bouillon makes ("Vegetable Bouillon (cubes)" makes vegetable broth); null for any other food. */
+/** The broth a bouillon or soup base makes ("Vegetable Bouillon (cubes)" makes vegetable broth); null for any other food. */
 export function bouillonKind(foodName: string): BrothKind | null {
   const name = foodName.toLowerCase()
-  return /\bbouillon\b|\boxo\b/.test(name) ? brothKindIn(name) : null
+  return /\bbouillon\b|\boxo\b/.test(name) || isSoupBase(foodName) ? brothKindIn(name) : null
 }
 
 /** The broth an ingredient asks for ("beef broth", "chicken stock"); null for bouillon itself and for any other food. */
@@ -299,12 +304,6 @@ const SAME_FOOD: [product: RegExp, ingredient: RegExp][] = [
   ],
 ]
 
-/** The broth a jar of soup base makes ("Organic Roasted Chicken Base"); null for any other food. */
-function soupBaseKind(productName: string): BrothKind | null {
-  const name = productName.split(',')[0].toLowerCase()
-  return /\b(?:chicken|beef|vegetable) base\s*$/.test(name) ? brothKindIn(name) : null
-}
-
 /**
  * Whether a recipe's ingredient can be made with a product in the house, for
  * matching stock to recipes on the Recipes page and the planner's "use this
@@ -327,7 +326,7 @@ function soupBaseKind(productName: string): BrothKind | null {
 export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
   if (!ingredientName) return false
   if (SAME_FOOD.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
-  const makes = bouillonKind(productName) ?? soupBaseKind(productName)
+  const makes = bouillonKind(productName)
   if (makes && (brothKind(ingredientName) === makes || bouillonKind(ingredientName) === makes)) return true
   const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false

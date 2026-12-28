@@ -508,7 +508,7 @@ export function subtractInventory(
       for (const item of inventoryItems) {
         if (item.removed_at !== null || bouillonKind(item.food_name) !== broth) continue
         const left = remaining.get(item) ?? 0
-        const makes = brothPerBouillonGram(gramsOfOne(item, gramsEach))
+        const makes = brothPerBouillonGram(gramsOfOne(item, gramsEach), item.food_name)
         const made = Math.min(left * makes, ingredient.total_grams - available)
         remaining.set(item, left - made / makes)
         available += made
