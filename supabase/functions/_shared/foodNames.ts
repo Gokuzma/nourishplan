@@ -280,6 +280,31 @@ function packPlainOf(name: string): string {
   return stockName(plain) ? plain : name.replace(/\(.*?\)/g, ' ')
 }
 
+// One food under two names, which no shared last word gives away: the product
+// in the house, then the ingredient. Only the same food, never a stand-in.
+const SAME_FOOD: [product: RegExp, ingredient: RegExp][] = [
+  [/\bchipotle\b.*\bpowder\b/i, /\bground chipotle\b|\bchipotle\b.*\bpowder\b/i],
+  // The seeds are what is inside the pods
+  [/\bgreen cardamom\b/i, /\bcardamom (?:seeds?|pods?)\b/i],
+  // White corn syrup is the light kind
+  [/^(?!.*\bdark\b).*\bcorn syrup\b/i, /^\s*(?:light |white )?corn syrup\b(?!.*\bdark\b)/i],
+  [/\bpancake mix\b/i, /\bpancake(?: (?:and|&) waffle)? mix\b/i],
+  [/\bcooking spray\b/i, /\b(?:spray oil|oil spray|cooking spray)\b/i],
+  [/\bgraham (?:crackers?|wafers?)\b/i, /\bgraham (?:crackers?|wafers?)\b/i],
+  [/\bsuper hero\b.*\bmix\b|\bmix\b.*\bsuper hero\b/i, /\bsuper hero\b.*\bmix\b/i],
+  // A recipe that names no shape takes any
+  [
+    /^(?!.*\b(?:sauce|salad|soup|squash)\b).*\b(?:elicoidali|penne|fusilli|rotini|rigatoni|cavatappi|farfalle|macaroni|spaghetti|spaghettini|linguine|fettuccine|tagliatelle)\b/i,
+    /^\s*(?:(?:dry|dried|uncooked) )?pasta\s*(?:, (?:dry|dried|uncooked))?\s*$/i,
+  ],
+]
+
+/** The broth a jar of soup base makes ("Organic Roasted Chicken Base"); null for any other food. */
+function soupBaseKind(productName: string): BrothKind | null {
+  const name = productName.split(',')[0].toLowerCase()
+  return /\b(?:chicken|beef|vegetable) base\s*$/.test(name) ? brothKindIn(name) : null
+}
+
 /**
  * Whether a recipe's ingredient can be made with a product in the house, for
  * matching stock to recipes on the Recipes page and the planner's "use this
@@ -296,11 +321,13 @@ function packPlainOf(name: string): string {
  * - the product's words are all in the ingredient, which adds only words for
  *   how it is cut ("sliced deli ham" is Sliced Ham; "peanut butter" is not
  *   Butter);
- * - the product is the bouillon that makes the broth the ingredient names.
+ * - the product is the bouillon or soup base that makes the broth the ingredient names;
+ * - they are one food under two names (SAME_FOOD).
  */
 export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
   if (!ingredientName) return false
-  const makes = bouillonKind(productName)
+  if (SAME_FOOD.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
+  const makes = bouillonKind(productName) ?? soupBaseKind(productName)
   if (makes && (brothKind(ingredientName) === makes || bouillonKind(ingredientName) === makes)) return true
   const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false

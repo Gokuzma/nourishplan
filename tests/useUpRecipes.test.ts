@@ -138,3 +138,39 @@ describe('usesStockItem, what the pack leaves out or adds', () => {
     expect(usesStockItem('pepper', 'Naturally Imperfect Mixed Sweet Peppers 2.5lb Bag')).toBe(false)
   })
 })
+
+describe('usesStockItem, one food under two names', () => {
+  it.each([
+    ['ground chipotle chile', 'Chipotle Powder'],
+    ['cardamom seeds, green', 'Green Cardamom'],
+    ['light corn syrup', 'Corn Syrup, Lily White'],
+    ['pancake mix', 'Buttermilk Protein Pancake Mix'],
+    ['Spray Oil', 'Canola Oil Cooking Spray'],
+    ['Graham Wafer Crumbs', 'Graham Crackers'],
+    ['Healthy Crunch Super Hero Trail Mix', 'Fruit & Seed Mix, Super Hero'],
+    ['dry pasta', 'Elicoidali'],
+    ['low sodium chicken broth', 'Organic Roasted Chicken Base, Reduced Sodium'],
+  ])('%s is %s', (ingredient, product) => {
+    expect(usesStockItem(ingredient, product)).toBe(true)
+  })
+
+  it.each([
+    ['chipotle chiles in adobo', 'Chipotle Powder'],
+    ['Ground Cardamom', 'Green Cardamom'],
+    ['maple syrup', 'Corn Syrup, Lily White'],
+    ['dark corn syrup', 'Corn Syrup, Lily White'],
+    ['pancake mix', 'Hunter Gravy Mix'],
+    ['Canola Oil', 'Canola Oil Cooking Spray'],
+    ['Rice crackers', 'Graham Crackers'],
+    ['Trail Mix, Dark Chocolatey Cranberry', 'Fruit & Seed Mix, Super Hero'],
+    ['Lasagna pasta', 'Elicoidali'],
+    ['roasted garlic pasta sauce', 'Elicoidali'],
+    ['dry pasta', 'Spaghetti Squash'],
+    ['beef broth', 'Organic Roasted Chicken Base, Reduced Sodium'],
+    ['chicken', 'Organic Roasted Chicken Base, Reduced Sodium'],
+    ['Dried Cranberries', 'Cranberries, frozen'],
+    ['Mustard', 'Ground Mustard'],
+  ])('%s is not %s', (ingredient, product) => {
+    expect(usesStockItem(ingredient, product)).toBe(false)
+  })
+})
