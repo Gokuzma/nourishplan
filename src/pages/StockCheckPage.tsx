@@ -101,6 +101,7 @@ export function StockCheckPage() {
   const stateOf = (item: InventoryItem): Checked | undefined => checked[item.id]
     ?? (goneHere.includes(item) ? 'gone' : item.checked_at && Date.parse(item.checked_at) >= Date.parse(since) ? 'before' : undefined)
   const left = shown.filter(item => !stateOf(item)).length
+  const nextUp = shown.find(item => !stateOf(item))
 
   function keep(item: InventoryItem) {
     setChecked(current => ({ ...current, [item.id]: 'kept' }))
@@ -262,10 +263,16 @@ export function StockCheckPage() {
       </div>
 
       {onRack ? <SpiceRack stock={items} /> : (<>
-      <div className="flex items-center justify-between gap-2 mt-4" data-testid="stock-check-progress">
+      <div className="flex items-center justify-between flex-wrap gap-2 mt-4" data-testid="stock-check-progress">
         <span className="mono" style={{ fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }}>
           {isLoading ? 'Loading…' : left === 0 ? `All ${shown.length} looked at` : `${left} of ${shown.length} still to look at`}
         </span>
+        {/* Carrying on part way through: past everything already looked at */}
+        {nextUp && left < shown.length && (
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => document.getElementById(`check-${nextUp.id}`)?.scrollIntoView({ block: 'center' })}>
+            Go to the next one
+          </button>
+        )}
         <button type="button" className="btn btn-sm" onClick={() => setAdding(true)} data-testid="stock-check-add">
           + Something not listed
         </button>
@@ -407,7 +414,7 @@ function CheckRow({ item, place, state, busy, onKept, onUseUp, useUpBusy, onSave
   const settled = state != null && !changed
 
   return (
-    <li style={{ padding: '10px 0', borderBottom: '1px solid var(--rule-soft)', opacity: settled ? 0.55 : 1 }} data-testid="stock-check-row">
+    <li id={`check-${item.id}`} style={{ padding: '10px 0', borderBottom: '1px solid var(--rule-soft)', opacity: settled ? 0.55 : 1 }} data-testid="stock-check-row">
       <div className="flex items-baseline gap-2">
         <span className="flex-1 min-w-0" style={{ fontSize: 15, fontWeight: 500 }}>
           {item.food_name}

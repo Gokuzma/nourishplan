@@ -209,6 +209,10 @@ describe('StockCheckPage: carrying on after the app reloaded', () => {
     renderIt()
     expect(screen.getByTestId('stock-check-progress').textContent).toContain('1 of 3 still to look at')
     expect(screen.getByText('LOOKED AT ✓')).toBeTruthy()
+    const scrolledTo: string[] = []
+    Element.prototype.scrollIntoView = function () { scrolledTo.push(this.id) }
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the next one' }))
+    expect(scrolledTo).toEqual(['check-b'])
     expect(screen.getByRole('button', { name: 'Add Bacon to the grocery list' })).toBeTruthy()
     goneBefore.items = []
   })
