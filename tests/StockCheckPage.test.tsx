@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
-const { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock } = vi.hoisted(() => {
+const { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock, takeOff, groceries } = vi.hoisted(() => {
   const store = { items: [] as Record<string, unknown>[] }
   const mutate = vi.fn((...call: unknown[]) => {
     const [args, options] = call as [{ id: string; updates: Record<string, unknown> }, { onSuccess?: () => void } | undefined]
@@ -16,7 +16,9 @@ const { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeS
   const addJars = vi.fn()
   const addToList = vi.fn()
   const removeStock = vi.fn()
-  return { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock }
+  const takeOff = vi.fn()
+  const groceries = { items: [] as { id: string; food_name: string; is_checked: boolean }[] }
+  return { store, mutate, splitMutate, rack, setOnHand, addJars, addToList, removeStock, takeOff, groceries }
 })
 vi.mock('../src/hooks/useInventory', () => ({
   useInventoryItems: () => ({ data: store.items, isLoading: false }),
@@ -31,6 +33,9 @@ vi.mock('../src/hooks/useAlwaysOnHand', () => ({
   useSetOnHand: () => ({ mutate: setOnHand, isPending: false }),
 }))
 vi.mock('../src/hooks/useAddManualGroceryItem', () => ({ useAddManualGroceryItem: () => ({ mutate: addToList, isPending: false }) }))
+vi.mock('../src/hooks/useGroceryList', () => ({ useGroceryList: () => ({ data: { id: 'list-1' } }) }))
+vi.mock('../src/hooks/useGroceryItems', () => ({ useGroceryItems: () => ({ data: groceries.items }) }))
+vi.mock('../src/hooks/useUpdateGroceryItem', () => ({ useDeleteGroceryItem: () => ({ mutate: takeOff, isPending: false }) }))
 vi.mock('../src/hooks/useMealPlan', () => ({ usePlanWeekStart: () => '2026-12-14' }))
 vi.mock('../src/components/inventory/AddInventoryItemModal', () => ({ AddInventoryItemModal: () => null }))
 
@@ -138,3 +143,54 @@ describe('StockCheckPage: the spice rack', () => {
   })
 })
 
+
+describe('StockCheckPage: something that is gone', () => {
+  beforeEach(() => {
+    [mutate, addToList, takeOff, removeStock].forEach(fn => fn.mockReset())
+    rack.jars = []
+    groceries.items = []
+    removeStock.mockImplementation(({ id }: { id: string }, options?: { onSuccess?: () => void }) => {
+      store.items = store.items.filter(each => each.id !== id)
+      options?.onSuccess?.()
+    })
+    mutate.mockImplementation((_: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.())
+    addToList.mockImplementation((_: unknown, options?: { onSuccess?: (row: unknown) => void; onSettled?: () => void }) => {
+      options?.onSuccess?.({ id: 'row-1', list_id: 'list-1' })
+      options?.onSettled?.()
+    })
+  })
+
+  it('stays in its place with the choice to put it on the list, and comes off again when put back', () => {
+    store.items = [item({}), item({ id: 'b', food_name: 'Milk' })]
+    renderIt()
+    fireEvent.click(screen.getAllByTestId('stock-check-gone-button')[0])
+    expect(screen.getByTestId('stock-check-gone-row').textContent).toContain('Jam')
+    expect(addToList).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Jam to the grocery list' }))
+    expect(addToList.mock.calls[0][0]).toEqual({ listId: 'list-1', weekStart: '2026-12-14', name: 'Jam' })
+    expect(screen.getByText('ON THE LIST ✓')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Put Jam back in the stock' }))
+    expect(takeOff).toHaveBeenCalledWith({ id: 'row-1', list_id: 'list-1' })
+    expect(screen.queryByTestId('stock-check-gone-row')).toBeNull()
+  })
+
+  it('goes on the list of the week being planned', () => {
+    store.items = [item({})]
+    render(<MemoryRouter initialEntries={['/inventory/check?where=fridge&for=2026-12-21']}><StockCheckPage /></MemoryRouter>)
+    fireEvent.click(screen.getByTestId('stock-check-gone-button'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add Jam to the grocery list' }))
+    expect(addToList.mock.calls[0][0].weekStart).toBe('2026-12-21')
+  })
+
+  it('says so when it is on the list already, and does not offer it for leftovers', () => {
+    groceries.items = [{ id: 'g', food_name: 'jam', is_checked: false }]
+    store.items = [item({}), item({ id: 'b', food_name: 'Soup', is_leftover: true })]
+    renderIt()
+    fireEvent.click(screen.getAllByTestId('stock-check-gone-button')[0])
+    fireEvent.click(screen.getByTestId('stock-check-gone-button'))
+    expect(screen.getByText('ON THE LIST ✓')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /to the grocery list/ })).toBeNull()
+  })
+})

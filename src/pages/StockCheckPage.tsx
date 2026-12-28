@@ -7,6 +7,11 @@ import { AddInventoryItemModal } from '../components/inventory/AddInventoryItemM
 import { StoryHead } from '../components/editorial'
 import { SpiceRack } from '../components/inventory/SpiceRack'
 import { useAlwaysOnHand, useAddAlwaysOnHand } from '../hooks/useAlwaysOnHand'
+import { useAddManualGroceryItem } from '../hooks/useAddManualGroceryItem'
+import { useGroceryList } from '../hooks/useGroceryList'
+import { useGroceryItems } from '../hooks/useGroceryItems'
+import { useDeleteGroceryItem } from '../hooks/useUpdateGroceryItem'
+import { usePlanWeekStart } from '../hooks/useMealPlan'
 import { isBasicFor } from '../../supabase/functions/_shared/foodNames'
 import { PARTS, startingCount, countedAmount, shareOf, partFromWeight, parseFraction, stockCheckKey } from '../utils/stockCheck'
 
@@ -63,12 +68,26 @@ export function StockCheckPage() {
   const [moved, setMoved] = useState<Moved[]>([])
   const [redrawn, setRedrawn] = useState<Record<string, number>>({})
   const split = useSplitInventoryItem()
+  // Something gone can go on the grocery list: of the week being planned, else of this week
+  const thisWeek = usePlanWeekStart()
+  const listWeek = forWeek ?? thisWeek
+  const { data: list } = useGroceryList(listWeek)
+  const { data: listItems = [] } = useGroceryItems(list?.id, { live: false })
+  const addToList = useAddManualGroceryItem()
+  const takeOffList = useDeleteGroceryItem()
+  // The list's rows added during this check, by the item they are for: put back in the stock, it comes off again
+  const [listed, setListed] = useState<Record<string, { id: string; list_id: string }>>({})
+  const [listFailed, setListFailed] = useState<string | null>(null)
+  const [listing, setListing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
 
   // A jar on the spice rack is always there: not counted here
   const isOnRack = (item: InventoryItem) => jars.some(jar => jar.on_hand && isBasicFor(jar.name, item.food_name))
   const rackHere = items.filter(isOnRack).length
-  const shown = items.filter(item => !isOnRack(item)).sort((a, b) => a.food_name.localeCompare(b.food_name))
+  // What is gone keeps its row, where it was tapped, to be put on the list or put back
+  const goneHere = gone.filter(g => !onRack && g.storage_location === place && !items.some(item => item.id === g.id))
+  const goneElsewhere = gone.filter(g => !goneHere.includes(g))
+  const shown = [...items.filter(item => !isOnRack(item)), ...goneHere].sort((a, b) => a.food_name.localeCompare(b.food_name))
   const left = shown.filter(item => !checked[item.id]).length
 
   function save(item: InventoryItem, quantity: number, opened: boolean, packageSize?: number) {
@@ -145,12 +164,50 @@ export function StockCheckPage() {
     )
   }
 
+  const onList = (item: InventoryItem) => listed[item.id] != null
+    || listItems.some(row => !row.is_checked && row.food_name.trim().toLowerCase() === item.food_name.trim().toLowerCase())
+
+  function putOnList(item: InventoryItem) {
+    setListFailed(null)
+    setListing(item.id)
+    addToList.mutate(
+      { listId: list?.id, weekStart: listWeek, name: item.food_name },
+      {
+        onSuccess: row => setListed(current => ({ ...current, [item.id]: { id: row.id, list_id: row.list_id } })),
+        onError: () => setListFailed(item.id),
+        onSettled: () => setListing(null),
+      },
+    )
+  }
+
+  function goneActions(item: InventoryItem) {
+    return (
+      <span className="flex items-center gap-2 flex-wrap">
+        {/* A home-cooked leftover is not something to buy */}
+        {!item.is_leftover && (onList(item) ? (
+          <span className="mono" style={{ fontSize: 11, color: 'var(--ink-dim)' }} role="status">ON THE LIST ✓</span>
+        ) : (
+          <button type="button" className="btn btn-sm btn-primary" disabled={addToList.isPending} onClick={() => putOnList(item)} aria-label={`Add ${item.food_name} to the grocery list`}>
+            {listing === item.id ? 'Adding…' : 'Add to list'}
+          </button>
+        ))}
+        <button type="button" className="btn btn-sm" disabled={update.isPending || listing === item.id} onClick={() => putBack(item)} aria-label={`Put ${item.food_name} back in the stock`}>Put back</button>
+        {listFailed === item.id && <span role="alert" style={{ fontSize: 12, color: 'var(--tomato)' }}>Could not be added. Try again.</span>}
+      </span>
+    )
+  }
+
   function putBack(item: InventoryItem) {
     update.mutate(
       { id: item.id, updates: { removed_at: null, removed_reason: null } },
       {
         onSuccess: () => {
           setGone(current => current.filter(g => g.id !== item.id))
+          const row = listed[item.id]
+          if (row) {
+            takeOffList.mutate(row)
+            setListed(({ [item.id]: _, ...rest }) => rest)
+          }
           setChecked(current => {
             const next = { ...current }
             delete next[item.id]
@@ -199,7 +256,15 @@ export function StockCheckPage() {
       )}
 
       <ul className="mt-2">
-        {shown.map(item => (
+        {shown.map(item => goneHere.includes(item) ? (
+          <li key={`${item.id}:gone`} className="flex items-center gap-2 flex-wrap" style={{ padding: '10px 0', borderBottom: '1px solid var(--rule-soft)' }} data-testid="stock-check-gone-row">
+            <span className="flex-1" style={{ minWidth: 140, fontSize: 15 }}>
+              <span style={{ textDecoration: 'line-through', color: 'var(--ink-soft)' }}>{item.food_name}</span>
+              <span style={{ fontSize: 12, color: 'var(--ink-dim)' }}> · gone</span>
+            </span>
+            {goneActions(item)}
+          </li>
+        ) : (
           <CheckRow
             key={`${item.id}:${redrawn[item.id] ?? 0}`}
             item={item}
@@ -235,14 +300,14 @@ export function StockCheckPage() {
         </div>
       )}
 
-      {gone.length > 0 && (
+      {goneElsewhere.length > 0 && (
         <div className="mt-6" data-testid="stock-check-gone">
           <div className="eyebrow">Gone, taken out of the stock</div>
           <ul>
-            {gone.map(item => (
-              <li key={item.id} className="flex items-center gap-2" style={{ padding: '6px 0', borderBottom: '1px solid var(--rule-soft)', fontSize: 14 }}>
-                <span className="flex-1 min-w-0" style={{ textDecoration: 'line-through', color: 'var(--ink-soft)' }}>{item.food_name}</span>
-                <button type="button" className="btn btn-sm" onClick={() => putBack(item)}>Put back</button>
+            {goneElsewhere.map(item => (
+              <li key={item.id} className="flex items-center gap-2 flex-wrap" style={{ padding: '6px 0', borderBottom: '1px solid var(--rule-soft)', fontSize: 14 }}>
+                <span className="flex-1" style={{ minWidth: 140, textDecoration: 'line-through', color: 'var(--ink-soft)' }}>{item.food_name}</span>
+                {goneActions(item)}
               </li>
             ))}
           </ul>
