@@ -1,5 +1,5 @@
 import type { InventoryItem, InventoryUnit, StorageLocation } from '../types/database'
-import { bouillonKind, brothKind, brothPerBouillonGram } from '../../supabase/functions/_shared/foodNames'
+import { bouillonKind, brothKind, brothPerBouillonGram, takesBroth } from '../../supabase/functions/_shared/foodNames'
 
 export type ExpiryUrgency = 'expired' | 'urgent' | 'warning' | 'ok' | 'none'
 
@@ -143,8 +143,12 @@ export function computeFifoDeductions(items: InventoryItem[], needs: FifoNeed[],
     // Broth with none in the house is made from bouillon: the cubes or sachets it takes go out of stock
     let fromBouillon = false
     if (matches.length === 0) {
-      const broth = brothKind(need.food_name)
-      if (broth) matches = activeItems.filter(item => bouillonKind(item.food_name) === broth)
+      if (brothKind(need.food_name)) {
+        matches = activeItems.filter(item => {
+          const makes = bouillonKind(item.food_name)
+          return makes !== null && takesBroth(need.food_name, makes)
+        })
+      }
       fromBouillon = matches.length > 0
     }
 

@@ -2,7 +2,7 @@ import { getLowStockStaples, convertToGrams, gramsOfOne, itemGrams, type GramsEa
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
-import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, stockName } from '../../supabase/functions/_shared/foodNames'
+import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, stockName, takesBroth } from '../../supabase/functions/_shared/foodNames'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -506,7 +506,8 @@ export function subtractInventory(
     const broth = brothKind(ingredient.food_name)
     if (broth && available < ingredient.total_grams) {
       for (const item of inventoryItems) {
-        if (item.removed_at !== null || bouillonKind(item.food_name) !== broth) continue
+        const kind = bouillonKind(item.food_name)
+        if (item.removed_at !== null || kind === null || !takesBroth(ingredient.food_name, kind)) continue
         const left = remaining.get(item) ?? 0
         const makes = brothPerBouillonGram(gramsOfOne(item, gramsEach), item.food_name)
         const made = Math.min(left * makes, ingredient.total_grams - available)

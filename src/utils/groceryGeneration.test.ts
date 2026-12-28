@@ -460,6 +460,13 @@ describe('subtractInventory', () => {
       expect(subtractInventory([need('beef broth'), need('chicken breast')], [base()]).needToBuy).toHaveLength(2)
     })
 
+    it('makes "chicken or vegetable broth" from either', () => {
+      for (const food_name of ['vegetable or chicken stock', 'low-sodium broth (chicken or vegetable)', 'vegetable broth or water']) {
+        const { needToBuy } = subtractInventory([{ food_id: null, food_name, total_grams: 900 }], [base()])
+        expect(needToBuy).toHaveLength(food_name.includes('chicken') ? 0 : 1)
+      }
+    })
+
     it('counts a jar of bouillon powder by its weight, not as one cube', () => {
       const jar = makeInventoryItem({ food_id: null, food_name: 'Chicken Bouillon Powder', quantity_remaining: 1, unit: 'units', unit_size: 200 })
       expect(subtractInventory([{ food_id: null, food_name: 'chicken broth', total_grams: 3000 }], [jar]).needToBuy).toHaveLength(0)

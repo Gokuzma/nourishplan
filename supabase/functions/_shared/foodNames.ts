@@ -62,6 +62,13 @@ export function brothKind(ingredientName: string): BrothKind | null {
   return brothKindIn(name)
 }
 
+/** Whether broth of this kind does for an ingredient: "chicken or vegetable broth" takes either. */
+export function takesBroth(ingredientName: string, kind: BrothKind): boolean {
+  const asked = brothKind(ingredientName)
+  if (asked === null || asked === kind) return asked === kind
+  return /\bor\b/i.test(ingredientName) && new RegExp(`\\b${kind}\\b`, 'i').test(ingredientName)
+}
+
 // One of a food: "bay leaves" is a bay leaf, "berries" a berry, "tomatoes" a
 // tomato, "carrots" a carrot ("ss" stays: "swiss" is not plural)
 function singular(word: string): string {
@@ -327,7 +334,7 @@ export function usesStockItem(ingredientName: string | null | undefined, product
   if (!ingredientName) return false
   if (SAME_FOOD.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
   const makes = bouillonKind(productName)
-  if (makes && (brothKind(ingredientName) === makes || bouillonKind(ingredientName) === makes)) return true
+  if (makes && (takesBroth(ingredientName, makes) || bouillonKind(ingredientName) === makes)) return true
   const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false
   // A recipe's plain "pepper" is the spice, not sweet peppers; its plain "vinegar" is not balsamic
