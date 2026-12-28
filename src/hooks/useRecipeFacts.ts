@@ -23,7 +23,9 @@ export function useRecipeFacts(recipeIds: string[]): RecipeFacts {
       const { data, error } = await supabase
         .from('recipes')
         .select('id, recipe_ingredients(ingredient_name)')
-        .in('id', recipeIds)
+        // Not .in('id', …): hundreds of ids make an address too long to be sure of
+        .eq('household_id', householdId!)
+        .is('deleted_at', null)
       if (error) throw error
       const rows = (data ?? []) as { id: string; recipe_ingredients: { ingredient_name: string | null }[] | null }[]
       return new Map(rows.map(row => [row.id, (row.recipe_ingredients ?? []).map(ing => ing.ingredient_name ?? '')]))

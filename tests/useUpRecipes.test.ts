@@ -104,3 +104,37 @@ describe('usesStockItem, pack wording', () => {
     expect(usesStockItem('tahini', 'Tahini Sauce with Herbs')).toBe(false)
   })
 })
+
+describe('usesStockItem, what the pack leaves out or adds', () => {
+  it('knows a barista carton is that milk', () => {
+    expect(usesStockItem('Barista Soy Milk', 'Barista Soy')).toBe(true)
+    expect(usesStockItem('Barista Soy Milk, cold', 'Barista Soy')).toBe(true)
+    expect(usesStockItem('soy milk', 'Barista Soy')).toBe(true)
+    expect(usesStockItem('soy sauce', 'Barista Soy')).toBe(false)
+    expect(usesStockItem('milk', 'Barista Soy')).toBe(false)
+    expect(usesStockItem('oat milk', 'Barista Soy')).toBe(false)
+  })
+
+  it('knows a pasta by its shape', () => {
+    expect(usesStockItem('fusilli pasta, dry', 'Fusilli')).toBe(true)
+    expect(usesStockItem('penne pasta', 'Fusilli')).toBe(false)
+    expect(usesStockItem('spaghetti pasta sauce', 'Spaghetti')).toBe(false)
+  })
+
+  it('knows bouillon makes the broth', () => {
+    expect(usesStockItem('vegetable broth', 'Vegetable Bouillon (cubes)')).toBe(true)
+    expect(usesStockItem('Vegetable Bouillon Cubes', 'Vegetable Bouillon (cubes)')).toBe(true)
+    expect(usesStockItem('beef broth', 'Vegetable Bouillon (cubes)')).toBe(false)
+    expect(usesStockItem('vegetable oil', 'Vegetable Bouillon (cubes)')).toBe(false)
+  })
+
+  it('leaves out pack sizes, chunks and where vinegar is from', () => {
+    expect(usesStockItem('Mixed Sweet Peppers', 'Naturally Imperfect Mixed Sweet Peppers 2.5lb Bag')).toBe(true)
+    expect(usesStockItem('butternut squash', 'Butternut Squash Chunks, frozen')).toBe(true)
+    expect(usesStockItem('spaghetti squash', 'Butternut Squash Chunks, frozen')).toBe(false)
+    expect(usesStockItem('balsamic vinegar', 'Balsamic Vinegar of Modena')).toBe(true)
+    expect(usesStockItem('rice vinegar', 'Balsamic Vinegar of Modena')).toBe(false)
+    expect(usesStockItem('vinegar', 'Balsamic Vinegar of Modena')).toBe(false)
+    expect(usesStockItem('pepper', 'Naturally Imperfect Mixed Sweet Peppers 2.5lb Bag')).toBe(false)
+  })
+})

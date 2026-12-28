@@ -174,6 +174,8 @@ serve(async (req) => {
       const targetSlot: MealSlot | null = VALID_MEAL_TYPES.includes(slotParam) ? slotParam : null;
       const count = Math.max(1, Math.min(8, Number(payload.count) || 6));
       const craving = typeof payload.craving === "string" ? payload.craving.trim().slice(0, 200) : "";
+      // Opened from a food in the house that no recipe uses ("Uses up Barista Soy")
+      const usesUp = craving.match(/^uses up (.+)$/i)?.[1] ?? "";
       // 0 = fun new recipes, 1 = the family's usual taste (default), 2 = use what is in the house
       const inventoryFocus = parseInventoryFocus(payload.inventoryFocus);
 
@@ -290,6 +292,8 @@ serve(async (req) => {
 
       const contextLines = [
         craving ? `The family asked for: ${craving}. Every suggestion must plainly be that dish.` : "",
+        // The Recipes page matches foods to recipes by name, so the name is kept as it is
+        usesUp ? `Each recipe must have ${usesUp.includes(",") ? "at least one of these foods" : "this food"} as an ingredient, in a real amount. In the ingredients list write its name exactly as here: ${usesUp}.` : "",
         restrictions.length ? `Dietary restrictions (MUST respect): ${restrictions.join(", ")}.` : "",
         allergies.length ? `Allergies (NEVER include these): ${allergies.join(", ")}.` : "",
         avoids.length ? `Foods the family avoids: ${avoids.join(", ")}.` : "",

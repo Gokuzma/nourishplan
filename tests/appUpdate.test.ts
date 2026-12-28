@@ -12,5 +12,15 @@ describe('checkForUpdateOnReturn', () => {
     window.history.pushState({}, '', '/plan')
     document.dispatchEvent(new Event('visibilitychange'))
     expect(getRegistration).toHaveBeenCalledTimes(1)
+
+    // Discover open over the page: its suggestions would be lost
+    const dialog = document.createElement('div')
+    dialog.setAttribute('aria-modal', 'true')
+    document.body.append(dialog)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(getRegistration).toHaveBeenCalledTimes(1)
+    dialog.remove()
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(getRegistration).toHaveBeenCalledTimes(2)
   })
 })

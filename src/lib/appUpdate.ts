@@ -22,9 +22,13 @@ export async function checkForUpdate(): Promise<UpdateCheck> {
 // in the stock check: there it waits until the app is next opened elsewhere
 const BUSY_PAGES = ['/inventory/check']
 
+// Nor while a window is open over the page: Discover's suggestions, a recipe
+// being imported or an edit half typed would be lost
+const windowOpen = () => document.querySelector('[aria-modal="true"]') !== null
+
 export function checkForUpdateOnReturn(): void {
   document.addEventListener('visibilitychange', () => {
-    if (BUSY_PAGES.includes(window.location.pathname)) return
+    if (BUSY_PAGES.includes(window.location.pathname) || windowOpen()) return
     if (document.visibilityState === 'visible') void checkForUpdate()
   })
 }

@@ -242,13 +242,20 @@ const CUT_WORDS = new Set(['deli', 'sliced', 'chopped', 'diced'])
 
 // Words on a pack or in a recipe that say how the food is sold or cut, not
 // which food it is: Penne Rigate is penne, Oregano Rubbed and Dill Weed are
-// oregano and dill, Sliced Ripe Olives are olives
-const PACK_WORDS = new Set(['sliced', 'diced', 'pitted', 'ripe', 'rubbed', 'weed', 'rigate', 'squeezed', 'freshly', 'solid', 'shelled'])
+// oregano and dill, Sliced Ripe Olives are olives, Butternut Squash Chunks are squash
+const PACK_WORDS = new Set(['sliced', 'diced', 'pitted', 'ripe', 'rubbed', 'weed', 'rigate', 'squeezed', 'freshly', 'solid', 'shelled', 'chunk', 'chunks'])
+
+// "Fusilli pasta" is fusilli (not when another word follows: spaghetti pasta sauce)
+const SHAPED_PASTA = /\b(fusilli|penne|rotini|spaghetti|spaghettini|linguine|fettuccine|macaroni|rigatoni|farfalle|orzo|cavatappi|ditali|elicoidali|tagliatelle|capellini|bucatini|gemelli)\s+pasta(?=\s*(?:,|$))/gi
+
+// Cartons made for coffee leave out the word milk: "Barista Soy" is barista soy milk
+const BARISTA_MILK = /^(?!.*\b(?:milk|creamer|coffee)\b)(?=.*\bbarista\b)(.*\b(?:soy|oat|almond|coconut|cashew))\b(?=\s*(?:,|$))/i
 
 /**
  * A name without what only describes the pack: brackets, fat percentages
- * ("2% M.F"), "lactose free", "no pulp" and PACK_WORDS. The name as it was if
- * nothing would be left.
+ * ("2% M.F"), "lactose free", "no pulp", pack sizes ("2.5lb Bag"), "of
+ * Modena" and PACK_WORDS; SHAPED_PASTA and BARISTA_MILK are put the usual way.
+ * The name as it was if nothing would be left.
  */
 function packPlain(name: string): string {
   return remembered(packPlainNames, name, packPlainOf)
@@ -259,7 +266,12 @@ function packPlainOf(name: string): string {
   const plain = name
     .replace(/\(.*?\)/g, ' ')
     .replace(/\b\d+(?:\.\d+)?\s*%(?:\s*m\.?\s*f\.?)?/gi, ' ')
-    .replace(/\b(?:lactose[- ]free|no pulp)\b/gi, ' ')
+    .replace(/\b(?:lactose[- ]free|no pulp|of modena)\b/gi, ' ')
+    .replace(/\b\d+(?:\.\d+)?\s*(?:lbs?|kg|g|oz|ml|l)\b(?:\s+bag\b)?/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(SHAPED_PASTA, '$1')
+    .replace(BARISTA_MILK, '$1 milk')
     .split(/(\s+|,)/)
     .filter(part => !PACK_WORDS.has(part.toLowerCase()))
     .join('')
@@ -283,12 +295,18 @@ function packPlainOf(name: string): string {
  *   Original Almond Milk);
  * - the product's words are all in the ingredient, which adds only words for
  *   how it is cut ("sliced deli ham" is Sliced Ham; "peanut butter" is not
- *   Butter).
+ *   Butter);
+ * - the product is the bouillon that makes the broth the ingredient names.
  */
 export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
   if (!ingredientName) return false
+  const makes = bouillonKind(productName)
+  if (makes && (brothKind(ingredientName) === makes || bouillonKind(ingredientName) === makes)) return true
   const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false
+  // A recipe's plain "pepper" is the spice, not sweet peppers; its plain "vinegar" is not balsamic
+  if (/^\s*pepper\s*$/i.test(ingredientFull) && /\bpeppers\b/i.test(productName)) return false
+  if (/^\s*vinegar\s*$/i.test(ingredientFull) && /\bbalsamic\b/i.test(productName)) return false
   const product = packPlain(productName)
   // Every way below needs a word in common: most pairs stop here
   const productWordList = nameWords(product)
