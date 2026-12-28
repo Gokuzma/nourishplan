@@ -63,11 +63,12 @@ import { RecipeSuggestionCard } from './RecipeSuggestionCard'
 import { addIdeaToRecipes } from '../../hooks/useRecipeIdeas'
 import { GenerationJobBadge } from './GenerationJobBadge'
 import { DEFAULT_SLOTS, dayOfWeekFor, todayIndexInWeek } from '../../utils/mealPlan'
-import { isCookedSlot, isOpenSlot, leftoverSources, leftoversFedBy, slotLabel, slotRecipeId, type LeftoverSource } from '../../utils/slotStates'
+import { isCookedSlot, isOpenSlot, lastWeekLeftoverSources, leftoverSources, leftoversFedBy, slotLabel, slotRecipeId, LEFTOVER_MAX_DAYS, type LastWeekSource, type LeftoverSource } from '../../utils/slotStates'
 import { rememberPlanSlot } from '../../utils/lastPlanSlot'
 import { useQueryClient } from '@tanstack/react-query'
 import type { NutritionTarget, Meal, MealItem, MacroSummary, ScheduleStatus } from '../../types/database'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
+import { useLastWeekMeals } from '../../hooks/useLastWeekMeals'
 import type { PortionResult } from '../../utils/portionSuggestions'
 import type { SwapSuggestion } from './NutritionGapCard'
 import { localToday } from '../../utils/localDate'
@@ -100,6 +101,8 @@ function shortWeekRange(weekStart: string): string {
   return `${startMonth} ${start.getUTCDate()} — ${endMonth} ${end.getUTCDate()}`
 }
 
+type LastWeekOption = LastWeekSource & { label: string; toCome: boolean; pack?: HouseFood }
+
 interface RecipePickerProps {
   recipes: { id: string; name: string; servings: number; meal_types: string[] }[]
   /** True until the recipes have been read: no "No recipes yet" before then. */
@@ -117,6 +120,9 @@ interface RecipePickerProps {
   /** Earlier meals whose leftovers this slot could eat, each with its label ("Mon dinner"). */
   leftoverOptions: (LeftoverSource & { label: string })[]
   onLeftover: (source: LeftoverSource) => void
+  /** Meals of the week before that this slot could eat, each with its label ("Sun dinner, last week"), whether it is still to be cooked, and the pack of it kept in the inventory. */
+  lastWeekOptions: LastWeekOption[]
+  onLastWeek: (source: LastWeekOption) => void
   /** When changing a planned meal: a few close recipes to pick from, shown on asking. */
   alternatives?: { mealName: string; content: ReactNode }
   /** What was tapped is being saved: nothing else can be picked until it is. */
@@ -150,7 +156,7 @@ function RecipePickerRow({
   )
 }
 
-function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, alternatives, saving = false, saveFailed = false, onClose }: RecipePickerProps) {
+function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect, houseFoods, onSelectHouseFood, onCreate, onHoldOpen, leftoverOptions, onLeftover, lastWeekOptions, onLastWeek, alternatives, saving = false, saveFailed = false, onClose }: RecipePickerProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [showAlternatives, setShowAlternatives] = useState(false)
@@ -237,7 +243,7 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
                   Holds the spot with no recipe. Nothing is bought for it, and it shows what the meal should provide.
                 </span>
               </button>
-              {leftoverOptions.length > 0 && (
+              {(leftoverOptions.length > 0 || lastWeekOptions.length > 0) && (
                 <button
                   type="button"
                   onClick={() => setShowLeftovers(s => !s)}
@@ -246,7 +252,9 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
                 >
                   <span className="block">Leftovers from an earlier meal</span>
                   <span className="block text-xs text-text/50 mt-0.5">
-                    That meal is cooked with enough for this one too, and shopping buys for it once.
+                    {leftoverOptions.length > 0
+                      ? 'That meal is cooked with enough for this one too, and shopping buys for it once.'
+                      : 'From last week. Nothing is bought for it.'}
                   </span>
                 </button>
               )}
@@ -260,6 +268,21 @@ function RecipePicker({ recipes, recipesLoading, slotName, macrosById, onSelect,
                   <span className="block">{option.label}</span>
                   <span className="block text-xs text-text/50 mt-0.5">
                     {option.mealName ?? 'Nothing planned there yet. This meal will follow whatever is chosen.'}
+                  </span>
+                </button>
+              ))}
+              {showLeftovers && lastWeekOptions.map(option => (
+                <button
+                  key={`${option.cookedOn}:${option.slotName}`}
+                  type="button"
+                  onClick={() => onLastWeek(option)}
+                  className="w-full text-left pl-6 pr-3 py-2 rounded-lg hover:bg-primary/5 text-sm text-text font-sans transition-colors"
+                >
+                  <span className="block">{option.label}</span>
+                  <span className="block text-xs text-text/50 mt-0.5">
+                    {option.pack
+                      ? `${option.pack.name} · ${option.pack.left}, comes out of the inventory`
+                      : `${option.mealName} · ${option.toCome ? 'make enough for this meal too: nothing is bought for it here' : 'already cooked, nothing to buy'}`}
                   </span>
                 </button>
               ))}
@@ -379,6 +402,9 @@ export function PlanGrid({
   const { data: recipeMacros } = useRecipeMacros()
   const { data: inventoryItems = [] } = useInventoryItems()
   const pickerHouseFoods = useMemo(() => houseFoods(inventoryItems, todayString()), [inventoryItems])
+  // What is left of a recipe in the inventory, to be used before the meal is taken as just eaten up
+  const packOf = (recipeId: string | null) => recipeId === null ? undefined : pickerHouseFoods.find(food =>
+    food.kind === 'leftover' && inventoryItems.some(item => item.id === food.id && item.leftover_from_recipe_id === recipeId))
   const navigate = useNavigate()
   const assignSlot = useAssignSlot()
   const swapSlots = useSwapSlots()
@@ -387,7 +413,7 @@ export function PlanGrid({
   const holdSlot = useHoldSlot()
   const toggleLock = useToggleLock()
   const lockWeek = useLockWeek()
-  const lockableSlots = slots.filter(s => s.meal_id && s.leftover_of_day == null)
+  const lockableSlots = slots.filter(s => s.meal_id && s.leftover_of_day == null && !s.cooked_on)
   const weekLocked = lockableSlots.length > 0 && lockableSlots.every(s => s.is_locked)
   const getOrCreateMealForRecipe = useGetOrCreateMealForRecipe()
   const queryClient = useQueryClient()
@@ -685,6 +711,9 @@ export function PlanGrid({
     isSwap: boolean
   } | null>(null)
 
+  // The first days of a week can eat what the week before cooked last
+  const { data: lastWeek } = useLastWeekMeals(householdId, weekStart, pickerState !== null && pickerState.dayIndex < LEFTOVER_MAX_DAYS)
+
   const [logModalState, setLogModalState] = useState<{
     slot: SlotWithMeal
     suggestedServings?: number
@@ -809,6 +838,17 @@ export function PlanGrid({
       sourceSlotName: source.slotName,
       sourceMealId: sourceSlot?.meal_id ?? null,
       note: `from ${slotLabel(weekStart, source.dayIndex, source.slotName)}`,
+    })
+  }
+
+  function handleLastWeek(source: LastWeekOption) {
+    // Kept in the inventory (a frozen pack): planned from there, so it is counted down and thawed
+    if (source.pack) return handleHouseFoodSelect(source.pack.id)
+    return handleHold({
+      kind: 'last_week',
+      cookedOn: source.cookedOn,
+      mealId: source.mealId,
+      note: `from last week's ${slotLabel(source.cookedOn, 0, source.slotName)}`,
     })
   }
 
@@ -1494,6 +1534,13 @@ export function PlanGrid({
             label: slotLabel(weekStart, source.dayIndex, source.slotName),
           }))}
           onLeftover={source => void saveChoice(() => handleLeftover(source))}
+          lastWeekOptions={lastWeekLeftoverSources(slots, lastWeek, pickerState.dayIndex, pickerState.slotName).map(source => ({
+            ...source,
+            label: `${slotLabel(source.cookedOn, 0, source.slotName)}, last week`,
+            toCome: source.cookedOn >= todayString(),
+            pack: packOf(source.recipeId),
+          }))}
+          onLastWeek={source => void saveChoice(() => handleLastWeek(source))}
           alternatives={pickerAlternativeSlot?.meal_id ? {
             mealName: pickerAlternativeSlot.meals?.name ?? pickerState.slotName,
             content: (

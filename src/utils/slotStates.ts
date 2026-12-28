@@ -1,6 +1,7 @@
 // Slot states set by hand on the Plan page:
 //   open     — "decide on the day": holds a meal's place with no recipe
-//   leftover — eats the leftovers of an earlier slot of the same week
+//   leftover — eats the leftovers of an earlier slot of the same week, or of a
+//              meal of the week before (cooked_on), which is cooked already
 // Both are locked so Generate Plan leaves them where they are.
 
 const SLOT_ORDER = ['Breakfast', 'Lunch', 'Dinner', 'Snacks']
@@ -16,6 +17,8 @@ export interface StateSlot {
   is_placeholder: boolean
   leftover_of_day: number | null
   leftover_of_slot: string | null
+  /** Leftovers of a meal cooked before this week: the date it was cooked. */
+  cooked_on?: string | null
   meals: { name: string } | null
 }
 
@@ -107,6 +110,58 @@ export function leftoverSources(slots: StateSlot[], dayIndex: number, slotName: 
   return sources
 }
 
+/** A meal of the week before whose leftovers a slot could eat. */
+export interface LastWeekSource {
+  /** The date it was (or will be) cooked, YYYY-MM-DD. */
+  cookedOn: string
+  slotName: string
+  mealId: string
+  mealName: string
+  /** The recipe it was cooked from; null for a hand-built meal. */
+  recipeId: string | null
+}
+
+/** The week before's plan, with the recipe of each meal. */
+export interface LastWeekMeals {
+  weekStart: string
+  slots: (Omit<StateSlot, 'meals'> & { meals: { name: string; meal_items: { item_type: string; item_id: string }[] } | null })[]
+}
+
+/**
+ * The same for the meals of the week before, for the first days of a week:
+ * Sunday's dinner on Monday. Only meals that were cooked there, so an empty
+ * slot is not offered.
+ */
+export function lastWeekLeftoverSources(
+  slots: StateSlot[],
+  lastWeek: LastWeekMeals | null | undefined,
+  dayIndex: number,
+  slotName: string,
+): LastWeekSource[] {
+  if (!lastWeek || !SLOT_ORDER.includes(slotName)) return []
+  const feedsOthers = slots.some(slot => {
+    const link = leftoverLink(slot)
+    return link !== null && link.dayIndex === dayIndex && link.slotName === slotName
+  })
+  if (feedsOthers) return []
+  return lastWeek.slots
+    .filter(slot => isCookedSlot(slot) && mealKind(slot.slot_name) === mealKind(slotName) && dayIndex + 7 - slot.day_index <= LEFTOVER_MAX_DAYS)
+    .sort((a, b) => timeIndex(b.day_index, b.slot_name) - timeIndex(a.day_index, a.slot_name))
+    .map(slot => ({
+      cookedOn: slotDate(lastWeek.weekStart, slot.day_index),
+      slotName: slot.slot_name,
+      mealId: slot.meal_id!,
+      mealName: slot.meals!.name,
+      recipeId: slotRecipeId(slot),
+    }))
+}
+
+function slotDate(weekStart: string, dayIndex: number): string {
+  const date = new Date(weekStart + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + dayIndex)
+  return date.toISOString().slice(0, 10)
+}
+
 /** "Mon dinner" for a slot of the week starting on weekStart (YYYY-MM-DD). */
 export function slotLabel(weekStart: string, dayIndex: number, slotName: string): string {
   const date = new Date(weekStart + 'T00:00:00Z')
@@ -131,7 +186,7 @@ export function leftoversFedBy(slots: StateSlot[], source: Pick<StateSlot, 'day_
  * meals within the days leftovers keep, filled as leftovers with that same
  * meal. When the cooked meal is changed, these change with it.
  */
-export function plannerLeftoversOf<T extends Pick<StateSlot, 'day_index' | 'slot_name' | 'meal_id' | 'fill_source'>>(
+export function plannerLeftoversOf<T extends Pick<StateSlot, 'day_index' | 'slot_name' | 'meal_id' | 'fill_source' | 'cooked_on'>>(
   slots: T[],
   dayIndex: number,
   slotName: string,
@@ -141,6 +196,7 @@ export function plannerLeftoversOf<T extends Pick<StateSlot, 'day_index' | 'slot
   const cookedAt = timeIndex(dayIndex, slotName)
   return slots.filter(slot =>
     slot.fill_source === 'leftover' &&
+    !slot.cooked_on &&
     slot.meal_id === cookedMealId &&
     timeIndex(slot.day_index, slot.slot_name) > cookedAt &&
     slot.day_index - dayIndex <= LEFTOVER_MAX_DAYS,

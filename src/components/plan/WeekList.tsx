@@ -42,7 +42,7 @@ export function WeekList({ weekStart, slotNames = DEFAULT_SLOTS, todayDateStr, s
               {slotNames.map(slotName => {
                 const slot = daySlots.find(s => s.slot_name === slotName)
                 const name = slot?.meals?.name ?? null
-                const leftovers = slot?.leftover_of_day != null
+                const leftovers = slot?.leftover_of_day != null || !!slot?.cooked_on
                 return (
                   <div key={slotName} className="flex gap-2" style={{ fontSize: 13, padding: '1px 0' }}>
                     <span className="mono" style={{ width: 14, color: 'var(--ink-soft)', fontSize: 11 }} aria-label={slotName}>{SHORT[slotName]}</span>

@@ -656,6 +656,8 @@ export function HomePage() {
   // A meal that eats the leftovers of an earlier one: nothing to cook. The day its batch was cooked, when that is on record
   const leftoversOf = (slot: (typeof allSlots)[number]) => {
     if (!slot.meal_id || isCookedSlot(slot) || !(slot.fill_source === 'leftover' || slot.leftover_of_day != null)) return null
+    // Cooked the week before: the date is on the meal itself
+    if (slot.cooked_on) return { cookedDate: slot.cooked_on <= todayString() ? slot.cooked_on : null }
     const source = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart).cooked
     const recipeId = source.id !== slot.id ? slotRecipeId(source) : slotRecipeId(slot)
     const dates = recipeId ? cookRows.filter(row => cookFor(row, recipeId, source.id !== slot.id ? source.id : undefined)).map(row => row.log_date).sort() : []

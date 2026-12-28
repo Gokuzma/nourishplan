@@ -25,14 +25,16 @@ import type { InventoryUnit } from '../types/database'
  * it is in the house (add it to the inventory), it was a mistake (put it back
  * on the list), or it is dealt with (dismiss).
  */
-export function useMissingIngredients(weekStart: string, slots: SlotWithMeal[]) {
+export function useMissingIngredients(weekStart: string, planSlots: SlotWithMeal[]) {
+  // Leftovers cooked the week before need nothing from this week's list
+  const slots = useMemo(() => planSlots.filter(slot => !slot.cooked_on), [planSlots])
   const queryClient = useQueryClient()
   const { data: list } = useGroceryList(weekStart)
   const { data: items = [] } = useGroceryItems(list?.id, { live: false })
   const { data: inventory = [] } = useInventoryItems()
   const updateItem = useUpdateGroceryItem()
   const addToInventory = useBulkAddInventoryItems()
-  const planId = slots[0]?.plan_id
+  const planId = planSlots[0]?.plan_id
   const { data: swaps = [] } = useIngredientSwaps(planId)
   const setSwap = useSetIngredientSwap()
 

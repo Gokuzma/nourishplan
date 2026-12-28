@@ -89,6 +89,8 @@ interface SlotRow {
   // Set when the slot eats the leftovers of another slot (migration 048)
   leftover_of_day: number | null;
   leftover_of_slot: string | null;
+  // Leftovers of a meal cooked before this week (migration 173)
+  cooked_on: string | null;
 }
 
 interface ScheduleSlotRow {
@@ -526,7 +528,7 @@ serve(async (req) => {
           .eq("household_id", householdId),
         adminClient
           .from("meal_plan_slots")
-          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, freezer_portions, cook_servings, cook_servings_meal_id, member_servings, member_servings_meal_id, leftover_of_day, leftover_of_slot")
+          .select("id, plan_id, day_index, slot_name, meal_id, is_locked, is_override, freezer_portions, cook_servings, cook_servings_meal_id, member_servings, member_servings_meal_id, leftover_of_day, leftover_of_slot, cooked_on")
           .eq("plan_id", planId),
         // Phase 24: cook history — drives cook_count, last_cooked_date
         adminClient
@@ -1114,12 +1116,12 @@ serve(async (req) => {
         if (running) {
           const { data: runningSlots, error: runningSlotsError } = await adminClient
             .from("meal_plan_slots")
-            .select("id, day_index, meal_id, leftover_of_day, leftover_of_slot")
+            .select("id, day_index, meal_id, leftover_of_day, leftover_of_slot, cooked_on")
             .eq("plan_id", running.id)
             .not("meal_id", "is", null);
           if (runningSlotsError) console.error("[generate-plan] running plan meals read failed:", runningSlotsError);
           const toCome = (runningSlots ?? []).filter((slot) =>
-            dateOf(running.week_start, slot.day_index) >= todayStr && !(slot.leftover_of_day != null && slot.leftover_of_slot)
+            dateOf(running.week_start, slot.day_index) >= todayStr && !(slot.leftover_of_day != null && slot.leftover_of_slot) && !slot.cooked_on
           );
           const settled = await settledSlotIds(running.week_start, toCome);
           const mealIds = [...new Set(toCome.filter((slot) => !settled.has(slot.id)).map((slot) => slot.meal_id as string))];
@@ -1234,6 +1236,7 @@ serve(async (req) => {
         const meals: CostedMeal[] = [];
         for (const s of lockedSlots) {
           if (isLinkedLeftover(s)) continue; // cooked and bought at its source
+          if (s.cooked_on) continue; // cooked the week before
           if (settledLockedIds.has(s.id)) continue; // cooked already, or its day closed: its food has left the stock
           const recipeId = recipeIdByLockedMealId.get(s.meal_id ?? "") ?? "";
           const ingredients = pricedIngredientsByRecipeId.get(recipeId);
@@ -2808,6 +2811,7 @@ serve(async (req) => {
             is_placeholder: false,
             leftover_of_day: null,
             leftover_of_slot: null,
+            cooked_on: null,
           };
         });
       for (const r of dropUnplannedMeals(readyMealSlotRows, planSnacks)) {
@@ -2829,6 +2833,7 @@ serve(async (req) => {
           is_placeholder: false,
           leftover_of_day: null,
           leftover_of_slot: null,
+          cooked_on: null,
         });
       }
 

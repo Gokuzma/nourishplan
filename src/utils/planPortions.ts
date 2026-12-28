@@ -43,6 +43,8 @@ export interface PortionSlot {
   member_servings_meal_id?: string | null
   meal_id?: string | null
   fill_source?: string | null
+  /** Leftovers of a meal cooked before this week: nothing is cooked for it here. */
+  cooked_on?: string | null
   meals: { meal_items: MacroItem[] } | null
 }
 
@@ -231,7 +233,7 @@ export function weekPortions(
   // portions). Guests added to them since are cooked for there too
   const guestSourceIndexBySlot = slots.map((slot, index) => {
     if (sourceIndexBySlot[index] >= 0 || slot.fill_source !== 'leftover' || guestIdsBySlot[index].length === 0) return -1
-    const placed = slots.map((each, position) => ({ day_index: each.day_index, slot_name: each.slot_name, meal_id: each.meal_id ?? null, fill_source: each.fill_source ?? null, position }))
+    const placed = slots.map((each, position) => ({ day_index: each.day_index, slot_name: each.slot_name, meal_id: each.meal_id ?? null, fill_source: each.fill_source ?? null, cooked_on: each.cooked_on ?? null, position }))
     return placed.findLast(source => source.fill_source !== 'leftover' && source.fill_source !== 'ready_meal'
       && plannerLeftoversOf(placed, source.day_index, source.slot_name, source.meal_id).some(fed => fed.position === index))?.position ?? -1
   })
@@ -263,7 +265,7 @@ export function weekPortions(
     houseBySlot[index] = { item, wanted, planned }
   }
   const plannedServingsBySlot = slots.map((slot, index) => {
-    if (sourceIndexBySlot[index] >= 0) return 0
+    if (sourceIndexBySlot[index] >= 0 || slot.cooked_on) return 0
     const house = houseBySlot[index]
     if (house) return [...house.planned.values()].reduce((sum, servings) => sum + servings, 0) + servingsToCook([], slot.extra_portions + (slot.freezer_portions ?? 0), week)
     const eaterIds = [...tableIdsBySlot[index]]

@@ -53,6 +53,7 @@ export function cookBreakdown<T extends BreakdownSlot>(
       label: slotLabel(weekStart, meal.day_index, meal.slot_name),
       slotId: meal.id,
       mealId: meal.meal_id,
+      ...(meal.cooked_on ? { heading: `Leftovers for ${slotLabel(weekStart, meal.day_index, meal.slot_name)}` } : {}),
       people: [...(eatersBySlotId.get(meal.id) ?? []).map(eater => ({ name: eater.memberName, servings: eater.servings, isChild: eater.isChild, memberId: eater.memberId, plannedServings: eater.plannedServings, familyServing: eater.familyServing })), ...guestPeople(guestsBySlotId.get(meal.id))],
     }))
     .filter(group => group.people.length > 0)

@@ -52,6 +52,15 @@ vi.mock('../src/hooks/useMealPlan', () => ({
   useHoldSlot: vi.fn(() => ({ mutateAsync: holdSlotMock })),
 }))
 
+vi.mock('../src/hooks/useLastWeekMeals', () => ({
+  useLastWeekMeals: vi.fn((_household: string, _week: string, wanted: boolean) => ({
+    data: wanted ? { weekStart: '2026-03-30', slots: [{
+      day_index: 6, slot_name: 'Dinner', meal_id: 'meal-sliders', fill_source: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null,
+      meals: { name: 'Beef Sliders', meal_items: [{ item_type: 'recipe', item_id: 'r-sliders' }] },
+    }] } : undefined,
+  })),
+}))
+
 vi.mock('../src/hooks/useMeals', () => ({
   useMeals: vi.fn(() => ({ data: [], isPending: false, isError: false })),
   useGetOrCreateMealForRecipe: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
@@ -177,6 +186,19 @@ describe('PlanGrid meal picker: slots held by hand', () => {
       slotName: 'Dinner',
       slotOrder: 2,
       hold: { kind: 'leftover', sourceDayIndex: 0, sourceSlotName: 'Lunch', sourceMealId: 'meal-chili', note: 'from Mon lunch' },
+    })
+  })
+
+  it('makes a lunch the leftovers of last week’s Sunday dinner', async () => {
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Leftovers from an earlier meal/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Sun dinner, last week.*Beef Sliders · already cooked, nothing to buy/ }))
+
+    await waitFor(() => expect(holdSlotMock).toHaveBeenCalledTimes(1))
+    expect(holdSlotMock).toHaveBeenCalledWith({
+      planId: 'plan-1', dayIndex: 0, slotName: 'Dinner', slotOrder: 2,
+      hold: { kind: 'last_week', cookedOn: '2026-04-05', mealId: 'meal-sliders', note: "from last week's Sun dinner" },
     })
   })
 

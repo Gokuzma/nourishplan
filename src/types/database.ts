@@ -269,6 +269,8 @@ export interface MealPlanSlot {
   /** Set when this slot eats the leftovers of another slot of the same plan. */
   leftover_of_day: number | null
   leftover_of_slot: string | null
+  /** Leftovers of a meal cooked before this plan's week: the date it was cooked. Nothing is cooked or bought for it here. */
+  cooked_on?: string | null
   created_at: string
 }
 

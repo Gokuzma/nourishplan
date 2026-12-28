@@ -78,6 +78,15 @@ vi.mock('../src/hooks/useAssignInventoryItem', () => ({
   useAssignInventoryItem: vi.fn(() => ({ mutateAsync: assignInventoryItemMock, isPending: false })),
 }))
 
+vi.mock('../src/hooks/useLastWeekMeals', () => ({
+  useLastWeekMeals: vi.fn((_household: string, _week: string, wanted: boolean) => ({
+    data: wanted ? { weekStart: '2026-03-30', slots: [{
+      day_index: 6, slot_name: 'Dinner', meal_id: 'meal-sliders', fill_source: null, is_placeholder: false, leftover_of_day: null, leftover_of_slot: null,
+      meals: { name: 'Beef Sliders', meal_items: [{ item_type: 'recipe', item_id: 'r-sliders' }] },
+    }] } : undefined,
+  })),
+}))
+
 vi.mock('../src/hooks/useMeals', () => ({
   useMeals: vi.fn(() => ({ data: [], isPending: false, isError: false })),
   useGetOrCreateMealForRecipe: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
@@ -200,6 +209,19 @@ describe('PlanGrid meal picker: food from the house', () => {
 
     expect(houseRows()).toEqual(['Protein Bar5 left'])
     expect(screen.getByText(/No recipes match/)).toBeInTheDocument()
+  })
+
+  it('takes last week’s meal from its pack in the inventory when there is one', async () => {
+    INVENTORY.push(item('inv-patties', 'Beef Slider Patties', { is_leftover: true, leftover_from_recipe_id: 'r-sliders', quantity_remaining: 14, storage_location: 'freezer' }))
+    await renderGrid()
+    fireEvent.click(screen.getAllByLabelText('Add meal to Dinner')[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Leftovers from an earlier meal/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Sun dinner, last week.*Beef Slider Patties · 14 left, comes out of the inventory/ }))
+    INVENTORY.pop()
+
+    await waitFor(() => expect(assignInventoryItemMock).toHaveBeenCalledTimes(1))
+    expect(assignInventoryItemMock).toHaveBeenCalledWith(expect.objectContaining({ slotName: 'Dinner', inventoryItemId: 'inv-patties' }))
+    expect(holdSlotMock).not.toHaveBeenCalled()
   })
 
   it('puts the chosen food on the slot', async () => {

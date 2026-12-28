@@ -364,6 +364,8 @@ export function useClearSlot() {
 export type SlotHold =
   | { kind: 'open' }
   | { kind: 'leftover'; sourceDayIndex: number; sourceSlotName: string; sourceMealId: string | null; note: string }
+  // Leftovers of a meal of the week before, cooked already
+  | { kind: 'last_week'; cookedOn: string; mealId: string; note: string }
 
 /**
  * Mutation to leave a slot open ("decide on the day") or make it the leftovers
@@ -396,12 +398,12 @@ export function useHoldSlot() {
             day_index: dayIndex,
             slot_name: slotName,
             slot_order: slotOrder,
-            meal_id: hold.kind === 'leftover' ? hold.sourceMealId : null,
+            meal_id: hold.kind === 'leftover' ? hold.sourceMealId : hold.kind === 'last_week' ? hold.mealId : null,
             is_override: true,
             is_locked: true,
             generation_rationale: null,
-            fill_source: hold.kind === 'leftover' ? 'leftover' : null,
-            fill_note: hold.kind === 'leftover' ? hold.note : null,
+            fill_source: hold.kind === 'open' ? null : 'leftover',
+            fill_note: hold.kind === 'open' ? null : hold.note,
             extra_portions: 0,
             freezer_portions: 0,
             packed_source: null,
@@ -410,6 +412,7 @@ export function useHoldSlot() {
             is_placeholder: hold.kind === 'open',
             leftover_of_day: hold.kind === 'leftover' ? hold.sourceDayIndex : null,
             leftover_of_slot: hold.kind === 'leftover' ? hold.sourceSlotName : null,
+            cooked_on: hold.kind === 'last_week' ? hold.cookedOn : null,
           },
           { onConflict: 'plan_id,day_index,slot_name' },
         )
@@ -525,6 +528,7 @@ export function useLockWeek() {
         .eq('plan_id', planId)
         .not('meal_id', 'is', null)
         .is('leftover_of_day', null)
+        .is('cooked_on', null)
       if (error) throw error
     },
     onMutate: async ({ planId, isLocked }) => {
@@ -532,7 +536,7 @@ export function useLockWeek() {
       await queryClient.cancelQueries({ queryKey: key })
       const previous = queryClient.getQueryData<SlotWithMeal[]>(key)
       queryClient.setQueryData<SlotWithMeal[]>(key, old =>
-        old?.map(slot => (slot.meal_id && slot.leftover_of_day == null ? { ...slot, is_locked: isLocked } : slot)))
+        old?.map(slot => (slot.meal_id && slot.leftover_of_day == null && !slot.cooked_on ? { ...slot, is_locked: isLocked } : slot)))
       return { previous }
     },
     onError: (_error, { planId }, context) => {
