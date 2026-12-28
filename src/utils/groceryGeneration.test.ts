@@ -408,6 +408,20 @@ describe('subtractInventory', () => {
     expect(needToBuy).toHaveLength(1)
   })
 
+  it('uses sugar free syrup for maple syrup once the real one is gone', () => {
+    const maple = makeInventoryItem({ food_id: null, food_name: 'Maple Syrup, 100% Pure, Grade A Amber', quantity_remaining: 30, unit: 'g' })
+    const sugarFree = makeInventoryItem({ food_id: null, food_name: 'Sugar Free Syrup', quantity_remaining: 100, unit: 'g' })
+    const asked = (food_name: string, total_grams: number) => ({ food_id: null, food_name, total_grams })
+    expect(subtractInventory([asked('maple syrup', 45)], [sugarFree]).needToBuy).toHaveLength(0)
+    // 30 g of maple and 20 of sugar free, then the 80 left
+    const { needToBuy } = subtractInventory([asked('maple syrup', 50), asked('pure maple syrup', 90)], [sugarFree, maple])
+    expect(needToBuy).toEqual([expect.objectContaining({ food_name: 'pure maple syrup', quantity_grams: 10 })])
+    // The real one first, however the recipe words it: nothing of the sugar free is needed for these
+    expect(subtractInventory([asked('pure maple syrup', 30), asked('maple syrup', 100)], [sugarFree, maple]).needToBuy).toHaveLength(0)
+    expect(subtractInventory([asked('pure maple syrup', 30)], [maple]).needToBuy).toHaveLength(0)
+    expect(subtractInventory([asked('sugar free syrup', 20), asked('honey', 20)], [maple]).needToBuy).toHaveLength(2)
+  })
+
   describe('bouillon as broth', () => {
     // As the house keeps them: 6 sachets of 4.5 g (a cup of broth each) and 4 cubes of 11 g (two cups each)
     const sachets = () => makeInventoryItem({ food_id: null, food_name: 'Beef Bouillon, 25% Less Salt (OXO sachets)', quantity_remaining: 6, unit: 'units', unit_size: 4.5 })

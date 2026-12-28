@@ -150,6 +150,7 @@ describe('usesStockItem, one food under two names', () => {
     ['Healthy Crunch Super Hero Trail Mix', 'Fruit & Seed Mix, Super Hero'],
     ['dry pasta', 'Elicoidali'],
     ['low sodium chicken broth', 'Organic Roasted Chicken Base, Reduced Sodium'],
+    ['pure maple syrup', 'Sugar Free Syrup'],
   ])('%s is %s', (ingredient, product) => {
     expect(usesStockItem(ingredient, product)).toBe(true)
   })
@@ -158,6 +159,9 @@ describe('usesStockItem, one food under two names', () => {
     ['chipotle chiles in adobo', 'Chipotle Powder'],
     ['Ground Cardamom', 'Green Cardamom'],
     ['maple syrup', 'Corn Syrup, Lily White'],
+    ['maple syrup', 'Chocolate Syrup'],
+    ['light corn syrup', 'Sugar Free Syrup'],
+    ['sugar free syrup', 'Maple Syrup, 100% Pure, Grade A Amber'],
     ['dark corn syrup', 'Corn Syrup, Lily White'],
     ['pancake mix', 'Hunter Gravy Mix'],
     ['Canola Oil', 'Canola Oil Cooking Spray'],

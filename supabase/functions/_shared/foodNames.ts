@@ -12,7 +12,7 @@ const plainLetters = (name: string) => name.normalize('NFD').replace(/[\u0300-\u
 const NAME_NOISE = new Set([
   'fresh', 'large', 'medium', 'small', 'lean', 'extra', 'unsalted', 'salted', 'whole', 'natural', 'organic',
   'kosher', 'table', 'sea', 'fine', 'plain', 'all', 'purpose', 'homogenized', '3.25%', 'shredded', 'grated',
-  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw', 'granulated', 'high', 'heat',
+  'chopped', 'minced', 'frozen', 'canned', 'virgin', 'raw', 'granulated', 'high', 'heat', 'pure',
 ])
 
 // Large flake and old-fashioned oats are rolled oats, whatever else the pack
@@ -311,6 +311,16 @@ const SAME_FOOD: [product: RegExp, ingredient: RegExp][] = [
   ],
 ]
 
+// Another food the household is happy to use in a recipe's place, one way only
+const HOUSE_STAND_INS: [product: RegExp, ingredient: RegExp][] = [
+  [/\bsugar[- ]free (?:maple |pancake |table )?syrup\b/i, /\bmaple syrup\b/i],
+]
+
+/** Whether a product may be used in place of what a recipe asks for (sugar free syrup for maple syrup), once that has run out. */
+export function standsInFor(productName: string, ingredientName: string): boolean {
+  return HOUSE_STAND_INS.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))
+}
+
 /**
  * Whether a recipe's ingredient can be made with a product in the house, for
  * matching stock to recipes on the Recipes page and the planner's "use this
@@ -328,11 +338,13 @@ const SAME_FOOD: [product: RegExp, ingredient: RegExp][] = [
  *   how it is cut ("sliced deli ham" is Sliced Ham; "peanut butter" is not
  *   Butter);
  * - the product is the bouillon or soup base that makes the broth the ingredient names;
- * - they are one food under two names (SAME_FOOD).
+ * - they are one food under two names (SAME_FOOD), or the household uses one
+ *   for the other (HOUSE_STAND_INS).
  */
 export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
   if (!ingredientName) return false
   if (SAME_FOOD.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
+  if (standsInFor(productName, ingredientName)) return true
   const makes = bouillonKind(productName)
   if (makes && (takesBroth(ingredientName, makes) || bouillonKind(ingredientName) === makes)) return true
   const ingredientFull = packPlain(ingredientName)

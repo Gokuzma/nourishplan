@@ -207,6 +207,15 @@ describe('buildStock bouillon', () => {
   })
 })
 
+describe('sugar free syrup', () => {
+  it('does for maple syrup, and maple syrup not for it', () => {
+    const meal = (ingredient_name: string) => ({ scale: 1, ingredients: [{ ingredient_id: null, ingredient_name, quantity_grams: 40, cost_per_100g: 1 }] })
+    const stock = (food_name: string) => buildStock([{ food_name, quantity_remaining: 0.55, unit: 'units', unit_size: 250, food_id: null }] as never)
+    expect(shortOf([meal('maple syrup')], stock('Sugar Free Syrup'))).toEqual([])
+    expect(shortOf([meal('sugar free syrup')], stock('Maple Syrup, 100% Pure, Grade A Amber'))).toHaveLength(1)
+  })
+})
+
 describe('house stand-ins', () => {
   const need = (name: string, grams = 10) => ({ scale: 1, ingredients: [{ ingredient_id: null, ingredient_name: name, quantity_grams: grams, cost_per_100g: 1 }] })
   it('uses garlic powder for fresh garlic, Corn Starch for cornstarch, onion powder for red onion, ground ginger for fresh, lemon juice for lime', () => {
