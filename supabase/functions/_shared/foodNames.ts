@@ -51,6 +51,11 @@ const brothKindIn = (name: string): BrothKind | null =>
 
 /** The broth a bouillon or soup base makes ("Vegetable Bouillon (cubes)" makes vegetable broth); null for any other food. */
 export function bouillonKind(foodName: string): BrothKind | null {
+  return remembered(bouillonKinds, foodName, bouillonKindOf)
+}
+const bouillonKinds = new Map<string, BrothKind | null>()
+
+function bouillonKindOf(foodName: string): BrothKind | null {
   const name = foodName.toLowerCase()
   return /\bbouillon\b|\boxo\b/.test(name) || isSoupBase(foodName) ? brothKindIn(name) : null
 }
@@ -136,12 +141,21 @@ function nameWordsOf(name: string): string[] {
  * "rolled oats" is "Whole Grain Rolled Oats"; "chicken" is not "Chicken Broth".
  */
 export function isListedProductOf(ingredientName: string, productName: string): boolean {
-  const ingredient = nameWords(ingredientName)
-  const product = nameWords(productName)
-  if (ingredient.length === 0 || product.length === 0) return false
+  return isListedAs(wordsOf(ingredientName), wordsOf(productName))
+}
+
+// A name's words, and the words run together
+interface NameWords { words: string[]; joined: string }
+const wordsOf = (name: string): NameWords => {
+  const words = nameWords(name)
+  return { words, joined: words.join('') }
+}
+
+function isListedAs(ingredient: NameWords, product: NameWords): boolean {
+  if (ingredient.words.length === 0 || product.words.length === 0) return false
   if (sameAsWritten(ingredient, product)) return true
-  if (!sameFoodWord(ingredient[ingredient.length - 1], product[product.length - 1])) return false
-  return ingredient.every(word => hasFoodWord(product, word))
+  if (!sameFoodWord(ingredient.words[ingredient.words.length - 1], product.words[product.words.length - 1])) return false
+  return ingredient.words.every(word => hasFoodWord(product.words, word))
 }
 
 // A word in the list, allowing a slip in a long word ("mozzarela")
@@ -154,13 +168,11 @@ function hasFoodWord(words: string[], word: string): boolean {
  * spaces taken out: "cornstarch" is Corn Starch and "corn starch" is
  * Cornstarch. Only at a word's start: "corn" is not Popcorn.
  */
-function sameAsWritten(ingredient: string[], product: string[]): boolean {
-  const joined = ingredient.join('')
-  const productJoined = product.join('')
-  if (!productJoined.endsWith(joined)) return false
+function sameAsWritten(ingredient: NameWords, product: NameWords): boolean {
+  if (!product.joined.endsWith(ingredient.joined)) return false
   let start = 0
-  for (const word of product) {
-    if (start === productJoined.length - joined.length) return true
+  for (const word of product.words) {
+    if (start === product.joined.length - ingredient.joined.length) return true
     start += word.length
   }
   return false
@@ -224,18 +236,26 @@ const ONE_WORD_KIND_WORDS = new Set([
  * Ground Ginger is not ginger, Peanut Butter is not butter.
  */
 export function isSameProduct(ingredientName: string, productName: string): boolean {
-  return [ingredientName, turnedRound(ingredientName)].some(asked => {
-    if (asked === null) return false
-    const ingredient = nameWords(asked)
-    if (ingredient.length === 0) return false
-    return [productName, productName.split(',')[0], turnedRound(productName)].some(name => {
-      if (name === null || !isListedProductOf(asked, name)) return false
-      if (nameWords(name).join('') === ingredient.join('')) return true
-      const extra = nameWords(name).filter(word => !hasFoodWord(ingredient, word))
-      return !extra.some(word => KIND_WORDS.has(word) || (ingredient.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
+  const names = remembered(productForms, productName, productFormsOf)
+  return remembered(askedForms, ingredientName, askedFormsOf).some(asked =>
+    names.some(name => {
+      if (!isListedAs(asked, name)) return false
+      if (name.joined === asked.joined) return true
+      const extra = name.words.filter(word => !hasFoodWord(asked.words, word))
+      return !extra.some(word => KIND_WORDS.has(word) || (asked.words.length === 1 && ONE_WORD_KIND_WORDS.has(word)))
     })
-  })
+  )
 }
+
+// The ways a name can be read, worked out once: the planner compares every
+// ingredient of every recipe with every product in the house, and is cut off
+// by the server when that takes too long
+const askedForms = new Map<string, NameWords[]>()
+const productForms = new Map<string, NameWords[]>()
+const askedFormsOf = (name: string) => formsOf([name, turnedRound(name)])
+const productFormsOf = (name: string) => formsOf([name, name.split(',')[0], turnedRound(name)])
+const formsOf = (names: (string | null)[]): NameWords[] =>
+  [...new Set(names)].filter(name => name !== null).map(wordsOf).filter(form => form.words.length > 0)
 
 /**
  * A name written food first, kind after, read the usual way round: "Oil -
@@ -330,9 +350,20 @@ const SAUCE_POUCH = /^(.*\b(?:sauce|dip|dressing))\s+(?:pouch|pouches|packet|pac
  * has run out: sugar free syrup for maple syrup, a dip pouch for the sauce.
  */
 export function standsInFor(productName: string, ingredientName: string): boolean {
-  if (HOUSE_STAND_INS.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
-  const sauce = productName.match(SAUCE_POUCH)?.[1]
-  return sauce !== undefined && isSameProduct(ingredientName, sauce)
+  if (sharesPair(standInProducts, standInIngredients, HOUSE_STAND_INS, productName, ingredientName)) return true
+  const sauce = remembered(pouchSauces, productName, name => name.match(SAUCE_POUCH)?.[1] ?? null)
+  return sauce !== null && isSameProduct(ingredientName, sauce)
+}
+const standInProducts = new Map<string, number[]>()
+const standInIngredients = new Map<string, number[]>()
+const pouchSauces = new Map<string, string | null>()
+
+// Whether one pair of a list fits both names. Which pairs a name fits is
+// worked out once per name: most fit none
+function sharesPair(products: Map<string, number[]>, ingredients: Map<string, number[]>, pairs: [RegExp, RegExp][], productName: string, ingredientName: string): boolean {
+  const fits = (side: 0 | 1) => (name: string) => pairs.flatMap((pair, index) => (pair[side].test(name) ? [index] : []))
+  const asked = remembered(ingredients, ingredientName, fits(1))
+  return asked.length > 0 && remembered(products, productName, fits(0)).some(index => asked.includes(index))
 }
 
 /** The items that may be used in an ingredient's place, a bottle before the little pouches. */
@@ -341,6 +372,9 @@ export function standInsAmong<T extends { food_name: string }>(items: T[], ingre
   const isPouch = (item: T) => SAUCE_POUCH.test(item.food_name)
   return [...found.filter(item => !isPouch(item)), ...found.filter(isPouch)]
 }
+
+const sameFoodProducts = new Map<string, number[]>()
+const sameFoodIngredients = new Map<string, number[]>()
 
 /**
  * Whether a recipe's ingredient can be made with a product in the house, for
@@ -364,19 +398,19 @@ export function standInsAmong<T extends { food_name: string }>(items: T[], ingre
  */
 export function usesStockItem(ingredientName: string | null | undefined, productName: string): boolean {
   if (!ingredientName) return false
-  if (SAME_FOOD.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
+  if (sharesPair(sameFoodProducts, sameFoodIngredients, SAME_FOOD, productName, ingredientName)) return true
   if (standsInFor(productName, ingredientName)) return true
   const makes = bouillonKind(productName)
   if (makes && (takesBroth(ingredientName, makes) || bouillonKind(ingredientName) === makes)) return true
   const ingredientFull = packPlain(ingredientName)
   if (!stockName(ingredientFull)) return false
-  // A recipe's plain "pepper" is the spice, not sweet peppers; its plain "vinegar" is not balsamic
-  if (/^\s*pepper\s*$/i.test(ingredientFull) && /\bpeppers\b/i.test(productName)) return false
-  if (/^\s*vinegar\s*$/i.test(ingredientFull) && /\bbalsamic\b/i.test(productName)) return false
   const product = packPlain(productName)
   // Every way below needs a word in common: most pairs stop here
   const productWordList = nameWords(product)
   if (!nameWords(ingredientFull).some(word => hasFoodWord(productWordList, word)) && nameWords(ingredientFull).join('') !== productWordList.join('')) return false
+  // A recipe's plain "pepper" is the spice, not sweet peppers; its plain "vinegar" is not balsamic
+  if (/^\s*pepper\s*$/i.test(ingredientFull) && /\bpeppers\b/i.test(productName)) return false
+  if (/^\s*vinegar\s*$/i.test(ingredientFull) && /\bbalsamic\b/i.test(productName)) return false
   const productNames = [product, product.split(/\s+in\s+/i)[0]]
   const ingredient = stockName(ingredientFull)
   if (productNames.some(name => stockName(name) === ingredient || stockName(name.split(',')[0]) === ingredient || isSameProduct(ingredientFull, name))) return true
