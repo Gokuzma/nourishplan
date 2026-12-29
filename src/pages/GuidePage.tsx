@@ -15,7 +15,7 @@ const QUICK_START_STEPS = [
   'Teach it your reality: set each member\'s nutrition targets, dietary restrictions, weekly schedule, and the household budget.',
   'Stock the cookbook — tap Discover on the Recipes page for suggestions matched to your tastes, import favourites from the web, or build your own.',
   'Compose the week on the Plan page: pick the recipes you\'re excited about, lock them, then Generate Plan to fill the rest within your constraints.',
-  'Shop from the auto-built grocery list, cook with Cook Mode, and rate meals — every rating makes next week\'s plan smarter.',
+  'Shop from the auto-built grocery list, cook with Cook Mode, and rate meals — a record of what your family loves, and what Discover learns from.',
 ]
 
 const WEEKLY_LOOP = [
@@ -37,7 +37,7 @@ const WEEKLY_LOOP = [
   },
   {
     step: 'Rate',
-    detail: 'One tap after eating. Ratings sort recipes into Favorites, Liked, and Novel tiers — the planner\'s memory of what your family actually loves.',
+    detail: 'One tap after eating. Ratings are your record of what the family loves, and steer what Discover suggests. The planner does not use them: it works through the whole cookbook.',
   },
 ]
 
@@ -68,7 +68,7 @@ const OUTCOME_PLAYS: OutcomePlay[] = [
       'Let portion suggestions size your plate. Every planned meal suggests an amount per member from their own targets — different goals, same dinner table.',
       'Log everything, especially snacks, when you eat it. The rings tell you the truth by mid-afternoon — adjust tonight\'s portion, not the whole plan.',
       'Never let hungry-you decide dinner. That\'s the plan\'s job: Sunday-you already composed a week that fits everyone\'s targets.',
-      'Rate filling, high-protein meals up. Favorites drift toward what satisfies, and generated weeks quietly get easier to stick to.',
+      'Rate filling, high-protein meals up. Discover leans toward what you rate well, so the cookbook the planner works through gets easier to stick to.',
       'Check in monthly: if progress toward a goal stalls despite honest logging, adjust that member\'s targets slightly and regenerate.',
     ],
   },
@@ -202,13 +202,12 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Not sure yet? In the picker choose "Decide on the day". The slot is held with no recipe: nothing is planned or bought for it, it is not counted against anyone\'s nutrition, and it shows what that meal should give each person.',
       'Eating a meal twice? Open the later slot and choose "Leftovers from an earlier meal", then pick the meal (lunch and dinner can carry each other, up to three days back). That meal is cooked and bought for both tables and is marked "Also Tue lunch". You can link to a meal that is not chosen yet; the leftovers follow whatever ends up there. In the first days of a week, last week\'s meals are listed too (Sunday\'s dinner on Monday): those are cooked already, so nothing is bought or taken out of the inventory for them.',
       'Slots left open or set as leftovers are locked, so Generate Plan keeps them. Remove the meal (or tap × on the card) to hand the slot back to the planner.',
-      'Expand the Recipe Mix panel if you want to steer the balance of Favorites, Liked, and Novel recipes.',
       'Tap "Generate Plan". First confirm the week: the schedule, whether to lean towards new recipes, what you already have, or only what you have (see Basics, Swaps & Servings), anything you\'d like to eat (matching cookbook recipes are worked in; the rest come back as ideas to add), and the grocery budget.',
       '"Count my shopping list as food we\'ll have" is ticked by default: anything you added to the grocery list yourself and have not ticked off (eggs you are about to buy) is planned with as if it were in the pantry: recipes that use it are always among the ones the planner chooses from, and the Plan page says which of your items the week uses. It still counts towards the budget, since you are buying it, and a meal that uses food you have put a cost on does not pay for it again. You can add items on the Grocery page before any list is generated.',
       'Tap one of your own items on the Grocery page to give it an amount and a cost. The cost comes out of the week\'s budget before meals are planned, unless it is a household or pharmacy item: those take nothing from what meals may cost. Leave the cost blank and give the amount in g, kg, ml or L, and it is estimated for you.',
       'The budget counts only what you would still need to buy after what is in your inventory, and meals you have locked count first.',
       'Nothing is free: a food with no known price is costed at a typical grocery price, and the Plan page says how much of the estimate is such a guess. The grocery list shows where every price comes from.',
-      'The budget is a ceiling: when the week would cost more than it, the planner swaps meals for cheaper ones until it fits, choosing among the affordable ones a meal that is not on the week yet and was not cooked in the last two weeks. Under the budget it leaves its picks alone, unless you tick "Look for cheaper swaps" at Generate. Then up to four of the costliest meals are swapped when a swap saves at least $1.50. Favourites (cooked before and rated 4 or more) and locked meals are never swapped that way.',
+      'The budget is a ceiling: when the week would cost more than it, the planner swaps meals for cheaper ones until it fits, choosing among the affordable ones a meal that is not on the week yet, never cooked before where it can. Under the budget it leaves its picks alone, unless you tick "Look for cheaper swaps" at Generate. Then up to four of the costliest meals are swapped when a swap saves at least $1.50. Locked meals are never swapped that way.',
       'On a meal\'s "Suggest alternative" list each recipe shows what a serving costs; tick "Cheaper only" to see just the ones that cost less than the meal you have.',
       'On a recipe page, "Suggest changes" offers ways to cook it with what is in the house, or to make it cheaper. They are suggestions; the recipe is not changed.',
       'Eating out? On a day your schedule marks you away for a meal, the Plan page offers "Away for dinner? Add what you will have". It counts towards your day, you are left out of the meal cooked at home, and nothing is bought for it.',
@@ -261,16 +260,16 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'recipe-mix',
-    title: 'The Recipe Mix',
-    intro: 'Every household needs a different balance of comfort and novelty. The Recipe Mix panel sets the proportion of Favorites (loved and often cooked), Liked, and Novel (rarely tried) recipes in the next generated plan.',
+    title: 'Trying Every Recipe',
+    intro: 'Generate Plan works its way through your whole cookbook: a recipe you have never cooked comes first, and what you had lately waits its turn.',
     steps: [
-      'On the Plan page, expand the Recipe Mix panel.',
-      'Adjust the three sliders — they auto-normalise to 100%.',
-      'Generate: each placed slot is labelled with its tier in the plan rationale.',
-      'Your ratings after cooking move recipes between tiers over time — the mix stays honest to your family\'s actual taste.',
+      'Generate a plan as usual. Tap a meal to see why it was picked: "New" means you have not cooked it yet.',
+      'Cook it in Cook Mode, mark it cooked, or close the day. It then counts as tried, and other recipes go ahead of it.',
+      'Anything cooked or planned in the last eight weeks waits, longest if it was in the last two.',
     ],
     tips: [
-      'Tip: Exhausted week ahead? Set Novel to 0% and coast on favourites. Feeling adventurous? Push it up and let Discover keep the cookbook supplied.',
+      'Tip: Ratings do not affect the plan. Want an old favourite? Type it under "Anything you\'d like to eat this week?", or put it in a slot and lock it.',
+      'Tip: Never want to see a recipe again? Delete it from the Recipes page; a low rating does not keep it off the plan.',
     ],
   },
   {
@@ -352,7 +351,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Log anything else via food search; edit or delete entries from the day\'s list.',
       'Tap "Cook" on a planned slot to enter Cook Mode: step-by-step instructions, timers, and per-member lanes for shared cooking.',
       'Finishing Cook Mode deducts inventory, logs spend to the weekly purse, and offers to save leftovers.',
-      'Afterwards, the "Rate today\'s meals" card appears — one tap, 1 to 5 stars. This is the single highest-leverage habit in the app: ratings drive the recipe tiers that shape every future plan.',
+      'Afterwards, the "Rate today\'s meals" card appears — one tap, 1 to 5 stars. Ratings are your record of what the family liked, and Discover learns from them.',
       'Scroll down for the day\'s micronutrient breakdown.',
     ],
     tips: [
@@ -370,7 +369,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Track weekly spend against the purse over time — is the budget realistic, or is every week creeping over?',
     ],
     tips: [
-      'Tip: Check Insights during the monthly review. It\'s the fastest way to decide whether targets, the purse, or the recipe mix need adjusting.',
+      'Tip: Check Insights during the monthly review. It\'s the fastest way to decide whether targets or the purse need adjusting.',
     ],
   },
   {
@@ -479,8 +478,8 @@ export function GuidePage() {
             ))}
           </div>
           <p className="serif-italic text-sm mt-3" style={{ color: 'var(--ink-dim)' }}>
-            Each pass around the loop improves the next: ratings shape what gets suggested and
-            generated, cooking keeps the pantry and budget true, and the grocery list is always a
+            Each pass around the loop improves the next: ratings shape what gets
+            suggested, cooking moves the plan on to recipes you have not tried and keeps the pantry and budget true, and the grocery list is always a
             mirror of the plan. The plan is the hub — everything else feeds it.
           </p>
         </div>

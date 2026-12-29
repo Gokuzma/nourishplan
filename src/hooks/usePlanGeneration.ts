@@ -3,7 +3,6 @@ import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
 import type { PlanGeneration } from '../types/database'
-import type { RecipeMix } from '../utils/planSettings'
 
 // The planner function to call. A preview build sets VITE_PLAN_FN to the
 // preview copy (generate-plan-next) so planner changes can be tried while the
@@ -23,7 +22,6 @@ export function useGeneratePlan() {
       planId: string
       weekStart: string
       priorityOrder: string[]
-      recipeMix?: RecipeMix
       /** 0 = new recipes, 1 = balanced, 2 = use what we have */
       inventoryFocus?: number
       /** Free text: things the family would like to eat this week */
@@ -41,7 +39,6 @@ export function useGeneratePlan() {
           planId: params.planId,
           weekStart: params.weekStart,
           priorityOrder: params.priorityOrder,
-          recipeMix: params.recipeMix,
           inventoryFocus: params.inventoryFocus,
           weekIdeas: params.weekIdeas,
           weeklyBudget: params.weeklyBudget,

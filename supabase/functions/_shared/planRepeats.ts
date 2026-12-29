@@ -84,19 +84,44 @@ function weeklyTurn(recipeId: string, weekStart: string): number {
   return ((hash >>> 0) % 1000) / 1000;
 }
 
+/** How far back past weeks' plans are read: a recipe last had before that is as good as new. */
+export const RECENT_DAYS = 56;
+
+export interface PastPlan {
+  week_start: string;
+  meal_plan_slots: { day_index: number; meals: { meal_items: { item_type: string; item_id: string | null }[] | null } | null }[] | null;
+}
+
+/** The last day each recipe was cooked, or was on a past week's plan. */
+export function lastHadDates(pastPlans: PastPlan[], lastCooked: Record<string, string | null>): Map<string, string> {
+  const last = new Map<string, string>();
+  const note = (recipeId: string, day: string) => {
+    if (day > (last.get(recipeId) ?? "")) last.set(recipeId, day);
+  };
+  for (const [recipeId, day] of Object.entries(lastCooked)) if (day) note(recipeId, day.slice(0, 10));
+  for (const plan of pastPlans) {
+    for (const slot of plan.meal_plan_slots ?? []) {
+      const day = new Date(Date.parse(plan.week_start) + slot.day_index * DAY_MS).toISOString().slice(0, 10);
+      for (const item of slot.meals?.meal_items ?? []) if (item.item_type === "recipe" && item.item_id) note(item.item_id, day);
+    }
+  }
+  return last;
+}
+
 /**
- * How glad the household would be of a recipe this week, for choosing among
- * meals that would all do: favourites a little ahead, anything cooked in the
- * last two weeks well behind, and the rest taking turns from week to week.
+ * How much it is a recipe's turn this week, for choosing among meals that would
+ * all do. Never cooked comes ahead of anything cooked, so that the whole
+ * cookbook gets tried; what was cooked or planned lately waits, longest for the
+ * last two weeks; the rest take turns from week to week. Ratings play no part.
  */
 export function recipePreference(
-  recipe: { id: string; tier_hint: "favorite" | "liked" | "novel"; last_cooked_date: string | null },
+  recipe: { id: string; cooked_before: boolean; last_had_date: string | null },
   weekStart: string,
 ): number {
-  const liked = recipe.tier_hint === "favorite" ? 0.5 : recipe.tier_hint === "liked" ? 0.25 : 0;
-  const days = recipe.last_cooked_date
-    ? (Date.parse(weekStart) - Date.parse(recipe.last_cooked_date.slice(0, 10))) / DAY_MS
+  const untried = recipe.cooked_before ? 0 : 1;
+  const days = recipe.last_had_date
+    ? (Date.parse(weekStart) - Date.parse(recipe.last_had_date.slice(0, 10))) / DAY_MS
     : Infinity;
-  const recent = days <= 14 ? 2 : days <= 28 ? 0.5 : 0;
-  return liked - recent + weeklyTurn(recipe.id, weekStart);
+  const recent = days <= 14 ? 3 : days <= 28 ? 2 : days <= RECENT_DAYS ? 1 : 0;
+  return untried - recent + weeklyTurn(recipe.id, weekStart);
 }

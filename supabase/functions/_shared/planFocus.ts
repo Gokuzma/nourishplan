@@ -9,40 +9,20 @@ export function parseInventoryFocus(raw: unknown): InventoryFocus {
   return raw === 0 || raw === 2 || raw === 3 ? raw : 1;
 }
 
-export interface RecipeMix {
-  favorites: number;
-  liked: number;
-  novel: number;
-}
-
-const NEW_RECIPES_NOVEL_SHARE = 50;
-
 // Maps the choice onto the planner's existing levers, so no extra prompt rule
-// is needed: where Inventory sits in the priority order, the share of
-// never-cooked recipes, and whether the pantry lists are sent to the model at
-// all. Every other priority (Budget included) keeps its place.
+// is needed: where Inventory sits in the priority order, and whether the pantry
+// lists are sent to the model at all. Every other priority (Budget included)
+// keeps its place.
 export function applyInventoryFocus(
   focus: InventoryFocus,
   priorityOrder: string[],
-  recipeMix: RecipeMix,
-): { priorityOrder: string[]; recipeMix: RecipeMix; sendPantry: boolean } {
-  if (focus === 1) return { priorityOrder, recipeMix, sendPantry: true };
+): { priorityOrder: string[]; sendPantry: boolean } {
+  if (focus === 1) return { priorityOrder, sendPantry: true };
 
   const others = priorityOrder.filter((p) => p.toLowerCase() !== "inventory");
   // "Only what we have" leans the same way; the planner also keeps to the stock (generate-plan)
-  if (focus === 2 || focus === 3) {
-    return { priorityOrder: ["Inventory", ...others], recipeMix, sendPantry: true };
-  }
-
-  const novel = Math.max(recipeMix.novel, NEW_RECIPES_NOVEL_SHARE);
-  const rest = 100 - novel;
-  const known = recipeMix.favorites + recipeMix.liked;
-  const favorites = known > 0 ? Math.round((rest * recipeMix.favorites) / known) : rest;
-  return {
-    priorityOrder: others.length > 0 ? [...others, "Inventory"] : [],
-    recipeMix: { favorites, liked: rest - favorites, novel },
-    sendPantry: false,
-  };
+  if (focus === 2 || focus === 3) return { priorityOrder: ["Inventory", ...others], sendPantry: true };
+  return { priorityOrder: others.length > 0 ? [...others, "Inventory"] : [], sendPantry: false };
 }
 
 const MAX_IDEAS_CHARS = 300;

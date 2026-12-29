@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { capRepeats, recipePreference, type PlannedSlot } from '../supabase/functions/_shared/planRepeats'
+import { capRepeats, lastHadDates, recipePreference, type PlannedSlot } from '../supabase/functions/_shared/planRepeats'
 import { fitToBudget } from '../supabase/functions/_shared/budgetFit'
 import { fitToProtein } from '../supabase/functions/_shared/proteinFit'
 import { fillEatSlots, slotKey } from '../supabase/functions/_shared/eatSlotFill'
@@ -30,10 +30,34 @@ describe('capRepeats', () => {
 })
 
 describe('recipePreference', () => {
-  const of = (tier_hint: 'favorite' | 'liked' | 'novel', last_cooked_date: string | null) => recipePreference({ id: 'r', tier_hint, last_cooked_date }, '2026-12-28')
-  it('puts a favourite ahead, but not one cooked in the last two weeks', () => {
-    expect(of('favorite', '2026-10-01')).toBeGreaterThan(of('novel', null))
-    expect(of('favorite', '2026-12-20')).toBeLessThan(of('novel', null))
+  const of = (cooked_before: boolean, last_had_date: string | null, id = 'r') => recipePreference({ id, cooked_before, last_had_date }, '2026-12-28')
+
+  it('puts a recipe never cooked ahead of every cooked one, whichever recipes they are', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `recipe-${i}`)
+    const lowestNew = Math.min(...ids.map((id) => of(false, null, id)))
+    const highestCooked = Math.max(...ids.map((id) => of(true, '2026-06-01', id)))
+    expect(lowestNew).toBeGreaterThanOrEqual(highestCooked)
+  })
+
+  it('makes what was cooked or planned lately wait, longest for the last two weeks', () => {
+    expect(of(true, '2026-12-20')).toBeLessThan(of(true, '2026-12-05'))
+    expect(of(true, '2026-12-05')).toBeLessThan(of(true, '2026-11-10'))
+    expect(of(true, '2026-11-10')).toBeLessThan(of(true, '2026-08-01'))
+    // On last week's plan but never marked cooked: behind one cooked long ago
+    expect(of(false, '2026-12-22')).toBeLessThan(of(true, '2026-08-01'))
+  })
+})
+
+describe('lastHadDates', () => {
+  it('takes the later of the day cooked and the day on a past plan', () => {
+    const last = lastHadDates([
+      { week_start: '2026-12-21', meal_plan_slots: [
+        { day_index: 2, meals: { meal_items: [{ item_type: 'recipe', item_id: 'chili' }, { item_type: 'food', item_id: 'usda:1' }] } },
+        { day_index: 4, meals: null },
+      ] },
+      { week_start: '2026-12-14', meal_plan_slots: null },
+    ], { chili: '2026-12-10', stew: '2026-11-02', never: null })
+    expect([...last].sort()).toEqual([['chili', '2026-12-23'], ['stew', '2026-11-02']])
   })
 })
 
@@ -84,5 +108,21 @@ describe('fitToProtein with avoidRepeats', () => {
     }).swaps
     expect(run('Dinner')).toEqual([])
     expect(run('Breakfast')).toHaveLength(1)
+  })
+})
+
+describe('fitToProtein with tryFirst', () => {
+  it('takes a recipe never cooked over a richer one cooked before, and the cooked one when nothing else is richer', () => {
+    const density: Record<string, number> = { light: 1, newDish: 5, oldDish: 9 }
+    const run = (pool: string[]) => fitToProtein({
+      slots: [{ key: 'a', slot_name: 'Dinner', recipe_id: 'light', swappable: true }],
+      shortfallOf: (week) => (week.get('a') === 'light' ? 0.3 : 0),
+      poolFor: () => pool,
+      proteinDensity: (id) => density[id],
+      maxUsesPerRecipe: 2,
+      tryFirst: (id) => id !== 'oldDish',
+    }).swaps[0]?.to
+    expect(run(['light', 'newDish', 'oldDish'])).toBe('newDish')
+    expect(run(['light', 'oldDish'])).toBe('oldDish')
   })
 })

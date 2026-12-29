@@ -28,6 +28,8 @@ export interface ProteinFitOptions {
   avoidRepeats?: boolean;
   // As in fitToBudget
   clash?: VarietyClash;
+  // Recipes to choose from while any of them would do (never cooked before)
+  tryFirst?: (recipeId: string) => boolean;
   // A swap is refused when it takes the week's cost above maxCost.
   costOf?: (recipeIdByKey: Map<string, string | null>) => number;
   maxCost?: number;
@@ -67,7 +69,9 @@ export function fitToProtein(opts: ProteinFitOptions): ProteinFitResult {
       const maxUses = opts.avoidRepeats && isMainMeal(slot.slot_name) ? 1 : opts.maxUsesPerRecipe;
       const richer = opts.poolFor(slot.slot_name)
         .filter((id) => id !== from && (uses.get(id) ?? 0) < maxUses && opts.proteinDensity(id) > fromDensity);
-      const candidates = variedFirst(richer, slot.key, current, opts.clash)
+      const varied = variedFirst(richer, slot.key, current, opts.clash);
+      const first = opts.tryFirst ? varied.filter(opts.tryFirst) : [];
+      const candidates = (first.length > 0 ? first : varied)
         .map((id, index) => ({ id, index, density: opts.proteinDensity(id) }))
         .sort((a, b) => b.density - a.density || a.index - b.index)
         .slice(0, candidatesPerSlot);

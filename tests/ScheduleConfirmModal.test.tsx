@@ -100,7 +100,7 @@ describe('ScheduleConfirmModal', () => {
     const handlers = renderModal()
     expect(screen.getByText(/Budget is always taken into account/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('New recipes'))
-    expect(screen.getByText(/recipes you have not cooked yet/)).toBeInTheDocument()
+    expect(screen.getByText(/Recipes you have not cooked yet/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('New recipes or what we have'), { target: { value: '2' } })
     expect(screen.getByText(/Using up what is in the house comes first/)).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText(/Anything you'd like to eat this week/), { target: { value: '  tacos one night  ' } })

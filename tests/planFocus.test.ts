@@ -8,45 +8,37 @@ import {
 } from '../supabase/functions/_shared/planFocus'
 
 const order = ['Nutrition', 'Preferences', 'Budget', 'Variety', 'Inventory']
-const mix = { favorites: 50, liked: 30, novel: 20 }
 
 describe('applyInventoryFocus', () => {
   it('balanced leaves the stored settings exactly as they are', () => {
-    const result = applyInventoryFocus(1, order, mix)
+    const result = applyInventoryFocus(1, order)
     expect(result.priorityOrder).toBe(order)
-    expect(result.recipeMix).toBe(mix)
     expect(result.sendPantry).toBe(true)
   })
 
   it('use what we have: Inventory moves to the top, nothing else changes', () => {
-    expect(applyInventoryFocus(2, order, mix)).toEqual({
+    expect(applyInventoryFocus(2, order)).toEqual({
       priorityOrder: ['Inventory', 'Nutrition', 'Preferences', 'Budget', 'Variety'],
-      recipeMix: mix,
       sendPantry: true,
     })
-    expect(applyInventoryFocus(2, [], mix).priorityOrder).toEqual(['Inventory'])
+    expect(applyInventoryFocus(2, []).priorityOrder).toEqual(['Inventory'])
   })
 
-  it('new recipes: Inventory moves last, half the week is never-cooked recipes, the pantry is not sent', () => {
-    expect(applyInventoryFocus(0, order, mix)).toEqual({
+  it('new recipes: Inventory moves last, the pantry is not sent', () => {
+    expect(applyInventoryFocus(0, order)).toEqual({
       priorityOrder: ['Nutrition', 'Preferences', 'Budget', 'Variety', 'Inventory'],
-      recipeMix: { favorites: 31, liked: 19, novel: 50 },
       sendPantry: false,
     })
   })
 
-  it('new recipes never lowers a novel share that is already higher, and the mix still sums to 100', () => {
-    const result = applyInventoryFocus(0, ['Inventory', 'Budget'], { favorites: 10, liked: 20, novel: 70 })
-    expect(result.recipeMix).toEqual({ favorites: 10, liked: 20, novel: 70 })
-    expect(result.priorityOrder).toEqual(['Budget', 'Inventory'])
-    const allNovel = applyInventoryFocus(0, [], { favorites: 0, liked: 0, novel: 100 })
-    expect(allNovel.recipeMix).toEqual({ favorites: 0, liked: 0, novel: 100 })
-    expect(allNovel.priorityOrder).toEqual([])
+  it('new recipes: with no stored priorities there is nothing to reorder', () => {
+    expect(applyInventoryFocus(0, ['Inventory', 'Budget']).priorityOrder).toEqual(['Budget', 'Inventory'])
+    expect(applyInventoryFocus(0, []).priorityOrder).toEqual([])
   })
 
   it('Budget keeps its place at every setting', () => {
     for (const focus of [0, 1, 2] as const) {
-      expect(applyInventoryFocus(focus, order, mix).priorityOrder).toContain('Budget')
+      expect(applyInventoryFocus(focus, order).priorityOrder).toContain('Budget')
     }
   })
 

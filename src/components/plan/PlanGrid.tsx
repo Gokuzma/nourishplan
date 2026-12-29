@@ -44,7 +44,7 @@ import { BatchPrepButton } from './BatchPrepButton'
 import { BatchPrepModal } from './BatchPrepModal'
 import { DayScheduleModal } from './DayScheduleModal'
 import { ScheduleConfirmModal, type GenerateOptions } from './ScheduleConfirmModal'
-import { getPriorityOrder, getRecipeMix } from '../../utils/planSettings'
+import { getPriorityOrder } from '../../utils/planSettings'
 import { NutritionGapCard } from './NutritionGapCard'
 import { RecipePeek } from './RecipePeek'
 import { AwayMealEditor } from './AwayMealEditor'
@@ -464,9 +464,6 @@ export function PlanGrid({
   const [priorityOrder] = useState<string[]>(() =>
     householdId ? getPriorityOrder(householdId) : []
   )
-  const [recipeMix] = useState(() =>
-    householdId ? getRecipeMix(householdId) : { favorites: 50, liked: 30, novel: 20 }
-  )
 
   const { data: activeJob } = useGenerationJob(activeJobId)
 
@@ -527,7 +524,6 @@ export function PlanGrid({
         planId,
         weekStart,
         priorityOrder: householdId ? getPriorityOrder(householdId) : priorityOrder,
-        recipeMix: householdId ? getRecipeMix(householdId) : recipeMix,
         inventoryFocus: options?.inventoryFocus,
         weekIdeas: options?.weekIdeas,
         weeklyBudget: options?.weeklyBudget ?? undefined,
@@ -557,7 +553,7 @@ export function PlanGrid({
         setGenerationError('Plan generation failed. Try again.')
       }
     }
-  }, [planId, weekStart, householdId, priorityOrder, recipeMix, generatePlan])
+  }, [planId, weekStart, householdId, priorityOrder, generatePlan])
 
   const suggestedRecipes = useMemo(() => {
     const snapshot = latestGeneration?.constraint_snapshot as Record<string, unknown> | undefined

@@ -35,8 +35,8 @@ interface ScheduleConfirmModalProps {
 const FOCUS_LABELS = ['New recipes', 'Balanced', 'What we have', 'Only what we have']
 
 const FOCUS_HELP: Record<InventoryFocus, string> = {
-  0: 'About half the week is recipes you have not cooked yet, and what is in the pantry is not used to pick meals (it still counts towards the budget). Leftovers and ready meals are still used.',
-  1: 'Uses your priority order and recipe mix as they are set on this page.',
+  0: 'Recipes you have not cooked yet, whatever is in the pantry: it is not used to pick meals (it still counts towards the budget). Leftovers and ready meals are still used.',
+  1: 'Weighs nutrition, budget, variety and what is in the house together.',
   2: 'Using up what is in the house comes first, ahead of your other priorities.',
   3: 'Only meals the house already covers, with nothing to buy. Basics marked always on hand count as there. When two meals would need the same food, one is swapped for another the house covers; a meal is left empty, with what it is short of, only when nothing else fits.',
 }
