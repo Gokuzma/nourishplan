@@ -47,3 +47,41 @@ export function recipeChatHistory(rows: RecipeChatRow[]): { turns: RecipeChatTur
   }
   return { turns, latestDrafts };
 }
+
+const NAME_STOPWORDS = new Set([
+  "the", "and", "for", "with", "but", "that", "this", "have", "has", "had", "you", "your", "our", "see", "does", "can",
+  "could", "would", "please", "from", "into", "some", "more", "less", "too", "also", "like", "want", "need", "give",
+  "make", "made", "show", "find", "get", "use", "using", "instead", "without", "version", "recipe", "recipes", "saved",
+  "one", "new", "what", "which", "how", "not", "side", "add", "change", "swap",
+]);
+
+function nameWords(text: string): string[] {
+  return (text.toLowerCase().normalize("NFKD").match(/[a-z]{3,}/g) ?? [])
+    .filter((word) => !NAME_STOPWORDS.has(word))
+    .map((word) => (word.length > 4 ? word.replace(/(es|s)$/, "") : word));
+}
+
+/**
+ * The saved recipes a message seems to be about, best match first: "the
+ * chicken shawarma but with breast" finds "Chicken Thigh Shawarma Rice Bowls".
+ * A recipe matches on two words of its name, on its whole name when that is
+ * one word, or on one word that only a few recipes have ("shawarma").
+ */
+export function savedRecipesNamedIn<T extends { name: string }>(message: string, recipes: T[], limit = 3): T[] {
+  const asked = new Set(nameWords(message));
+  if (asked.size === 0) return [];
+  const scored = recipes.map((recipe) => {
+    const words = [...new Set(nameWords(recipe.name))];
+    const hits = words.filter((word) => asked.has(word));
+    return { recipe, words, hits };
+  });
+  const recipesWithWord = new Map<string, number>();
+  for (const { hits } of scored) for (const word of hits) recipesWithWord.set(word, (recipesWithWord.get(word) ?? 0) + 1);
+  return scored
+    .filter(({ words, hits }) =>
+      hits.length >= 2 ||
+      (hits.length === 1 && (words.length === 1 || (recipesWithWord.get(hits[0]) ?? 0) <= limit)))
+    .sort((a, b) => b.hits.length - a.hits.length || b.hits.length / b.words.length - a.hits.length / a.words.length)
+    .slice(0, limit)
+    .map(({ recipe }) => recipe);
+}

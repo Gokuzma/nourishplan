@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { recipeChatHistory } from '../supabase/functions/_shared/recipeChat'
+import { recipeChatHistory, savedRecipesNamedIn } from '../supabase/functions/_shared/recipeChat'
 import type { ProposedRecipe } from '../supabase/functions/_shared/recipeProposals'
 
 function draft(name: string): ProposedRecipe {
@@ -69,5 +69,31 @@ describe('recipeChatHistory', () => {
       { role: 'user', content: 'With rice', recipes: null },
     ])
     expect(turns).toEqual([{ role: 'user', content: 'A dinner\nWith rice' }])
+  })
+})
+
+describe('savedRecipesNamedIn', () => {
+  const saved = [
+    'Chicken Thigh Shawarma Rice Bowls with Za\'atar Salad', 'Beef Shawarma Rice Bowls with Pickled Turnip', 'Honey Garlic Chicken',
+    'Chicken and Broccoli Stir Fry', 'Classic Scrambled Eggs with Toast', 'Chili', 'Stuffed Chicken Breast', 'Thai Chicken Thighs',
+    'Chicken Noodle Soup', 'Lemon Chicken',
+  ].map((name) => ({ name }))
+  const names = (message: string) => savedRecipesNamedIn(message, saved).map((recipe) => recipe.name)
+
+  it('finds the saved recipe a loosely worded request means, best match first', () => {
+    expect(names('give me the recipe for the chicken shawarma but with breast instead of thighs')[0])
+      .toBe('Chicken Thigh Shawarma Rice Bowls with Za\'atar Salad')
+    expect(names('Make a recipe like classic scrambled eggs and toast that has bacon side too')).toEqual(['Classic Scrambled Eggs with Toast'])
+  })
+
+  it('finds a recipe by one word few recipes have, or by its whole one-word name', () => {
+    expect(names('do we have a shawarma?')).toHaveLength(2)
+    expect(names('how spicy is the chili')).toEqual(['Chili'])
+  })
+
+  it('does not match on a common word alone, and sends at most three', () => {
+    expect(names('something with chicken tonight')).toEqual([])
+    expect(names('I want a sour cream tartar sauce')).toEqual([])
+    expect(names('chicken thigh shawarma or honey garlic chicken or lemon chicken or chicken noodle soup')).toHaveLength(3)
   })
 })
