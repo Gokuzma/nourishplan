@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { capRepeats, recipePreference, type PlannedSlot } from '../supabase/functions/_shared/planRepeats'
 import { fitToBudget } from '../supabase/functions/_shared/budgetFit'
+import { fitToProtein } from '../supabase/functions/_shared/proteinFit'
 import { fillEatSlots, slotKey } from '../supabase/functions/_shared/eatSlotFill'
 
 const slot = (day_index: number, slot_name: string, recipe_id: string, extra: Partial<PlannedSlot> = {}): PlannedSlot =>
@@ -68,5 +69,20 @@ describe('leftovers at the table', () => {
     expect(cooked.get(slotKey(1, 'Lunch'))?.fill_source).toBe('leftover')
     expect(cooked.get(slotKey(2, 'Lunch'))?.fill_source).toBe('make_ahead')
     expect(fillEatSlots(week('batch'), [], days, () => false).fills.get(slotKey(2, 'Lunch'))?.fill_source).toBe('leftover')
+  })
+})
+
+describe('fitToProtein with avoidRepeats', () => {
+  it('never cooks a dinner a second time for its protein, but a breakfast may come back', () => {
+    const run = (slot_name: string) => fitToProtein({
+      slots: [{ key: 'a', slot_name, recipe_id: 'light', swappable: true }, { key: 'b', slot_name, recipe_id: 'rich', swappable: true }],
+      shortfallOf: (week) => (week.get('a') === 'rich' ? 0 : 0.3),
+      poolFor: () => ['light', 'rich'],
+      proteinDensity: (id) => (id === 'rich' ? 1 : 0),
+      maxUsesPerRecipe: 2,
+      avoidRepeats: true,
+    }).swaps
+    expect(run('Dinner')).toEqual([])
+    expect(run('Breakfast')).toHaveLength(1)
   })
 })

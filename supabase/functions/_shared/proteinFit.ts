@@ -5,7 +5,7 @@
 // portions, leftovers and stock are all accounted for.
 
 import type { FitSlot } from "./budgetFit.ts";
-import { unusedFirst } from "./planRepeats.ts";
+import { isMainMeal } from "./planRepeats.ts";
 
 export interface ProteinSwap {
   key: string;
@@ -23,6 +23,7 @@ export interface ProteinFitOptions {
   maxUsesPerRecipe: number;
   // As in fitToBudget
   usedElsewhere?: Map<string, number>;
+  // Never make a lunch or dinner a second time this week for its protein
   avoidRepeats?: boolean;
   // A swap is refused when it takes the week's cost above maxCost.
   costOf?: (recipeIdByKey: Map<string, string | null>) => number;
@@ -60,10 +61,10 @@ export function fitToProtein(opts: ProteinFitOptions): ProteinFitResult {
       const from = current.get(slot.key) ?? null;
       if (!slot.swappable || !from) continue;
       const fromDensity = opts.proteinDensity(from);
-      const richer = opts.poolFor(slot.slot_name)
-        .filter((id) => id !== from && (uses.get(id) ?? 0) < opts.maxUsesPerRecipe && opts.proteinDensity(id) > fromDensity)
-        .map((id, index) => ({ id, index, density: opts.proteinDensity(id) }));
-      const candidates = (opts.avoidRepeats ? unusedFirst(richer, uses) : richer)
+      const maxUses = opts.avoidRepeats && isMainMeal(slot.slot_name) ? 1 : opts.maxUsesPerRecipe;
+      const candidates = opts.poolFor(slot.slot_name)
+        .filter((id) => id !== from && (uses.get(id) ?? 0) < maxUses && opts.proteinDensity(id) > fromDensity)
+        .map((id, index) => ({ id, index, density: opts.proteinDensity(id) }))
         .sort((a, b) => b.density - a.density || a.index - b.index)
         .slice(0, candidatesPerSlot);
       for (const candidate of candidates) {

@@ -1151,7 +1151,11 @@ serve(async (req) => {
 
       // Locked meals are already decided: they use the stock first, and what
       // they cost to buy comes off the budget the model has to work within.
-      const lockedMealIds = [...new Set(lockedSlots.map((s) => s.meal_id).filter((id): id is string => !!id))];
+      // Meals this run leaves as they are: the locked ones, and those whose time
+      // has gone by. All of them count towards how often a recipe is on the week.
+      const fillKeys = new Set(slotsToFill.map((s) => fillSlotKey(s.day_index, s.slot_name)));
+      const decidedSlots = slots.filter((s) => !fillKeys.has(fillSlotKey(s.day_index, capitalize(s.slot_name))));
+      const lockedMealIds = [...new Set(decidedSlots.map((s) => s.meal_id).filter((id): id is string => !!id))];
       const recipeIdByLockedMealId = new Map<string, string>();
       const frozenRecipeByLockedMealId = new Map<string, string>();
       if (lockedMealIds.length > 0) {
@@ -1169,10 +1173,10 @@ serve(async (req) => {
           if (frozenFrom) frozenRecipeByLockedMealId.set(item.meal_id, frozenFrom);
         }
       }
-      // How many of the week's meals each recipe already has: the locked ones,
-      // and what was frozen from a recipe (Monday's slider patties are sliders).
+      // How many of the week's meals each recipe already has, counting what was
+      // frozen from a recipe (Monday's slider patties are sliders).
       const lockedUses = new Map<string, number>();
-      for (const s of lockedSlots) {
+      for (const s of decidedSlots) {
         const recipeId = recipeIdByLockedMealId.get(s.meal_id ?? "") ?? frozenRecipeByLockedMealId.get(s.meal_id ?? "");
         if (recipeId) lockedUses.set(recipeId, (lockedUses.get(recipeId) ?? 0) + 1);
       }
