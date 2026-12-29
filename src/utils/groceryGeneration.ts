@@ -2,7 +2,7 @@ import { getLowStockStaples, convertToGrams, gramsOfOne, itemGrams, type GramsEa
 import { getReferencePriceForIngredient } from './referencePrices'
 import type { InventoryItem, FoodPrice, ReferenceFoodPrice } from '../types/database'
 import { fallbackCostPer100g, isFreeIngredient, typicalCostPer100g } from '../../supabase/functions/_shared/planBudget'
-import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, standsInFor, stockName, takesBroth } from '../../supabase/functions/_shared/foodNames'
+import { basicCovering, bouillonKind, brothKind, brothPerBouillonGram, isListedProductOf, isSameProduct, standInsAmong, stockName, takesBroth } from '../../supabase/functions/_shared/foodNames'
 import { SHOPPING_COUNT_UNITS } from './ingredientDisplay'
 
 const MAX_RECIPE_DEPTH = 5
@@ -479,9 +479,9 @@ export function subtractInventory(
     if (stockOf(matched) < ingredient.total_grams && !hasUnweighed) {
       const branded = inventoryItems.filter(item => item.removed_at === null && !matched.includes(item) && isSameProduct(ingredient.food_name, item.food_name))
       if (branded.length > 0) matched = [...matched, ...branded]
-      // Sugar free syrup for maple syrup: last, so the real one is used up first
+      // Sugar free syrup for maple syrup, a dip pouch for the sauce: last, so the real one is used up first
       if (stockOf(matched) < ingredient.total_grams) {
-        const standIns = inventoryItems.filter(item => item.removed_at === null && !matched.includes(item) && standsInFor(item.food_name, ingredient.food_name))
+        const standIns = standInsAmong(inventoryItems.filter(item => item.removed_at === null && !matched.includes(item)), ingredient.food_name)
         if (standIns.length > 0) matched = [...matched, ...standIns]
       }
     }

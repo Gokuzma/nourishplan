@@ -422,6 +422,14 @@ describe('subtractInventory', () => {
     expect(subtractInventory([asked('sugar free syrup', 20), asked('honey', 20)], [maple]).needToBuy).toHaveLength(2)
   })
 
+  it('uses the bottle of ranch, then the dip pouches', () => {
+    const pouches = makeInventoryItem({ food_id: null, food_name: 'Ranch Dip pouch (from wings)', quantity_remaining: 2, unit: 'units', unit_size: 104 })
+    const bottle = makeInventoryItem({ food_id: null, food_name: 'Homestyle Ranch Dressing & Dip', quantity_remaining: 100, unit: 'g' })
+    const asked = (total_grams: number) => ({ food_id: null, food_name: 'ranch dressing', total_grams })
+    expect(subtractInventory([asked(300)], [pouches, bottle]).needToBuy).toHaveLength(0)
+    expect(subtractInventory([asked(400)], [pouches, bottle]).needToBuy).toEqual([expect.objectContaining({ quantity_grams: 92 })])
+  })
+
   describe('bouillon as broth', () => {
     // As the house keeps them: 6 sachets of 4.5 g (a cup of broth each) and 4 cubes of 11 g (two cups each)
     const sachets = () => makeInventoryItem({ food_id: null, food_name: 'Beef Bouillon, 25% Less Salt (OXO sachets)', quantity_remaining: 6, unit: 'units', unit_size: 4.5 })

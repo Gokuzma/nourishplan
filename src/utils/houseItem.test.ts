@@ -17,6 +17,14 @@ describe('the food in the house a recipe means', () => {
     expect(found('peanut butter', 'Natural Creamy Peanut Butter', 'Natural Creamy Peanut Butter')).toHaveLength(2)
     expect(found('noodles', 'Ramen Noodles', 'Udon Noodles')).toEqual([])
   })
+  it('takes what the household uses in its place when there is none', () => {
+    const maple = 'Maple Syrup, 100% Pure, Grade A Amber', bottle = 'Homestyle Ranch Dressing & Dip', pouch = 'Ranch Dip pouch (from wings)'
+    expect(found('maple syrup', 'Sugar Free Syrup', maple)).toEqual([maple])
+    expect(found('pure maple syrup', 'Sugar Free Syrup', 'Chocolate Syrup')).toEqual(['Sugar Free Syrup'])
+    expect(found('ranch dressing', pouch, bottle)).toEqual([bottle])
+    expect(found('ranch dressing', pouch, 'Thousand Island Dressing')).toEqual([pouch])
+    expect(found('honey garlic sauce', 'Honey Garlic Sauce pouch (from wings)', 'Soy Sauce')).toEqual(['Honey Garlic Sauce pouch (from wings)'])
+  })
   it('does not take a dish made from it', () => {
     expect(found('tomato sauce', 'Pasta with Homemade Tomato Sauce')).toEqual([])
     expect(found('potatoes', 'Mashed Potatoes, Instant (Original flakes)')).toEqual([])

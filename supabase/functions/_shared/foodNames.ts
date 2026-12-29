@@ -314,11 +314,28 @@ const SAME_FOOD: [product: RegExp, ingredient: RegExp][] = [
 // Another food the household is happy to use in a recipe's place, one way only
 const HOUSE_STAND_INS: [product: RegExp, ingredient: RegExp][] = [
   [/\bsugar[- ]free (?:maple |pancake |table )?syrup\b/i, /\bmaple syrup\b/i],
+  // Ranch is one sauce, sold as a dressing or a dip (not the dry mix)
+  [/\branch (?:dressing|dip|sauce)\b(?!.*\b(?:mix|seasoning|powder)\b)/i, /\branch (?:dressing|dip|sauce)\b(?!.*\b(?:mix|seasoning|powder)\b)/i],
 ]
 
-/** Whether a product may be used in place of what a recipe asks for (sugar free syrup for maple syrup), once that has run out. */
+// The little pouch that comes with wings or nuggets: "Honey Garlic Sauce pouch (from wings)"
+const SAUCE_POUCH = /^(.*\b(?:sauce|dip|dressing))\s+(?:pouch|pouches|packet|packets)\b/i
+
+/**
+ * Whether a product may be used in place of what a recipe asks for, once that
+ * has run out: sugar free syrup for maple syrup, a dip pouch for the sauce.
+ */
 export function standsInFor(productName: string, ingredientName: string): boolean {
-  return HOUSE_STAND_INS.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))
+  if (HOUSE_STAND_INS.some(([product, ingredient]) => product.test(productName) && ingredient.test(ingredientName))) return true
+  const sauce = productName.match(SAUCE_POUCH)?.[1]
+  return sauce !== undefined && isSameProduct(ingredientName, sauce)
+}
+
+/** The items that may be used in an ingredient's place, a bottle before the little pouches. */
+export function standInsAmong<T extends { food_name: string }>(items: T[], ingredientName: string): T[] {
+  const found = items.filter(item => standsInFor(item.food_name, ingredientName))
+  const isPouch = (item: T) => SAUCE_POUCH.test(item.food_name)
+  return [...found.filter(item => !isPouch(item)), ...found.filter(isPouch)]
 }
 
 /**

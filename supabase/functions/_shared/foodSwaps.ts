@@ -81,16 +81,6 @@ for (const group of CLOSE_GROUPS) {
   }
 }
 
-// One way only: the household uses sugar free syrup for maple syrup, but a
-// recipe that asks for sugar free may mean it
-const ONE_WAY: [from: string[], to: string][] = [
-  [['maple syrup', 'pure maple syrup'], 'sugar free syrup'],
-]
-for (const [from, to] of ONE_WAY) {
-  closeLabels.set(stockName(to), to)
-  for (const name of from.map(stockName)) closeByName.set(name, new Set([...(closeByName.get(name) ?? []), stockName(to)]))
-}
-
 const suggestedByName = new Map<string, Set<string>>()
 for (const [left, right] of SUGGESTED_PAIRS) {
   const a = left.map(stockName)

@@ -1,4 +1,4 @@
-import { basicCovering, bouillonKind, brothPerBouillonGram, isListedProductOf, isSameProduct, stockName } from "./foodNames.ts";
+import { basicCovering, bouillonKind, brothPerBouillonGram, isListedProductOf, isSameProduct, standInsAmong, stockName } from "./foodNames.ts";
 import { closeSwapLabel, closeSwapsFor, suggestedSwapsFor } from "./foodSwaps.ts";
 
 // What meals cost to buy: the price of the ingredients the household still
@@ -183,6 +183,13 @@ function houseMatches(stock: Stock, label: string): { key: string; swap: boolean
         found.push({ key, swap: !isListedProductOf(label, product) });
         seen.add(key);
       }
+    }
+  }
+  // What this household uses in its place (sugar free syrup for maple syrup), last
+  for (const { key } of standInsAmong([...stock.names].map(([key, food_name]) => ({ key, food_name })), label)) {
+    if (!seen.has(key)) {
+      found.push({ key, swap: true });
+      seen.add(key);
     }
   }
   cache.set(own, found);

@@ -151,6 +151,10 @@ describe('usesStockItem, one food under two names', () => {
     ['dry pasta', 'Elicoidali'],
     ['low sodium chicken broth', 'Organic Roasted Chicken Base, Reduced Sodium'],
     ['pure maple syrup', 'Sugar Free Syrup'],
+    ['ranch dressing', 'Ranch Dip pouch (from wings)'],
+    ['Homestyle Ranch Dressing & Dip', 'Ranch Dip pouch (from wings)'],
+    ['honey garlic sauce', 'Honey Garlic Sauce pouch (from wings)'],
+    ['plum sauce', 'Plum Sauce pouches'],
   ])('%s is %s', (ingredient, product) => {
     expect(usesStockItem(ingredient, product)).toBe(true)
   })
@@ -160,6 +164,11 @@ describe('usesStockItem, one food under two names', () => {
     ['Ground Cardamom', 'Green Cardamom'],
     ['maple syrup', 'Corn Syrup, Lily White'],
     ['maple syrup', 'Chocolate Syrup'],
+    ['ranch dressing mix', 'Ranch Dip pouch (from wings)'],
+    ['Thousand Island dressing', 'Ranch Dip pouch (from wings)'],
+    ['chicken wings', 'Ranch Dip pouch (from wings)'],
+    ['garlic sauce', 'Honey Garlic Sauce pouch (from wings)'],
+    ['honey', 'Honey Garlic Sauce pouch (from wings)'],
     ['light corn syrup', 'Sugar Free Syrup'],
     ['sugar free syrup', 'Maple Syrup, 100% Pure, Grade A Amber'],
     ['dark corn syrup', 'Corn Syrup, Lily White'],
