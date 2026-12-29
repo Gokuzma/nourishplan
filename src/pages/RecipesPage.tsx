@@ -17,7 +17,7 @@ import { RecipeFilterBar } from '../components/recipe/RecipeFilterBar'
 import { useRecipeFacts } from '../hooks/useRecipeFacts'
 import { NO_FILTERS, filterRecipes, tagKey, type RecipeFilters } from '../utils/recipeFilters'
 import { DIET_LABEL, recipeDiet } from '../utils/recipeDiet'
-import { isNotAMeal } from '../utils/recipeSupply'
+import { detectUnderSuppliedSlots, isNotAMeal } from '../utils/recipeSupply'
 import { postSystemNote } from '../utils/systemNote'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -144,6 +144,9 @@ export function RecipesPage() {
     return [...byKey.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
   }, [recipes])
 
+  // Breakfast, lunch, dinner or snacks with too few recipes to fill a week
+  const hasGaps = useMemo(() => recipes !== undefined && detectUnderSuppliedSlots(recipes).length > 0, [recipes])
+
   // Mains not yet marked with what they need on the side
   const sidesToCheck = (recipes ?? []).filter(recipe =>
     !recipe.needs_side && !isNotAMeal(recipe.meal_types)
@@ -214,12 +217,15 @@ export function RecipesPage() {
         >
           Discover
         </button>
-        <button
-          onClick={() => setFillGapsOpen(true)}
-          className="btn btn-sm"
-        >
-          Fill recipe gaps
-        </button>
+        {/* Only while a meal is short of recipes */}
+        {hasGaps && (
+          <button
+            onClick={() => setFillGapsOpen(true)}
+            className="btn btn-sm"
+          >
+            Fill recipe gaps
+          </button>
+        )}
         <button
           onClick={() => setImportModalOpen(true)}
           className="btn btn-sm"

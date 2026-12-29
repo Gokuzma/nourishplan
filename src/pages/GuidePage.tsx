@@ -55,7 +55,7 @@ const OUTCOME_PLAYS: OutcomePlay[] = [
       'Set honest targets per person — a 9-year-old and an adult should not share calorie or protein numbers. Targets live on each member\'s page.',
       'Record restrictions and won\'t-eats per member, then trust the generator: it treats allergies as law and dislikes as strong preferences, so healthy food that actually gets eaten wins over perfect food that doesn\'t.',
       'After generating, open the Portions card — it gives each person\'s portion, and names anyone short of calories or protein with one-tap swaps.',
-      'Keep breakfast and snack supply stocked (Discover or Fill gaps). Thin slots are how weeks drift into heavy, repetitive dinners.',
+      'Keep breakfast and snack supply stocked (Discover, or Fill recipe gaps when it shows). Thin slots are how weeks drift into heavy, repetitive dinners.',
       'Log real portions on Today and glance at the micronutrient breakdown a couple of times a week — patterns show up fast.',
       'Logging a meal also logs what was added to it on the plan (fries, a salad): each side is ticked with its own − and + for how much you had, and goes in the log as its own line. Each side also has its own + under "Planned (not logged)" for logging it on its own.',
     ],
@@ -97,7 +97,7 @@ const OPERATING_RHYTHM = [
   },
   {
     when: 'Monthly · 10 minutes',
-    what: 'Review: are targets still right? Goals on track? Purse realistic? Prune won\'t-eats that changed, top up thin slots with Fill gaps, and retire recipes nobody rates above 3.',
+    what: 'Review: are targets still right? Goals on track? Purse realistic? Prune won\'t-eats that changed, use Fill recipe gaps if it is showing, and retire recipes nobody rates above 3.',
   },
 ]
 
@@ -131,7 +131,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       'Tap "+ Add to book" on anything that sparks something — it lands in your cookbook tagged with the right meal slot, ready to plan.',
       'Not feeling the batch? "Suggest more" or change the craving and go again.',
       'Meal ideas: when a plan finds no good recipe for a meal it suggests one. Those ideas are kept under "Meal ideas" on the Recipes page, even if you start the week over: "Add to my recipes" adds one (a check shows when it is in), ✕ dismisses it, and "From what we have" opens Discover set to build from your inventory.',
-      'For coverage rather than inspiration, use "Fill recipe gaps" instead — it finds under-stocked meal slots and generates enough slot-appropriate recipes to fill a week.',
+      'When a meal has too few recipes to fill a week, a "Fill recipe gaps" button shows on the Recipes page. It writes enough recipes for the meals that are short.',
     ],
     tips: [
       'Tip: Do a Discover pass before planning each week — adding two or three exciting recipes keeps the rotation fresh and gives the generator better material.',
