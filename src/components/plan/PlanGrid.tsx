@@ -1060,6 +1060,10 @@ export function PlanGrid({
 
   const { data: awayMeals } = useAwayMeals(planId)
   const { data: slotSides } = useSlotSides(planId)
+  const plannedRecipes = [...new Set([
+    ...slots.flatMap(slot => slot.meals?.meal_items.filter(item => item.item_type === 'recipe').map(item => item.item_id) ?? []),
+    ...(slotSides ?? []).map(side => side.recipe_id),
+  ])].flatMap(id => (id && recipeById.get(id)) || [])
   const { data: planExtras } = usePlanExtras(planId)
   // The day whose "add something to make" form is open
   const [addingExtraDay, setAddingExtraDay] = useState<number | null>(null)
@@ -1271,7 +1275,7 @@ export function PlanGrid({
         )}
 
         {!generatePlan.isPending && (
-          <HouseSwapsNote planId={planId} snapshot={latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined} />
+          <HouseSwapsNote planId={planId} plannedRecipes={plannedRecipes} snapshot={latestGeneration?.constraint_snapshot as Record<string, unknown> | null | undefined} />
         )}
 
         {pregnancyUnchecked && (

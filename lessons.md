@@ -1120,3 +1120,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-187 The planner favoured the few recipes already cooked and rated (2026-12-28)
 **What happened:** Stacy wants every recipe tried, but the prompt asked for 50% "favorite" (rated 4 or more), 30% "liked" and 20% "novel" meals. With 12 of 256 dinners ever cooked, 80% of the week came from those 12. The Recipe Mix panel that set the shares was not on any page, though the guide described it.
 **Rule:** Ratings play no part in Generate Plan (Stacy, 2026-12-28, "right now": ask before bringing them back). Whose turn a recipe is comes from `recipePreference` (planRepeats.ts): never cooked first, anything cooked or on a plan in the last 8 weeks waits, the rest rotate weekly. Every pool the planner replaces a meal from is sorted by it (`poolForSlot`), and the protein fit takes a never-cooked recipe first (`tryFirst`). Ratings still steer Discover.
+
+## L-188 Notes written when a plan is made go stale when its meals change (2026-12-28)
+**What happened:** The swaps note under the plan kept naming recipes Stacy had taken off the week, because it printed `constraint_snapshot` as saved at generation.
+**Rule:** Anything shown from `plan_generations.constraint_snapshot` that names a recipe or slot must be checked against the week's current slots and sides before it is drawn (`HouseSwapsNote` `plannedRecipes`).
