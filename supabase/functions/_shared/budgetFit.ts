@@ -5,6 +5,7 @@
 // recipes each slot type may take.
 
 import { unusedFirst } from "./planRepeats.ts";
+import { variedFirst, type VarietyClash } from "./mealVariety.ts";
 
 export interface FitSlot {
   key: string;
@@ -35,6 +36,9 @@ export interface BudgetFitOptions {
   usedElsewhere?: Map<string, number>;
   // Bring in a recipe the week does not have yet whenever there is one
   avoidRepeats?: boolean;
+  // Why a recipe at a slot would make the week samey (mealVariety.ts): such a
+  // recipe is tried only for a slot where every candidate would
+  clash?: VarietyClash;
   // Which of several swaps that would do is the better meal (higher is better).
   // Without it, the swap that saves the most is made.
   preference?: (recipeId: string) => number;
@@ -92,6 +96,7 @@ export function fitToBudget(opts: BudgetFitOptions): BudgetFitResult {
       if (!slot.swappable || !from) continue;
       let candidates = opts.poolFor(slot.slot_name).filter((id) => id !== from && (uses.get(id) ?? 0) < opts.maxUsesPerRecipe);
       if (opts.avoidRepeats) candidates = unusedFirst(candidates.map((id) => ({ id })), uses).map((c) => c.id);
+      candidates = variedFirst(candidates, slot.key, current, opts.clash);
       if (opts.standaloneCost) {
         const standalone = opts.standaloneCost;
         const preference = opts.preference;

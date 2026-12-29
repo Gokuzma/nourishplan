@@ -1,7 +1,8 @@
 // What dish a recipe is, read from its name: "Keto Pancakes" and "Paleo
 // Pancakes" are both pancakes. A week has one recipe of each dish (the same
 // recipe may still come back, and leftovers are the same cooking); broad kinds
-// such as soup or salad may have two different recipes.
+// such as soup or salad may have two different recipes. A stir fry is one a
+// week: two read as the same dinner twice.
 //
 // Shared by the planner (generate-plan) and the Plan page's issues list.
 
@@ -48,7 +49,7 @@ const DISHES: DishEntry[] = [
   { kind: "soup", limit: 2, words: ["soup", "chowder", "borscht", "minestrone", "bisque"] },
   { kind: "stew", limit: 2, words: ["stew"] },
   { kind: "salad", limit: 2, words: ["salad"] },
-  { kind: "stir fry", limit: 2, words: ["stir fry", "stirfry"] },
+  { kind: "stir fry", limit: 1, words: ["stir fry", "stirfry"] },
   { kind: "bread", limit: 2, words: ["bread", "loaf"] },
   { kind: "pasta", limit: 2, words: ["pasta", "spaghetti", "penne", "orecchiette", "ravioli", "noodles"] },
   { kind: "bowl", limit: 2, words: ["bowl", "bowls"] },

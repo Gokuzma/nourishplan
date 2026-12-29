@@ -57,10 +57,14 @@ export function isSnackItem(i: { food_name?: string | null; eat_as_is?: boolean 
   return i.eat_as_is === true && !i.is_ready_meal && !i.is_leftover && !isDrinkName(i.food_name);
 }
 
+// A breakfast food by its name, for a ready meal saved without its meals
+const BREAKFAST_FOOD = /\b(cereals?|oatmeal|oats|granola|muesli|porridge|pancakes?|waffles?|breakfast)\b/i;
+
 // The meals an item suits: Snacks for a snack, the item's own list for a
-// ready meal (lunch and dinner when it has none).
+// ready meal. With no list, breakfast for a breakfast food (cereal is not a
+// lunch) and lunch and dinner for anything else.
 export function readyMealSlotsFor(i: { food_name?: string | null; eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null; ready_meal_slots: string[] | null }): string[] {
-  return isSnackItem(i) ? ["Snacks"] : i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"];
+  return isSnackItem(i) ? ["Snacks"] : i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : BREAKFAST_FOOD.test(i.food_name ?? "") ? ["Breakfast"] : ["Lunch", "Dinner"];
 }
 
 // The name of the meal that stands for an item (control characters removed).
