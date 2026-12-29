@@ -311,11 +311,15 @@ const SAME_FOOD: [product: RegExp, ingredient: RegExp][] = [
   ],
 ]
 
+// Besan, gram flour and chickpea flour are one flour (not a pasta or a wrap made of it)
+const CHICKPEA_FLOUR = /^(?!.*\b(?:pasta|noodles?|tortillas?|wraps?|crackers?|chips|puffs|bread|mix)\b).*\b(?:besan|(?:chick ?pea|garbanzo(?: bean)?|gram|chana) flour)\b/i
+
 // Another food the household is happy to use in a recipe's place, one way only
 const HOUSE_STAND_INS: [product: RegExp, ingredient: RegExp][] = [
   [/\bsugar[- ]free (?:maple |pancake |table )?syrup\b/i, /\bmaple syrup\b/i],
   // Ranch is one sauce, sold as a dressing or a dip (not the dry mix)
   [/\branch (?:dressing|dip|sauce)\b(?!.*\b(?:mix|seasoning|powder)\b)/i, /\branch (?:dressing|dip|sauce)\b(?!.*\b(?:mix|seasoning|powder)\b)/i],
+  [CHICKPEA_FLOUR, CHICKPEA_FLOUR],
 ]
 
 // The little pouch that comes with wings or nuggets: "Honey Garlic Sauce pouch (from wings)"

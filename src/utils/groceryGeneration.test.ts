@@ -422,6 +422,13 @@ describe('subtractInventory', () => {
     expect(subtractInventory([asked('sugar free syrup', 20), asked('honey', 20)], [maple]).needToBuy).toHaveLength(2)
   })
 
+  it('counts besan as chickpea flour, and not as other flour', () => {
+    const besan = makeInventoryItem({ food_id: null, food_name: 'Besan (Gram Flour)', quantity_remaining: 1.75, unit: 'kg' })
+    const asked = (food_name: string) => ({ food_id: null, food_name, total_grams: 200 })
+    expect(subtractInventory([asked('chickpea flour')], [besan]).needToBuy).toHaveLength(0)
+    expect(subtractInventory([asked('all-purpose flour'), asked('chickpeas')], [besan]).needToBuy).toHaveLength(2)
+  })
+
   it('uses the bottle of ranch, then the dip pouches', () => {
     const pouches = makeInventoryItem({ food_id: null, food_name: 'Ranch Dip pouch (from wings)', quantity_remaining: 2, unit: 'units', unit_size: 104 })
     const bottle = makeInventoryItem({ food_id: null, food_name: 'Homestyle Ranch Dressing & Dip', quantity_remaining: 100, unit: 'g' })

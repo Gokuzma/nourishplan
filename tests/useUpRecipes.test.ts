@@ -59,6 +59,14 @@ describe('withoutRecipe, seasonings and baking supplies', () => {
   })
 })
 
+describe('besan', () => {
+  it('is chickpea flour, and no other flour', () => {
+    for (const name of ['chickpea flour', 'Chickpea flour (besan)', 'gram flour', 'garbanzo bean flour', 'besan']) expect(usesStockItem(name, 'Besan (Gram Flour)')).toBe(true)
+    expect(usesStockItem('besan', 'Chickpea Flour')).toBe(true)
+    for (const name of ['all-purpose flour', 'flour', 'chickpeas', 'chickpea flour tortillas', 'almond flour']) expect(usesStockItem(name, 'Besan (Gram Flour)')).toBe(false)
+  })
+})
+
 describe('searchName', () => {
   it('keeps the plain food', () => {
     expect(searchName('Pitted Sour Cherries in Light Syrup')).toBe('Pitted Sour Cherries')

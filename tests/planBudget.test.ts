@@ -216,6 +216,15 @@ describe('sugar free syrup', () => {
   })
 })
 
+describe('besan', () => {
+  it('does for chickpea flour, and not for all-purpose', () => {
+    const meal = (ingredient_name: string) => ({ scale: 1, ingredients: [{ ingredient_id: null, ingredient_name, quantity_grams: 200, cost_per_100g: 1 }] })
+    const stock = () => buildStock([{ food_name: 'Besan (Gram Flour)', quantity_remaining: 1.75, unit: 'kg', unit_size: null, food_id: null }] as never)
+    expect(shortOf([meal('chickpea flour')], stock())).toEqual([])
+    expect(shortOf([meal('all-purpose flour')], stock())).toHaveLength(1)
+  })
+})
+
 describe('house stand-ins', () => {
   const need = (name: string, grams = 10) => ({ scale: 1, ingredients: [{ ingredient_id: null, ingredient_name: name, quantity_grams: grams, cost_per_100g: 1 }] })
   it('uses garlic powder for fresh garlic, Corn Starch for cornstarch, onion powder for red onion, ground ginger for fresh, lemon juice for lime', () => {
