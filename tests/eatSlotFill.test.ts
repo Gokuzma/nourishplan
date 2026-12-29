@@ -30,13 +30,13 @@ describe('fillEatSlots', () => {
     expect(r.fills.get('1|Breakfast')).toEqual({ fill_source: 'make_ahead', fill_note: 'prep ahead', recipe_id: 'r-oats', ready_meal_id: null })
   })
 
-  it('a Cook meal feeds two small Eat slots, never more portions than it is cooked for; a Batch meal feeds up to three', () => {
-    // Cooked for 4: two later meals of one person each are a double batch at most
+  it('a Cook meal comes back once as leftovers, never more portions than it is cooked for; a Batch meal feeds up to three', () => {
+    // On the table twice at most: cooked, and its leftovers once
     const small = fillEatSlots([slot(0, 'Dinner', 'prep', 'r-a'), slot(1, 'Lunch', 'consume', 'r-x', 1), slot(1, 'Dinner', 'consume', 'r-y', 1), slot(2, 'Lunch', 'consume', 'r-z', 1)], [], DAYS, safe)
     expect(small.fills.get('1|Lunch')?.fill_source).toBe('leftover')
-    expect(small.fills.get('1|Dinner')?.fill_source).toBe('leftover')
+    expect(small.fills.get('1|Dinner')?.fill_source).toBe('make_ahead')
     expect(small.fills.get('2|Lunch')?.fill_source).toBe('make_ahead')
-    expect(small.extraPortions.get('0|Dinner')).toBe(2)
+    expect(small.extraPortions.get('0|Dinner')).toBe(1)
     // Two later meals for the whole table would be a triple batch: the second is not covered
     const big = fillEatSlots([slot(0, 'Dinner', 'prep', 'r-a'), slot(1, 'Lunch', 'consume', 'r-x', 4), slot(1, 'Dinner', 'consume', 'r-y', 4)], [], DAYS, safe)
     expect(big.fills.get('1|Lunch')?.fill_source).toBe('leftover')
