@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   houseFoods,
+  isDrinkName,
   isSnackItem,
   readyMealItemKey,
   readyMealItemRow,
@@ -37,6 +38,16 @@ const burritos = row({
   id: 'inv-burrito', food_name: 'Breakfast Burritos', storage_location: 'freezer', quantity_remaining: 6,
   is_ready_meal: true, ready_meal_slots: ['Breakfast'], servings_per_unit: 1,
   serving_calories: 310, serving_protein_g: 14, serving_carbs_g: 30, serving_fat_g: 12,
+})
+
+describe('isDrinkName', () => {
+  it('knows a drink from a food named after one', () => {
+    for (const name of ['Sports Drink Mix, Orange (packet)', 'Orange Juice, No Pulp', 'Ginger Ale']) expect(isDrinkName(name)).toBe(true)
+    for (const name of ['SuperJuice Organic Freezie Pops', 'Frozen Juice Bars', 'Baking Soda', 'ReaLemon Lemon Juice', 'Pineapple in Juice', 'Yogourt Granola Bar, Vanilla', 'Rye Crispbread, Multi-Grain']) expect(isDrinkName(name)).toBe(false)
+  })
+  it('does not offer a drink as a snack', () => {
+    expect(isSnackItem(row({ food_name: 'Sports Drink Mix, Orange (packet)', eat_as_is: true }))).toBe(false)
+  })
 })
 
 describe('isSnackItem / readyMealSlotsFor', () => {

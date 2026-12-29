@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { InventoryItem, RemovalReason } from '../../types/database'
 import { ExpiryBadge } from './ExpiryBadge'
+import { isDrinkName } from '../../../supabase/functions/_shared/houseFood'
 
 interface InventoryItemRowProps {
   item: InventoryItem
@@ -91,8 +92,8 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
                 </span>
               )}
               {item.eat_as_is && (
-                <span className="bg-secondary/40 text-text text-xs px-1.5 py-0.5 rounded-full" title="Eaten as it is. The planner does not cook with it.">
-                  Snack
+                <span className="bg-secondary/40 text-text text-xs px-1.5 py-0.5 rounded-full" title={`${isDrinkName(item.food_name) ? 'Had' : 'Eaten'} as it is. The planner does not cook with it.`}>
+                  {isDrinkName(item.food_name) ? 'Drink' : 'Snack'}
                 </span>
               )}
               {item.is_opened && (
@@ -159,7 +160,7 @@ export function InventoryItemRow({ item, onEdit, onRemove, onToggleUseUp, onTogg
               aria-pressed={!!item.eat_as_is}
               className="text-xs text-text/60 hover:text-text transition-colors px-3 py-1.5 rounded-[--radius-btn] border border-secondary hover:border-accent/40 min-h-[44px] flex items-center"
             >
-              {item.eat_as_is ? 'Use in cooking' : 'Snack, not for cooking'}
+              {item.eat_as_is ? 'Use in cooking' : isDrinkName(item.food_name) ? 'Drink, not for cooking' : 'Snack, not for cooking'}
             </button>
           )}
           {onToggleUseUp && !supply && (

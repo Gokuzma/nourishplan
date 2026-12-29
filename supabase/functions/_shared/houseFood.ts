@@ -42,14 +42,24 @@ export interface HouseFood {
   protein: number | null;
 }
 
-// A snack eaten as it is, offered to the Snacks slot.
-export function isSnackItem(i: { eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null }): boolean {
-  return i.eat_as_is === true && !i.is_ready_meal && !i.is_leftover;
+const DRINK = /\b(drinks?|soda|soft drink|pop|cola|ginger ale|kombucha|sparkling water|iced tea|lemonade|gatorade|electrolytes?|juice(?: box(?:es)?)?)\b/i;
+// Named after a drink, and eaten or cooked with: juice bars, freezies, baking soda, lemon juice
+const NOT_A_DRINK = /\b(baking soda|(?:lemon|lime) juice|in (?:its own )?juice|bars?|pops|gumm(?:y|ies)|popsicles?|freezies?|cake|cand(?:y|ies))\b/i;
+
+// A drink had as it is, by its name: "Sports Drink Mix, Orange (packet)".
+export function isDrinkName(foodName: string | null | undefined): boolean {
+  return !!foodName && DRINK.test(foodName) && !NOT_A_DRINK.test(foodName);
+}
+
+// A snack eaten as it is, offered to the Snacks slot. A drink marked "not for
+// cooking" is not a snack.
+export function isSnackItem(i: { food_name?: string | null; eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null }): boolean {
+  return i.eat_as_is === true && !i.is_ready_meal && !i.is_leftover && !isDrinkName(i.food_name);
 }
 
 // The meals an item suits: Snacks for a snack, the item's own list for a
 // ready meal (lunch and dinner when it has none).
-export function readyMealSlotsFor(i: { eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null; ready_meal_slots: string[] | null }): string[] {
+export function readyMealSlotsFor(i: { food_name?: string | null; eat_as_is?: boolean | null; is_ready_meal?: boolean | null; is_leftover?: boolean | null; ready_meal_slots: string[] | null }): string[] {
   return isSnackItem(i) ? ["Snacks"] : i.ready_meal_slots && i.ready_meal_slots.length > 0 ? i.ready_meal_slots : ["Lunch", "Dinner"];
 }
 

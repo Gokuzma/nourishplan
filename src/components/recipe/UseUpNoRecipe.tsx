@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useInventoryItems } from '../../hooks/useInventory'
+import { useAlwaysOnHand } from '../../hooks/useAlwaysOnHand'
 import { searchName, withoutRecipe } from '../../utils/useUpRecipes'
 
 interface UseUpNoRecipeProps {
@@ -20,13 +21,17 @@ const LABEL_STYLE = { fontSize: 10, letterSpacing: '0.16em', textTransform: 'upp
 /**
  * Food in the house that no recipe in the cookbook uses: the planner cannot
  * place it in a meal. Food marked "use this up" comes first, open; the rest
- * is folded, by where it is kept. Tapping a food opens Discover for it.
+ * is folded, by where it is kept. Snacks, drinks, seasonings and baking
+ * supplies are left out. Tapping a food opens Discover for it.
  */
 export function UseUpNoRecipe({ ingredientsByRecipe, onFind }: UseUpNoRecipeProps) {
   const { data: inventory } = useInventoryItems()
+  const { data: spiceRack, isPending: rackLoading } = useAlwaysOnHand()
   const unused = useMemo(
-    () => (inventory && ingredientsByRecipe ? withoutRecipe(inventory, ingredientsByRecipe) : []),
-    [inventory, ingredientsByRecipe],
+    () => (inventory && ingredientsByRecipe && !rackLoading
+      ? withoutRecipe(inventory, ingredientsByRecipe, (spiceRack ?? []).map(basic => basic.name))
+      : []),
+    [inventory, ingredientsByRecipe, spiceRack, rackLoading],
   )
   if (unused.length === 0) return null
   const useUp = unused.filter(item => item.use_up === true)

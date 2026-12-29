@@ -12,7 +12,7 @@ export interface PantryItem {
 }
 
 // Foods that flavour a dish rather than make one
-const FLAVOURING = /\b(sauce|dressing|vinegar|oil|seasoning|spices?|ketchup|mustard|mayo|mayonnaise|relish|syrup|molasses|gelatine|gelatin|extract|essence|powder|paste|bouillon|stock|broth|honey|jam|jelly|marmalade|salsa|pesto|chutney|sriracha|tabasco|worcestershire|miso|tahini|sprinkles|food colou?ring|baking soda|yeast|cornstarch|salt|black pepper|peppercorns?|cinnamon|cumin|paprika|oregano|thyme|rosemary|nutmeg|curry|chili flakes|sugar(?! snap)|sweetener|icing|vanilla|cocoa)\b/i
+const FLAVOURING = /\b(sauce|dressing|vinegar|oil|seasoning|spices?|ketchup|mustard|mayo|mayonnaise|relish|syrup|molasses|gelatine|gelatin|extract|essence|powder|paste|bouillon|stock|broth|honey|jam|jelly|marmalade|salsa|pesto|chutney|sriracha|tabasco|worcestershire|miso|tahini|sprinkles|food colou?ring|baking soda|yeast|cornstarch|salt|black pepper|peppercorns?|cinnamon|cumin|paprika|oregano|thyme|rosemary|nutmeg|curry|chili flakes|sugar(?! snap)|sweetener|icing|vanilla|cocoa|msg|pectin|glycerine?)\b/i
 
 // Fresh food (fridge, freezer, counter) whose date is this close counts as use-soon
 const USE_SOON_DAYS = 7

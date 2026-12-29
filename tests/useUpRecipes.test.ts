@@ -45,6 +45,20 @@ describe('withoutRecipe', () => {
   })
 })
 
+describe('withoutRecipe, seasonings and baking supplies', () => {
+  const item = (food_name: string, use_up = false) => ({ id: food_name, food_name, use_up })
+  const listed = (items: ReturnType<typeof item>[], rack: string[] = []) => withoutRecipe(items, new Map([['r1', ['eggs']]]), rack).map(i => i.id)
+
+  it('leaves them out: no recipe is needed for a jar of sumac', () => {
+    expect(listed([item('Ground Sumac'), item('Mustard Seeds')], ['Ground Sumac', 'Mustard Seeds'])).toEqual([])
+    expect(listed(['MSG', 'Kala Namak (Black Salt)', 'Pectin Crystals', 'Vegetable Glycerin, Food Grade', 'Agave Syrup, Blue, Organic', 'Honey Garlic Sauce pouch (from wings)'].map(name => item(name)))).toEqual([])
+  })
+
+  it('still lists foods, and a sauce marked to use up', () => {
+    expect(listed([item('Tabouli Salad Mix'), item('Honey Ham'), item('Cranberries, frozen'), item('Malt Vinegar', true)], ['Table Salt'])).toEqual(['Tabouli Salad Mix', 'Honey Ham', 'Cranberries, frozen', 'Malt Vinegar'])
+  })
+})
+
 describe('searchName', () => {
   it('keeps the plain food', () => {
     expect(searchName('Pitted Sour Cherries in Light Syrup')).toBe('Pitted Sour Cherries')

@@ -20,6 +20,7 @@ import { AlwaysOnHandPanel } from '../components/inventory/AlwaysOnHandPanel'
 import { SpiceRack } from '../components/inventory/SpiceRack'
 import { useAlwaysOnHand, useAddAlwaysOnHand, useSetOnHand } from '../hooks/useAlwaysOnHand'
 import { basicCovering, isBasicFor } from '../../supabase/functions/_shared/foodNames'
+import { isDrinkName } from '../../supabase/functions/_shared/houseFood'
 import { anyMatchesSearch } from '../utils/search'
 
 // The marks an item carries, then kinds of food worked out from its name the
@@ -32,7 +33,7 @@ const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => bool
   { label: 'Just added', matches: item => Date.now() - new Date(item.created_at).getTime() < 2 * 86400000 },
   // No label at all, or only an estimate or a barcode record: to check against the package
   { label: 'Needs checking', matches: item => !item.is_leftover && !item.leftover_from_recipe_id && (item.serving_calories == null || item.nutrition_source != null) },
-  { label: 'Snacks', matches: item => item.eat_as_is === true },
+  { label: 'Snacks', matches: item => item.eat_as_is === true && !isDrinkName(item.food_name) },
   { label: 'Ready meals', matches: item => item.is_ready_meal === true },
   { label: 'Use up', matches: item => item.use_up === true },
   { label: 'Opened', matches: item => item.is_opened === true },
@@ -43,7 +44,7 @@ const INVENTORY_FILTERS: { label: string; matches: (item: InventoryItem) => bool
   { label: 'Bakery', matches: foodKind('Bakery') },
   { label: 'Dry goods', matches: foodKind('Pantry/Dry Goods') },
   { label: 'Sauces & spices', matches: foodKind('Condiments & Spices') },
-  { label: 'Drinks', matches: foodKind('Beverages') },
+  { label: 'Drinks', matches: item => foodKind('Beverages')(item) || (item.eat_as_is === true && isDrinkName(item.food_name)) },
 ]
 
 const TABS: { label: string; value: StorageLocation; icon: 'pantry' | 'fridge' | 'freezer' | 'home' }[] = [
