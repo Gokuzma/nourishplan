@@ -318,6 +318,25 @@ export function useSwapSlots() {
 }
 
 /**
+ * Moves a meal to another slot, empty or in place of the meal there. Like a
+ * swap, it takes everything that belongs to it along (migration 176).
+ */
+export function useMoveSlot() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ slotId, dayIndex, slotName, slotOrder }: { slotId: string; dayIndex: number; slotName: string; slotOrder: number; planId: string }): Promise<void> => {
+      const { error } = await supabase.rpc('move_plan_slot' as never, { p_slot_id: slotId, p_day_index: dayIndex, p_slot_name: slotName, p_slot_order: slotOrder } as never)
+      if (error) throw error
+    },
+    onSuccess: (_, { planId }) => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.mealPlan.slots(planId) })
+      queryClient.invalidateQueries({ queryKey: ['slot-sides'] })
+    },
+  })
+}
+
+/**
  * Mutation to clear a slot (set meal_id = null). The slot is unlocked too: an
  * empty locked slot shows no lock to tap, and Generate Plan would skip it.
  */

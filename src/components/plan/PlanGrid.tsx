@@ -11,7 +11,7 @@ import {
 import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
-import { useMealPlanSlots, useAssignSlot, useSwapSlots, useClearSlot, useHoldSlot, useToggleLock, useLockWeek, type SlotHold } from '../../hooks/useMealPlan'
+import { useMealPlanSlots, useAssignSlot, useSwapSlots, useMoveSlot, useClearSlot, useHoldSlot, useToggleLock, useLockWeek, type SlotHold } from '../../hooks/useMealPlan'
 import { useMeals, useGetOrCreateMealForRecipe } from '../../hooks/useMeals'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useAssignInventoryItem } from '../../hooks/useAssignInventoryItem'
@@ -408,6 +408,7 @@ export function PlanGrid({
   const navigate = useNavigate()
   const assignSlot = useAssignSlot()
   const swapSlots = useSwapSlots()
+  const moveSlot = useMoveSlot()
   const assignInventoryItem = useAssignInventoryItem(weekStart)
   const clearSlot = useClearSlot()
   const holdSlot = useHoldSlot()
@@ -928,17 +929,9 @@ export function PlanGrid({
     const slotOrder = DEFAULT_SLOTS.indexOf(targetSlotName as typeof DEFAULT_SLOTS[number])
     const order = slotOrder >= 0 ? slotOrder : DEFAULT_SLOTS.length
 
-    Promise.all([
-      assignSlot.mutateAsync({
-        planId,
-        dayIndex: targetDayIndex,
-        slotName: targetSlotName,
-        slotOrder: order,
-        mealId: sourceSlot.meal_id!,
-        isOverride: false,
-      }),
-      clearSlot.mutateAsync({ slotId: sourceSlot.id, planId }),
-    ]).finally(() => setPendingSlots(null))
+    // The meal keeps its leftovers mark, servings, sides and lock
+    moveSlot.mutateAsync({ slotId: sourceSlot.id, planId, dayIndex: targetDayIndex, slotName: targetSlotName, slotOrder: order })
+      .finally(() => setPendingSlots(null))
   }
 
   function executeSwap() {
@@ -981,17 +974,9 @@ export function PlanGrid({
     const slotOrder = DEFAULT_SLOTS.indexOf(targetSlotName as typeof DEFAULT_SLOTS[number])
     const order = slotOrder >= 0 ? slotOrder : DEFAULT_SLOTS.length
 
-    Promise.all([
-      assignSlot.mutateAsync({
-        planId,
-        dayIndex: targetDayIndex,
-        slotName: targetSlotName,
-        slotOrder: order,
-        mealId: sourceSlot.meal_id!,
-        isOverride: false,
-      }),
-      clearSlot.mutateAsync({ slotId: sourceSlot.id, planId }),
-    ]).finally(() => setPendingSlots(null))
+    // The meal keeps its leftovers mark, servings, sides and lock
+    moveSlot.mutateAsync({ slotId: sourceSlot.id, planId, dayIndex: targetDayIndex, slotName: targetSlotName, slotOrder: order })
+      .finally(() => setPendingSlots(null))
   }
 
   function handleDropCancel() {

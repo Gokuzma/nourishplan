@@ -32,6 +32,7 @@ let mockGenerationJobStatus: 'running' | 'done' | null = null
 vi.mock('../src/hooks/useMealPlan', () => ({
   useMealPlanSlots: vi.fn(() => ({ data: mockSlots, isPending: false, isError: false })),
   useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
+  useMoveSlot: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false })),
   useClearSlot: vi.fn(() => ({ mutate: vi.fn(), mutateAsync: vi.fn() })),
   useToggleLock: vi.fn(() => ({ mutate: vi.fn() })),

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { isOpenSlot, leftoverLink, leftoverSources, leftoversFedBy, plannerLeftoversOf, slotLabel, type StateSlot } from './slotStates'
+import { isOpenSlot, leftoverLink, leftoverSources, leftoversFedBy, plannerLeftoversOf, sameMealBefore, slotLabel, type StateSlot } from './slotStates'
 
 function slot(day_index: number, slot_name: string, over: Partial<StateSlot> = {}): StateSlot {
   return {
@@ -106,5 +106,24 @@ describe('plannerLeftoversOf', () => {
 
   it('finds nothing when the slot had no meal', () => {
     expect(plannerLeftoversOf(week, 3, 'Dinner', null)).toEqual([])
+  })
+})
+
+describe('sameMealBefore', () => {
+  const shawarma = { meal_id: 'shawarma' }
+
+  it('finds the dinner that was the same meal when its lunch lost the leftovers mark', () => {
+    const lunch = slot(2, 'Lunch', shawarma)
+    const week = [slot(1, 'Dinner', shawarma), slot(1, 'Lunch'), lunch]
+    expect(sameMealBefore(week, lunch)).toMatchObject({ day_index: 1, slot_name: 'Dinner' })
+  })
+
+  it('says nothing for marked leftovers, breakfasts, or a meal four days before', () => {
+    const marked = slot(2, 'Lunch', { ...shawarma, fill_source: 'leftover', leftover_of_day: 1, leftover_of_slot: 'Dinner' })
+    expect(sameMealBefore([slot(1, 'Dinner', shawarma), marked], marked)).toBeNull()
+    const eggs = slot(3, 'Breakfast', { meal_id: 'eggs' })
+    expect(sameMealBefore([slot(2, 'Breakfast', { meal_id: 'eggs' }), eggs], eggs)).toBeNull()
+    const late = slot(5, 'Dinner', shawarma)
+    expect(sameMealBefore([slot(1, 'Dinner', shawarma), late], late)).toBeNull()
   })
 })

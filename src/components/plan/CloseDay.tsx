@@ -9,7 +9,7 @@ import { sidePeople, usePortionShares, useSlotSides, type SlotSide } from '../..
 import { cookedAlong, cookedWith } from '../../utils/sidesTogether'
 import { planDate, planWeekday } from '../../utils/prepAhead'
 import { applyIngredientSwaps, swapsForCook } from '../../utils/ingredientSwaps'
-import { slotRecipeId } from '../../utils/slotStates'
+import { sameMealBefore, slotLabel, slotRecipeId } from '../../utils/slotStates'
 import { CLOSE_DAY_GROUPS, closeDayLines, servingsInItemUnit, type CloseDayIngredient, type CloseDayLog } from '../../utils/closeDay'
 import { SectionHead, Rule } from '../editorial'
 import type { SlotWithMeal } from '../../hooks/useMealPlan'
@@ -385,13 +385,20 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
               {groups.map(group => {
               // A meal whose amounts are all worked out is folded away: still there to open and change.
               // One with an amount to fill in, and what was added by hand, stays open
+              const mealSlot = daySlots.find(slot => slot.meals?.name === group.heading)
+              const cookedBefore = mealSlot ? sameMealBefore(weekSlots, mealSlot) : null
               const settled = group.heading !== CLOSE_DAY_GROUPS.alsoUsed && group.lines.every(line => line.amount > 0)
               return (
-              <details key={group.heading} open={!settled} style={{ marginBottom: 10 }} data-testid="close-day-group">
+              <details key={group.heading} open={!settled || !!cookedBefore} style={{ marginBottom: 10 }} data-testid="close-day-group">
               <summary className="eyebrow" style={{ marginTop: 6, marginBottom: 2, cursor: 'pointer' }}>
                 {group.heading}
                 <span style={{ color: 'var(--ink-soft)', marginLeft: 8 }}>{group.lines.length} item{group.lines.length === 1 ? '' : 's'}{settled ? ' · all worked out' : ''}</span>
               </summary>
+              {cookedBefore && weekStart && (
+                <p data-testid="close-day-same-batch" style={{ fontSize: 13, color: 'var(--ink-dim)', margin: '2px 0 6px' }}>
+                  {slotLabel(weekStart, cookedBefore.day_index, cookedBefore.slot_name)} was the same meal, and only that meal's share was counted for it. If one batch made both, leave these ticked so the rest comes out too.
+                </p>
+              )}
               <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8">
                 {group.lines.map(line => {
                   const choice = choiceFor(line.key)

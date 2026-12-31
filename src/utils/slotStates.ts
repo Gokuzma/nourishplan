@@ -170,6 +170,20 @@ export function slotLabel(weekStart: string, dayIndex: number, slotName: string)
   return `${day} ${slotName.toLowerCase()}`
 }
 
+/**
+ * The earlier meal that is the same recipe as this one, planned as a cook of
+ * its own up to three days before: likely one batch that was never marked as
+ * leftovers. Lunches and dinners only; eggs two mornings running are cooked twice.
+ */
+export function sameMealBefore<T extends StateSlot>(slots: T[], slot: T): T | null {
+  if (mealKind(slot.slot_name) !== 'main' || !isCookedSlot(slot)) return null
+  const earlier = slots.filter(other =>
+    other.meal_id === slot.meal_id && isCookedSlot(other) && mealKind(other.slot_name) === 'main' &&
+    timeIndex(other.day_index, other.slot_name) < timeIndex(slot.day_index, slot.slot_name) &&
+    slot.day_index - other.day_index <= LEFTOVER_MAX_DAYS)
+  return earlier.sort((a, b) => timeIndex(b.day_index, b.slot_name) - timeIndex(a.day_index, a.slot_name))[0] ?? null
+}
+
 /** Labels of the slots that eat the given slot's leftovers, in week order. */
 export function leftoversFedBy(slots: StateSlot[], source: Pick<StateSlot, 'day_index' | 'slot_name'>, weekStart: string): string[] {
   return slots

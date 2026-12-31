@@ -1124,3 +1124,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-188 Notes written when a plan is made go stale when its meals change (2026-12-28)
 **What happened:** The swaps note under the plan kept naming recipes Stacy had taken off the week, because it printed `constraint_snapshot` as saved at generation.
 **Rule:** Anything shown from `plan_generations.constraint_snapshot` that names a recipe or slot must be checked against the week's current slots and sides before it is drawn (`HouseSwapsNote` `plannedRecipes`).
+
+## L-189 Moving a meal lost its leftovers mark, so its ingredients were asked for twice (2026-12-31)
+**What happened:** Wednesday's lunch was the leftovers of Tuesday's shawarma. After a swap the two were separate cooks: closing Tuesday took out half the recipe and closing Wednesday asked for the rest. `swap_plan_slots` updated `meal_id` while the `sync_leftover_slots` trigger was live, so followers took the other meal; leftovers put ahead of their meal were unmarked; and moving to an empty slot or "Replace" went through assign + clear, which never kept the mark.
+**Rule:** Every move of a meal goes through `swap_plan_slots` or `move_plan_slot` (migration 176), never assign + clear. A trigger on `meal_plan_slots.meal_id` must check `nourishplan.moving_meals`. Try changes to them with the nine cases on the Sim Family plan inside a DO block that ends in `raise exception`, so everything rolls back.

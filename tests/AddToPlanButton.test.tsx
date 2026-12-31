@@ -24,6 +24,7 @@ vi.mock('../src/hooks/useMealPlan', () => ({
   useMealPlan: vi.fn(() => ({ data: plan, isPending: false })),
   useMealPlanSlots: vi.fn(() => ({ data: SLOTS })),
   useSwapSlots: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
+  useMoveSlot: () => ({ mutate: () => {}, mutateAsync: () => Promise.resolve(), isPending: false }),
   useAssignSlot: vi.fn(() => ({ mutateAsync: assignSlotMock, isPending: false })),
 }))
 
