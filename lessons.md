@@ -1128,3 +1128,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-189 Moving a meal lost its leftovers mark, so its ingredients were asked for twice (2026-12-31)
 **What happened:** Wednesday's lunch was the leftovers of Tuesday's shawarma. After a swap the two were separate cooks: closing Tuesday took out half the recipe and closing Wednesday asked for the rest. `swap_plan_slots` updated `meal_id` while the `sync_leftover_slots` trigger was live, so followers took the other meal; leftovers put ahead of their meal were unmarked; and moving to an empty slot or "Replace" went through assign + clear, which never kept the mark.
 **Rule:** Every move of a meal goes through `swap_plan_slots` or `move_plan_slot` (migration 176), never assign + clear. A trigger on `meal_plan_slots.meal_id` must check `nourishplan.moving_meals`. Try changes to them with the nine cases on the Sim Family plan inside a DO block that ends in `raise exception`, so everything rolls back.
+
+## L-190 A reminder sent once is not a reminder the next day (2026-12-31)
+**What happened:** The 10 pm "Close the day" notification went out, was missed, and next morning nothing said Wednesday was still open: the only check was for the current date at the chosen hour.
+**Rule:** Something that stays undone must show in the app until it is done or set aside, not only in a one-time notification. Yesterday left open shows on the Today page (`UnclosedDayCard`) and in the morning notification (`morningMessage`); "Not needed" is the done mark `close-day:<date>`, read by both.

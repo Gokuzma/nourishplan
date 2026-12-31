@@ -63,6 +63,17 @@ export function morningText(slots: DigestSlot[]): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+/**
+ * The morning notification: the day's meals, after a line about yesterday when
+ * it was never closed (the evening reminder is easily missed). Null when there
+ * is nothing to say.
+ */
+export function morningMessage(text: string | null, yesterdayOpen: boolean): { title: string; body: string } | null {
+  if (!yesterdayOpen) return text ? { title: "Today's plan", body: text } : null;
+  if (!text) return { title: "Yesterday isn't closed yet", body: "Take what was eaten yesterday out of the inventory. It takes a minute." };
+  return { title: "Today's plan", body: `Yesterday isn't closed yet.\n${text}` };
+}
+
 const MEAT = /\b(chicken|beef|pork|turkey|lamb|veal|duck|steak|roast|ribs?|chops?|mince|sausages?|bacon|shrimp|prawns?|salmon|cod|tilapia|haddock|halibut|trout|tuna|fish|scallops?|mussels|crab|lobster)\b/i;
 const NOT_THAWED = /broth|stock|bouillon|soup|gravy|sauce|canned|tinned/i;
 const NOISE = new Set(["boneless", "skinless", "bone", "in", "skin", "on", "fresh", "frozen", "raw", "large", "medium", "small", "lean", "extra", "whole", "pieces", "piece", "the", "of", "and"]);

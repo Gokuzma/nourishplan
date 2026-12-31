@@ -9,7 +9,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { logSkippedPush, sendPush, type PushSubscriptionRow } from "../_shared/push.ts";
 import { isSameFood, labelColumns, lookUpLabel, type LabelItem } from "../_shared/labelLookup.ts";
-import { addDays, eveningText, morningText, weekStartOf, type DigestIngredient, type DigestSlot, type DigestStock } from "../_shared/dailyDigest.ts";
+import { addDays, eveningText, morningMessage, morningText, weekStartOf, type DigestIngredient, type DigestSlot, type DigestStock } from "../_shared/dailyDigest.ts";
 
 interface ForceOptions {
   householdId?: string;
@@ -318,10 +318,23 @@ serve(async (req) => {
       return text;
     };
 
+    // Closed already, or set aside on the Today page as not needed ("close-day:<date>")
+    const closedOn = async (householdId: string, date: string): Promise<boolean> => {
+      const key = `${householdId}:${date}`;
+      if (!closedCache.has(key)) {
+        const [closings, marks] = await Promise.all([
+          adminClient.from("day_closings").select("id", { count: "exact", head: true }).eq("household_id", householdId).eq("day", date),
+          adminClient.from("household_done_marks").select("id", { count: "exact", head: true }).eq("household_id", householdId).eq("key", `close-day:${date}`),
+        ]);
+        closedCache.set(key, (closings.count ?? 0) + (marks.count ?? 0) > 0);
+      }
+      return closedCache.get(key) ?? false;
+    };
+
     // A look at what would be sent for one household on one date, sending nothing
     const preview = (body as { preview?: { householdId: string; date: string } }).preview;
     if (preview) {
-      return new Response(JSON.stringify({ success: true, morning: await morningFor(preview.householdId, preview.date), evening: await eveningFor(preview.householdId, preview.date) }), {
+      return new Response(JSON.stringify({ success: true, morning: await morningFor(preview.householdId, preview.date), morningWithYesterday: morningMessage(await morningFor(preview.householdId, preview.date), !(await closedOn(preview.householdId, addDays(preview.date, -1)))), evening: await eveningFor(preview.householdId, preview.date) }), {
         headers: { "Content-Type": "application/json" },
       });
     }
@@ -340,8 +353,10 @@ serve(async (req) => {
       }
       try {
         if (localHour === sub.morning_hour) {
-          const text = await morningFor(sub.household_id, localDate);
-          if (text) sent.morning += (await sendPush(adminClient, [sub as PushSubscriptionRow], { title: "Today's plan", body: text, url: "/today" })).sent;
+          // Yesterday left open is said to those who asked to be reminded to close the day
+          const yesterdayOpen = sub.close_day_hour != null && !(await closedOn(sub.household_id, addDays(localDate, -1)));
+          const message = morningMessage(await morningFor(sub.household_id, localDate), yesterdayOpen);
+          if (message) sent.morning += (await sendPush(adminClient, [sub as PushSubscriptionRow], { ...message, url: "/today" })).sent;
           else await logSkippedPush(adminClient, sub as PushSubscriptionRow, "Today's plan", "nothing to say for the day");
         }
         if (localHour === sub.evening_hour) {
@@ -350,17 +365,9 @@ serve(async (req) => {
           else await logSkippedPush(adminClient, sub as PushSubscriptionRow, "For tomorrow", "nothing to get ready for tomorrow");
         }
         if (localHour === sub.close_day_hour) {
-          const key = `${sub.household_id}:${localDate}`;
-          if (!closedCache.has(key)) {
-            const { count } = await adminClient
-              .from("day_closings")
-              .select("id", { count: "exact", head: true })
-              .eq("household_id", sub.household_id)
-              .eq("day", localDate);
-            closedCache.set(key, (count ?? 0) > 0);
-          }
-          if (closedCache.get(key)) await logSkippedPush(adminClient, sub as PushSubscriptionRow, "Close the day", "the day was closed already");
-          if (!closedCache.get(key)) {
+          const closed = await closedOn(sub.household_id, localDate);
+          if (closed) await logSkippedPush(adminClient, sub as PushSubscriptionRow, "Close the day", "the day was closed already");
+          if (!closed) {
             sent.closeDay += (await sendPush(adminClient, [sub as PushSubscriptionRow], {
               title: "Close the day",
               body: "Take what was eaten today out of the inventory. It takes a minute.",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { eveningText, morningText, weekStartOf, type DigestSlot } from '../../supabase/functions/_shared/dailyDigest'
+import { eveningText, morningMessage, morningText, weekStartOf, type DigestSlot } from '../../supabase/functions/_shared/dailyDigest'
 
 const slot = (slot_name: string, slot_order: number, meal_name: string | null, extra: Partial<DigestSlot> = {}): DigestSlot => ({
   slot_name, slot_order, meal_name, fill_source: null, leftover_of_day: null, is_placeholder: false, recipe_id: meal_name ? `r-${meal_name}` : null, ...extra,
@@ -24,6 +24,18 @@ describe('morningText', () => {
 
   it('says nothing for an empty day', () => {
     expect(morningText([slot('Breakfast', 1, null)])).toBeNull()
+  })
+})
+
+describe('morningMessage', () => {
+  it('says first that yesterday was never closed, on a day with nothing planned too', () => {
+    expect(morningMessage('Dinner: Tacos', true)).toEqual({ title: "Today's plan", body: "Yesterday isn't closed yet.\nDinner: Tacos" })
+    expect(morningMessage(null, true)?.title).toBe("Yesterday isn't closed yet")
+  })
+
+  it('is the plan alone, or nothing, when yesterday is closed', () => {
+    expect(morningMessage('Dinner: Tacos', false)).toEqual({ title: "Today's plan", body: 'Dinner: Tacos' })
+    expect(morningMessage(null, false)).toBeNull()
   })
 })
 

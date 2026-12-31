@@ -51,6 +51,7 @@ import { GuestTag } from '../components/plan/GuestTag'
 import { guestCount, guestIds } from '../utils/guests'
 import { useSlotSkips, useSkipSlot, useRestoreSlot } from '../hooks/useSlotSkips'
 import { CloseDay } from '../components/plan/CloseDay'
+import { UnclosedDayCard } from '../components/plan/UnclosedDayCard'
 import { MarkCooked } from '../components/plan/MarkCooked'
 import { ManagedMembersLog } from '../components/log/ManagedMembersLog'
 import { RateMealsCard } from '../components/feedback/RateMealsCard'
@@ -316,6 +317,9 @@ export function HomePage() {
       // not kept (private window)
     }
   }, [selectedDate])
+  // A day gone to from "Yesterday isn't closed yet": its closing list opens by itself
+  const [closingDate, setClosingDate] = useState<string | null>(null)
+  if (closingDate && closingDate !== selectedDate) setClosingDate(null)
   const location = useLocation()
   const firstLocation = useRef(location.key)
   useEffect(() => {
@@ -863,6 +867,8 @@ export function HomePage() {
   const eaterIdsBySlotId = new Map([...eatersBySlotId].map(([slotId, eaters]) => [slotId, [...eaters.map(eater => eater.memberId), ...guestIds(aheadGuests.get(slotId))]] as [string, string[]]))
   const closeDaySection = dayOffset <= 0 && (
     <CloseDay
+      key={selectedDate}
+      startOpen={closingDate === selectedDate}
       date={selectedDate}
       daySlots={daySlots}
       weekSlots={allSlots}
@@ -1213,6 +1219,7 @@ export function HomePage() {
           else's view only from dinner's end time, and only while a meal is unanswered */}
       {dayOffset === 0 && (
         <div className="px-4 pt-3">
+          <UnclosedDayCard onClose={date => { setClosingDate(date); setSelectedDate(date) }} />
           <RateMealsCard />
           {viewingChildId
             ? <ChildReactionsCard key={viewingChildId} childId={viewingChildId} />

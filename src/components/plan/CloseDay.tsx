@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
@@ -17,8 +17,11 @@ import { postSystemNote } from '../../utils/systemNote'
 import { SuggestInput } from '../SuggestInput'
 import { matchesSearch } from '../../utils/search'
 import { useWeekSides } from './weekSides'
+import { localToday } from '../../utils/localDate'
 
 interface CloseDayProps {
+  /** Open on the list straight away, and brought into view. */
+  startOpen?: boolean
   /** The day shown on the page (YYYY-MM-DD) and its meals. */
   date: string
   daySlots: SlotWithMeal[]
@@ -47,7 +50,7 @@ interface Choice {
  * ingredients of the meals cooked, food logged by hand) for the household to
  * check, change and confirm. Only then is the inventory changed.
  */
-export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, eaterIdsBySlotId }: CloseDayProps) {
+export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, eaterIdsBySlotId, startOpen = false }: CloseDayProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -103,7 +106,16 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
       return [own, ...along]
     })
   }, [slotSides, daySlots, weekSlots, weekStart, eaterIdsBySlotId, shares, inventory, cookDayClosings])
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
+  // Come to from "Yesterday isn't closed yet": shown at once, and again when the page above it has filled in
+  const sectionRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!startOpen) return
+    const show = () => sectionRef.current?.scrollIntoView({ block: 'start' })
+    show()
+    const later = setTimeout(show, 700)
+    return () => clearTimeout(later)
+  }, [startOpen])
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -356,7 +368,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
     : null
 
   return (
-    <div data-testid="close-day">
+    <div data-testid="close-day" ref={sectionRef}>
       <SectionHead label="Close the day" />
       <Rule />
       <div className="py-2">
@@ -367,7 +379,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
                 ? (done > 0 ? `Day closed: ${done} item${done === 1 ? '' : 's'} updated in the inventory.` : 'Day closed. Nothing needed taking out.')
                 : lastClosed
                   ? `Already closed (${lastClosed}). Closing it again only takes out what was eaten or logged since then.`
-                  : 'Take what was eaten today out of the inventory. You check the list first.'}
+                  : `Take what was eaten ${date === localToday() ? 'today' : 'that day'} out of the inventory. You check the list first.`}
             </p>
             <button type="button" className="btn btn-sm mt-2" onClick={() => { setDone(null); setOpen(true) }}>
               {lastClosed ? 'Close again for what was eaten since' : 'Close the day'}
@@ -378,7 +390,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
           <div>
             {lines.length === 0 ? (
               <p style={{ fontSize: 13, color: 'var(--ink-dim)' }}>
-                {lastClosed ? 'Nothing more to take out since the day was closed.' : 'Nothing planned or logged today matches something in the inventory.'}
+                {lastClosed ? 'Nothing more to take out since the day was closed.' : 'Nothing planned or logged that day matches something in the inventory.'}
               </p>
             ) : (
               <div data-testid="close-day-lines">
