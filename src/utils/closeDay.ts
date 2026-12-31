@@ -6,7 +6,8 @@
 
 import { houseItemsFor } from './houseItem'
 import { isCookedSlot, slotRecipeId } from './slotStates'
-import { isWholeCount, scaledIngredient } from './cookScale'
+import { isWholeCount } from './cookScale'
+import { cookedIngredient, dishTable, type Eater } from './portionShares'
 import { unitsForLog } from './portionUnits'
 
 export interface CloseDayItem {
@@ -161,6 +162,8 @@ export interface CloseDayInput {
   recipeServings?: Map<string, number>
   /** Slices of bread for the day's sandwich meals (two each, one for a child), by slot id. */
   breadSlicesBySlotId?: Map<string, number>
+  /** Everyone each slot's cook feeds, by slot id: eggs and slices are as many as they get between them. */
+  tableBySlotId?: Map<string, Eater[]>
   /** Food from the house added to the day's meals (fries with the nuggets), by the slot they go with. */
   /** Courses cooked from a recipe with a meal (a second dish at a family dinner): each one's recipe, and how many times it is made. */
   courses?: { slotId: string; recipeId: string; name: string; scale: number }[]
@@ -179,7 +182,7 @@ export function servingsInItemUnit(item: CloseDayItem, servings: number): number
 }
 
 /** The list to confirm: under each meal its own ingredients in its own amounts, then the snacks, the extras and what was logged by hand. */
-export function closeDayLines({ slots, eatersBySlotId, guestServingsBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, sides = [], courses = [] }: CloseDayInput): CloseDayLine[] {
+export function closeDayLines({ slots, eatersBySlotId, guestServingsBySlotId, cookScaleBySlotId, ingredients, inventory, logs, cookedRecipeIds, alreadyTaken, recipeServings, breadSlicesBySlotId, tableBySlotId, sides = [], courses = [] }: CloseDayInput): CloseDayLine[] {
   const lines = new Map<string, CloseDayLine>()
   const keyOf = (item: CloseDayItem, group: string) => `${item.id}|${group}`
   const add = (item: CloseDayItem, amount: number | null, why: string, ticked: boolean, group: string) => {
@@ -197,12 +200,14 @@ export function closeDayLines({ slots, eatersBySlotId, guestServingsBySlotId, co
   // A recipe cooked for a meal: its ingredients, for the amount cooked, under the meal's (or course's) heading
   const takeRecipe = (recipeId: string, scale: number, slot: CloseDaySlot, group: string, label: string) => {
     const alreadyOut = cookedRecipeIds.has(recipeId)
+    // A course goes by its own servings, not the meal's
+    const table = slotRecipeId(slot) === recipeId ? dishTable(group, ingredients.filter(ingredient => ingredient.recipe_id === recipeId), tableBySlotId?.get(slot.id), (recipeServings?.get(recipeId) ?? 0) * scale) : null
     for (const ingredient of ingredients) {
       if (ingredient.recipe_id !== recipeId || ingredient.ingredient_type !== 'food' || !ingredient.ingredient_name) continue
       const item = itemFor({ id: ingredient.ingredient_id, name: ingredient.ingredient_name, itemId: ingredient.inventory_item_id }, inventory)
       if (!item) continue
       // Eggs and the like are cooked whole: 2 eggs made 2.67 times is 5, not 5⅓
-      const cooked = scaledIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id))
+      const cooked = cookedIngredient(ingredient, scale, breadSlicesBySlotId?.get(slot.id), table)
       // A count in the recipe is a count of the item (6 eggs), unless the item is kept
       // whole and used by the piece (slices of a loaf): then it is the pieces' weight, as a share of the whole
       const byPiece = item.unit === 'units' && item.piece_grams != null && item.piece_grams > 0

@@ -656,6 +656,8 @@ export function HomePage() {
     const { cooked, groups } = cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart, aheadGuests)
     return sandwichSlices(slot.meals?.name, groups.flatMap(group => group.people), { scale: aheadScales.get(cooked.id), plannedScale: aheadPlannedScales.get(cooked.id) })
   }
+  // Everyone a meal's cook feeds, the leftovers' eaters too: a dish of eggs is counted out for them
+  const tableOf = (slot: (typeof allSlots)[number]) => cookBreakdown(slot, aheadSlots, eatersBySlotId, weekStart, aheadGuests).groups.flatMap(group => group.people)
   // Marking a meal cooked without cook mode: today's meals cooked from a recipe
   // A meal that eats the leftovers of an earlier one: nothing to cook. The day its batch was cooked, when that is on record
   const leftoversOf = (slot: (typeof allSlots)[number]) => {
@@ -692,6 +694,7 @@ export function HomePage() {
         date={selectedDate}
         scale={cookScaleBySlotId.get(slot.id)}
         breadSlices={breadSlicesOf(slot)}
+        eaters={tableOf(slot)}
         slotIds={[slot.id]}
       />
     )
@@ -852,7 +855,7 @@ export function HomePage() {
       isMadeFor={(slotId, recipeId) => cookRows.some(row => row.log_date === selectedDate && cookFor(row, recipeId, slotId))}
       madeEarlier={slotId => cookRows.some(row => row.log_date < selectedDate && !!row.slot_ids?.includes(slotId))}
       renderMade={(slot, scale, startConfirming, slotIds) => (selectedDate === todayString() && slotRecipeId(slot)
-        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} startConfirming={startConfirming} slotIds={slotIds} />
+        ? <MarkCooked recipeId={slotRecipeId(slot)!} mealName={slot.meals?.name ?? 'this meal'} planId={mealPlan?.id} date={selectedDate} scale={scale ?? aheadScales.get(slot.id)} startConfirming={startConfirming} slotIds={slotIds} eaters={tableOf(slot)} />
         : null)}
     />
   )
@@ -878,6 +881,7 @@ export function HomePage() {
       eaterIdsBySlotId={eaterIdsBySlotId}
       cookScaleBySlotId={cookScaleBySlotId}
       breadSlicesBySlotId={new Map(daySlots.flatMap(slot => { const slices = breadSlicesOf(slot); return slices != null ? [[slot.id, slices] as [string, number]] : [] }))}
+      tableBySlotId={new Map(daySlots.map(slot => [slot.id, tableOf(slot)] as const))}
     />
   )
 

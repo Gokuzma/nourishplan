@@ -1146,3 +1146,7 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 **What happened:** `wholeCounts` raised Alex's 0.8 to 1, then gave the odd slice to the largest remainder, which was still that 0.8.
 **Rule:** Someone raised to one is out of the sharing of odd ones. A smaller share never gets more pieces than a larger one.
 **Also:** eggs given as 6 "large" were split (3¾ eggs), because only an empty unit or a listed one was a count. Sizes count in `roundsWhole` (`isSizeUnit`), not in `isWholeCount`, which decides what leaves the stock.
+
+## L-194 Two adults with the same portion were given different numbers of eggs (2026-12-31)
+**What happened:** The cook was rounded first (3.75 eggs to 4) and then shared out, so somebody got the odd one. The user: "Greg and I should match."
+**Rule:** Count each person's whole pieces from their own servings (`wholeCounts`), and cook the sum (`cookedIngredient` with a `dishTable`). Every place that shows or takes out a cooked amount goes through `cookedIngredient`: the recipe card, cook mode, Mark as cooked, Close the day. An amount typed for the week is kept. Something cut up (a cauliflower, breasts for a crowd) stays a share.

@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { applyIngredientSwaps, swapsForCook, type IngredientSwap } from './ingredientSwaps'
-import { scaledIngredient } from './cookScale'
+import { cookedIngredient, dishTable, type Eater } from './portionShares'
 import { houseItemsFor } from './houseItem'
 import type { InventoryItem, RecipeIngredient } from '../types/database'
 import type { DeductionResult } from '../hooks/useInventoryDeduct'
@@ -22,9 +22,12 @@ export function ingredientsAsCooked(input: {
   times: number
   /** Slices of bread for a sandwich recipe; null for any other. */
   breadSlices?: number | null
+  /** The planned meal's dish and everyone it feeds: eggs and slices are then as many as they get between them. */
+  meal?: { name: string; servings: number; eaters: Eater[] } | null
 }): RecipeIngredient[] {
-  const { recipeId, ingredients, swaps, inventory, times, breadSlices } = input
+  const { recipeId, ingredients, swaps, inventory, times, breadSlices, meal } = input
   const held = inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
+  const table = meal ? dishTable(meal.name, ingredients, meal.eaters, meal.servings * times) : null
   return applyIngredientSwaps(ingredients, swapsForCook(swaps.filter(swap => swap.recipe_id === recipeId), times))
     .filter(ingredient => ingredient.ingredient_type === 'food')
     .map(ingredient => {
@@ -34,7 +37,10 @@ export function ingredientsAsCooked(input: {
       const other = houseItemsFor(name, held)[0]
       return other ? { ...ingredient, ingredient_name: other.food_name } : ingredient
     })
-    .map(ingredient => ({ ...ingredient, quantity_grams: scaledIngredient(ingredient, times, breadSlices).quantity_grams / times })) as RecipeIngredient[]
+    .map(ingredient => {
+      const cooked = cookedIngredient(ingredient, times, breadSlices, table)
+      return { ...ingredient, quantity_grams: cooked.quantity_grams / times, ...(cooked.display_amount != null ? { display_amount: cooked.display_amount / times } : {}) }
+    }) as RecipeIngredient[]
 }
 
 /**

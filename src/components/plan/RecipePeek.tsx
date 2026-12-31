@@ -9,9 +9,9 @@ import { useUpdatePlanIngredientAmount, useAddPlanIngredient, useIngredientSwaps
 import { swapFor, swappedServing, swapsForCook } from '../../utils/ingredientSwaps'
 import { planWeekday } from '../../utils/prepAhead'
 import { formatIngredientQuantity } from '../../utils/ingredientDisplay'
-import { roundsWhole, sandwichSlices, scaledIngredient } from '../../utils/cookScale'
+import { roundsWhole, sandwichSlices } from '../../utils/cookScale'
 import type { PortionGroup } from '../../utils/cookBreakdown'
-import { evenShares, familyServingsText, isPlatePiece, pieceCount, piecesPerServing, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
+import { cookedIngredient, dishTable, evenShares, familyServingsText, isPlatePiece, pieceCount, piecesPerServing, portionWords, rebalanceShares, servingPiece, shareChoices } from '../../utils/portionShares'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { SwapUnit } from '../../utils/ingredientSwaps'
@@ -153,6 +153,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
   const servedAsPieces = servingPiece(recipe?.name ?? '')
   // A recipe made as pieces and sized by the meal has more than one in a serving: 2 balls
   const piecesEach = recipe ? piecesPerServing(recipe) : 1
+  // Everyone the cook feeds: a dish handed out by the piece is made to what they get between them
+  const everyoneFed = portionGroups.flatMap(group => group.people)
+  const table = dishTable(recipe?.name, ingredients ?? [], everyoneFed, madeServings)
   // Things counted whole are rounded, so the cook is a little more or less than planned
   const rounded = (ingredients ?? []).flatMap(ingredient => {
     const times = cookScale != null && cookScale > 0 ? cookScale : 1
@@ -160,7 +163,9 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     // Sandwich bread is counted per person, not rounded
     if (breadSlices != null && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')) return []
     const exact = ingredient.display_amount! * times
-    const whole = scaledIngredient(ingredient, times).display_amount!
+    const whole = cookedIngredient(ingredient, times, null, table).display_amount!
+    // Counted out person by person: the shares are exact
+    if (table && isPlatePiece(ingredient, table.recipeName)) return []
     return Math.abs(whole - exact) / exact > 0.03 ? [`${ingredient.ingredient_name ?? 'an ingredient'} (${whole}, where the plan works out to ${Math.round(exact * 10) / 10})`] : []
   })
   // An amount typed for the whole cook stays what was typed, however the plan's portions have moved since
@@ -173,7 +178,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
     .filter(ingredient => isPlatePiece(ingredient, recipe?.name ?? ''))
     .filter(ingredient => !(breadSlices != null && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
     .filter(ingredient => swapFor(recipeSwaps, recipeId, ingredient.ingredient_name)?.action !== 'omit')
-    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale != null && cookScale > 0 ? cookScale : 1).display_amount ?? 0 }))
+    .map(ingredient => ({ ingredient, made: (ingredient.display_amount ?? 0) * (cookScale != null && cookScale > 0 ? cookScale : 1) }))
   // With this week's changes the nutrition is that of what is actually cooked, as on the plan
   const changedServing = swappedServing(ingredients as Parameters<typeof swappedServing>[0], changes, servings, (foodName, itemId) => {
     const name = foodName.trim().toLowerCase()
@@ -649,9 +654,8 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                   <p className="text-xs text-text/60 font-sans">{group.heading ?? (index === 0 ? `Cooked for ${group.label}` : `Leftovers to pack for ${group.label}`)}</p>
                   <ul className="text-sm font-sans">
                     {group.people.map(person => {
-                      const everyone = portionGroups.flatMap(each => each.people)
                       // Whole eggs and slices, shared out among everyone this cook feeds
-                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces, { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) }, piecesEach)
+                      const said = portionWords(person.servings, madeServings, recipe.name ?? '', platePieces, { eaters: everyoneFed, me: everyoneFed.indexOf(person) }, piecesEach)
                       const key = person.memberId ? shareKey(group, person.memberId) : `${group.label}:${person.name}`
                       const canChange = !!group.slotId && !!group.mealId && !!person.memberId && changeable.length > 1
                       const tenth = Math.round(person.servings * 10) / 10
@@ -665,7 +669,7 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
                                 <>
                                   {' '}<span className="text-text/40">({[
                                     servedAsPieces ? '' : familyServingsText(person.servings, person.familyServing),
-                                    person.plannedServings !== undefined ? `plan: ${portionWords(person.plannedServings, madeServings, recipe.name ?? '', platePieces, undefined, piecesEach)}` : '',
+                                    person.plannedServings !== undefined ? `plan: ${portionWords(person.plannedServings, madeServings, recipe.name ?? '', platePieces, { eaters: everyoneFed, me: everyoneFed.indexOf(person) }, piecesEach)}` : '',
                                   ].filter(Boolean).join('; ')})</span>
                                 </>
                               )}
@@ -875,10 +879,10 @@ export function RecipePeek({ recipeId, planId, cookScale, plannedCookScale, port
               {ingredients.map(ing => {
                 const shownScale = asCooked ? scale : 1
                 // Eggs and other things counted whole come out as whole numbers
-                const amount = formatIngredientQuantity(scaledIngredient(ing, shownScale, asCooked ? breadSlices : null))
+                const amount = formatIngredientQuantity(cookedIngredient(ing, shownScale, asCooked ? breadSlices : null, asCooked ? table : null))
                 const name = ing.ingredient_name ?? 'Ingredient'
                 // What the whole cook uses of it by weight: an amount typed for a change is for the whole cook
-                const cookGrams = scaledIngredient(ing, scale, breadSlices).quantity_grams
+                const cookGrams = cookedIngredient(ing, scale, breadSlices, table).quantity_grams
                 const swap = swapFor(recipeSwaps, recipeId, ing.ingredient_name)
                 const amountChanged = !!swap && swap.action === 'swap' && !swap.with_recipe_id && !!swap.with_name && sameFood(swap.with_name, name)
                 const skippedRule = swap ? undefined : ruleFor(swapRules.filter(rule => ruleSkips.some(skip => skip.recipe_id === recipeId && skip.rule_id === rule.id)), ing.ingredient_name)

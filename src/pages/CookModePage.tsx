@@ -40,8 +40,8 @@ import { supabase } from '../lib/supabase'
 import { useIngredientSwaps } from '../hooks/useIngredientSwaps'
 import { useInventoryItems } from '../hooks/useInventory'
 import { applyIngredientSwaps, swapsForCook } from '../utils/ingredientSwaps'
-import { scaledIngredient, sandwichSlices } from '../utils/cookScale'
-import { familyServingsText, isPlatePiece, piecesPerServing, portionWords, servingPiece } from '../utils/portionShares'
+import { sandwichSlices } from '../utils/cookScale'
+import { cookedIngredient, dishTable, familyServingsText, isPlatePiece, piecesPerServing, portionWords, servingPiece } from '../utils/portionShares'
 import { formatIngredientQuantity } from '../utils/ingredientDisplay'
 import { ingredientsAsCooked, recordCookDeductions } from '../utils/cookedIngredients'
 import { localToday } from '../utils/localDate'
@@ -270,11 +270,15 @@ export function CookModePage() {
   // A session left with no step of the recipe as it now stands: nothing to cook from
   const sessionIsEmpty = !!activeSession && recipeRead && stepOrder.length === 0
 
+  // A dish handed out by the piece is made to what everyone gets
+  const everyoneFed = portionGroups.flatMap(group => group.people)
+  const servingsMade = (cookingRecipe && cookingRecipe.servings > 0 ? cookingRecipe.servings : 1) * cookScale
+  const table = dishTable(cookingRecipe?.name, cookingIngredients ?? [], everyoneFed, servingsMade)
   // What goes in, for the whole cook: this week's changes made, counted things whole
   const cookList = (cookingIngredients ?? []).length > 0 && recipeIdForSteps
     ? applyIngredientSwaps(cookingIngredients!, swapsForCook(weekSwaps.filter(swap => swap.recipe_id === recipeIdForSteps), cookScale))
         .filter(ingredient => ingredient.ingredient_type === 'food')
-        .map(ingredient => ({ name: ingredient.ingredient_name ?? 'Ingredient', amount: formatIngredientQuantity(scaledIngredient(ingredient, cookScale)) }))
+        .map(ingredient => ({ name: ingredient.ingredient_name ?? 'Ingredient', amount: formatIngredientQuantity(cookedIngredient(ingredient, cookScale, null, table)) }))
     : []
 
   // The recipe's ingredients by name: a count of one of them in a step is scaled with the cook
@@ -388,7 +392,7 @@ export function CookModePage() {
     // the house's own names, counted things as whole counts
     const recipeId = activeSession.recipe_ids[0]
     const held = stock.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover)
-    const used = ingredientsAsCooked({ recipeId, ingredients: cookingIngredients, swaps: weekSwaps, inventory: stock, times: cookScale })
+    const used = ingredientsAsCooked({ recipeId, ingredients: cookingIngredients, swaps: weekSwaps, inventory: stock, times: cookScale, meal: everyoneFed.length > 0 ? { name: cookingRecipe?.name ?? '', servings: servingsMade / cookScale, eaters: everyoneFed } : null })
     setTakeOut(used.map((ingredient, index) => {
       const name = ingredient.ingredient_name ?? 'Ingredient'
       const totalGrams = ingredient.quantity_grams * cookScale
@@ -735,7 +739,7 @@ export function CookModePage() {
                   const said = portionWords(person.servings, made, cookingRecipe.name ?? '', (cookingIngredients ?? [])
                     .filter(ingredient => isPlatePiece(ingredient, cookingRecipe.name ?? ''))
                     .filter(ingredient => !(sandwich && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')))
-                    .map(ingredient => ({ ingredient, made: scaledIngredient(ingredient, cookScale).display_amount ?? 0 })), { everyone: everyone.map(each => each.servings), me: everyone.indexOf(person) }, piecesPerServing(cookingRecipe))
+                    .map(ingredient => ({ ingredient, made: (ingredient.display_amount ?? 0) * cookScale })), { eaters: everyone, me: everyone.indexOf(person) }, piecesPerServing(cookingRecipe))
                   return (
                     <li key={person.name} className="flex items-baseline justify-between gap-3 py-0.5">
                       <span className="text-text">{person.name}</span>

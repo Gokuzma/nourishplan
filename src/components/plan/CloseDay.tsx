@@ -1,3 +1,4 @@
+import type { Eater } from '../../utils/portionShares'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
@@ -34,6 +35,8 @@ interface CloseDayProps {
   cookScaleBySlotId: Map<string, number>
   /** Slices of bread for the day's sandwich meals, by slot id. */
   breadSlicesBySlotId?: Map<string, number>
+  /** Everyone each of the day's cooks feeds, by slot id. */
+  tableBySlotId?: Map<string, Eater[]>
   /** Who eats each slot, for a side that goes by each person's share. */
   eaterIdsBySlotId?: Map<string, string[]>
 }
@@ -50,7 +53,7 @@ interface Choice {
  * ingredients of the meals cooked, food logged by hand) for the household to
  * check, change and confirm. Only then is the inventory changed.
  */
-export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, eaterIdsBySlotId, startOpen = false }: CloseDayProps) {
+export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, planId, eatersBySlotId, cookScaleBySlotId, breadSlicesBySlotId, tableBySlotId, eaterIdsBySlotId, startOpen = false }: CloseDayProps) {
   const queryClient = useQueryClient()
   const { session } = useAuth()
   const { data: membership } = useHousehold()
@@ -228,6 +231,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
       guestServingsBySlotId: new Map([...(guestsBySlotId ?? [])].map(([slotId, guests]) => [slotId, guests.servings] as const)),
       cookScaleBySlotId,
       breadSlicesBySlotId,
+      tableBySlotId,
       ingredients: adjusted,
       inventory,
       logs,
@@ -249,7 +253,7 @@ export function CloseDay({ date, daySlots, weekSlots = daySlots, weekStart, plan
         return item ? [{ key: `${itemId}|${CLOSE_DAY_GROUPS.alsoUsed}`, group: CLOSE_DAY_GROUPS.alsoUsed as string, itemId, itemName: item.food_name, unit: item.unit, have: Number(item.quantity_remaining), amount: 0, why: ['used, not logged'], ticked: true }] : []
       })
     return [...worked, ...byHand]
-  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, guestsBySlotId, cookScaleBySlotId, breadSlicesBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides, courseSides])
+  }, [recipeIds, ingredients, swaps, daySlots, eatersBySlotId, guestsBySlotId, cookScaleBySlotId, breadSlicesBySlotId, tableBySlotId, inventory, logs, cookedRecipeIds, recipeServings, closings, alsoUsedIds, sides, courseSides])
 
   const stock = useMemo(
     () => inventory.filter(item => item.removed_at === null && item.quantity_remaining > 0 && !item.is_leftover).sort((a, b) => a.food_name.localeCompare(b.food_name)),

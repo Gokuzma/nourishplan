@@ -7,6 +7,7 @@ import { useRecipe, useRecipeIngredients } from '../../hooks/useRecipes'
 import { useInventoryItems } from '../../hooks/useInventory'
 import { useIngredientSwaps } from '../../hooks/useIngredientSwaps'
 import { useCookCompletion } from '../../hooks/useCookCompletion'
+import type { Eater } from '../../utils/portionShares'
 import { ingredientsAsCooked, recordCookDeductions } from '../../utils/cookedIngredients'
 
 /** A cook recorded on the day, with what it took out of the inventory (null on cooks recorded before that was kept). */
@@ -28,6 +29,8 @@ interface MarkCookedProps {
   scale?: number
   /** Slices of bread for a sandwich recipe (two each, one for a child); null for any other. */
   breadSlices?: number | null
+  /** Everyone the cook feeds, for a dish handed out by the piece (eggs, bacon). */
+  eaters?: Eater[]
   /** Told when the cook is recorded, and when it is taken back. */
   onCooked?: () => void
   onUndone?: () => void
@@ -44,7 +47,7 @@ interface MarkCookedProps {
  * leftovers take nothing more out, and "Close the day" leaves a meal marked
  * here unticked.
  */
-export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, onCooked, onUndone, startConfirming = false, slotIds }: MarkCookedProps) {
+export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlices, eaters, onCooked, onUndone, startConfirming = false, slotIds }: MarkCookedProps) {
   const queryClient = useQueryClient()
   const { data: membership } = useHousehold()
   const householdId = membership?.household_id
@@ -88,7 +91,7 @@ export function MarkCooked({ recipeId, mealName, planId, date, scale, breadSlice
     if (!recipe || !ingredients) return
     setFailed(false)
     // This week's swaps and the house's own names, with counted things kept whole
-    const adjusted = ingredientsAsCooked({ recipeId, ingredients, swaps, inventory, times, breadSlices })
+    const adjusted = ingredientsAsCooked({ recipeId, ingredients, swaps, inventory, times, breadSlices, meal: eaters ? { name: recipe.name, servings: recipe.servings, eaters } : null })
     const outcome = await runCookCompletion({ recipeId, recipeName: recipe.name, servings: recipe.servings, ingredients: adjusted, scale: times })
     if (!outcome.spendLogged) {
       setFailed(true)

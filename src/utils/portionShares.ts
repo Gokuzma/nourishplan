@@ -2,7 +2,8 @@
 // on the plate counted ("about 1½ eggs"), or a share of what is made ("a third").
 
 import { piecesPerServing, servingPiece } from '../../supabase/functions/_shared/recipeServings'
-import { roundsWhole, isSizeUnit, isWholeCount } from './cookScale'
+import { roundsWhole, isSizeUnit, isWholeCount, scaledIngredient } from './cookScale'
+import type { MealGuests } from './guests'
 
 const FRACTIONS: [number, string][] = [
   [1, 'all of it'],
@@ -121,36 +122,90 @@ export function portionWords(servings: number, madeServings: number, recipeName:
   const piece = servingPiece(recipeName)
   if (piece) return pieceCount(servings, piece, perServing)
   const fraction = madeServings > 0 ? servings / madeServings : 0
-  const shared = table && madeServings > 0 ? { shares: table.everyone.map(each => each / madeServings), me: table.me } : undefined
-  const counted = platePieces.some(({ ingredient }) => isTheDish(ingredient, recipeName)) ? piecesWords(fraction, platePieces, shared) : ''
+  // Shares of what is made; when less is made than they would eat between them, everyone's is smaller
+  const whole = Math.max(madeServings, (table?.eaters ?? []).reduce((sum, eater) => sum + eater.servings, 0) / 1.02)
+  const shared = table && madeServings > 0 ? { eaters: table.eaters.map(eater => ({ ...eater, servings: eater.servings / whole })), me: table.me } : undefined
+  const counted = platePieces.some(({ ingredient }) => isTheDish(ingredient, recipeName)) ? piecesWords(shared ? servings / whole : fraction, platePieces, shared) : ''
   return counted || shareWords(fraction)
 }
 
-/** Everyone's servings at the meal, and which of them this person is: so whole things are shared out whole. */
+/** Someone eating from the cook, or a meal's guests as one entry, with their servings. */
+export interface Eater {
+  servings: number
+  guests?: MealGuests
+}
+
+/** Everyone the cook feeds, and which of them this person is. */
 export interface Table {
-  everyone: number[]
+  eaters: Eater[]
   me: number
 }
 
+/** One person's whole pieces: to the nearest, a half going up, and never none. */
+const wholeFor = (exact: number) => (exact > 0 ? Math.max(1, Math.floor(exact + 0.54)) : 0)
+
+/** An entry as its people, each with their own servings: two adults and a child who are guests eat 1, 1 and ½. */
+function mouths(eater: Eater): number[] {
+  const adults = eater.guests?.adults ?? 0
+  const children = eater.guests?.children ?? 0
+  const weight = adults + children / 2
+  if (!(weight > 0)) return [eater.servings]
+  const full = eater.servings / weight
+  return [...Array.from({ length: adults }, () => full), ...Array.from({ length: children }, () => full / 2)]
+}
+
+/** Things nobody gets a part of, however few the recipe has: each person has at least one. */
+const oneEach = (ingredient: Piece) => /\beggs?\b/i.test(`${ingredient.ingredient_name ?? ''} ${ingredient.display_unit ?? ''}`) || /^slices?$/i.test((ingredient.display_unit ?? '').trim())
+
 /**
- * Whole things shared out by share: 9 eggs for shares of 0.4, 0.4 and 0.2 are 4, 3 and 2, never
- * 3.6. What the shares leave (leftovers) is kept back. Everyone eating gets at least one, even
- * when that takes one more than is made. Largest remainders get the odd ones, but never someone
- * already raised to one: 4 slices for shares of 0.4, 0.4 and 0.2 are 2, 1 and 1, not 1, 1 and 2.
+ * True when a counted thing is handed out whole. A cauliflower or two chicken breasts between
+ * four are cut up and shared, so they stay a share of what is made.
  */
-export function wholeCounts(shares: number[], made: number): number[] {
-  const total = Math.min(Math.round(made), Math.round(shares.reduce((sum, share) => sum + share, 0) * made))
-  const exact = shares.map(share => share * made)
-  const counts = exact.map(value => Math.floor(value))
-  let left = total - counts.reduce((sum, count) => sum + count, 0)
-  // Nobody eating goes without one (an egg for Alex), even past what is made
-  const raised = new Set<number>()
-  for (let index = 0; index < counts.length; index++) {
-    if (counts[index] === 0 && shares[index] > 0) { counts[index] = 1; raised.add(index); left = Math.max(0, left - 1) }
-  }
-  const order = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).filter(({ index }) => !raised.has(index)).sort((a, b) => b.rest - a.rest)
-  for (let step = 0; left > 0 && step < order.length; step++, left--) counts[order[step].index]++
-  return counts
+function handedOutWhole(ingredient: Piece, perServing: number, eaters: Eater[]): boolean {
+  return oneEach(ingredient) || Math.max(0, ...eaters.flatMap(mouths)) * perServing >= 0.75
+}
+
+/**
+ * How many whole ones each entry gets, from their own servings alone: the same portion is always
+ * the same number, and a smaller one never more. The cook then makes what they add up to
+ * (`cookedIngredient`), instead of an odd one going to somebody. Asked for on 2026-12-31.
+ */
+export function wholeCounts(eaters: Eater[], perServing: number): number[] {
+  return eaters.map(eater => mouths(eater).reduce((sum, servings) => sum + wholeFor(servings * perServing), 0))
+}
+
+/** A dish handed out by the piece, and everyone it is made for. */
+export interface DishTable {
+  recipeName: string
+  eaters: Eater[]
+  /** Servings the whole cook makes. */
+  made: number
+}
+
+/** The table for a dish that is counted out (scrambled eggs, toast and bacon); null for any other. */
+export function dishTable(recipeName: string | null | undefined, ingredients: Piece[], eaters: Eater[] | null | undefined, made: number): DishTable | null {
+  if (!recipeName || !eaters || eaters.length === 0 || !(made > 0) || servingPiece(recipeName)) return null
+  if (!ingredients.some(ingredient => isPlatePiece(ingredient, recipeName) && isTheDish(ingredient, recipeName))) return null
+  const eaten = eaters.reduce((sum, eater) => sum + eater.servings, 0)
+  // Less made than they would eat between them: everyone's is smaller
+  const less = Math.min(1, (made * 1.02) / eaten)
+  return { recipeName, eaters: eaters.map(eater => ({ ...eater, servings: eater.servings * less })), made }
+}
+
+/**
+ * An ingredient as cooked `scale` times, as `scaledIngredient` gives it, but what a dish hands
+ * out whole is as many as its people get, and the spare portions' own: 2, 2 and 1 eggs are 5,
+ * where the recipe scaled is 3¾. One changed by hand this week (no food id) keeps its amount.
+ */
+export function cookedIngredient<T extends Parameters<typeof scaledIngredient>[0] & { ingredient_id?: string | null }>(ingredient: T, scale: number, breadSlices?: number | null, table?: DishTable | null): T {
+  const plain = scaledIngredient(ingredient, scale, breadSlices)
+  if (!table || ingredient.ingredient_id === null || !isPlatePiece(ingredient, table.recipeName)) return plain
+  if (breadSlices != null && /bread|sourdough|loaf/i.test(ingredient.ingredient_name ?? '')) return plain
+  const perServing = (ingredient.display_amount! * scale) / table.made
+  if (!handedOutWhole(ingredient, perServing, table.eaters)) return plain
+  const spare = table.made - table.eaters.reduce((sum, eater) => sum + eater.servings, 0)
+  const count = wholeCounts(table.eaters, perServing).reduce((sum, each) => sum + each, 0) + (spare > table.made * 0.05 ? Math.round(spare * perServing) : 0)
+  return { ...ingredient, display_amount: count, quantity_grams: (ingredient.quantity_grams / ingredient.display_amount!) * count }
 }
 
 /** 1.5 → "1½", 0.5 → "½" */
@@ -164,9 +219,9 @@ function halves(count: number): string {
 /** "2 eggs", "1 slice of bread", "1½ tortillas" */
 function pieceText(count: number, ingredient: Piece): string {
   const full = (ingredient.ingredient_name ?? '').trim().toLowerCase()
-  // A carton's name ("Gray Ridge Egg Farms Large Eggs") is just eggs on the plate
-  const name = /\beggs?$/.test(full) ? 'eggs' : full
   const unit = (ingredient.display_unit ?? '').trim().toLowerCase()
+  // A package's name ("Gray Ridge Egg Farms Large Eggs", "Sourdough Sliced Miche") is just eggs or bread on the plate
+  const name = /\beggs?$/.test(full) ? 'eggs' : /^slices?$/.test(unit) && /bread|sourdough|loaf/.test(full) ? 'bread' : full
   const many = count > 1
   if (!unit || isSizeUnit(unit) || isWholeCount({ display_amount: ingredient.display_amount, display_unit: ingredient.display_unit ?? null }) || name.includes(singular(unit))) {
     const word = many ? (name.endsWith('s') ? name : `${name}s`) : singular(name)
@@ -177,13 +232,15 @@ function pieceText(count: number, ingredient: Piece): string {
 }
 
 /**
- * What a share of the whole cook comes to in its plate pieces: "about 1½ eggs and 1 slice of
- * bread". `pieces` are the counts made for the whole cook. Empty when the dish has none.
+ * What a share of the whole cook comes to in its plate pieces: "2 eggs and 1 slice of bread".
+ * `made` is what the recipe comes to for the whole cook before anything is rounded. Empty when
+ * the dish has none, or when they are cut up and shared.
  */
-export function piecesWords(fraction: number, pieces: { ingredient: Piece; made: number }[], shared?: { shares: number[]; me: number }): string {
-  // Eggs and slices are never split: whole ones, shared out so they add up to what is made
+export function piecesWords(fraction: number, pieces: { ingredient: Piece; made: number }[], table?: Table): string {
+  const eaters = table?.eaters ?? [{ servings: fraction }]
   const parts = pieces.flatMap(({ ingredient, made }) => {
-    const count = shared ? wholeCounts(shared.shares, made)[shared.me] ?? 0 : Math.max(fraction > 0 ? 1 : 0, Math.round(fraction * made))
+    if (!handedOutWhole(ingredient, made, eaters)) return []
+    const [count] = wholeCounts([{ ...table?.eaters[table.me], servings: fraction }], made)
     return count >= 1 ? [pieceText(count, ingredient)] : []
   })
   if (parts.length === 0) return ''

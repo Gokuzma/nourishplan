@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evenShares, isPlatePiece, pieceCount, piecesWords, portionWords, rebalanceShares, servingPiece, shareChoices, shareWords, wholeCounts } from './portionShares'
+import { cookedIngredient, dishTable, evenShares, isPlatePiece, pieceCount, piecesWords, portionWords, rebalanceShares, servingPiece, shareChoices, shareWords, wholeCounts } from './portionShares'
 
 describe('shareWords', () => {
   it('says plain fractions, "about" when close, and a percent otherwise', () => {
@@ -83,33 +83,54 @@ describe('piecesWords', () => {
 })
 
 describe('wholeCounts', () => {
-  it('shares whole things out so they add up to what is made', () => {
-    // two parents and a child at half: 9 eggs
-    expect(wholeCounts([0.4, 0.4, 0.2], 9)).toEqual([4, 3, 2])
-    expect(wholeCounts([0.4, 0.4, 0.2], 9).reduce((a, b) => a + b, 0)).toBe(9)
-    // leftovers kept back: the eaters have half of 8
-    expect(wholeCounts([0.25, 0.25], 8)).toEqual([2, 2])
-    // a child still gets one when there are enough
-    expect(wholeCounts([0.45, 0.45, 0.1], 4)).toEqual([2, 1, 1])
-    // but not the odd one as well: 4 slices of bacon are never 1, 1 and 2 for the child
-    expect(wholeCounts([0.4, 0.4, 0.2], 4)).toEqual([2, 1, 1])
-    // and when there are not: 2 eggs for three people is one each
-    expect(wholeCounts([0.4, 0.4, 0.2], 2)).toEqual([1, 1, 1])
+  const family = [{ servings: 1 }, { servings: 1 }, { servings: 0.5 }]
+  it('gives the same portion the same number, and the child never more', () => {
+    for (const perServing of [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3]) {
+      const [one, other, child] = wholeCounts(family, perServing)
+      expect(one).toBe(other)
+      expect(child).toBeLessThanOrEqual(one)
+      expect(child).toBeGreaterThanOrEqual(1)
+    }
+    expect(wholeCounts(family, 1.5)).toEqual([2, 2, 1])
   })
-  it('gives whole eggs when the recipe counts them by size, and one of everything to the child', () => {
-    const dish = 'Classic Scrambled Eggs, Toast and Crispy Bacon'
-    const eggs = { ingredient_name: 'Gray Ridge Egg Farms Large Eggs', display_amount: 6, display_unit: 'large' }
-    const bacon = { ingredient_name: 'Bacon', display_amount: 6, display_unit: 'slice' }
-    expect(isPlatePiece(eggs, dish)).toBe(true)
-    const pieces = [{ ingredient: eggs, made: 4 }, { ingredient: bacon, made: 4 }]
-    const said = [0, 1, 2].map(me => portionWords([1, 1, 0.5][me], 2.5, dish, pieces, { everyone: [1, 1, 0.5], me }))
-    expect(said).toEqual(['2 eggs and 2 slices of bacon', '1 egg and 1 slice of bacon', '1 egg and 1 slice of bacon'])
+  it('counts guests one by one', () => {
+    expect(wholeCounts([{ servings: 2.5, guests: { adults: 2, children: 1 } }], 1.5)).toEqual([5])
   })
-  it('says the eggs a person gets out of the whole cook', () => {
-    const eggs = { ingredient: { ingredient_name: 'Eggs', display_amount: 2, display_unit: '' }, made: 9 }
-    const table = { everyone: [1.71, 1.71, 0.86], me: 2 }
-    expect(portionWords(0.86, 4.28, 'Classic Scrambled Eggs with Toast', [eggs], table)).toBe('2 eggs')
-    expect(portionWords(1.71, 4.28, 'Classic Scrambled Eggs with Toast', [eggs], { ...table, me: 0 })).toBe('4 eggs')
+})
+
+describe('a dish handed out by the piece', () => {
+  const dish = 'Classic Scrambled Eggs, Toast and Crispy Bacon'
+  const family = [{ servings: 1 }, { servings: 1 }, { servings: 0.5 }]
+  const eggs = { ingredient_id: 'e', ingredient_name: 'Gray Ridge Egg Farms Large Eggs', display_amount: 6, display_unit: 'large', quantity_grams: 300 }
+  const bacon = { ingredient_id: 'b', ingredient_name: 'Bacon', display_amount: 6, display_unit: 'slice', quantity_grams: 120 }
+  const toast = { ingredient_id: 't', ingredient_name: 'Sourdough Sliced Miche', display_amount: 3, display_unit: 'slice', quantity_grams: 150 }
+  const butter = { ingredient_id: 'u', ingredient_name: 'Butter', display_amount: 2, display_unit: 'tbsp', quantity_grams: 28 }
+  const scale = 2.5 / 4
+  const table = dishTable(dish, [eggs, bacon, toast, butter], family, 2.5)
+  it('makes what everyone gets, and says the same', () => {
+    expect([eggs, bacon, toast].map(ingredient => cookedIngredient(ingredient, scale, null, table).display_amount)).toEqual([5, 5, 3])
+    expect(cookedIngredient(eggs, scale, null, table).quantity_grams).toBe(250)
+    expect(cookedIngredient(butter, scale, null, table).display_amount).toBe(1.25)
+    const pieces = [eggs, bacon, toast].map(ingredient => ({ ingredient, made: ingredient.display_amount * scale }))
+    const said = [0, 1, 2].map(me => portionWords(family[me].servings, 2.5, dish, pieces, { eaters: family, me }))
+    expect(said).toEqual([
+      '2 eggs, 2 slices of bacon and 1 slice of bread',
+      '2 eggs, 2 slices of bacon and 1 slice of bread',
+      '1 egg, 1 slice of bacon and 1 slice of bread',
+    ])
+  })
+  it('makes the spare portions too', () => {
+    expect(cookedIngredient(eggs, 1, null, dishTable(dish, [eggs], family, 4)).display_amount).toBe(7)
+  })
+  it('keeps an amount typed for the week', () => {
+    expect(cookedIngredient({ ...bacon, ingredient_id: null }, scale, null, table).display_amount).toBe(4)
+  })
+  it('leaves other dishes, and what is cut up and shared, as they were', () => {
+    expect(dishTable('Chicken Fajitas', [{ ingredient_name: 'Flour tortillas', display_amount: 8, display_unit: '' }], family, 2.5)).toBeNull()
+    const cauliflower = { ingredient_id: 'c', ingredient_name: 'Cauliflower', display_amount: 1, display_unit: 'large', quantity_grams: 800 }
+    const shared = dishTable('Roasted Cauliflower', [cauliflower], family, 2.5)
+    expect(cookedIngredient(cauliflower, 1, null, shared).display_amount).toBe(1)
+    expect(portionWords(1, 2.5, 'Roasted Cauliflower', [{ ingredient: cauliflower, made: 1 }], { eaters: family, me: 0 })).toBe('40%')
   })
 })
 
