@@ -36,6 +36,7 @@ function ownFoodLabel(food: CustomFood): PastLabel {
   const grams = Number(food.serving_grams) > 0 ? Number(food.serving_grams) : 100
   const per = (value: number | null | undefined) => (value == null ? null : Math.round((Number(value) * grams) / 100 * 10) / 10)
   return {
+    name: food.name,
     label: {
       serving_description: food.serving_description,
       serving_unit: food.is_liquid ? 'ml' : 'g',

@@ -2,7 +2,7 @@
 // on the plate counted ("about 1½ eggs"), or a share of what is made ("a third").
 
 import { piecesPerServing, servingPiece } from '../../supabase/functions/_shared/recipeServings'
-import { roundsWhole, isWholeCount } from './cookScale'
+import { roundsWhole, isSizeUnit, isWholeCount } from './cookScale'
 
 const FRACTIONS: [number, string][] = [
   [1, 'all of it'],
@@ -135,7 +135,8 @@ export interface Table {
 /**
  * Whole things shared out by share: 9 eggs for shares of 0.4, 0.4 and 0.2 are 4, 3 and 2, never
  * 3.6. What the shares leave (leftovers) is kept back. Everyone eating gets at least one, even
- * when that takes one more than is made. Largest remainders get the odd ones.
+ * when that takes one more than is made. Largest remainders get the odd ones, but never someone
+ * already raised to one: 4 slices for shares of 0.4, 0.4 and 0.2 are 2, 1 and 1, not 1, 1 and 2.
  */
 export function wholeCounts(shares: number[], made: number): number[] {
   const total = Math.min(Math.round(made), Math.round(shares.reduce((sum, share) => sum + share, 0) * made))
@@ -143,10 +144,11 @@ export function wholeCounts(shares: number[], made: number): number[] {
   const counts = exact.map(value => Math.floor(value))
   let left = total - counts.reduce((sum, count) => sum + count, 0)
   // Nobody eating goes without one (an egg for Alex), even past what is made
+  const raised = new Set<number>()
   for (let index = 0; index < counts.length; index++) {
-    if (counts[index] === 0 && shares[index] > 0) { counts[index] = 1; left = Math.max(0, left - 1) }
+    if (counts[index] === 0 && shares[index] > 0) { counts[index] = 1; raised.add(index); left = Math.max(0, left - 1) }
   }
-  const order = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).sort((a, b) => b.rest - a.rest)
+  const order = exact.map((value, index) => ({ index, rest: value - Math.floor(value) })).filter(({ index }) => !raised.has(index)).sort((a, b) => b.rest - a.rest)
   for (let step = 0; left > 0 && step < order.length; step++, left--) counts[order[step].index]++
   return counts
 }
@@ -161,10 +163,12 @@ function halves(count: number): string {
 
 /** "2 eggs", "1 slice of bread", "1½ tortillas" */
 function pieceText(count: number, ingredient: Piece): string {
-  const name = (ingredient.ingredient_name ?? '').trim().toLowerCase()
+  const full = (ingredient.ingredient_name ?? '').trim().toLowerCase()
+  // A carton's name ("Gray Ridge Egg Farms Large Eggs") is just eggs on the plate
+  const name = /\beggs?$/.test(full) ? 'eggs' : full
   const unit = (ingredient.display_unit ?? '').trim().toLowerCase()
   const many = count > 1
-  if (!unit || isWholeCount({ display_amount: ingredient.display_amount, display_unit: ingredient.display_unit ?? null }) || name.includes(singular(unit))) {
+  if (!unit || isSizeUnit(unit) || isWholeCount({ display_amount: ingredient.display_amount, display_unit: ingredient.display_unit ?? null }) || name.includes(singular(unit))) {
     const word = many ? (name.endsWith('s') ? name : `${name}s`) : singular(name)
     return `${halves(count)} ${word}`
   }

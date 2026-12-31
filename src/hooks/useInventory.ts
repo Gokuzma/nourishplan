@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { useHousehold } from './useHousehold'
+import { refillJars } from './useAlwaysOnHand'
 import { queryKeys } from '../lib/queryKeys'
 import type { InventoryItem, StorageLocation, InventoryUnit, RemovalReason } from '../types/database'
 import { normaliseToCostPer100g, purchasePriceEntry } from '../utils/cost'
@@ -143,6 +144,7 @@ export function useAddInventoryItem() {
         .select()
         .single()
       if (error) throw error
+      if (!params.is_leftover) await refillJars(householdId, [params.food_name])
       return { data, params, householdId }
     },
     onSuccess: async ({ data: _data, params, householdId }) => {
@@ -210,6 +212,7 @@ export function useBulkAddInventoryItems() {
         }))
       )
       if (error) throw error
+      await refillJars(householdId, items.filter(item => !item.is_leftover).map(item => item.food_name))
 
       // D-04 price integration, bulk form: every priced item becomes a Food
       // Prices entry (per 100 g, or each for counted food), keyed by food id or

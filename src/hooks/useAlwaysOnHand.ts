@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useHousehold } from './useHousehold'
 import { queryKeys } from '../lib/queryKeys'
+import { isBasicFor } from '../../supabase/functions/_shared/foodNames'
 
 /** A basic the household always has. While on_hand, the planner and the grocery list count it as in the house. */
 export interface AlwaysOnHand {
@@ -28,6 +29,22 @@ export function useAlwaysOnHand() {
     },
     enabled: !!householdId,
   })
+}
+
+/** The used-up jars that foods put into the stock fill again, by name. */
+export function jarsFilledBy<T extends { name: string; on_hand: boolean }>(jars: T[], foodNames: string[]): T[] {
+  return jars.filter(jar => !jar.on_hand && foodNames.some(name => isBasicFor(jar.name, name)))
+}
+
+/**
+ * Switches on the jars that are back in the house. The food is in the stock by
+ * now, so a jar that could not be switched on stays empty on the rack, to tap.
+ */
+export async function refillJars(householdId: string, foodNames: string[]): Promise<void> {
+  if (foodNames.length === 0) return
+  const { data } = await supabase.from('always_on_hand').select('id, name, on_hand').eq('household_id', householdId).eq('on_hand', false)
+  const filled = jarsFilledBy(data ?? [], foodNames)
+  if (filled.length > 0) await supabase.from('always_on_hand').update({ on_hand: true }).in('id', filled.map(jar => jar.id))
 }
 
 // The planner, the grocery list and the stock all read these, so all of them are refreshed

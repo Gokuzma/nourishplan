@@ -2,6 +2,8 @@
 export interface ReceiptLine {
   name: string
   plainName: string
+  /** The brand, when the receipt shows one */
+  brand?: string | null
   price: number | null
   quantity: number | null
   unit: string | null
@@ -15,7 +17,7 @@ function wordsOf(text: string): string[] {
 }
 
 /** "tomatoes" and "tomato", "breasts" and "breast" are one word here. */
-function sameWord(a: string, b: string): boolean {
+export function sameWord(a: string, b: string): boolean {
   const stem = (word: string) => word.replace(/(es|s)$/, '')
   return a === b || stem(a) === stem(b)
 }

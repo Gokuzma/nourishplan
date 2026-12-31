@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { prepareReceiptImage } from '../../utils/receiptImage'
+import { prepareReceiptImages } from '../../utils/receiptImage'
 import { useCreateCustomFood, useUpdateCustomFood } from '../../hooks/useCustomFoods'
 import type { CustomFood, FoodSize } from '../../types/database'
 import { MICRO_FIELDS } from '../../utils/microFields'
@@ -81,7 +81,7 @@ export function CustomFoodForm({ food, onSave, onCancel, onSaveAndLog }: CustomF
     setReadNote(null)
     setReading(true)
     try {
-      const images = await Promise.all(files.slice(0, 2).map(prepareReceiptImage))
+      const images = await prepareReceiptImages(files.slice(0, 2))
       const { data, error: fnError } = await supabase.functions.invoke('read-nutrition-label', { body: { images } })
       if (fnError) throw fnError
       if (!data?.success) throw new Error(data?.error || 'Could not read that picture.')

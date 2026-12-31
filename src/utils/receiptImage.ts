@@ -30,6 +30,12 @@ export async function prepareReceiptImage(file: File, quarterTurns = 0): Promise
   return { data: dataUrl.slice(dataUrl.indexOf(',') + 1), media_type: 'image/jpeg' }
 }
 
+/** Several photos, each the way up it is shown. */
+export function prepareReceiptImages(files: File[]): Promise<ReceiptImage[]> {
+  // Not files.map(prepareReceiptImage): the photo's place in the list would be taken as its turns
+  return Promise.all(files.map(file => prepareReceiptImage(file)))
+}
+
 /**
  * Reads photos with `read`, which gives null when nothing could be read. A
  * photo taken on its side is tried again turned a quarter each way.

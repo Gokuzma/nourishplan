@@ -5,6 +5,8 @@ import { queryKeys } from '../lib/queryKeys'
 import { labelOf, type LabelValues } from '../utils/labelFields'
 
 export interface PastLabel {
+  /** The food's name as it was in stock */
+  name: string
   label: LabelValues
   brand: string | null
   unit_size: number | null
@@ -45,6 +47,7 @@ export function usePastLabels() {
         const held = byName.get(key)
         if (held && (!held.unchecked || unchecked)) continue
         byName.set(key, {
+          name: String(row.food_name).trim(),
           label,
           brand: (row.brand as string | null) ?? null,
           unit_size: row.unit_size != null ? Number(row.unit_size) : null,

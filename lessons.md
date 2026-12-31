@@ -1132,3 +1132,17 @@ Asked for "a separate rating system for us to mark how Alex likes meals that won
 ## L-190 A reminder sent once is not a reminder the next day (2026-12-31)
 **What happened:** The 10 pm "Close the day" notification went out, was missed, and next morning nothing said Wednesday was still open: the only check was for the current date at the chosen hour.
 **Rule:** Something that stays undone must show in the app until it is done or set aside, not only in a one-time notification. Yesterday left open shows on the Today page (`UnclosedDayCard`) and in the morning notification (`morningMessage`); "Not needed" is the done mark `close-day:<date>`, read by both.
+
+## L-191 A shop went into the inventory under the list's names, not the products' (2026-12-31)
+**What happened:** "flank steak" was an inside round steak, "yogurt 2%" was the 0% one, "Sodastream syrup" was Pepsi Zero. The review before recording had amounts and prices to correct but no name, and a receipt that was read gave its amount and price to the item and dropped the product's name. The wrong names then brought wrong labels.
+**Rule:** The review names the product (`BoughtName`), and a receipt line's name goes in through `nameFromLine`. `food_id` stays when the name changes, so recipes still find the food. A product that is not the listed one takes neither the label nor the size filled in for that one (`isTheListed`).
+**Also:** never `files.map(prepareReceiptImage)`: the second argument is quarter turns, so the 2nd and 3rd photo were read on their side. Use `prepareReceiptImages`.
+
+## L-192 A used-up spice stayed off the rack after it was bought again (2026-12-31)
+**What happened:** Garlic powder and Italian seasoning were marked used up, bought and recorded, and still counted as not on hand: only a tap on the jar switched `on_hand` back.
+**Rule:** Adding stock calls `refillJars`. A rack jar keeps its plain name in `food_name` with the brand in `brand`: `isBasicFor` does not see through "No Name Garlic Powder".
+
+## L-193 A child was given two slices of bacon and the adults one (2026-12-31)
+**What happened:** `wholeCounts` raised Alex's 0.8 to 1, then gave the odd slice to the largest remainder, which was still that 0.8.
+**Rule:** Someone raised to one is out of the sharing of odd ones. A smaller share never gets more pieces than a larger one.
+**Also:** eggs given as 6 "large" were split (3¾ eggs), because only an empty unit or a listed one was a count. Sizes count in `roundsWhole` (`isSizeUnit`), not in `isWholeCount`, which decides what leaves the stock.

@@ -42,7 +42,8 @@ const RECEIPT_RULES = `This is a store RECEIPT (photos of one receipt may overla
 - name: the line as printed, abbreviations and all ("PC GRP TOMATO 283G"). plain_name: what it is in plain words, abbreviations expanded ("grape tomatoes"). brand: only when clearly printed ("PC" is "President's Choice", "NN" is "No Name", "KS" is "Kirkland Signature").
 - price: the line's total after any discount printed directly under it. A savings line that names an item number belongs to the item with that number wherever it prints (Costco: "0000401429 / 1781166 4.00-" takes 4.00 off item 1781166): subtract it from that item's price, and never list it as a line of its own. "2 @ 4.99" with 9.98 gives quantity 2, unit "units", price 9.98; such a multi-buy line may print just above or below its item.
 - Weighed produce "0.85 kg @ $4.39/kg" gives quantity 0.85, unit "kg". A size in the line (2L, 500G, 12PK) is the amount, as above.
-- store: the store's name from the top of the receipt.`;
+- store: the store's name from the top of the receipt.
+- Screenshots of an online order's item list are a receipt too. There, name is the product's title in full as printed, and brand is the one shown: in the title, on the package in the item's picture, or written beside the item by hand. null when you cannot read it. Skip stamps, points and other $0.00 lines that are not products. "0.7kg x $37.46" with 25.77 gives quantity 0.7, unit "kg", price 25.77.`;
 
 interface CartItem {
   name: string;

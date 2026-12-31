@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
-import { prepareReceiptImage, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
+import { prepareReceiptImages, MAX_RECEIPT_PHOTOS } from '../../utils/receiptImage'
 import { useAddManualGroceryItem } from '../../hooks/useAddManualGroceryItem'
 import { useUpdateGroceryItem } from '../../hooks/useUpdateGroceryItem'
 import { matchPlaceholder } from '../../utils/groceryPlaceholder'
@@ -72,7 +72,7 @@ export function ScreenshotImport({ listId, weekStart, namesOnList, knownStores, 
     }
     setReading(true)
     try {
-      const images = await Promise.all(files.map(prepareReceiptImage))
+      const images = await prepareReceiptImages(files)
       const { data, error: fnError } = await supabase.functions.invoke('read-cart-screenshot', { body: { images } })
       if (fnError) throw fnError
       if (!data?.success) throw new Error(data?.error || 'Could not read that screenshot.')

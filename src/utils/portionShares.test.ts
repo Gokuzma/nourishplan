@@ -91,8 +91,19 @@ describe('wholeCounts', () => {
     expect(wholeCounts([0.25, 0.25], 8)).toEqual([2, 2])
     // a child still gets one when there are enough
     expect(wholeCounts([0.45, 0.45, 0.1], 4)).toEqual([2, 1, 1])
+    // but not the odd one as well: 4 slices of bacon are never 1, 1 and 2 for the child
+    expect(wholeCounts([0.4, 0.4, 0.2], 4)).toEqual([2, 1, 1])
     // and when there are not: 2 eggs for three people is one each
     expect(wholeCounts([0.4, 0.4, 0.2], 2)).toEqual([1, 1, 1])
+  })
+  it('gives whole eggs when the recipe counts them by size, and one of everything to the child', () => {
+    const dish = 'Classic Scrambled Eggs, Toast and Crispy Bacon'
+    const eggs = { ingredient_name: 'Gray Ridge Egg Farms Large Eggs', display_amount: 6, display_unit: 'large' }
+    const bacon = { ingredient_name: 'Bacon', display_amount: 6, display_unit: 'slice' }
+    expect(isPlatePiece(eggs, dish)).toBe(true)
+    const pieces = [{ ingredient: eggs, made: 4 }, { ingredient: bacon, made: 4 }]
+    const said = [0, 1, 2].map(me => portionWords([1, 1, 0.5][me], 2.5, dish, pieces, { everyone: [1, 1, 0.5], me }))
+    expect(said).toEqual(['2 eggs and 2 slices of bacon', '1 egg and 1 slice of bacon', '1 egg and 1 slice of bacon'])
   })
   it('says the eggs a person gets out of the whole cook', () => {
     const eggs = { ingredient: { ingredient_name: 'Eggs', display_amount: 2, display_unit: '' }, made: 9 }

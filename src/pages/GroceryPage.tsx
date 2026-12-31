@@ -17,7 +17,11 @@ import { useMoveToNextWeek, useMoveToThisWeek } from '../hooks/useMoveToNextWeek
 import { formatCost, formatFoodPriceDetail } from '../utils/cost'
 import { STORE_CATEGORIES, isNonFoodCategory, estimateOwnItemCost, priceSource, NON_FOOD_CATEGORY, PHARMACY_CATEGORY } from '../utils/groceryGeneration'
 import { useWeeklySpend } from '../hooks/useWeeklySpend'
+import { BoughtName } from '../components/grocery/BoughtName'
+import { useAlwaysOnHand, refillJars } from '../hooks/useAlwaysOnHand'
+import { isBasicFor } from '../../supabase/functions/_shared/foodNames'
 import { ReceiptReader } from '../components/grocery/ReceiptReader'
+import { isGeneralName, nameFromLine, productsFor, saysAllOf, type KnownProduct } from '../utils/boughtName'
 import { matchReceipt, type ReceiptLine } from '../utils/receiptMatch'
 import { useCustomFoods } from '../hooks/useCustomFoods'
 import { homeFoods } from '../lib/savedFoods'
@@ -95,6 +99,10 @@ function labelColumns(label: NonNullable<ReturnType<typeof labelOf>> & { nutriti
 
 /** A bought item as corrected before it is recorded: how much, what was paid, and whether that is its price now. */
 interface BoughtEdit {
+  /** The product bought, as it goes into the inventory: the list's own name until it is said */
+  name: string
+  /** Its brand, when the receipt shows one */
+  brand?: string | null
   quantity: string
   unit: string
   price: string
@@ -381,6 +389,7 @@ export function GroceryPage() {
   const [applyingReceipt, setApplyingReceipt] = useState(false)
   const [receiptFailed, setReceiptFailed] = useState(false)
   const editOf = (item: GroceryItem, edits: Record<string, BoughtEdit> = boughtEdits): BoughtEdit => edits[item.id] ?? {
+    name: item.food_name,
     quantity: item.quantity != null ? String(item.quantity) : '',
     unit: item.unit ?? '',
     price: item.estimated_cost != null ? String(item.estimated_cost) : '',
@@ -395,6 +404,7 @@ export function GroceryPage() {
     const price = Number(edit.price)
     return {
       ...item,
+      food_name: edit.name.trim() || item.food_name,
       quantity: edit.quantity.trim() !== '' && quantity > 0 ? quantity : item.quantity,
       unit: edit.unit || item.unit,
       estimated_cost: edit.price.trim() !== '' && price >= 0 ? price : item.estimated_cost,
@@ -407,6 +417,17 @@ export function GroceryPage() {
   }
   const boughtNow = needToBuy.filter(i => i.is_checked && i.notes !== 'pantry-added')
   const boughtTotal = boughtNow.map(asBought).reduce((sum, item) => sum + (item.estimated_cost ?? 0), 0)
+
+  // The products the household has had, to say which one a general name on the list was
+  const knownProducts = useMemo<KnownProduct[]>(() => [
+    ...[...(pastLabels?.values() ?? [])].map(past => ({ name: past.name, brand: past.brand })),
+    ...foodPrices.map(price => ({ name: price.food_name, brand: price.brand ?? null })),
+  ], [pastLabels, foodPrices])
+  const productNames = useMemo(() => knownProducts.map(product => product.name), [knownProducts])
+  // A jar of the spice rack keeps its plain name in the stock, whatever its brand: that is how the rack knows it
+  const { data: jars = [] } = useAlwaysOnHand()
+  const jarOf = (name: string) => jars.find(jar => isBasicFor(jar.name, name))
+  const hasGeneralName = (item: GroceryItem) => !jarOf(item.food_name) && item.category !== PHARMACY_CATEGORY && item.category !== NON_FOOD_CATEGORY && isGeneralName(item.food_name, item.brand, knownProducts)
 
   function handleReceiptRead(read: { lines: ReceiptLine[]; store: string; total: number | null }) {
     setReceiptFailed(false)
@@ -433,15 +454,18 @@ export function GroceryPage() {
         const choice = receiptRead.choices[index]
         if (choice === RECEIPT_SKIP) continue
         if (choice === RECEIPT_ADD) {
-          const plain = line.plainName.trim()
+          const name = jarOf(line.plainName || line.name)?.name ?? nameFromLine(line, '', false)
           const added = await addManualItem.mutateAsync({
             listId: currentListId,
             weekStart,
-            name: plain ? plain.charAt(0).toUpperCase() + plain.slice(1) : line.name,
+            name,
             pack: line.price != null ? { quantity: line.quantity, unit: line.unit, cost: line.price, store: boughtStore.trim() || null } : undefined,
           })
           currentListId = added.list_id
           toTick.push(added.id)
+          if (line.brand) {
+            edits[added.id] = { name, brand: line.brand, quantity: line.quantity != null && line.unit ? String(line.quantity) : '', unit: line.unit ?? '', price: line.price != null ? String(line.price) : '', savePrice: false }
+          }
           continue
         }
         const item = needToBuy.find(i => i.id === choice)
@@ -449,6 +473,8 @@ export function GroceryPage() {
         toTick.push(item.id)
         edits[item.id] = {
           ...editOf(item, edits),
+          name: jarOf(item.food_name) ? item.food_name : nameFromLine(line, item.food_name, hasGeneralName(item)),
+          brand: line.brand ?? null,
           ...(line.quantity != null && line.unit ? { quantity: String(line.quantity), unit: line.unit } : {}),
           ...(line.price != null ? { price: String(line.price) } : {}),
         }
@@ -479,6 +505,14 @@ export function GroceryPage() {
     if (purchased.length === 0) return
     setReviewingBought(false)
     setPantryStatus('adding')
+    // Each one's name on the list. A product bought in place of another ("0%"
+    // for "2%") takes neither the label nor the size filled in for that one
+    const listNames = new Map(needToBuy.map(item => [item.id, item.food_name]))
+    const isTheListed = (item: GroceryItem) => saysAllOf(item.food_name, listNames.get(item.id) ?? item.food_name)
+    const sizedPriceOf = (item: GroceryItem) => {
+      const sized = (name: string) => foodPrices.find(price => price.food_name.toLowerCase() === name.toLowerCase() && price.grams_per_unit != null)
+      return sized(item.food_name) ?? (isTheListed(item) ? sized(listNames.get(item.id) ?? item.food_name) : undefined)
+    }
     // What was paid and how much, as corrected, kept on the list...
     const corrected = purchased.filter(item => boughtEdits[item.id])
     await Promise.all(corrected.map(item => supabase.from('grocery_items').update({ quantity: item.quantity, unit: item.unit, estimated_cost: item.estimated_cost }).eq('id', item.id)))
@@ -486,7 +520,7 @@ export function GroceryPage() {
     for (const item of corrected) {
       const store = priceStoreOf(item)
       if (!boughtEdits[item.id].savePrice || !store || item.estimated_cost == null) continue
-      const sizeFromPrice = foodPrices.find(price => price.food_name.toLowerCase() === item.food_name.toLowerCase() && price.grams_per_unit != null)
+      const sizeFromPrice = sizedPriceOf(item)
       const gramsEach = item.unit_size != null ? Number(item.unit_size) : sizeFromPrice ? Number(sizeFromPrice.grams_per_unit) : null
       const eachUnit = (item.unit_size != null ? item.unit_size_unit : sizeFromPrice?.unit_size_unit) === 'ml' ? 'ml' as const : 'g' as const
       const price = savedFoodPrice({ name: item.food_name, category: item.category, quantity: item.quantity, unit: item.unit, cost: item.estimated_cost, store, gramsEach, eachUnit })
@@ -509,7 +543,7 @@ export function GroceryPage() {
       if (keepOut.includes(item.id)) continue
       const unit = validUnits.includes(item.unit as InventoryUnit) ? (item.unit as InventoryUnit) : 'units'
       const quantity = item.quantity ?? 1
-      const sizeFromPrice = foodPrices.find(price => price.food_name.toLowerCase() === item.food_name.toLowerCase() && price.grams_per_unit != null)
+      const sizeFromPrice = sizedPriceOf(item)
       // Route by store category — milk to the fridge, frozen peas to the
       // freezer. No use-by date is guessed: a date on an item is one the
       // household entered.
@@ -523,7 +557,8 @@ export function GroceryPage() {
       )
       // The label goes in with the food: the one filled in on The List, or else
       // the one this food had the last time it was in stock
-      const ownLabel = isSupply ? null : labelOf(item)
+      const ownLabel = isSupply || !isTheListed(item) ? null : labelOf(item)
+      const boughtBrand = boughtEdits[item.id]?.brand ?? null
       const past = ownLabel || isSupply ? null : pastLabels?.get(item.food_name.trim().toLowerCase()) ?? null
       const carried = ownLabel
         ? { ...ownLabel, nutrition_source: null, brand: item.brand ?? null, unit_size: item.unit_size != null ? Number(item.unit_size) : null, unit_size_unit: item.unit_size_unit ?? null }
@@ -565,18 +600,23 @@ export function GroceryPage() {
           storage_location: location,
           expires_at: expiresAt,
           purchase_price: item.estimated_cost ?? null,
+          ...(boughtBrand ? { brand: boughtBrand } : {}),
           // Snacks are eaten as they are: the planner will not cook with them
           eat_as_is: item.category === 'Snacks',
           // A counted food keeps the size of one from its saved price (2 units of 945 ml)
           ...(unit === 'units' && sizeFromPrice ? { unit_size: Number(sizeFromPrice.grams_per_unit), unit_size_unit: sizeFromPrice.unit_size_unit === 'ml' ? 'ml' as const : 'g' as const } : {}),
           // ...or the size given with its label
           ...(unit === 'units' && carried?.unit_size != null ? { unit_size: carried.unit_size, unit_size_unit: carried.unit_size_unit ?? 'g' } : {}),
-          ...(carried ? { ...labelColumns(carried), brand: carried.brand ?? undefined } : {}),
+          ...(carried ? { ...labelColumns(carried), brand: carried.brand ?? boughtBrand ?? undefined } : {}),
           ...(carried && unit !== 'units' ? { servings_per_unit: null } : {}),
         })
       }
     }
     await Promise.all(merges.map(m => updateInventoryItem.mutateAsync(m)))
+    if (householdId && merges.length > 0) {
+      const merged = new Set(merges.map(m => m.id))
+      await refillJars(householdId, pantryItems.filter(item => merged.has(item.id)).map(item => item.food_name))
+    }
     if (newRows.length > 0) {
       await bulkAddInventoryItems.mutateAsync(newRows)
     }
@@ -906,28 +946,41 @@ export function GroceryPage() {
                   </div>
                   {boughtNow.length > 0 && (
                   <p style={{ fontSize: 13, marginTop: 6 }}>
-                    <strong>{formatCost(boughtTotal)}</strong> comes off {shopForNext ? 'next' : 'this'} week's budget for all of them. Correct how much and the price paid if they differ. Untick anything that should not go into the inventory.
+                    <strong>{formatCost(boughtTotal)}</strong> comes off {shopForNext ? 'next' : 'this'} week's budget for all of them. Correct the product, how much and the price paid if they differ. Untick anything that should not go into the inventory.
                   </p>
                   )}
                   <ul style={{ marginTop: 6, maxHeight: 360, overflowY: 'auto' }}>
                     {boughtNow.map(item => {
                       const nonFood = item.category === PHARMACY_CATEGORY
                       const edit = editOf(item)
+                      const renamed = edit.name.trim() !== '' && edit.name.trim().toLowerCase() !== item.food_name.trim().toLowerCase()
                       const priceChanged = edit.price.trim() !== '' && Number(edit.price) !== (item.estimated_cost ?? -1)
                       const priceStore = priceStoreOf(item)
                       const editStyle = { background: 'transparent', border: '1px solid var(--rule-c)', padding: '3px 4px', fontSize: 12, color: 'var(--ink)' }
                       return (
                         <li key={item.id} style={{ padding: '5px 0', fontSize: 13, borderTop: '1px dashed var(--rule-soft)' }}>
-                          <label className="flex items-center gap-2 cursor-pointer">
+                          <div className="flex items-start gap-2">
                             <input
                               type="checkbox"
+                              style={{ marginTop: 6 }}
                               checked={!nonFood && !keepOut.includes(item.id)}
                               disabled={nonFood}
                               onChange={() => setKeepOut(current => (current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]))}
                               aria-label={`Put ${item.food_name} into the inventory`}
                             />
-                            <span className="flex-1 min-w-0">{item.food_name}{nonFood ? ' (medicine: never added)' : item.category === NON_FOOD_CATEGORY ? ' (to household supplies)' : ''}</span>
-                          </label>
+                            {nonFood || item.category === NON_FOOD_CATEGORY || jarOf(item.food_name) ? (
+                              <span className="flex-1 min-w-0">{item.food_name}{nonFood ? ' (medicine: never added)' : item.category === NON_FOOD_CATEGORY ? ' (to household supplies)' : ' (full again on the spice rack)'}</span>
+                            ) : (
+                              <BoughtName
+                                listName={item.food_name}
+                                value={edit.name}
+                                onChange={name => editBought(item, { name, brand: null })}
+                                general={hasGeneralName(item)}
+                                before={hasGeneralName(item) ? productsFor(item.food_name, knownProducts) : []}
+                                options={productNames}
+                              />
+                            )}
+                          </div>
                           <div className="flex items-center gap-1 mt-1" style={{ paddingLeft: 22 }}>
                             <input type="number" inputMode="decimal" min={0} step="any" value={edit.quantity} onChange={e => editBought(item, { quantity: e.target.value })} aria-label={`How much ${item.food_name} was bought`} className="mono tnum" style={{ ...editStyle, width: 70 }} />
                             <select value={edit.unit} onChange={e => editBought(item, { unit: e.target.value })} aria-label={`Unit for ${item.food_name}`} style={editStyle}>
@@ -937,7 +990,7 @@ export function GroceryPage() {
                             <span style={{ marginLeft: 6 }}>$</span>
                             <input type="number" inputMode="decimal" min={0} step="0.01" value={edit.price} onChange={e => editBought(item, { price: e.target.value })} aria-label={`Price paid for ${item.food_name}`} className="mono tnum" style={{ ...editStyle, width: 80 }} />
                           </div>
-                          {priceChanged && !nonFood && item.category !== NON_FOOD_CATEGORY && (
+                          {(priceChanged || renamed) && !nonFood && item.category !== NON_FOOD_CATEGORY && (
                             <label className="flex items-center gap-2 mt-1" style={{ paddingLeft: 22, fontSize: 12, color: 'var(--ink-soft)' }}>
                               <input type="checkbox" checked={edit.savePrice} disabled={!priceStore} onChange={e => editBought(item, { savePrice: e.target.checked })} aria-label={`Save the new price of ${item.food_name}`} />
                               {priceStore ? `Save as its price at ${priceStore} (leave unticked for a sale)` : 'Say the store above to save this as its price'}

@@ -54,7 +54,7 @@ export function SpiceRack({ stock }: { stock: InventoryItem[] }) {
   return (
     <div className="mt-4" data-testid="spice-rack">
       <p className="text-sm" style={{ color: 'var(--ink-dim)' }}>
-        These are always there, so they are never counted. Tap a jar when it is used up: it stays on the rack, empty, and goes on the grocery list. Tap it again once it is refilled.
+        These are always there, so they are never counted. Tap a jar when it is used up: it stays on the rack, empty, and goes on the grocery list. It is full again when you buy it, or when you tap it.
       </p>
       <p className="mono mt-2" style={{ fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--ink-soft)' }} role="status">
         {isPending ? 'Loading…' : `${jars.length} jars${empty ? ` · ${empty} empty` : ''}`}

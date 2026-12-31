@@ -5,6 +5,7 @@ import type { PastLabel } from '../src/hooks/usePastLabels'
 import type { CustomFood, GroceryItem } from '../src/types/database'
 
 const sliced: PastLabel = {
+  name: 'sliced chicken',
   label: {
     serving_description: '5 slices', serving_unit: 'g', serving_grams: 60, servings_per_unit: null,
     serving_calories: 70, serving_protein_g: 14, serving_carbs_g: 0, serving_fat_g: 1.5,
